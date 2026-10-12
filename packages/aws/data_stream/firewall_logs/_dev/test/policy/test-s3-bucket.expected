@@ -1,0 +1,38 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws
+      name: test-s3-bucket-aws
+      streams:
+        - bucket_arn: arn:aws:s3:::firewall-logs-bucket
+          bucket_list_interval: 1m
+          credential_profile_name: test-profile
+          data_stream:
+            dataset: aws.firewall_logs
+          default_region: us-east-1
+          number_of_workers: 5
+          publisher_pipeline.disable_host: true
+          shared_credential_file: /etc/aws/credentials
+          tags:
+            - preserve_original_event
+            - forwarded
+            - aws-firewall-logs
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-aws.firewall_logs-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
