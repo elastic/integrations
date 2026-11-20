@@ -110,7 +110,7 @@ days (data stream lifecycle); the latest index holds the current state.
 
 ## Vulnerability reports
 
-Each report covers one vulnerability, usually a CVE:
+Each report covers one CVE:
 
 - `vulnerability.id` is the CVE ID (`vulnerability.enumeration: CVE`), and
   `vulnerability.reference` links to the report in the Intel 471 portal.
@@ -616,7 +616,7 @@ An example event for `vulnerability` looks as following:
 | intel471.vulnerability.last_updated_ts | When the report was last updated. | date |
 | intel471.vulnerability.links.verity_api.href | The report in the Intel 471 API. | keyword |
 | intel471.vulnerability.links.verity_portal.href | The report in the Intel 471 portal. | keyword |
-| intel471.vulnerability.name | Name of the vulnerability, usually its CVE ID. | keyword |
+| intel471.vulnerability.name | CVE ID of the vulnerability. | keyword |
 | intel471.vulnerability.patch_links.index | Index of the source in the report text. | long |
 | intel471.vulnerability.patch_links.last_updated_ts | When the source was last updated. | date |
 | intel471.vulnerability.patch_links.links.external.href | External URL. | keyword |

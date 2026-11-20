@@ -110,7 +110,7 @@ days (data stream lifecycle); the latest index holds the current state.
 
 ## Vulnerability reports
 
-Each report covers one vulnerability, usually a CVE:
+Each report covers one CVE:
 
 - `vulnerability.id` is the CVE ID (`vulnerability.enumeration: CVE`), and
   `vulnerability.reference` links to the report in the Intel 471 portal.
