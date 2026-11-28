@@ -59,6 +59,15 @@ processors:
           ZonedDateTime ts = ZonedDateTime.parse(ctx['@timestamp']);
           ZonedDateTime now = ZonedDateTime.parse(ctx._temp.ingest_time);
           if (ts.isAfter(now.plusDays(1))) {
+            // Move back in the configured timezone so that the offset of the
+            // earlier date, including daylight saving time, is used.
+            if (ctx.event != null && ctx.event.timezone instanceof String) {
+              try {
+                ts = ts.withZoneSameInstant(ZoneId.of(ctx.event.timezone));
+              } catch (Exception e) {
+                // Keep the parsed offset when the timezone cannot be resolved.
+              }
+            }
             ctx['@timestamp'] = ts.minusYears(1).format(DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSXXX"));
           }
         } catch (Exception e) {
