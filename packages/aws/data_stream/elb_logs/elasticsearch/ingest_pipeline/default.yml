@@ -39,11 +39,11 @@ processors:
         - >-
           %{ELBV2TYPE}
           %{ELBHTTPLOG}
-          %{NOTSPACE:aws.elb.target_group.arn}
-          \"%{DATA:aws.elb.trace_id}\"
+          (?:-|%{NOTSPACE:aws.elb.target_group.arn})
+          \"(?:-|%{DATA:aws.elb.trace_id})\"
           \"(?:-|%{DATA:destination.domain})\"
           \"(?:-|%{DATA:aws.elb.chosen_cert.arn})\"
-          (?:-1|%{NUMBER:aws.elb.matched_rule_priority})
+          (?:-1|-|%{NUMBER:aws.elb.matched_rule_priority})
           %{TIMESTAMP_ISO8601:event.start}
           \"(?:-|%{DATA:_tmp.actions_executed})\"
           \"(?:-|%{DATA:aws.elb.redirect_url})\"
