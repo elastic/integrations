@@ -38,6 +38,36 @@ processors:
         - append:
             field: error.message
             value: '{{ _ingest.on_failure_message }}'
+  - set:
+      tag: set_temp_ingest_time
+      description: Record the ingest time for the year correction of RFC 3164 timestamps, which have no year.
+      field: _temp.ingest_time
+      value: '{{{_ingest.timestamp}}}'
+      if: ctx.system?.syslog?.timestamp instanceof String && ctx.system.syslog.timestamp.length() > 0 && Character.isLetter(ctx.system.syslog.timestamp.charAt(0)) && ctx['@timestamp'] instanceof String
+  - script:
+      tag: script_correct_yearless_timestamp_year
+      description: >-
+        A timestamp without a year is parsed into the current year. A message
+        from an earlier month of the previous year, such as an old rotated file
+        read in March or a December message ingested in January, then lands
+        almost a year in the future, so move it back one year when it is more
+        than a day ahead of the ingest time.
+      if: ctx._temp?.ingest_time != null
+      lang: painless
+      source: |-
+        try {
+          ZonedDateTime ts = ZonedDateTime.parse(ctx['@timestamp']);
+          ZonedDateTime now = ZonedDateTime.parse(ctx._temp.ingest_time);
+          if (ts.isAfter(now.plusDays(1))) {
+            ctx['@timestamp'] = ts.minusYears(1).format(DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSXXX"));
+          }
+        } catch (Exception e) {
+          // Leave @timestamp unchanged when it cannot be parsed.
+        }
+  - remove:
+      tag: remove_temp_ingest_time
+      field: _temp
+      ignore_missing: true
   - remove:
       field: system.syslog.timestamp
   - set:
