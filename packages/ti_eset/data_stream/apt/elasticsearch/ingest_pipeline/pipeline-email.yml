@@ -22,9 +22,8 @@ processors:
           patterns:
             - "^\\[?email-message:to_refs\\[\\*\\].value%{SPACE}=%{SPACE}'%{DATA:threat.indicator.email.address}'\\]?"
           ignore_failure: true
-  - script:
-      tag: script_88473aa7
-      lang: painless
-      if: ctx.threat?.indicator?.email?.address != null
-      source: >
-        ctx.threat.indicator.email.address = ctx.threat.indicator.email.address.splitOnToken(' ');
+  - split:
+      tag: split_threat_indicator_email_address
+      field: threat.indicator.email.address
+      separator: ' '
+      if: ctx.threat?.indicator?.email?.address instanceof String
