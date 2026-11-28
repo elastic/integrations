@@ -53,7 +53,7 @@ Subcommands:
         Exit codes: 0 = active, 1 = inactive, 2 = error.
 
   detect-packages <before> <after> [--json]
-        List packages changed between two commits (git diff --name-only before..after).
+        List packages changed between two commits (git diff --name-only before...after).
 
   check-owners <remote> <source-branch> <before> <after>
         Report package owner mismatches between the current worktree and source-branch.
@@ -87,6 +87,7 @@ Subcommands:
           --remote string     Git remote (default: origin).
           --repository string GitHub repository in org/repo form.
           --packages-dir string  Path to packages directory (default: packages).
+          --origin-pr-number string  Number of the source PR on main; used to auto-assign the backport PR (optional).
 
   check-changelog-versions <base-branch>
         Verify that changelog versions introduced in the current PR do not
@@ -243,10 +244,17 @@ func runCheckActive(args []string) {
 
 // ── Packages subcommands ─────────────────────────────────────────────────────
 
-// diffPackages runs git diff --name-only before..after and maps changed files
+// diffPackages runs git diff --name-only before...after and maps changed files
 // to package names. Shared between detect-packages and check-owners.
+//
+// The three-dot notation (like gitDiff in backports/changelog) diffs against
+// the merge base of before and after rather than before itself, so commits
+// that landed on before after the branch was cut are not reported as changes
+// of the branch. Callers that already pass a merge base as before (such as
+// .buildkite/scripts/check_backport_owners.sh) are unaffected: the merge base
+// of a merge base and after is the merge base itself.
 func diffPackages(before, after string) ([]string, error) {
-	out, err := cmdOutput("git", "diff", "--name-only", before+".."+after)
+	out, err := cmdOutput("git", "diff", "--name-only", before+"..."+after)
 	if err != nil {
 		return nil, fmt.Errorf("running git diff: %w", err)
 	}
@@ -571,6 +579,7 @@ func runApply(args []string) error {
 	remote := fs.String("remote", "", "git remote to fetch from and push to (default: origin)")
 	repository := fs.String("repository", "", "GitHub repository in org/repo form")
 	packagesDir := fs.String("packages-dir", "", "path to packages directory (default: packages)")
+	originPRNumber := fs.String("origin-pr-number", "", "number of the source PR on main; used to auto-assign the backport PR")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -583,15 +592,16 @@ func runApply(args []string) error {
 	target := fs.Arg(2)
 
 	opts := apply.Options{
-		SHA:         sha,
-		Package:     pkg,
-		Target:      target,
-		OpenPR:      *openPR,
-		AsJSON:      *asJSON,
-		DryRun:      *dryRun,
-		Remote:      *remote,
-		Repository:  *repository,
-		PackagesDir: *packagesDir,
+		SHA:            sha,
+		Package:        pkg,
+		Target:         target,
+		OpenPR:         *openPR,
+		AsJSON:         *asJSON,
+		DryRun:         *dryRun,
+		Remote:         *remote,
+		Repository:     *repository,
+		PackagesDir:    *packagesDir,
+		OriginPRNumber: *originPRNumber,
 	}
 
 	result, err := apply.Apply(opts)
