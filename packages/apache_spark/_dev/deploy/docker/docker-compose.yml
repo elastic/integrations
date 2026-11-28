@@ -23,6 +23,9 @@ services:
       interval: 1s
       retries: 120
       timeout: 120s
+      # The master (7777) starts first. The driver (7779) and executor (7780)
+      # agents only start once the background spark-submit job has a driver
+      # and an executor JVM, so wait for all three before reporting healthy.
       test: |-
-        curl -f -s http://localhost:7777/jolokia/version -o /dev/null
+        curl -f -s http://localhost:7777/jolokia/version -o /dev/null && curl -f -s http://localhost:7779/jolokia/version -o /dev/null && curl -f -s http://localhost:7780/jolokia/version -o /dev/null
     entrypoint: /opt/bitnami/scripts/spark/docker-entrypoint.sh /opt/bitnami/scripts/spark/run.sh
