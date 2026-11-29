@@ -7,7 +7,7 @@ The ProjectDiscovery integration for Elastic collects vulnerability findings and
 
 ### Compatibility
 
-This integration supports the ProjectDiscovery Cloud Platform REST API (`https://api.projectdiscovery.io`, `v1` endpoints). It requires Kibana 9.4.0 or later.
+This integration supports the ProjectDiscovery Cloud Platform REST API (`https://api.projectdiscovery.io`, `v1` endpoints). It requires Kibana 9.4.4 or later.
 
 ### How it works
 
@@ -57,7 +57,7 @@ Both data streams split the host name (`host.name`, or `url.domain` when the hos
 
 - A ProjectDiscovery Cloud Platform account with access to the team whose data you want to collect.
 - A ProjectDiscovery API key and the Team ID.
-- An Elastic deployment with Kibana 9.4.0 or later.
+- An Elastic deployment with Kibana 9.4.4 or later.
 
 ## How do I deploy this integration?
 
