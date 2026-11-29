@@ -273,6 +273,17 @@ processors:
             field: error.message
             tag: append_host_ip_error
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: host.name
+      tag: set_host_name_from_entity_name
+      copy_from: entity.name
+      ignore_empty_value: true
+      description: Falls back to a bare asset name when the API does not provide a host name.
+      if: >-
+        ctx.host?.name == null &&
+        ctx.entity?.name instanceof String &&
+        !ctx.entity.name.contains(':') &&
+        !(ctx.host?.ip instanceof List && ctx.host.ip.contains(ctx.entity.name))
   - geoip:
       field: host.ip
       tag: geoip_host_ip
