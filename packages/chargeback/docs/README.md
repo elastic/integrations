@@ -486,15 +486,17 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
 
    After verifying the merged and backfilled rows in `-2` (including any historical AI/Synthetics-only days that had no `0.7.0` data-tier realized-pool row), remove the temporary migration pipelines and enrich policies (`DELETE /_ingest/pipeline/cb-migrate-billing-enrichment`, `DELETE /_enrich/policy/cb-migrate-billing-enrichment`, `DELETE /_ingest/pipeline/cb-migrate-enrichment-only-rows`, `DELETE /_enrich/policy/cb-migrate-existing-realized-pool`, `DELETE /_ingest/pipeline/cb-migrate-usage-metadata`, `DELETE /_enrich/policy/cb-migrate-usage-metadata`).
 5. **Post-upgrade cleanup:** After verifying that `chargeback_lookup.chargeback_conf`, `chargeback_lookup.billing_realized_pool`, and `chargeback_lookup.cluster_deployment_contribution` point to their `-2` indices and contain your expected configuration and historical rows:
-   - **Stop and delete retired `0.7.0` transforms** (if upgrading from `0.7.0`; Fleet package upgrades do not automatically remove transforms omitted from newer package versions):
+   - **Stop and delete retired `0.7.0` transforms** (if upgrading from `0.7.0`; Fleet package upgrades do not automatically remove transforms omitted from newer package versions). First list the concrete `transforms[].id` values (the Delete Transform API requires a concrete transform ID rather than a wildcard):
 
      ```json
-     POST /_transform/logs-chargeback.chargeback_currency_lookup-*-0.7.0/_stop?force=true&wait_for_completion=true
-     DELETE /_transform/logs-chargeback.chargeback_currency_lookup-*-0.7.0
-     POST /_transform/logs-chargeback.billing_enrichment-*-0.7.0/_stop?force=true&wait_for_completion=true
-     DELETE /_transform/logs-chargeback.billing_enrichment-*-0.7.0
-     POST /_transform/logs-chargeback.usage_deployment_metadata-*-0.7.0/_stop?force=true&wait_for_completion=true
-     DELETE /_transform/logs-chargeback.usage_deployment_metadata-*-0.7.0
+     GET /_transform/logs-chargeback.chargeback_currency_lookup-*-0.7.0,logs-chargeback.billing_enrichment-*-0.7.0,logs-chargeback.usage_deployment_metadata-*-0.7.0
+     ```
+
+     Then stop and delete each returned `<transform_id>` individually (for example, `logs-chargeback.chargeback_currency_lookup-default-0.7.0`):
+
+     ```json
+     POST /_transform/<transform_id>/_stop?force=true&wait_for_completion=true
+     DELETE /_transform/<transform_id>
      ```
 
    - **Delete the retired `-1` indices** (`chargeback_lookup.dest_chargeback_conf-1`, `chargeback_lookup.dest_billing_realized_pool-1`, `chargeback_lookup.dest_cluster_deployment_contribution-1`, and if upgrading from `0.7.0`, `chargeback_lookup.dest_chargeback_currency-1`, `chargeback_lookup.dest_billing_enrichment-1`, and `chargeback_lookup.dest_usage_deployment_metadata-1`) to reclaim cluster shards.
