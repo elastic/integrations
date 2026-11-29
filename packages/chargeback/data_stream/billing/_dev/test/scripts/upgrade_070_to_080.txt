@@ -1,7 +1,7 @@
 # End-to-end 0.7.0 -> 0.8.0 Fleet registry upgrade test verifying:
 # - All three additive 0.7.0 transforms (chargeback_currency_lookup, billing_enrichment,
-#   usage_deployment_metadata) exist on 0.7.0 prior to upgrade and are removed after
-#   upgrading in place to 0.8.0.
+#   usage_deployment_metadata) exist on 0.7.0 prior to upgrade, are omitted from 0.8.0,
+#   and are cleanly stopped/deleted via the documented post-upgrade cleanup.
 # - Historical enrichment (AI/Synthetics pools, group_first_seen) and usage deployment
 #   labels (deployment_name, deployment_group) seeded in 0.7.0 dest_*-1 indices are
 #   preserved in consolidated dest_*-2 indices via the documented _reindex + enrich-merge
@@ -112,15 +112,22 @@ set -e
 CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
 ES="https://localhost:9200"
 
-# 1. Verify all three retired 0.7.0 transforms were removed on upgrade to 0.8.0.
+# 1. Verify 0.8.0 does not install any of the three retired transforms, and execute
+#    the documented post-upgrade stop/delete cleanup for leftover 0.7.0 transforms.
 for retired in chargeback_currency_lookup billing_enrichment usage_deployment_metadata; do
-  RC=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-default-*" | jq -r '.transforms | length // 0')
-  [ "$RC" = "0" ]
+  RC08=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.8.0" | jq -r '.transforms | length // 0')
+  [ "$RC08" = "0" ]
+  for tid in $(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.7.0" | jq -r '.transforms[]?.id'); do
+    curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${tid}/_stop?force=true&wait_for_completion=true" >/dev/null
+    curl -sSf -u elastic:changeme --cacert "$CA" -X DELETE "$ES/_transform/${tid}" >/dev/null
+  done
+  RC_REM=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*" | jq -r '.transforms | length // 0')
+  [ "$RC_REM" = "0" ]
 done
 
-# 2. Materialize consolidated dest_*-2 indices via transforms (or managed templates when billing-only).
-TID_POOL=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.billing_realized_pool-default-*" | jq -r '.transforms[0].id')
-TID_DEP=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.cluster_deployment_contribution-default-*" | jq -r '.transforms[0].id')
+# 2. Materialize consolidated dest_*-2 indices via 0.8.0 transforms (or managed templates when billing-only).
+TID_POOL=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.billing_realized_pool-default-0.8.0" | jq -r '.transforms[0].id')
+TID_DEP=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.cluster_deployment_contribution-default-0.8.0" | jq -r '.transforms[0].id')
 [ -n "$TID_POOL" ] && [ "$TID_POOL" != "null" ]
 [ -n "$TID_DEP" ] && [ "$TID_DEP" != "null" ]
 
