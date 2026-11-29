@@ -1341,7 +1341,7 @@ processors:
   - script:
       tag: script_split_user_count_link_value_into_related_user_760e5410
       lang: painless
-      description: Appends each email of the user_count_link values to related.user, without duplicates. A value can be a comma-separated string or an array of strings, and each array element can itself be comma-separated.
+      description: Appends each email of the user_count_link values to related.user, without duplicates. Only clauses on a mail field are read, so clauses on other fields, such as group names, are skipped. A value can be a comma-separated string or an array of strings, and each array element can itself be comma-separated.
       if: ctx.axonius?.application?.user_count_link instanceof List
       source: |-
         void addUsers(List users, def value) {
@@ -1358,7 +1358,11 @@ processors:
         }
         List users = new ArrayList();
         for (def link : ctx.axonius.application.user_count_link) {
-          if (!(link instanceof Map)) {
+          if (!(link instanceof Map) || !(link.field instanceof String)) {
+            continue;
+          }
+          String field = link.field;
+          if (!field.endsWith('.mail') && !field.endsWith('.email')) {
             continue;
           }
           def value = link.value;
