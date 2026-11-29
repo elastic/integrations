@@ -52,11 +52,10 @@ processors:
         String sep = Character.toString((char)31);
         Map sr = (ctx.sub_rollup instanceof Map) ? (Map)ctx.sub_rollup : null;
         Map byPass = (sr != null && sr.get('by_pass') instanceof Map) ? (Map)sr.get('by_pass') : null;
-        Map bestByPass = new HashMap();
-        String bestPName = '';
-        long bestPNameTs = -1L;
-        String bestPType = '';
-        long bestPTypeTs = -1L;
+        Map byCollection = new HashMap();
+        Map colMaxTs = new HashMap();
+        Map colPName = new HashMap();
+        Map colPType = new HashMap();
 
         for (def passPairObj : iterBuckets(byPass)) {
           List passPair = (List)passPairObj;
@@ -64,7 +63,6 @@ processors:
           if (!(passPair.get(1) instanceof Map)) { continue; }
           Map passMap = (Map)passPair.get(1);
           Map runsMap = (passMap.get('runs') instanceof Map) ? (Map)passMap.get('runs') : null;
-          Map bestRun = null;
           for (def runPairObj : iterBuckets(runsMap)) {
             List runPair = (List)runPairObj;
             if (!(runPair.get(1) instanceof Map)) { continue; }
@@ -107,8 +105,8 @@ processors:
                 if (pType == '' && mp.get(12).toString() != '') { pType = mp.get(12).toString(); }
               }
             }
-            if (pName != '' && ingTs >= bestPNameTs) { bestPNameTs = ingTs; bestPName = pName; }
-            if (pType != '' && ingTs >= bestPTypeTs) { bestPTypeTs = ingTs; bestPType = pType; }
+            if (pName != '') { colPName.put(baseRunId, pName); }
+            if (pType != '') { colPType.put(baseRunId, pType); }
 
             Map cand = new HashMap();
             cand.put('pass', dp);
@@ -140,23 +138,42 @@ processors:
             cand.put('is_fb', isFb);
             cand.put('sto_complete', stoComp);
 
-            if (bestRun == null) {
-              bestRun = cand;
+            Map colPasses = (Map)byCollection.get(baseRunId);
+            if (colPasses == null) {
+              colPasses = new HashMap();
+              byCollection.put(baseRunId, colPasses);
+            }
+            Map prevInPass = (Map)colPasses.get(dp);
+            if (prevInPass == null) {
+              colPasses.put(dp, cand);
             } else {
-              long cTs = ((Number)bestRun.get('ing_ts')).longValue();
-              String cId = bestRun.get('run_id').toString();
+              long cTs = ((Number)prevInPass.get('ing_ts')).longValue();
+              String cId = prevInPass.get('run_id').toString();
               if (ingTs > cTs || (ingTs == cTs && runId.compareTo(cId) > 0)) {
-                bestRun = cand;
+                colPasses.put(dp, cand);
               }
             }
-          }
-          if (bestRun != null) {
-            bestByPass.put(dp, bestRun);
+            Long prevColTs = (Long)colMaxTs.get(baseRunId);
+            if (prevColTs == null || ingTs > prevColTs.longValue()) {
+              colMaxTs.put(baseRunId, ingTs);
+            }
           }
         }
+        String winColKey = '';
+        long winColTs = -1L;
+        for (def eObj : colMaxTs.entrySet()) {
+          Map.Entry e = (Map.Entry)eObj;
+          String ck = e.getKey().toString();
+          long cts = ((Number)e.getValue()).longValue();
+          if (winColKey == '' || cts > winColTs || (cts == winColTs && ck.compareTo(winColKey) > 0)) {
+            winColTs = cts;
+            winColKey = ck;
+          }
+        }
+        Map bestByPass = (winColKey != '' && byCollection.get(winColKey) instanceof Map) ? (Map)byCollection.get(winColKey) : new HashMap();
         ctx._cb_best_by_pass = bestByPass;
-        ctx._cb_pname = bestPName;
-        ctx._cb_ptype = bestPType;
+        ctx._cb_pname = (winColKey != '' && colPName.get(winColKey) != null) ? colPName.get(winColKey).toString() : '';
+        ctx._cb_ptype = (winColKey != '' && colPType.get(winColKey) != null) ? colPType.get(winColKey).toString() : '';
         ctx.remove('sub_rollup');
   - script:
       lang: painless
