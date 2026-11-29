@@ -64,6 +64,8 @@ ES="https://localhost:9200"
 
 TID_SUB=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback_serverless.sub_attribution-default-*" | jq -r '.transforms[0].id')
 [ -n "$TID_SUB" ] && [ "$TID_SUB" != "null" ]
+TID_SUB_RUN=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback_serverless.sub_attribution_run-default-*" | jq -r '.transforms[0].id')
+[ -n "$TID_SUB_RUN" ] && [ "$TID_SUB_RUN" != "null" ]
 
 # 1. Verify _id distinctness across missing / blank variants / literal_unattributed variants / whitespace-trimmed tenant variants and error preservation
 cat <<'EOF' > sim_req.json
@@ -83,8 +85,19 @@ EOF
 curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_ingest/pipeline/metrics-chargeback_serverless.attribution-0.3.0/_simulate" -d @sim_req.json > sim_res.json
 jq -e '(.docs | length == 8) and ([.docs[0,1,2,3,4,5,6].doc._id] | unique | length == 7) and (.docs[0].doc._source.tenant_id == "__unattributed__") and (.docs[7].doc._source.error.message == "Forbidden")' sim_res.json >/dev/null || { cat sim_res.json >&2; exit 1; }
 
-# 2. Ingest attribution events into metrics-chargeback_serverless.attribution-default
+# 2a. Ingest an older completed run on logs-app-default with __overflow__=50% to verify winning-run filtering excludes stale tenants when a newer run drops __overflow__
 DAY_ISO="2026-11-27T00:00:00Z"
+cat <<EOF > bulk_attr_old.ndjson
+{"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
+{"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","conf_policy_id":"pol-old","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-app-default","tenant_id":"team-alpha","attribution_field":"organization.id.keyword","attribution_source":"field","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":500,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"tenant","run_id":"run-app-old","pass_complete":true,"sto_pass_complete":false}
+{"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
+{"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","conf_policy_id":"pol-old","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-app-default","tenant_id":"__overflow__","attribution_field":"organization.id.keyword","attribution_source":"overflow","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":500,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":true,"raw_bucket_kind":"overflow","run_id":"run-app-old","pass_complete":true,"sto_pass_complete":false}
+EOF
+curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/x-ndjson" -X POST "$ES/_bulk?refresh=true" --data-binary @bulk_attr_old.ndjson > bulk_old_res.json
+jq -e '.errors == false and (.items | length == 2)' bulk_old_res.json >/dev/null || { cat bulk_old_res.json >&2; exit 1; }
+sleep 2
+
+# 2b. Ingest current attribution events into metrics-chargeback_serverless.attribution-default
 cat <<EOF > bulk_attr.ndjson
 {"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
 {"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":".ds-traces-apm-default-2026.11.27-000001","tenant_id":"checkout-service","attribution_field":"service.name.keyword","attribution_source":"field","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":500,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"stream_prior_docs":1000,"stream_prior_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"tenant","run_id":"run-ok","pass_complete":true,"sto_pass_complete":true}
@@ -107,9 +120,9 @@ cat <<EOF > bulk_attr.ndjson
 {"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
 {"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-nginx.access-team-alpha","tenant_id":"team-alpha","attribution_field":"data_stream.namespace","attribution_source":"ds_namespace_passthrough","driver_pass":"passthrough","weight_metric":"passthrough","ingest_doc_count":0,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":0,"stream_total_bytes":0.0,"ingest_share_pct":1.0,"storage_share_pct":1.0,"query_share_pct":1.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"passthrough","run_id":"run-pt","pass_complete":true}
 {"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
-{"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-app-default","tenant_id":"team-alpha","attribution_field":"organization.id.keyword","attribution_source":"field","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":600,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"tenant","run_id":"run-app","pass_complete":true,"sto_pass_complete":false}
+{"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","conf_policy_id":"pol-new","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-app-default","tenant_id":"team-alpha","attribution_field":"organization.id.keyword","attribution_source":"field","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":600,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"tenant","run_id":"run-app","pass_complete":true,"sto_pass_complete":false}
 {"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
-{"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-app-default","tenant_id":"team-beta","attribution_field":"organization.id.keyword","attribution_source":"field","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":400,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"tenant","run_id":"run-app","pass_complete":true,"sto_pass_complete":false}
+{"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","conf_policy_id":"pol-new","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-app-default","tenant_id":"team-beta","attribution_field":"organization.id.keyword","attribution_source":"field","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":400,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":1000,"stream_total_bytes":0.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false,"raw_bucket_kind":"tenant","run_id":"run-app","pass_complete":true,"sto_pass_complete":false}
 {"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
 {"period_start":"${DAY_ISO}","period_obs_ts":"${DAY_ISO}","doc_type":"sub_attribution","project_id":"proj-e2e-01","project_name":"Observability Prod","project_type":"observability","datastream":"logs-custom-default","tenant_id":"__unattributed__","attribution_field":"organization.id","attribution_source":"field_unmapped","driver_pass":"ingest","weight_metric":"doc_count","ingest_doc_count":0,"ingest_bytes":0.0,"storage_doc_count":0,"storage_bytes":0.0,"stream_total_docs":0,"stream_total_bytes":0.0,"ingest_share_pct":1.0,"storage_share_pct":1.0,"query_share_pct":1.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":true,"raw_bucket_kind":"unmapped","run_id":"run-unmap","pass_complete":true}
 {"create":{"_index":"metrics-chargeback_serverless.attribution-default"}}
@@ -124,28 +137,37 @@ EOF
 curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/x-ndjson" -X POST "$ES/_bulk?refresh=true" --data-binary @bulk_attr.ndjson > bulk_res.json
 jq -e '.errors == false and (.items | length == 17)' bulk_res.json >/dev/null || { cat bulk_res.json >&2; exit 1; }
 
-# 3. Clear 60s transform sync delay and trigger sub_attribution
+# 3. Clear 60s transform sync delay and trigger sub_attribution_run + sub_attribution
 sleep 65
+curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${TID_SUB_RUN}/_schedule_now" >/dev/null
 curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${TID_SUB}/_schedule_now" >/dev/null
 
 i=0
 ok_sub="0"
 while [ "$i" -lt 30 ]; do
   cnt=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_lookup/_count" 2>/dev/null | jq -r '.count // 0')
-  if [ "$cnt" -eq 13 ]; then
+  rcnt=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_run_lookup/_count" 2>/dev/null | jq -r '.count // 0')
+  if [ "$cnt" -eq 14 ] && [ "$rcnt" -eq 6 ]; then
     ok_sub="1"
     break
   fi
   i=$((i + 1))
   sleep 2
 done
-[ "$ok_sub" = "1" ] || { curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_SUB}/_stats" >&2; exit 1; }
+[ "$ok_sub" = "1" ] || { curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_SUB}/_stats" >&2; curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_SUB_RUN}/_stats" >&2; exit 1; }
 
-# Verify index.mode=lookup, dynamic=false, incomplete run ignored, merged missing+blank unattributed=100, dormant tenant exact math, live_open max_buckets=1 conservation, and failed prior-pass fallback
+# Verify index.mode=lookup and dynamic=false on both sub_attribution and sub_attribution_run
 imode=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_lookup-1/_settings" | jq -r '.["serverless_sub_attribution_lookup-1"].settings.index.mode')
 idyn=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_lookup-1/_mapping" | jq -r '.["serverless_sub_attribution_lookup-1"].mappings.dynamic')
+rmode=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_run_lookup-1/_settings" | jq -r '.["serverless_sub_attribution_run_lookup-1"].settings.index.mode')
+rdyn=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_run_lookup-1/_mapping" | jq -r '.["serverless_sub_attribution_run_lookup-1"].mappings.dynamic')
 [ "$imode" = "lookup" ] || { echo "Expected index.mode=lookup, got: ${imode}" >&2; exit 1; }
 [ "$idyn" = "false" ] || { echo "Expected dynamic=false, got: ${idyn}" >&2; exit 1; }
+[ "$rmode" = "lookup" ] || { echo "Expected run index.mode=lookup, got: ${rmode}" >&2; exit 1; }
+[ "$rdyn" = "false" ] || { echo "Expected run dynamic=false, got: ${rdyn}" >&2; exit 1; }
+
+curl -sSf -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_run_lookup/_search?size=20" > run_rows.json
+jq -e 'any(.hits.hits[]; ._source.datastream == "logs-app-default" and (._source.winning_collection_key | contains("pol-new")) and (._source.winning_collection_key | endswith("||run-app")))' run_rows.json >/dev/null || { cat run_rows.json >&2; exit 1; }
 
 curl -sSf -u elastic:changeme --cacert "$CA" "$ES/serverless_sub_attribution_lookup/_search?size=50" > sub_rows.json
 jq -e '
@@ -225,6 +247,12 @@ jq -n --arg q "$(jq -r '.[3].q' queries.json | sed 's/AND tenant_id IS NOT NULL/
 HTTP_QF=$(curl -sS -o res_3_flt.json -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_3_flt.json")
 [ "$HTTP_QF" = "200" ] || { cat res_3_flt.json >&2; exit 1; }
 jq -e '(.values | length == 1) and (([.columns | to_entries[] | select(.value.name == "Attributed Cost") | .key][0]) as $ci | ([.columns | to_entries[] | select(.value.name == "Tenant / Service") | .key][0]) as $ti | any(.values[]; .[$ti] == "checkout-service" and ((.[$ci] - 11.71875 | fabs) < 0.05)))' res_3_flt.json >/dev/null || { cat res_3_flt.json >&2; exit 1; }
+
+# Assert stale __overflow__ row from superseded run (pol-old) on logs-app-default is excluded even when KQL filters directly to it
+jq -n --arg q "$(jq -r '.[4].q' queries.json | sed 's/AND tenant_id IS NOT NULL/AND datastream == "logs-app-default" AND tenant_id == "__overflow__"/')" '{"query": $q}' > q_4_stale.json
+HTTP_QS=$(curl -sS -o res_4_stale.json -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_4_stale.json")
+[ "$HTTP_QS" = "200" ] || { cat res_4_stale.json >&2; exit 1; }
+jq -e '.values | length == 0' res_4_stale.json >/dev/null || { cat res_4_stale.json >&2; exit 1; }
 
 -- test_config.yaml --
 input: cel

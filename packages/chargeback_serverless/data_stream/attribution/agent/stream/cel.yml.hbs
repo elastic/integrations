@@ -219,6 +219,33 @@ program: |-
   ))
   ).as(norm_rules,
 
+  (string(state.?cursor.rolling_wait_day.orValue("")) != "" &&
+  string(state.?cursor.rolling_wait_hub_url.orValue(clean_hub_url)) != "" &&
+  (hub_key_secret != "" || has_cloud) &&
+  now_sec < int(state.?cursor.rolling_wait_since.orValue(0)) + 1800 &&
+  !(try(
+  request("POST", string(state.?cursor.rolling_wait_hub_url.orValue(clean_hub_url)) + "/serverless_sub_attribution_lookup,serverless_sub_attribution_run_lookup/_search?ignore_unavailable=true&allow_no_indices=true").with({
+  "Header": { "Authorization": ["ApiKey " + (hub_key_secret != "" ? hub_key_secret : clean_api_key)], "Content-Type": ["application/json"] },
+  "Body": {
+  "size": 0,
+  "query": { "term": { "@timestamp": string(state.cursor.rolling_wait_day) } },
+  "aggs": { "by_idx": { "terms": { "field": "_index", "size": 4 } } },
+  }.encode_json(),
+  }).do_request(), "req_err"
+  ).as(rw_r,
+  !has(rw_r.req_err) && rw_r.StatusCode == 200 &&
+  try(bytes(rw_r.Body).decode_json(), "json_err").as(rw_b,
+  type(rw_b) == map && !has(rw_b.json_err) &&
+  has(rw_b.aggregations) && has(rw_b.aggregations.by_idx) && has(rw_b.aggregations.by_idx.buckets) &&
+  size(rw_b.aggregations.by_idx.buckets) >= 2
+  )
+  ))) ?
+  {
+  "events": [dyn({ "fake": true })],
+  "cursor": state.cursor,
+  "want_more": false,
+  }
+  :
   (phase == "discover_targets") ?
   string(state.?cursor.disc_es_next.orValue(has_cloud ? "START" : "")).as(es_next,
   string(state.?cursor.disc_obs_next.orValue(has_cloud ? "START" : "")).as(obs_next,
@@ -625,7 +652,7 @@ program: |-
   "query_share_source": clean_query_fallback,
   "is_fallback_bucket": false,
   "raw_bucket_kind": "passthrough",
-  "run_id": day_from_str + ":passthrough",
+  "run_id": day_from_str + ":" + string(now_sec),
   "pass_complete": true,
   })],
   "q": [],
@@ -685,20 +712,27 @@ program: |-
   int(state.cursor.?queue_idx.orValue(0)).as(q_idx,
   (q_idx >= size(queue)) ?
   (day_to >= latest_ready_to).as(day_done,
+  (!day_done && disc_hub_url != "" && queue.exists(q, string(q.storage_mode) == "rolling_hub")).as(need_rolling_wait,
   {
   "events": [dyn({ "fake": true })],
   "cursor": day_done ? {
   "last_to": day_to_str,
+  "good_key_idx": prev_good_idx,
+  } : (need_rolling_wait ? {
+  "last_to": day_to_str,
+  "rolling_wait_day": day_from_str,
+  "rolling_wait_hub_url": disc_hub_url,
+  "rolling_wait_since": now_sec,
   "good_key_idx": prev_good_idx,
   } : {
   "last_to": day_to_str,
   "active_day": day_to_str,
   "phase": "discover_targets",
   "good_key_idx": prev_good_idx,
-  },
-  "want_more": !day_done,
+  }),
+  "want_more": !day_done && !need_rolling_wait,
   }
-  )
+  ))
   :
   queue[q_idx].as(item,
   (q_idx + 1).as(next_q_idx,
@@ -829,6 +863,36 @@ program: |-
   (
   (eff_storage_mode == "rolling_hub" && hub_url != "" && hub_key != "" && raw_rolling_days > 1) ?
   try(
+  request("POST", hub_url + "/serverless_sub_attribution_run_lookup/_search?ignore_unavailable=true&allow_no_indices=true").with({
+  "Header": { "Authorization": ["ApiKey " + hub_key], "Content-Type": ["application/json"] },
+  "Body": {
+  "size": 365,
+  "_source": ["winning_collection_key"],
+  "query": {
+  "bool": {
+  "filter": [
+  { "term": { "project_id": tid } },
+  { "term": { "datastream": ds } },
+  { "range": { "@timestamp": { "gte": rolling_from_str, "lt": day_from_str } } },
+  ],
+  },
+  },
+  }.encode_json(),
+  }).do_request(),
+  "req_err"
+  ).as(hub_runs_resp,
+  has(hub_runs_resp.req_err) ?
+  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_run_lookup/_search: " + string(hub_runs_resp.req_err) } }) }
+  : (hub_runs_resp.StatusCode != 200 && hub_runs_resp.StatusCode != 404) ?
+  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": string(hub_runs_resp.StatusCode), "id": tid, "message": "POST " + hub_runs_resp.Request.URL + ": " + string(hub_runs_resp.Status) } }) }
+  :
+  (hub_runs_resp.StatusCode == 404 ? [] :
+  try(bytes(hub_runs_resp.Body).decode_json(), "json_err").as(hr_b,
+  (type(hr_b) == map && !has(hr_b.json_err) && has(hr_b.hits) && has(hr_b.hits.hits)) ?
+  hr_b.hits.hits.filter(h, has(h._source) && h._source != null && has(h._source.winning_collection_key) && h._source.winning_collection_key != null && string(h._source.winning_collection_key) != "").map(h, string(h._source.winning_collection_key))
+  : []
+  )).as(win_run_keys,
+  try(
   request("POST", hub_url + "/serverless_sub_attribution_lookup/_search?ignore_unavailable=true&allow_no_indices=true").with({
   "Header": { "Authorization": ["ApiKey " + hub_key], "Content-Type": ["application/json"] },
   "Body": {
@@ -840,7 +904,7 @@ program: |-
   { "term": { "project_id": tid } },
   { "term": { "datastream": ds } },
   { "range": { "@timestamp": { "gte": rolling_from_str, "lt": day_from_str } } },
-  ],
+  ] + (size(win_run_keys) > 0 ? [{ "terms": { "collection_key": win_run_keys } }] : []),
   },
   },
   "aggs": {
@@ -852,13 +916,13 @@ program: |-
   "req_err"
   ).as(hub_tot_resp,
   has(hub_tot_resp.req_err) ?
-  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: " + string(hub_tot_resp.req_err) } }) }
+  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: " + string(hub_tot_resp.req_err) } }) }
   : (hub_tot_resp.StatusCode != 200) ?
-  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "err": dyn({ "error": { "code": string(hub_tot_resp.StatusCode), "id": tid, "message": "POST " + hub_tot_resp.Request.URL + ": " + string(hub_tot_resp.Status) } }) }
+  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": string(hub_tot_resp.StatusCode), "id": tid, "message": "POST " + hub_tot_resp.Request.URL + ": " + string(hub_tot_resp.Status) } }) }
   :
   try(bytes(hub_tot_resp.Body).decode_json(), "json_err").as(hb_t,
   (type(hb_t) != map || has(hb_t.json_err) || (has(hb_t.timed_out) && bool(hb_t.timed_out)) || (has(hb_t._shards) && hb_t._shards != null && has(hb_t._shards.failed) && hb_t._shards.failed != null && int(hb_t._shards.failed) > 0)) ?
-  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: invalid, timed_out, or partial shard response" } }) }
+  { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: invalid, timed_out, or partial shard response" } }) }
   :
   (has(hb_t.hits) && has(hb_t.hits.total) && has(hb_t.hits.total.value) && hb_t.hits.total.value != null && int(hb_t.hits.total.value) > 0) ?
   {
@@ -866,12 +930,15 @@ program: |-
   "has_prior": true,
   "prior_docs": (has(hb_t.aggregations) && has(hb_t.aggregations.prior_docs) && hb_t.aggregations.prior_docs.value != null) ? int(hb_t.aggregations.prior_docs.value) : 0,
   "prior_bytes": (has(hb_t.aggregations) && has(hb_t.aggregations.prior_bytes) && hb_t.aggregations.prior_bytes.value != null) ? double(hb_t.aggregations.prior_bytes.value) : 0.0,
+  "run_keys": win_run_keys,
   "err": dyn({}),
   }
-  : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "err": dyn({}) }
+  : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": win_run_keys, "err": dyn({}) }
   )
   )
-  : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "err": dyn({}) }
+  )
+  )
+  : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({}) }
   ).as(prior_info,
   (!prior_info.ok) ?
   {
@@ -907,6 +974,7 @@ program: |-
   "has_prior": prior_info.has_prior,
   "prior_docs": prior_info.prior_docs,
   "prior_bytes": prior_info.prior_bytes,
+  "prior_run_keys": prior_info.run_keys,
   "acc": [],
   },
   "good_key_idx": prev_good_idx,
@@ -1225,6 +1293,7 @@ program: |-
   "has_prior": has_prior,
   "prior_docs": prior_docs,
   "prior_bytes": prior_bytes,
+  "prior_run_keys": ss.?prior_run_keys.orValue([]),
   "acc": new_acc,
   }).with(!is_ingest ? { "ingest_tot_docs": ingest_tot_docs, "ingest_tot_bytes": ingest_tot_bytes, "ing_done": ing_d } : {}),
   "good_key_idx": prev_good_idx,
@@ -1306,6 +1375,7 @@ program: |-
   "total_bytes": eff_tot_bytes,
   "prior_docs": prior_docs,
   "prior_bytes": prior_bytes,
+  "prior_run_keys": ss.?prior_run_keys.orValue([]),
   "ing_done": next_ing_done,
   "acc": [],
   },
@@ -1661,7 +1731,7 @@ program: |-
   { "term": { "project_id": tid } },
   { "term": { "datastream": ds } },
   { "range": { "@timestamp": { "gte": rolling_from_str, "lt": day_from_str } } },
-  ],
+  ] + (size(ss.?prior_run_keys.orValue([])) > 0 ? [{ "terms": { "collection_key": ss.prior_run_keys } }] : []),
   },
   },
   "aggs": {
@@ -1893,6 +1963,7 @@ program: |-
   "total_bytes": today_tot_bytes,
   "prior_docs": prior_tot_docs,
   "prior_bytes": prior_tot_bytes,
+  "prior_run_keys": ss.?prior_run_keys.orValue([]),
   "ing_done": ing_d,
   "acc": new_acc,
   },

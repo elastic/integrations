@@ -206,6 +206,32 @@ source:
           }
           String sep = Character.toString((char)31);
           Map src = (params._source instanceof Map) ? (Map)params._source : null;
+          String ns = readS(doc, src, sep, 'data_stream.namespace', '');
+          if (ns == '' && src != null && src.get('data_stream') instanceof Map && ((Map)src.get('data_stream')).get('namespace') != null) {
+            ns = ((Map)src.get('data_stream')).get('namespace').toString().trim().replace(sep, ' ');
+          }
+          if (ns == '') { ns = 'default'; }
+          String polId = readS(doc, src, sep, 'conf_policy_id', '');
+          if (polId == '') { polId = readS(doc, src, sep, 'package_policy_id', ''); }
+          if (polId == '') { polId = readS(doc, src, sep, 'input.package_policy_id', ''); }
+          if (polId == '') { polId = readS(doc, src, sep, 'input.id', ''); }
+          if (polId == '' && src != null && src.get('input') instanceof Map) {
+            Map inp = (Map)src.get('input');
+            if (inp.get('package_policy_id') != null) { polId = inp.get('package_policy_id').toString().trim().replace(sep, ' '); }
+            else if (inp.get('id') != null) { polId = inp.get('id').toString().trim().replace(sep, ' '); }
+          }
+          if (polId == '') { polId = '_default_'; }
+          String colId = readS(doc, src, sep, 'agent.id', '');
+          if (colId == '') { colId = readS(doc, src, sep, 'elastic_agent.id', ''); }
+          if (colId == '') { colId = readS(doc, src, sep, 'host.id', ''); }
+          if (colId == '') { colId = readS(doc, src, sep, 'host.name', ''); }
+          if (colId == '' && src != null) {
+            if (src.get('agent') instanceof Map && ((Map)src.get('agent')).get('id') != null) { colId = ((Map)src.get('agent')).get('id').toString().trim().replace(sep, ' '); }
+            else if (src.get('elastic_agent') instanceof Map && ((Map)src.get('elastic_agent')).get('id') != null) { colId = ((Map)src.get('elastic_agent')).get('id').toString().trim().replace(sep, ' '); }
+            else if (src.get('host') instanceof Map && ((Map)src.get('host')).get('id') != null) { colId = ((Map)src.get('host')).get('id').toString().trim().replace(sep, ' '); }
+            else if (src.get('host') instanceof Map && ((Map)src.get('host')).get('name') != null) { colId = ((Map)src.get('host')).get('name').toString().trim().replace(sep, ' '); }
+          }
+          if (colId == '') { colId = '_default_'; }
           String dpass = readS(doc, src, sep, 'driver_pass', 'ingest');
           String runId = readS(doc, src, sep, 'run_id', '_default_');
           String baseRunId = runId;
@@ -214,8 +240,9 @@ source:
           } else if ('storage_prior'.equals(dpass) && baseRunId.endsWith(':prior')) {
             baseRunId = baseRunId.substring(0, baseRunId.length() - 6);
           }
+          String colKey = ns + '|' + polId + '|' + colId + '||' + baseRunId;
           emit(
-            baseRunId + sep
+            colKey + sep
             + runId + sep
             + readS(doc, src, sep, 'attribution_field', '') + sep
             + readS(doc, src, sep, 'attribution_source', 'field') + sep
@@ -335,6 +362,6 @@ settings:
   max_page_search_size: 500
 _meta:
   managed: true
-  order: 10
+  order: 11
   run_as_kibana_system: false
   fleet_transform_version: 0.3.0

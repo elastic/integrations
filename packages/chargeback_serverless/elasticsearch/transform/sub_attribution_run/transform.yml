@@ -1,0 +1,201 @@
+description: Selects the latest completed sub-data-stream attribution collection run at day, project, and data-stream scope without scripted_metric so dashboards and rolling storage lookups exclude tenants left behind by superseded runs.
+source:
+  index:
+    - metrics-chargeback_serverless.attribution-*
+  query:
+    bool:
+      filter:
+        - term:
+            doc_type: "sub_attribution"
+        - term:
+            pass_complete: true
+  runtime_mappings:
+    cb_sync_ts:
+      type: date
+      script:
+        source: |
+          try {
+            if (doc.containsKey('event.ingested') && !doc['event.ingested'].empty) {
+              emit(doc['event.ingested'].value.toInstant().toEpochMilli());
+              return;
+            }
+          } catch (Exception e) {}
+          try {
+            if (doc.containsKey('event.created') && !doc['event.created'].empty) {
+              emit(doc['event.created'].value.toInstant().toEpochMilli());
+              return;
+            }
+          } catch (Exception e) {}
+          try {
+            def rawVal = (params._source?.event instanceof Map) ? ((Map)params._source.event).get('ingested') : null;
+            if (rawVal == null && params._source != null) { rawVal = params._source.get('event.ingested'); }
+            if (rawVal != null) {
+              if (rawVal instanceof Number) { emit(((Number)rawVal).longValue()); return; }
+              String s = rawVal.toString().trim();
+              if (s != '') { emit(ZonedDateTime.parse(s).toInstant().toEpochMilli()); return; }
+            }
+          } catch (Exception e) {}
+          if (doc.containsKey('@timestamp') && !doc['@timestamp'].empty) {
+            emit(doc['@timestamp'].value.toInstant().toEpochMilli());
+          }
+    cb_ing_ms:
+      type: long
+      script:
+        source: |
+          long ingMs = 0L;
+          for (String tf : ['event.ingested', 'event.created', '@timestamp']) {
+            try {
+              if (doc.containsKey(tf) && !doc[tf].empty) {
+                ingMs = doc[tf].value.toInstant().toEpochMilli();
+                if (ingMs > 0L) { break; }
+              }
+            } catch (Exception e) {}
+          }
+          if (ingMs == 0L && params._source != null) {
+            try {
+              def rawVal = (params._source.event instanceof Map) ? ((Map)params._source.event).get('ingested') : null;
+              if (rawVal == null) { rawVal = params._source.get('event.ingested'); }
+              if (rawVal == null) { rawVal = params._source.get('@timestamp'); }
+              if (rawVal instanceof Number) { ingMs = ((Number)rawVal).longValue(); }
+              else if (rawVal != null && rawVal.toString().trim() != '') {
+                ingMs = ZonedDateTime.parse(rawVal.toString().trim()).toInstant().toEpochMilli();
+              }
+            } catch (Exception e) {}
+          }
+          emit(ingMs < 0L ? 0L : ingMs);
+    cb_project_id:
+      type: keyword
+      script:
+        source: |
+          for (String f : ['project_id.keyword', 'project_id']) {
+            try {
+              if (doc.containsKey(f) && !doc[f].empty) {
+                String v = doc[f].value.toString().trim();
+                if (v != '') { emit(v); return; }
+              }
+            } catch (Exception e) {}
+          }
+          def sv = params._source?.get('project_id');
+          if (sv != null && sv.toString().trim() != '') {
+            emit(sv.toString().trim());
+          }
+    cb_datastream:
+      type: keyword
+      script:
+        source: |
+          for (String f : ['datastream.keyword', 'datastream']) {
+            try {
+              if (doc.containsKey(f) && !doc[f].empty) {
+                String v = doc[f].value.toString().trim();
+                if (v != '') { emit(v); return; }
+              }
+            } catch (Exception e) {}
+          }
+          def sv = params._source?.get('datastream');
+          if (sv != null && sv.toString().trim() != '') {
+            emit(sv.toString().trim());
+          }
+    cb_base_run_key:
+      type: keyword
+      script:
+        source: |
+          String readStr(def docMap, List fields, String fallback) {
+            for (String f : fields) {
+              try {
+                if (docMap.containsKey(f) && !docMap[f].empty) {
+                  String v = docMap[f].value.toString().trim();
+                  if (v != '') { return v; }
+                }
+              } catch (Exception e) {}
+            }
+            return fallback;
+          }
+          String ns = readStr(doc, ['data_stream.namespace.keyword', 'data_stream.namespace'], '');
+          if (ns == '' && params._source != null) {
+            def sns = (params._source.data_stream instanceof Map) ? ((Map)params._source.data_stream).get('namespace') : params._source.get('data_stream.namespace');
+            if (sns != null && sns.toString().trim() != '') { ns = sns.toString().trim(); }
+          }
+          if (ns == '') { ns = 'default'; }
+
+          String polId = readStr(doc, ['conf_policy_id.keyword', 'conf_policy_id', 'package_policy_id.keyword', 'package_policy_id', 'input.package_policy_id.keyword', 'input.package_policy_id', 'input.id.keyword', 'input.id'], '');
+          if (polId == '' && params._source != null) {
+            if (params._source.get('conf_policy_id') != null) { polId = params._source.get('conf_policy_id').toString().trim(); }
+            else if (params._source.get('package_policy_id') != null) { polId = params._source.get('package_policy_id').toString().trim(); }
+            else if (params._source.input instanceof Map && params._source.input.get('package_policy_id') != null) { polId = params._source.input.get('package_policy_id').toString().trim(); }
+            else if (params._source.input instanceof Map && params._source.input.get('id') != null) { polId = params._source.input.get('id').toString().trim(); }
+          }
+          if (polId == '') { polId = '_default_'; }
+
+          String colId = readStr(doc, ['agent.id.keyword', 'agent.id', 'elastic_agent.id.keyword', 'elastic_agent.id', 'host.id.keyword', 'host.id', 'host.name.keyword', 'host.name'], '');
+          if (colId == '' && params._source != null) {
+            if (params._source.agent instanceof Map && params._source.agent.get('id') != null) { colId = params._source.agent.get('id').toString().trim(); }
+            else if (params._source.elastic_agent instanceof Map && params._source.elastic_agent.get('id') != null) { colId = params._source.elastic_agent.get('id').toString().trim(); }
+            else if (params._source.host instanceof Map && params._source.host.get('id') != null) { colId = params._source.host.get('id').toString().trim(); }
+            else if (params._source.host instanceof Map && params._source.host.get('name') != null) { colId = params._source.host.get('name').toString().trim(); }
+          }
+          if (colId == '') { colId = '_default_'; }
+
+          String dpass = readStr(doc, ['driver_pass.keyword', 'driver_pass'], '');
+          if (dpass == '' && params._source?.get('driver_pass') != null) { dpass = params._source.get('driver_pass').toString().trim(); }
+          if (dpass == '') { dpass = 'ingest'; }
+
+          String runId = readStr(doc, ['run_id.keyword', 'run_id'], '');
+          if (runId == '' && params._source?.get('run_id') != null) { runId = params._source.get('run_id').toString().trim(); }
+          if (runId == '') { runId = '_default_'; }
+
+          String baseRunId = runId;
+          if ('storage'.equals(dpass) && baseRunId.endsWith(':sto')) {
+            baseRunId = baseRunId.substring(0, baseRunId.length() - 4);
+          } else if ('storage_prior'.equals(dpass) && baseRunId.endsWith(':prior')) {
+            baseRunId = baseRunId.substring(0, baseRunId.length() - 6);
+          }
+
+          emit(ns + '|' + polId + '|' + colId + '||' + baseRunId);
+dest:
+  index: serverless_sub_attribution_run_lookup-1
+  aliases:
+    - alias: serverless_sub_attribution_run_lookup
+      move_on_creation: true
+  pipeline: 'logs-chargeback_serverless.lookup-{{ ingestPipelineName "lookup_sub_attribution_run" }}'
+frequency: 5m
+sync:
+  time:
+    field: cb_sync_ts
+    delay: 60s
+retention_policy:
+  time:
+    field: "@timestamp"
+    max_age: 365d
+pivot:
+  group_by:
+    "@timestamp":
+      date_histogram:
+        field: "@timestamp"
+        calendar_interval: 1d
+    project_id:
+      terms:
+        field: cb_project_id
+    datastream:
+      terms:
+        field: cb_datastream
+  aggregations:
+    latest_run:
+      terms:
+        field: cb_base_run_key
+        size: 1
+        order:
+          - max_ing: desc
+          - _key: desc
+      aggs:
+        max_ing:
+          max:
+            field: cb_ing_ms
+settings:
+  deduce_mappings: false
+  unattended: true
+  max_page_search_size: 500
+_meta:
+  managed: true
+  order: 10
+  run_as_kibana_system: false
+  fleet_transform_version: 0.3.0
