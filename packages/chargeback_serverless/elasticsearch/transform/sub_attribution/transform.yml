@@ -42,6 +42,36 @@ source:
       type: long
       script:
         source: |
+          String dpass = '';
+          for (String f : ['driver_pass.keyword', 'driver_pass']) {
+            try { if (doc.containsKey(f) && !doc[f].empty) { dpass = doc[f].value.toString().trim(); if (dpass != '') { break; } } } catch (Exception e) {}
+          }
+          if (dpass == '' && params._source?.get('driver_pass') != null) { dpass = params._source.get('driver_pass').toString().trim(); }
+          String runId = '';
+          for (String f : ['run_id.keyword', 'run_id']) {
+            try { if (doc.containsKey(f) && !doc[f].empty) { runId = doc[f].value.toString().trim(); if (runId != '') { break; } } } catch (Exception e) {}
+          }
+          if (runId == '' && params._source?.get('run_id') != null) { runId = params._source.get('run_id').toString().trim(); }
+          if ('storage'.equals(dpass) && runId.endsWith(':sto')) { runId = runId.substring(0, runId.length() - 4); }
+          else if ('storage_prior'.equals(dpass) && runId.endsWith(':prior')) { runId = runId.substring(0, runId.length() - 6); }
+          int lc = runId.lastIndexOf(':');
+          if (lc >= 0 && lc + 1 < runId.length()) {
+            String suf = runId.substring(lc + 1);
+            boolean allDigits = suf.length() >= 9 && suf.length() <= 16;
+            for (int i = 0; allDigits && i < suf.length(); i++) {
+              int ch = suf.charAt(i);
+              if (ch < 48 || ch > 57) { allDigits = false; }
+            }
+            if (allDigits) {
+              try {
+                long rv = Long.parseLong(suf);
+                if (rv > 0L) {
+                  emit(rv < 1000000000000L ? (rv * 1000L) : rv);
+                  return;
+                }
+              } catch (Exception e) {}
+            }
+          }
           long ingMs = 0L;
           for (String tf : ['event.ingested', 'event.created', '@timestamp']) {
             try {
