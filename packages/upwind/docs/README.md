@@ -486,9 +486,6 @@ An example event for `vulnerability_findings` looks as following:
             "info"
         ]
     },
-    "host": {
-        "name": "checkout-frontend"
-    },
     "input": {
         "type": "cel"
     },
@@ -512,9 +509,6 @@ An example event for `vulnerability_findings` looks as following:
     "related": {
         "hash": [
             "sha256:2222222222222222222222222222222222222222222222222222222222222222"
-        ],
-        "hosts": [
-            "checkout-frontend"
         ]
     },
     "resource": {
