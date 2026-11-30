@@ -64,11 +64,12 @@ processors:
   # RFC 3339, or an epoch in seconds, milliseconds or nanoseconds depending on
   # the Logpush job's timestamp format. Numeric values (including numeric
   # strings) are normalised to milliseconds so a single date processor handles
-  # every form. Empty and zero values are dropped.
+  # every form. Empty and zero values are dropped. The epoch values are also
+  # kept in nanoseconds so event.duration keeps sub-millisecond precision.
   - script:
       lang: painless
       tag: script_normalise_timestamps_to_milli
-      description: Normalises epoch timestamps (seconds/millis/nanos) to milliseconds and drops empty or zero values.
+      description: Normalises epoch timestamps (seconds/millis/nanos) to milliseconds, keeps a nanosecond copy, and drops empty or zero values.
       if: ctx.json != null
       source: |
         for (String key : params.fields) {
@@ -93,12 +94,21 @@ processors:
               ctx.json.remove(key);
               continue;
             }
+            long ns;
             if (t > (long)(1e18)) {
+              ns = t;
               t = t/(long)(1e6);
             } else if (t < (long)(1e10)) {
+              ns = t*(long)(1e9);
               t = t*(long)(1e3);
+            } else {
+              ns = t*(long)(1e6);
             }
             ctx.json.put(key, t);
+            if (ctx._temp == null) {
+              ctx._temp = new HashMap();
+            }
+            ctx._temp.put(key + '_nanos', ns);
           }
         }
       params:
@@ -164,9 +174,14 @@ processors:
       description: Sets event.duration in nanoseconds from event.start and event.end.
       if: ctx.event?.start != null && ctx.event?.end != null
       source: |
-        ZonedDateTime start = ZonedDateTime.parse(ctx.event.start);
-        ZonedDateTime end = ZonedDateTime.parse(ctx.event.end);
-        long duration = ChronoUnit.NANOS.between(start, end);
+        long duration;
+        if (ctx._temp?.EdgeStartTimestamp_nanos instanceof Number && ctx._temp?.EdgeEndTimestamp_nanos instanceof Number) {
+          duration = ctx._temp.EdgeEndTimestamp_nanos - ctx._temp.EdgeStartTimestamp_nanos;
+        } else {
+          ZonedDateTime start = ZonedDateTime.parse(ctx.event.start);
+          ZonedDateTime end = ZonedDateTime.parse(ctx.event.end);
+          duration = ChronoUnit.NANOS.between(start, end);
+        }
         if (duration >= 0) {
           ctx.event.duration = duration;
         }
