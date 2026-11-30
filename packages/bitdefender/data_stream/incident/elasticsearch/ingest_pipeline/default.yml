@@ -71,13 +71,18 @@ processors:
       allow_duplicates: false
       if: ctx.error?.message != null
 on_failure:
+  - remove:
+      field: _temp
+      ignore_missing: true
+      tag: remove_temp_on_pipeline_error
   - append:
       field: error.message
       tag: append_pipeline_error_message
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       field: event.kind
       tag: set_pipeline_error_to_event_kind

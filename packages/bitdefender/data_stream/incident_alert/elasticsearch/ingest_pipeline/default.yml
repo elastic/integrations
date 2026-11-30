@@ -66,6 +66,18 @@ processors:
         ctx.bitdefender.incident_alert.alert.date == null ||
         ctx.bitdefender.incident_alert.incident.incidentId == null
       message: The incident alert event is missing an alert ID, name, date, or parent incident ID.
+  - fingerprint:
+      fields:
+        - bitdefender.incident_alert.incident.incidentId
+        - bitdefender.incident_alert.alert.id
+        - bitdefender.incident_alert.incident.lastIncidentChange
+        - bitdefender.incident_alert.incident.status
+        - bitdefender.incident_alert.incident.mainAction
+        - bitdefender.incident_alert.incident.severityScore
+      target_field: _id
+      method: SHA-256
+      ignore_missing: true
+      tag: fingerprint_incident_alert_id
   - set:
       field: message
       tag: set_message
@@ -100,10 +112,11 @@ processors:
       field: observer.type
       tag: set_observer_type
       value: security_software
-  - set:
-      field: event.id
-      tag: set_event_id
-      copy_from: bitdefender.incident_alert.alert.id
+  - rename:
+      field: bitdefender.incident_alert.alert.id
+      target_field: event.id
+      ignore_missing: true
+      tag: rename_event_id
   - set:
       field: rule.name
       tag: set_rule_name
@@ -174,7 +187,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - date:
       field: bitdefender.incident_alert.alert.date
       target_field: event.created
@@ -188,7 +202,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
         - remove:
             field: bitdefender.incident_alert.alert.date
             tag: remove_invalid_alert_date
@@ -207,7 +222,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
         - remove:
             field: bitdefender.incident_alert.incident.created
             tag: remove_invalid_parent_incident_created
@@ -226,7 +242,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
         - remove:
             field: bitdefender.incident_alert.incident.lastUpdated
             tag: remove_invalid_parent_incident_last_updated
@@ -245,7 +262,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
         - remove:
             field: bitdefender.incident_alert.incident.lastProcessed
             tag: remove_invalid_parent_incident_last_processed
@@ -264,20 +282,23 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
         - remove:
             field: bitdefender.incident_alert.incident.lastIncidentChange
             tag: remove_invalid_parent_incident_last_change
             ignore_missing: true
-  - set:
-      field: event.action
-      tag: set_event_action
-      copy_from: bitdefender.incident_alert.incident.mainAction
+  - rename:
+      field: bitdefender.incident_alert.incident.mainAction
+      target_field: event.action
+      ignore_missing: true
+      tag: rename_event_action
       if: ctx.bitdefender.incident_alert.incident.mainAction != null
-  - set:
-      field: event.reference
-      tag: set_event_reference
-      copy_from: bitdefender.incident_alert.incident.incidentLink
+  - rename:
+      field: bitdefender.incident_alert.incident.incidentLink
+      target_field: event.reference
+      ignore_missing: true
+      tag: rename_event_reference
       if: ctx.bitdefender.incident_alert.incident.incidentLink != null
   - convert:
       field: bitdefender.incident_alert.incident.severityScore
@@ -293,7 +314,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
         - remove:
             field: bitdefender.incident_alert.incident.severityScore
             tag: remove_invalid_incident_severity_score
@@ -340,30 +362,35 @@ processors:
       field: _temp
       ignore_missing: true
       tag: remove_temporary_fields
-  - set:
-      field: organization.id
-      tag: set_organization_id
-      copy_from: bitdefender.incident_alert.incident.company.id
+  - rename:
+      field: bitdefender.incident_alert.incident.company.id
+      target_field: organization.id
+      ignore_missing: true
+      tag: rename_organization_id
       if: ctx.bitdefender.incident_alert.incident.company?.id != null
-  - set:
-      field: organization.name
-      tag: set_organization_name
-      copy_from: bitdefender.incident_alert.incident.company.name
+  - rename:
+      field: bitdefender.incident_alert.incident.company.name
+      target_field: organization.name
+      ignore_missing: true
+      tag: rename_organization_name
       if: ctx.bitdefender.incident_alert.incident.company?.name != null
-  - set:
-      field: host.id
-      tag: set_host_id
-      copy_from: bitdefender.incident_alert.incident.details.computerId
+  - rename:
+      field: bitdefender.incident_alert.incident.details.computerId
+      target_field: host.id
+      ignore_missing: true
+      tag: rename_host_id
       if: ctx.bitdefender.incident_alert.incident.details?.computerId != null
-  - set:
-      field: host.name
-      tag: set_host_name
-      copy_from: bitdefender.incident_alert.incident.details.computerName
+  - rename:
+      field: bitdefender.incident_alert.incident.details.computerName
+      target_field: host.name
+      ignore_missing: true
+      tag: rename_host_name
       if: ctx.bitdefender.incident_alert.incident.details?.computerName != null
-  - set:
-      field: host.hostname
-      tag: set_host_hostname
-      copy_from: bitdefender.incident_alert.incident.details.computerFqdn
+  - rename:
+      field: bitdefender.incident_alert.incident.details.computerFqdn
+      target_field: host.hostname
+      ignore_missing: true
+      tag: rename_host_hostname
       if: ctx.bitdefender.incident_alert.incident.details?.computerFqdn != null
   - append:
       field: host.ip
@@ -371,11 +398,6 @@ processors:
       value: '{{{bitdefender.incident_alert.incident.details.computerIp}}}'
       allow_duplicates: false
       if: ctx.bitdefender.incident_alert.incident.details?.computerIp != null
-  - set:
-      field: host.mac
-      tag: set_host_mac
-      copy_from: bitdefender.incident_alert.incident.details.computerMacAddresses
-      if: ctx.bitdefender.incident_alert.incident.details?.computerMacAddresses != null
   - script:
       lang: painless
       tag: map_alert_tactic
@@ -483,6 +505,27 @@ processors:
           if (!(candidate instanceof String) || !candidate.isEmpty()) {
             values.add(candidate);
           }
+        }
+        void addMacValue(def values, def candidate) {
+          if (candidate == null) {
+            return;
+          }
+          if (candidate instanceof Collection) {
+            for (def value : candidate) {
+              addMacValue(values, value);
+            }
+            return;
+          }
+          if (!(candidate instanceof String) || candidate.isEmpty()) {
+            return;
+          }
+          def mac = candidate.toUpperCase().replace(':', '-');
+          if (mac.length() == 12) {
+            mac = mac.substring(0, 2) + '-' + mac.substring(2, 4) + '-' +
+              mac.substring(4, 6) + '-' + mac.substring(6, 8) + '-' +
+              mac.substring(8, 10) + '-' + mac.substring(10, 12);
+          }
+          values.add(mac);
         }
         void addBasename(def values, def pathCandidate) {
           if (!(pathCandidate instanceof String) || pathCandidate.isEmpty()) {
@@ -614,7 +657,7 @@ processors:
             addValue(out.users, details.parentProcessUser);
           } else if (type == 'network') {
             addValue(out.client_ips, details.requesterIp);
-            addValue(out.client_macs, details.requesterMac);
+            addMacValue(out.client_macs, details.requesterMac);
             addValue(out.source_ips, details.rawConnectionSourceIp);
             if (details.rawConnectionSourceIp == null) {
               addValue(out.source_ips, details.requesterIp);
@@ -656,12 +699,19 @@ processors:
           'file_paths', 'file_names', 'file_sizes', 'file_extensions', 'md5', 'sha256',
           'process_pids', 'process_paths', 'process_names', 'process_commands',
           'parent_pids', 'parent_paths', 'parent_commands', 'users',
-          'client_ips', 'client_macs', 'source_ips', 'destination_ips',
+          'client_ips', 'client_macs', 'host_macs', 'source_ips', 'destination_ips',
           'source_ports', 'destination_ports', 'network_transports', 'network_protocols',
           'network_directions', 'destination_domains', 'urls',
           'registry_paths', 'registry_values', 'registry_data', 'registry_types'
         ]) {
           out[key] = new LinkedHashSet();
+        }
+
+        if (ctx.bitdefender != null &&
+            ctx.bitdefender.incident_alert instanceof Map &&
+            ctx.bitdefender.incident_alert.incident instanceof Map &&
+            ctx.bitdefender.incident_alert.incident.details instanceof Map) {
+          addMacValue(out.host_macs, ctx.bitdefender.incident_alert.incident.details.computerMacAddresses);
         }
 
         if (alert.resources instanceof List) {
@@ -741,6 +791,10 @@ processors:
           if (!out.client_ips.isEmpty()) ctx.client.ip = scalarOrList(out.client_ips);
           if (!out.client_macs.isEmpty()) ctx.client.mac = scalarOrList(out.client_macs);
         }
+        if (!out.host_macs.isEmpty()) {
+          ctx.host = ctx.host != null && ctx.host instanceof Map ? ctx.host : new HashMap();
+          ctx.host.mac = new ArrayList(out.host_macs);
+        }
         if (!out.network_transports.isEmpty() || !out.network_protocols.isEmpty() || !out.network_directions.isEmpty()) {
           ctx.network = ctx.network != null && ctx.network instanceof Map ? ctx.network : new HashMap();
           if (!out.network_transports.isEmpty()) ctx.network.transport = scalarOrList(out.network_transports);
@@ -783,7 +837,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - convert:
       field: _temp.process_pid
       target_field: process.pid
@@ -797,7 +852,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - convert:
       field: _temp.parent_pid
       target_field: process.parent.pid
@@ -811,7 +867,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - convert:
       field: _temp.source_port
       target_field: source.port
@@ -825,7 +882,8 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - convert:
       field: _temp.destination_port
       target_field: destination.port
@@ -839,23 +897,27 @@ processors:
             value: >-
               Processor '{{{ _ingest.on_failure_processor_type }}}'
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - remove:
       field: _temp
       ignore_missing: true
       tag: remove_resource_temp_fields
-  - fingerprint:
-      fields:
-        - bitdefender.incident_alert.incident.incidentId
-        - bitdefender.incident_alert.alert.id
-        - bitdefender.incident_alert.incident.lastIncidentChange
-        - bitdefender.incident_alert.incident.status
-        - bitdefender.incident_alert.incident.mainAction
-        - bitdefender.incident_alert.incident.severityScore
-      target_field: _id
-      method: SHA-256
+  - remove:
+      field:
+        - bitdefender.incident_alert.alert.name
+        - bitdefender.incident_alert.alert.date
+        - bitdefender.incident_alert.alert.detectedBy
+        - bitdefender.incident_alert.alert.sensors
+        - bitdefender.incident_alert.incident.company
+        - bitdefender.incident_alert.incident.details
       ignore_missing: true
-      tag: fingerprint_incident_alert_id
+      tag: remove_mapped_incident_alert_fields
+  - remove:
+      field: bitdefender.incident_alert.incident.severityScore
+      ignore_missing: true
+      if: ctx.event?.risk_score != null
+      tag: remove_mapped_alert_severity_score
   - append:
       field: tags
       tag: preserve_original_event_on_collector_error
@@ -875,7 +937,8 @@ on_failure:
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       field: event.kind
       tag: set_pipeline_error_to_event_kind

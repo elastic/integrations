@@ -42,7 +42,7 @@ program: |-
     ),
     "end": state.?cursor.window.end.orValue(string(now - duration(state.collection_delay))),
     "page": int(state.?cursor.page.orValue(1)),
-    "pages_count": int(state.?cursor.pages_count.orValue(1)),
+    "reverse": state.?cursor.reverse.orValue(false) == true,
     "pending": state.?cursor.pending.orValue([]),
   }.as(run,
     (size(run.pending) == 0 && timestamp(run.end) <= timestamp(run.start)) ?
@@ -228,17 +228,18 @@ program: |-
                         {
                           "window": {"start": run.start, "end": run.end},
                           "page": run.page,
-                          "pages_count": run.pages_count,
+                          "reverse": true,
                           "pending": tail(run.pending, 10),
                         }
-                      : (run.page < run.pages_count) ?
+                      : (run.page > 1) ?
                         {
                           "window": {"start": run.start, "end": run.end},
-                          "page": run.page + 1,
+                          "page": run.page - 1,
+                          "reverse": true,
                         }
                       :
                         {"bookmark": run.end},
-                      "want_more": size(tail(run.pending, 10)) != 0 || run.page < run.pages_count,
+                      "want_more": size(tail(run.pending, 10)) != 0 || run.page > 1,
                     }
                   :
                     result.items_opt.orValue([]).map(incident,
@@ -254,21 +255,28 @@ program: |-
                     ).filter(id, id != "").as(ids,
                       {
                         "events": [{"retry": true}],
-                        "cursor": (size(ids) != 0) ?
+                        "cursor": (!run.reverse && result.pages_count > 1) ?
+                          {
+                            "window": {"start": run.start, "end": run.end},
+                            "page": result.pages_count,
+                            "reverse": true,
+                          }
+                        : (size(ids) != 0) ?
                           {
                             "window": {"start": run.start, "end": run.end},
                             "page": run.page,
-                            "pages_count": result.pages_count,
+                            "reverse": true,
                             "pending": ids,
                           }
-                        : (run.page < result.pages_count) ?
+                        : (run.reverse && run.page > 1) ?
                           {
                             "window": {"start": run.start, "end": run.end},
-                            "page": run.page + 1,
+                            "page": run.page - 1,
+                            "reverse": true,
                           }
                         :
                           {"bookmark": run.end},
-                        "want_more": size(ids) != 0 || run.page < result.pages_count,
+                        "want_more": (!run.reverse && result.pages_count > 1) || size(ids) != 0 || (run.reverse && run.page > 1),
                       }
                     )
                 )
