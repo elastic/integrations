@@ -208,6 +208,10 @@ processors:
         String deploymentType = str(b.deployment_type);
         String cloud = str(ctx.cloud?.provider);
         String region = str(ctx.cloud?.region);
+        /* For Serverless SKUs default.yml takes the text after the first underscore as the region. For AI
+           inference SKUs that text is a model name (anthropic-claude-4-6-sonnet, elser-model-2), not a region. */
+        boolean modelSuffix = 'serverless'.equals(cloud) && region != null
+            && !(region.startsWith('aws-') || region.startsWith('gcp-') || region.startsWith('azure-'));
 
         /* Customer settings stamped by the agent. Missing or unknown values: direct, list price. */
         String channel = str(b.purchase_channel);
@@ -260,7 +264,7 @@ processors:
             sb.append(parts[i]);
           }
           base = sb.toString();
-        } else if ('serverless'.equals(cloud) && region != null && rest.endsWith('_' + region)) {
+        } else if ('serverless'.equals(cloud) && region != null && rest.endsWith('_' + region) && !rest.startsWith('global.') && !modelSuffix) {
           /* Serverless SKU = <product>.<service>_<region>: the region is in RegionId */
           base = rest.substring(0, rest.length() - region.length() - 1);
         }
@@ -316,7 +320,10 @@ processors:
         ctx.BilledCost = 'direct'.equals(channel) ? contracted : 0.0;
 
         /* Region and host provider */
-        if (region == null && ('global'.equals(cloud) || base.startsWith('global.'))) {
+        /* Global SKUs have no region. For a Serverless project, default.yml reads the text after the last
+           underscore as the region, which for global SKUs is a model name (for example
+           global.inference-chat-input_anthropic-claude-4-6-sonnet). That text stays in SkuId and SkuPriceId. */
+        if ('global'.equals(cloud) || base.startsWith('global.') || modelSuffix) {
           region = params.region_for_global_skus;
         }
         if (region != null) {
