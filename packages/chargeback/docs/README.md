@@ -25,7 +25,7 @@ Chargeback costs are presented based on a configured rate and unit, used to conv
 - Must be on Elasticsearch version **9.2.0+** due to the use of smart [ES|QL LOOKUP JOIN](https://www.elastic.co/docs/reference/query-languages/esql/esql-lookup-join) (conditional joins) in dashboard queries, running on an **Elastic Cloud Hosted (ECH) or self-managed** monitoring cluster.
 - Supports **Agentless** deployment mode (default, beta) for Elastic Cloud Hosted estates as well as traditional Fleet-managed **Elastic Agent** (**9.2.0+**) policies (required for self-managed / On-Premises or private-network clusters, or assets-only installations alongside existing billing and monitoring producers). Agentless execution uses Elastic Managed integration infrastructure: this functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 - **When to use Chargeback versus Chargeback Serverless:** Use **Chargeback** for ECH and On-Premises estates, including mixed Elastic Cloud organizations where you monitor **Serverless projects** alongside ECH or self-managed clusters from an ECH/self-managed monitoring cluster. For **Serverless-only** estates, or mixed estates where Chargeback itself is deployed onto a **Serverless project**, use the dedicated **Chargeback Serverless** integration instead.
-- Nodes that run transforms must have the `remote_cluster_client` role. The `cluster_datastream_contribution`, `cluster_deployment_contribution`, `cluster_tier_and_ds_contribution`, `cluster_tier_contribution`, and `usage_deployment_metadata` transforms include Cross-Cluster Search sources (`*:monitoring-indices*`) and do not start on nodes without that role, even when no remote clusters are configured.
+- Nodes that run transforms must have the `remote_cluster_client` role. The `cluster_datastream_contribution`, `cluster_deployment_contribution`, `cluster_tier_and_ds_contribution`, and `cluster_tier_contribution` transforms include Cross-Cluster Search sources (`*:monitoring-indices*`) and do not start on nodes without that role, even when no remote clusters are configured.
 
 **Self-contained data collection, On-Premises billing prerequisite, and legacy coexistence:**
 
@@ -336,7 +336,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
 
    Run the same range-filtered `_reindex` from `chargeback_lookup.dest_billing_realized_pool-1` to `chargeback_lookup.dest_billing_realized_pool-2` (filtering `@timestamp` earlier than your earliest retained raw billing timestamp) if raw billing retention is shorter than your lookup history.
 
-   If you are upgrading from **0.7.0** with raw history older than your ILM retention, merge the historical `0.7.0` enrichment fields (`ai_chargeable_units`, `synthetics_chargeable_units`, `synthetics_pings_units`, `synthetics_executions_units`, `group_first_seen`) from `chargeback_lookup.dest_billing_enrichment-1` into `chargeback_lookup.dest_billing_realized_pool-2` and the historical usage deployment labels (`deployment_name`, `deployment_group`) from `chargeback_lookup.dest_usage_deployment_metadata-1` into `chargeback_lookup.dest_cluster_deployment_contribution-2` by `composite_key` before deleting the `-1` indices:
+   If you are upgrading from **0.7.0** or **0.7.1** with raw history older than your ILM retention, merge the historical `0.7.x` enrichment fields (`ai_chargeable_units`, `synthetics_chargeable_units`, `synthetics_pings_units`, `synthetics_executions_units`, `group_first_seen`) from `chargeback_lookup.dest_billing_enrichment-1` into `chargeback_lookup.dest_billing_realized_pool-2` and the historical usage deployment labels (`deployment_name`, `deployment_group`) from `chargeback_lookup.dest_usage_deployment_metadata-1` into `chargeback_lookup.dest_cluster_deployment_contribution-2` by `composite_key` before deleting the `-1` indices:
 
    ```json
    PUT /_enrich/policy/cb-migrate-billing-enrichment
@@ -486,20 +486,20 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
 
    After verifying the merged and backfilled rows in `-2` (including any historical AI/Synthetics-only days that had no `0.7.0` data-tier realized-pool row), remove the temporary migration pipelines and enrich policies (`DELETE /_ingest/pipeline/cb-migrate-billing-enrichment`, `DELETE /_enrich/policy/cb-migrate-billing-enrichment`, `DELETE /_ingest/pipeline/cb-migrate-enrichment-only-rows`, `DELETE /_enrich/policy/cb-migrate-existing-realized-pool`, `DELETE /_ingest/pipeline/cb-migrate-usage-metadata`, `DELETE /_enrich/policy/cb-migrate-usage-metadata`).
 5. **Post-upgrade cleanup:** After verifying that `chargeback_lookup.chargeback_conf`, `chargeback_lookup.billing_realized_pool`, and `chargeback_lookup.cluster_deployment_contribution` point to their `-2` indices and contain your expected configuration and historical rows:
-   - **Stop and delete retired `0.7.0` transforms** (if upgrading from `0.7.0`; Fleet package upgrades do not automatically remove transforms omitted from newer package versions). First list the concrete `transforms[].id` values (the Delete Transform API requires a concrete transform ID rather than a wildcard):
+   - **Stop and delete retired `0.7.x` transforms** (if upgrading from `0.7.0` or `0.7.1`; Fleet package upgrades do not automatically remove transforms omitted from newer package versions). First list the concrete `transforms[].id` values (the Delete Transform API requires a concrete transform ID rather than a wildcard):
 
      ```json
-     GET /_transform/logs-chargeback.chargeback_currency_lookup-*-0.7.0,logs-chargeback.billing_enrichment-*-0.7.0,logs-chargeback.usage_deployment_metadata-*-0.7.0
+     GET /_transform/logs-chargeback.chargeback_currency_lookup-*-0.7.*,logs-chargeback.billing_enrichment-*-0.7.*,logs-chargeback.usage_deployment_metadata-*-0.7.*
      ```
 
-     Then stop and delete each returned `<transform_id>` individually (for example, `logs-chargeback.chargeback_currency_lookup-default-0.7.0`):
+     Then stop and delete each returned `<transform_id>` individually (for example, `logs-chargeback.chargeback_currency_lookup-default-0.7.1`):
 
      ```json
      POST /_transform/<transform_id>/_stop?force=true&wait_for_completion=true
      DELETE /_transform/<transform_id>
      ```
 
-   - **Delete the retired `-1` indices** (`chargeback_lookup.dest_chargeback_conf-1`, `chargeback_lookup.dest_billing_realized_pool-1`, `chargeback_lookup.dest_cluster_deployment_contribution-1`, and if upgrading from `0.7.0`, `chargeback_lookup.dest_chargeback_currency-1`, `chargeback_lookup.dest_billing_enrichment-1`, and `chargeback_lookup.dest_usage_deployment_metadata-1`) to reclaim cluster shards.
+   - **Delete the retired `-1` indices** (`chargeback_lookup.dest_chargeback_conf-1`, `chargeback_lookup.dest_billing_realized_pool-1`, `chargeback_lookup.dest_cluster_deployment_contribution-1`, and if upgrading from `0.7.x`, `chargeback_lookup.dest_chargeback_currency-1`, `chargeback_lookup.dest_billing_enrichment-1`, and `chargeback_lookup.dest_usage_deployment_metadata-1`) to reclaim cluster shards.
 
 ### Upgrading to 0.7.1
 
