@@ -321,8 +321,10 @@ processors:
         if (b.deployment_id != null) {
           ctx.ResourceId = str(b.deployment_id);
         }
+        /* default.yml copies the ID into deployment_name when the API returns no name. FOCUS: ResourceName is
+           null without a display name and must not duplicate ResourceId. */
         String resourceName = str(b.deployment_name);
-        if (resourceName != null && resourceName.length() > 0) {
+        if (resourceName != null && resourceName.length() > 0 && !resourceName.equals(str(b.deployment_id))) {
           ctx.ResourceName = resourceName;
         }
         if (deploymentType != null) {
