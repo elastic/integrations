@@ -46,6 +46,23 @@ processors:
         # List price of one ECU in the billing currency (nominal value)
         list_ecu_price: 1.0
         region_for_global_skus: global
+        # FOCUS 1.4 Unit Format (section 4.15) for ConsumedUnit and PricingUnit: billing API unit -> FOCUS unit.
+        # Looked up as returned, then in lower case. Units not listed get each word capitalised.
+        unit_names:
+          hour: Hours
+          minute: Minutes
+          day: Days
+          month: Months
+          gb: GB
+          ecu: ECU
+          execution: Executions
+          endpoint: Endpoints
+          region: Regions
+          test: Tests
+          integration hour: Integration-Hours
+          1000 api calls: 1000 Requests
+          1m token: 1000000 Tokens
+          1m tokens: 1000000 Tokens
         # Who invoices the customer, by purchase channel. For a marketplace purchase the
         # marketplace invoices: BilledCost is 0 here so that the charge is not counted twice
         # next to the cloud provider's own FOCUS data.
@@ -67,6 +84,18 @@ processors:
             service_name: Elastic Inference Service
             category: AI and Machine Learning
             subcategory: Natural Language Processing
+          - match: { sku_contains: workflow-execution }
+            service_name: Elastic Workflows
+            category: Integration
+            subcategory: Workflow Orchestration
+          - match: { sku_contains: agent-builder-execution }
+            service_name: Elastic Agent Builder
+            category: AI and Machine Learning
+            subcategory: AI Platforms
+          - match: { sku_contains: managed-integration }
+            service_name: Elastic Managed Integrations
+            category: Integration
+            subcategory: Other (Integration)
           - match: { type_prefix: data }
             service_name: Elastic Cloud Data Transfer
             category: Networking
@@ -150,6 +179,23 @@ processors:
             }
           }
           return sb.append('"').toString();
+        }
+        String focusUnit(String u, Map names) {
+          String t = u.trim();
+          if (names.containsKey(t)) {
+            return names.get(t).toString();
+          }
+          if (names.containsKey(t.toLowerCase())) {
+            return names.get(t.toLowerCase()).toString();
+          }
+          StringBuilder sb = new StringBuilder();
+          boolean start = true;
+          for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            sb.append(start ? Character.toUpperCase(c) : c);
+            start = c == (char) ' ' || c == (char) '-';
+          }
+          return sb.toString();
         }
 
         def b = ctx.ess?.billing;
@@ -249,9 +295,10 @@ processors:
           ctx.ConsumedQuantity = q;
           ctx.PricingQuantity = q;
         }
-        if (b.unit != null) {
-          ctx.ConsumedUnit = str(b.unit);
-          ctx.PricingUnit = str(b.unit);
+        if (b.unit != null && str(b.unit).trim().length() > 0) {
+          String unit = focusUnit(str(b.unit), params.unit_names);
+          ctx.ConsumedUnit = unit;
+          ctx.PricingUnit = unit;
         }
         if (b.rate?.value != null) {
           double price = ((Number) b.rate.value).doubleValue();

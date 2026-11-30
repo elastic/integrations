@@ -22,7 +22,7 @@ Usage is metered in [Elastic Consumption Units (ECUs)](https://www.elastic.co/do
 The Elasticsearch Service Billing integration collects the following data streams:
 
 * Your daily cost and usage in the `metrics-ess_billing.cost_and_usage` data stream, stored as FOCUS 1.4 Cost and Usage rows.
-* For customers with a yearly commitment with Elastic, your credit status in the `metrics-ess_billing.credit` data stream.
+* For customers with a yearly commitment with Elastic, your credit status in the `metrics-ess_billing.credits` data stream.
 
 By default, the last year of billing data is collected upon first execution of the integration. The data is then collected daily, and the integration automatically collects the latest data every day.
 
@@ -49,9 +49,13 @@ If you run on Elastic Cloud (Hosted or Serverless), this integration is availabl
 The `cost_and_usage` stream includes the following settings to populate FOCUS 1.4 billing and pricing columns:
 
 * **Purchase channel** (`purchase_channel`): How this organization buys Elastic Cloud (`direct`, `gcp_marketplace`, `aws_marketplace`, or `azure_marketplace`; default `direct`). For cloud marketplace purchases, the cloud provider issues the invoice, so `BilledCost` is `0` and `InvoiceIssuerName` is set to the cloud provider (`Google Cloud`, `Amazon Web Services`, or `Microsoft`). This avoids double-counting spend when combined with your cloud provider's own FOCUS dataset, while `ContractedCost`, `EffectiveCost`, and `PricingCurrencyEffectiveCost` continue to reflect your Elastic Cloud consumption.
-* **Contracted price of one ECU (USD)** (`contracted_ecu_rate`, advanced): Price of one Elastic Consumption Unit in your contract in USD (default `"1.0"` for list price; invalid values are treated as `1.0`). Used to calculate `ContractedUnitPrice`, `ContractedCost`, `EffectiveCost`, and (for direct purchases) `BilledCost`. `ListUnitPrice` and `ListCost` always use the `1.00` USD list price.
+* **Contracted price of one ECU (USD)** (`contracted_ecu_rate`, advanced): Price of one Elastic Consumption Unit in your contract in USD (default `"1.0"` for list price; values that are not a number greater than 0 and at most 10 are treated as `1.0`). Used to calculate `ContractedUnitPrice`, `ContractedCost`, `EffectiveCost`, and (for direct purchases) `BilledCost`. `ListUnitPrice` and `ListCost` always use the `1.00` USD list price.
 * **Billing account name** (`billing_account_name`, advanced): Display name of the Elastic Cloud organization for `BillingAccountName`. When empty, `BillingAccountId` (the organization ID) is used.
 * **Add deployment tags** (`add_tags`): Hosted deployments only; Serverless projects have no tags. When enabled, deployment tags are stored both as a FOCUS JSON object string in `Tags` and as `key:value` entries in `x_DeploymentTags` for filtering and Chargeback allocation.
+
+Costs are in US dollars: `BillingCurrency` is always `USD` in this version.
+
+**Known issue:** collecting the same period again (for example after the integration policy is re-created, which resets the collection cursor) can store a billing line item twice: when Elastic Cloud revised its ECU after it was first collected, or when the earlier copy is in an older backing index. See [#19549](https://github.com/elastic/integrations/issues/19549). A deduplicated view is planned for a later version.
 
 ## Upgrading from 1.x
 
@@ -79,7 +83,7 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 | `ess.billing.from` | `ChargePeriodStart`, `BillingPeriodStart`, `@timestamp` | `BillingPeriodStart` is the start of the calendar month |
 | `ess.billing.to` | `ChargePeriodEnd`, `BillingPeriodEnd` | Exclusive end timestamps |
 | `ess.billing.quantity.value` | `ConsumedQuantity`, `PricingQuantity` | Metered quantity |
-| `ess.billing.unit` | `ConsumedUnit`, `PricingUnit` | Unit of measure as returned by the billing API |
+| `ess.billing.unit` | `ConsumedUnit`, `PricingUnit` | Unit of measure in the FOCUS 1.4 unit format, for example `Hours`, `GB`, `1000000 Tokens` |
 | `ess.billing.rate.value` | `PricingCurrencyListUnitPrice`, `PricingCurrencyContractedUnitPrice`, `ListUnitPrice`, `ContractedUnitPrice` | `PricingCurrency*` in ECU; `ListUnitPrice` and `ContractedUnitPrice` in USD |
 | `ess.billing.total_ecu` | `PricingCurrencyEffectiveCost`, `ListCost`, `ContractedCost`, `EffectiveCost`, `BilledCost` | `PricingCurrencyEffectiveCost` in ECU; USD cost columns (`BilledCost: 0` for marketplace) |
 | `ess.billing.cloud.service.type` | `x_ServerlessServiceType` | Serverless SKUs only |
@@ -99,9 +103,9 @@ For Serverless projects, `ResourceType` reflects the project type (for example, 
 
 ![ESS Billing Dashboard](../img/ess_billing-billingdashboard.png)
 
-### `metrics-ess_billing.credit` data stream
+### `metrics-ess_billing.credits` data stream
 
-The `metrics-ess_billing.credit` data stream collects credit data from the Elastic Cloud Billing API. This is only available for customers with a direct yearly or multi-year contract with Elastic (not marketplace or monthly subscriptions). ECU credits apply to all Elastic Cloud usage in the organization, including Hosted, Serverless, and cloud connected services.
+The `metrics-ess_billing.credits` data stream collects credit data from the Elastic Cloud Billing API. This is only available for customers with a direct yearly or multi-year contract with Elastic (not marketplace or monthly subscriptions). ECU credits apply to all Elastic Cloud usage in the organization, including Hosted, Serverless, and cloud connected services.
 
 {{event "credits"}}
 
