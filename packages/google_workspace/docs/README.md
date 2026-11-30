@@ -2569,6 +2569,7 @@ An example event for `alert` looks as following:
 | google_workspace.alert.data.actor.email | Email of person who performed the action. | keyword |
 | google_workspace.alert.data.affected.user_emails | The list of emails which correspond to the users directly affected by the incident. | keyword |
 | google_workspace.alert.data.alert_details | alert details of google workspace alert. | keyword |
+| google_workspace.alert.data.alert_details_object | SystemDefinedAlertData alert details as a map of field name to value, so each detail can be searched by name. A single value is stored as a string, number, or boolean. Multiple values are stored as an array. | flattened |
 | google_workspace.alert.data.appeal_window | appeal window of alert. | keyword |
 | google_workspace.alert.data.attachment.data.csv.data_rows.entries | The data entries in a CSV file row, as a string array rather than a single comma-separated string. | keyword |
 | google_workspace.alert.data.attachment.data.csv.headers | The list of headers for data columns in a CSV file. | keyword |
