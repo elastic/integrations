@@ -31,6 +31,7 @@ The integration processes these event types:
 | `api_refusal` | Content safety refusal from the model. | `api` |
 | `api_retries_exhausted` | API call gave up after retries. | `api` |
 | `user_prompt` | User prompt submission (length, optionally text). | |
+| `assistant_response` | Model response text. | |
 | `auth` | Authentication event. | `authentication` |
 | `permission_mode_changed` | Session permission mode change. | `configuration` |
 | `mcp_server_connection` | MCP server connection state change. | `network` |
@@ -45,6 +46,10 @@ The integration processes these event types:
 
 - An Elastic deployment running version 9.4.0 or later.
 - Claude Cowork with telemetry configured to send to your Elastic deployment.
+
+Cowork content is controlled by the managed device key `otlpContentCapture`, not by the Claude Code `OTEL_LOG_*` variables. Include `userPrompts` to fill `gen_ai.input.messages` from `user_prompt`, `assistantResponses` to fill `gen_ai.output.messages` from `assistant_response` (responses are also sent when `userPrompts` is listed), and `toolDetails` to send `tool_input` and `tool_parameters`. `gen_ai.tool.call.arguments` is copied from `tool_input`. When the key is unset, current Claude Desktop sends metadata only and those fields stay empty.
+
+On `api_request`, `gen_ai.operation.name` is `chat`. The internal source stays in `claude_cowork.events.query_source`. `tool_result` events set `gen_ai.operation.name` to `execute_tool`. Cache token counts stay on `claude_cowork.events.cache_read_tokens` and `claude_cowork.events.cache_creation_tokens`. Those counts are not ECS fields.
 
 ## How do I deploy this integration?
 
