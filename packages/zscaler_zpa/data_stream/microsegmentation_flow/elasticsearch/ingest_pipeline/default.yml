@@ -81,7 +81,9 @@ processors:
             if (i > 0 && Character.isUpperCase(c)) {
               char prev = s.charAt(i - 1);
               boolean nextLower = i + 1 < n && Character.isLowerCase(s.charAt(i + 1));
-              if (Character.isLowerCase(prev) || Character.isDigit(prev) || (Character.isUpperCase(prev) && nextLower)) {
+              // An acronym followed by one lowercase letter and a digit stays one word: IPv4 -> ipv4.
+              boolean versionSuffix = nextLower && i + 2 < n && Character.isDigit(s.charAt(i + 2));
+              if (Character.isLowerCase(prev) || Character.isDigit(prev) || (Character.isUpperCase(prev) && nextLower && !versionSuffix)) {
                 b.append('_');
               }
             }
@@ -365,8 +367,11 @@ processors:
       description: Keeps the remaining keys, which all have snake_case names now.
       if: ctx.json instanceof Map && !ctx.json.isEmpty()
   - remove:
-      tag: remove_conf
-      field: _conf
+      tag: remove_conf_and_empty_json
+      description: Removes _conf, and json if the rename above skipped it because it was empty.
+      field:
+        - _conf
+        - json
       ignore_missing: true
   - append:
       tag: append_preserve_original_event_on_error

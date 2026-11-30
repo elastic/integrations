@@ -1,0 +1,274 @@
+---
+description: Pipeline for Zscaler Private Cloud Controller Metrics.
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '8.11.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      tag: json_event_original_to_json
+      field: event.original
+      target_field: json
+  - fail:
+      tag: fail_json_not_object
+      message: 'expected event.original to be a JSON object'
+      if: '!(ctx.json instanceof Map)'
+  - script:
+      tag: script_check_template
+      description: In strict mode, reports records that don't match the expected log template.
+      lang: painless
+      if: ctx._conf?.strict_fields == true
+      params:
+        expect:
+          version: v1
+          sourcetype: zscaler_zpa.private_cloud_controller_metrics
+      source: |-
+        List msgs = new ArrayList();
+        def version = ctx.json.version;
+        def sourcetype = ctx.json.sourcetype;
+        if (version == null) {
+          msgs.add("template version missing: expected " + params.expect.version);
+        } else if (version != params.expect.version) {
+          msgs.add("template version mismatch: " + version + " is not expected version " + params.expect.version);
+        }
+        if (sourcetype == null) {
+          msgs.add("sourcetype missing: expected " + params.expect.sourcetype);
+        } else if (sourcetype != params.expect.sourcetype) {
+          msgs.add("sourcetype mismatch: " + sourcetype + " is not expected sourcetype " + params.expect.sourcetype);
+        }
+        if (!msgs.isEmpty()) {
+          ctx.error = ctx.error ?: [:];
+          ctx.error.message = ctx.error.message ?: [];
+          if (!(ctx.error.message instanceof List)) {
+            ctx.error.message = new ArrayList([ctx.error.message]);
+          }
+          ctx.error.message.addAll(msgs);
+        }
+  - remove:
+      tag: remove_json_template_keys
+      description: Removes the log template keys after the strict check. They are not kept as vendored fields; event.original still has them.
+      field:
+        - json.version
+        - json.sourcetype
+      ignore_missing: true
+  - script:
+      tag: script_drop_empty_and_snake_case_json_keys
+      description: >-
+        Drops null, empty string, empty array and empty object values from the top level of the parsed record,
+        and converts the remaining keys to snake_case. The record is flat, so this is the only empty-value
+        handling the pipeline needs. If two keys have the same snake_case name, the first in sorted order
+        is kept and the other is dropped and reported (the parsed record has no key order).
+      lang: painless
+      source: |-
+        String snakeCase(String s) {
+          StringBuilder b = new StringBuilder();
+          int n = s.length();
+          for (int i = 0; i < n; i++) {
+            char c = s.charAt(i);
+            if (i > 0 && Character.isUpperCase(c)) {
+              char prev = s.charAt(i - 1);
+              boolean nextLower = i + 1 < n && Character.isLowerCase(s.charAt(i + 1));
+              // An acronym followed by one lowercase letter and a digit stays one word: IPv4 -> ipv4.
+              boolean versionSuffix = nextLower && i + 2 < n && Character.isDigit(s.charAt(i + 2));
+              if (Character.isLowerCase(prev) || Character.isDigit(prev) || (Character.isUpperCase(prev) && nextLower && !versionSuffix)) {
+                b.append('_');
+              }
+            }
+            b.append(Character.toLowerCase(c));
+          }
+          return b.toString();
+        }
+        Map out = new LinkedHashMap();
+        Map from = new HashMap();
+        List msgs = new ArrayList();
+        List keys = new ArrayList(ctx.json.keySet());
+        Collections.sort(keys);
+        for (String k : keys) {
+          def v = ctx.json.get(k);
+          if (v == null || v == '' || (v instanceof List && ((List) v).isEmpty()) || (v instanceof Map && ((Map) v).isEmpty())) {
+            continue;
+          }
+          String sk = snakeCase(k);
+          if (out.containsKey(sk)) {
+            msgs.add("dropped key '" + k + "' because its snake_case name '" + sk + "' is already used by key '" + from.get(sk) + "'");
+            continue;
+          }
+          out.put(sk, v);
+          from.put(sk, k);
+        }
+        ctx.json = out;
+        if (!msgs.isEmpty()) {
+          ctx.error = ctx.error ?: [:];
+          ctx.error.message = ctx.error.message ?: [];
+          if (!(ctx.error.message instanceof List)) {
+            ctx.error.message = new ArrayList([ctx.error.message]);
+          }
+          ctx.error.message.addAll(msgs);
+        }
+  - date:
+      tag: date_json_log_timestamp_to_timestamp
+      field: json.log_timestamp
+      target_field: '@timestamp'
+      formats:
+        - E MMM dd HH:mm:ss yyyy
+        - E MMM  d HH:mm:ss yyyy
+        - E MMM d HH:mm:ss yyyy
+      if: ctx.json.log_timestamp != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_log_timestamp_to_timestamp
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      tag: set_observer_vendor
+      field: observer.vendor
+      value: Zscaler
+  - set:
+      tag: set_observer_product
+      field: observer.product
+      value: Private Cloud Controller
+  - rename:
+      tag: rename_json_private_cloud_controller_to_observer_name
+      field: json.private_cloud_controller
+      target_field: observer.name
+      ignore_missing: true
+  - convert:
+      tag: convert_json_cpu_utilization_to_long
+      field: json.cpu_utilization
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_system_memory_utilization_to_long
+      field: json.system_memory_utilization
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_process_memory_utilization_to_long
+      field: json.process_memory_utilization
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_used_tcp_ports_ipv4_to_long
+      field: json.used_tcp_ports_ipv4
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_used_udp_ports_ipv4_to_long
+      field: json.used_udp_ports_ipv4
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_used_tcp_ports_ipv6_to_long
+      field: json.used_tcp_ports_ipv6
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_used_udp_ports_ipv6_to_long
+      field: json.used_udp_ports_ipv6
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_available_ports_to_long
+      field: json.available_ports
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_system_maximum_file_descriptors_to_long
+      field: json.system_maximum_file_descriptors
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_system_used_file_descriptors_to_long
+      field: json.system_used_file_descriptors
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_process_maximum_file_descriptors_to_long
+      field: json.process_maximum_file_descriptors
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_process_used_file_descriptors_to_long
+      field: json.process_used_file_descriptors
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_json_available_disk_bytes_to_long
+      field: json.available_disk_bytes
+      type: long
+      ignore_missing: true
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: metric
+  - set:
+      tag: set_event_category
+      field: event.category
+      value: [host]
+  - set:
+      tag: set_event_type
+      field: event.type
+      value: [info]
+  - remove:
+      tag: remove_json_fields_mapped_to_ecs
+      description: Removes the json keys whose values were written to ECS fields only, so they are not kept as vendored fields.
+      field:
+        - json.log_timestamp
+      ignore_missing: true
+  - rename:
+      tag: rename_json_to_zscaler_zpa_private_cloud_controller_metrics
+      field: json
+      target_field: zscaler_zpa.private_cloud_controller_metrics
+      description: Keeps the remaining keys, which all have snake_case names now.
+      if: ctx.json instanceof Map && !ctx.json.isEmpty()
+  - remove:
+      tag: remove_conf_and_empty_json
+      description: Removes _conf, and json if the rename above skipped it because it was empty.
+      field:
+        - _conf
+        - json
+      ignore_missing: true
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message_on_failure
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_failure
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+  - remove:
+      tag: remove_json_and_conf_on_failure
+      description: Remove undefined fields to avoid dynamic mappings.
+      field:
+        - json
+        - _conf
+      ignore_missing: true

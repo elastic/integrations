@@ -1,7 +1,7 @@
 # Zscaler ZPA
 
-This integration is for Zscaler Private Access logs. It can be used
-to receive logs sent by LSS Log Receiver on respective TCP ports.
+This integration is for Zscaler Private Access logs and metrics. It can be used
+to receive logs and metrics sent by LSS Log Receiver on respective TCP ports.
 
 The log message is expected to be in JSON format. The data is mapped to
 ECS fields where applicable and the remaining fields are written under
@@ -191,6 +191,60 @@ Sample Response:
 
 **Note: Private Cloud Controller Status logs are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9023.**
 
+### App Connector Metrics
+
+Default port: _9024_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-app-connector-metrics-log-fields
+
+Zscaler App Connector Metrics response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","LogTimestamp":%j{LogTimestamp:time},"Connector":%j{Connector},"CPUUtilization":%j{CPUUtilization},"SystemMemoryUtilization":%j{SystemMemoryUtilization},"ProcessMemoryUtilization":%j{ProcessMemoryUtilization},"AppCount":%j{AppCount},"ServiceCount":%j{ServiceCount},"TargetCount":%j{TargetCount},"AliveTargetCount":%j{AliveTargetCount},"ActiveConnectionsToPublicSE":%j{ActiveConnectionsToPublicSE},"DisconnectedConnectionsToPublicSE":%j{DisconnectedConnectionsToPublicSE},"ActiveConnectionsToPrivateSE":%j{ActiveConnectionsToPrivateSE},"DisconnectedConnectionsToPrivateSE":%j{DisconnectedConnectionsToPrivateSE},"TransmittedBytesToPublicSE":%j{TransmittedBytesToPublicSE},"ReceivedBytesFromPublicSE":%j{ReceivedBytesFromPublicSE},"TransmittedBytesToPrivateSE":%j{TransmittedBytesToPrivateSE},"ReceivedBytesFromPrivateSE":%j{ReceivedBytesFromPrivateSE},"AppConnectionsCreated":%j{AppConnectionsCreated},"AppConnectionsCleared":%j{AppConnectionsCleared},"AppConnectionsActive":%j{AppConnectionsActive},"UsedTCPPortsIPv4":%j{UsedTCPPortsIPv4},"UsedUDPPortsIPv4":%j{UsedUDPPortsIPv4},"UsedTCPPortsIPv6":%j{UsedTCPPortsIPv6},"UsedUDPPortsIPv6":%j{UsedUDPPortsIPv6},"AvailablePorts":%j{AvailablePorts},"SystemMaximumFileDescriptors":%j{SystemMaximumFileDescriptors},"SystemUsedFileDescriptors":%j{SystemUsedFileDescriptors},"ProcessMaximumFileDescriptors":%j{ProcessMaximumFileDescriptors},"ProcessUsedFileDescriptors":%j{ProcessUsedFileDescriptors},"AvailableDiskBytes":%j{AvailableDiskBytes},"MicroTenantID": %j{MicroTenantID}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","LogTimestamp":"Thu Oct  7 10:40:00 2021","Connector":"Example Connector-1700000000001","CPUUtilization":"1","SystemMemoryUtilization":"9","ProcessMemoryUtilization":"4","AppCount":"129","ServiceCount":"67","TargetCount":"67","AliveTargetCount":"62","ActiveConnectionsToPublicSE":"1","DisconnectedConnectionsToPublicSE":"0","ActiveConnectionsToPrivateSE":"0","DisconnectedConnectionsToPrivateSE":"0","TransmittedBytesToPublicSE":"121350","ReceivedBytesFromPublicSE":"27150","TransmittedBytesToPrivateSE":"0","ReceivedBytesFromPrivateSE":"0","AppConnectionsCreated":"300","AppConnectionsCleared":"300","AppConnectionsActive":"0","UsedTCPPortsIPv4":"11","UsedUDPPortsIPv4":"4","UsedTCPPortsIPv6":"1","UsedUDPPortsIPv6":"5","AvailablePorts":"28232","SystemMaximumFileDescriptors":"960344","SystemUsedFileDescriptors":"1280","ProcessMaximumFileDescriptors":"512000","ProcessUsedFileDescriptors":"152","AvailableDiskBytes":"261886394368","MicroTenantID": "216172782113784200"}
+```
+
+**Note: This data stream is enabled by default, so upgrading adds a listener on port 9024.**
+
+### Private Service Edge Metrics
+
+Default port: _9025_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-private-service-edge-metrics-log-fields
+
+Zscaler Private Service Edge Metrics response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","LogTimestamp":%j{LogTimestamp:time},"PrivateSE":%j{PrivateSE},"CPUUtilization":%j{CPUUtilization},"SystemMemoryUtilization":%j{SystemMemoryUtilization},"ProcessMemoryUtilization":%j{ProcessMemoryUtilization},"UsedTCPPortsIPv4":%j{UsedTCPPortsIPv4},"UsedUDPPortsIPv4":%j{UsedUDPPortsIPv4},"UsedTCPPortsIPv6":%j{UsedTCPPortsIPv6},"UsedUDPPortsIPv6":%j{UsedUDPPortsIPv6},"AvailablePorts":%j{AvailablePorts},"SystemMaximumFileDescriptors":%j{SystemMaximumFileDescriptors},"SystemUsedFileDescriptors":%j{SystemUsedFileDescriptors},"ProcessMaximumFileDescriptors":%j{ProcessMaximumFileDescriptors},"ProcessUsedFileDescriptors":%j{ProcessUsedFileDescriptors},"AvailableDiskBytes":%j{AvailableDiskBytes},"MicroTenantID":%j{MicroTenantID}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","LogTimestamp":"Fri May  6 11:40:00 2022","PrivateSE":"Example PSE-1700000000001","CPUUtilization":"1","SystemMemoryUtilization":"9","ProcessMemoryUtilization":"4","UsedTCPPortsIPv4":"1","UsedUDPPortsIPv4":"4","UsedTCPPortsIPv6":"1","UsedUDPPortsIPv6":"5","AvailablePorts":"28223","SystemMaximumFileDescriptors":"960344","SystemUsedFileDescriptors":"1211","ProcessMaximumFileDescriptors":"421000","ProcessUsedFileDescriptors":"122","AvailableDiskBytes":"261886394368","MicroTenantID":"216172782113784200"}
+```
+
+**Note: Private Service Edge Metrics records are only produced for Private Service Edges deployed in your environment. This data stream is enabled by default, so upgrading adds a listener on port 9025.**
+
+### Private Cloud Controller Metrics
+
+Default port: _9026_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-private-cloud-controller-metrics-log-fields
+
+Zscaler Private Cloud Controller Metrics response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","LogTimestamp":%j{LogTimestamp:time},"PrivateCloudController":%j{SiteController},"CPUUtilization":%j{CPUUtilization},"SystemMemoryUtilization":%j{SystemMemoryUtilization},"ProcessMemoryUtilization":%j{ProcessMemoryUtilization},"UsedTCPPortsIPv4":%j{UsedTCPPortsIPv4},"UsedUDPPortsIPv4":%j{UsedUDPPortsIPv4},"UsedTCPPortsIPv6":%j{UsedTCPPortsIPv6},"UsedUDPPortsIPv6":%j{UsedUDPPortsIPv6},"AvailablePorts":%j{AvailablePorts},"SystemMaximumFileDescriptors":%j{SystemMaximumFileDescriptors},"SystemUsedFileDescriptors":%j{SystemUsedFileDescriptors},"ProcessMaximumFileDescriptors":%j{ProcessMaximumFileDescriptors},"ProcessUsedFileDescriptors":%j{ProcessUsedFileDescriptors},"AvailableDiskBytes":%j{AvailableDiskBytes}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","LogTimestamp":"Wed Aug 21 17:25:00 2024","PrivateCloudController":"Example PCC-1","CPUUtilization":"1","SystemMemoryUtilization":"3","ProcessMemoryUtilization":"1","UsedTCPPortsIPv4":"34","UsedUDPPortsIPv4":"4","UsedTCPPortsIPv6":"5","UsedUDPPortsIPv6":"5","AvailablePorts":"28232","SystemMaximumFileDescriptors":"6492083","SystemUsedFileDescriptors":"3008","ProcessMaximumFileDescriptors":"102400","ProcessUsedFileDescriptors":"374","AvailableDiskBytes":"200186118144"}
+```
+
+**Note: Private Cloud Controller Metrics records are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9026.**
+
 ## Fields and Sample Event
 
 ### App Connector Status Logs
@@ -246,3 +300,21 @@ Sample Response:
 {{fields "private_cloud_controller_status"}}
 
 {{event "private_cloud_controller_status"}}
+
+### App Connector Metrics
+
+{{fields "app_connector_metrics"}}
+
+{{event "app_connector_metrics"}}
+
+### Private Service Edge Metrics
+
+{{fields "private_service_edge_metrics"}}
+
+{{event "private_service_edge_metrics"}}
+
+### Private Cloud Controller Metrics
+
+{{fields "private_cloud_controller_metrics"}}
+
+{{event "private_cloud_controller_metrics"}}
