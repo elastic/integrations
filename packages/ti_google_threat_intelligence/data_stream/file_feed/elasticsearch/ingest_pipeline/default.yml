@@ -2874,6 +2874,62 @@ processors:
           value: '{{{_ingest._value.id}}}'
           allow_duplicates: false
   - foreach:
+      field: gti.file_feed.relationships.itw_ips.data
+      tag: foreach_relationships_itw_ips_data_id
+      if: ctx.gti?.file_feed?.relationships?.itw_ips?.data instanceof List
+      processor:
+        convert:
+          field: _ingest._value.id
+          tag: convert_relationships_itw_ips_data_id_to_ip
+          type: ip
+          ignore_missing: true
+          on_failure:
+            - remove:
+                field:
+                  - _ingest._value.id
+                ignore_missing: true
+            - append:
+                field: error.message
+                value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - foreach:
+      field: gti.file_feed.relationships.itw_ips.data
+      tag: foreach_relationships_itw_ips_data_id
+      if: ctx.gti?.file_feed?.relationships?.itw_ips?.data instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_relationships_itw_ips_data_id_into_related_ip
+          value: '{{{_ingest._value.id}}}'
+          allow_duplicates: false
+  - foreach:
+      field: gti.file_feed.relationships.memory_pattern_ips.data
+      tag: foreach_relationships_memory_pattern_ips_data_id
+      if: ctx.gti?.file_feed?.relationships?.memory_pattern_ips?.data instanceof List
+      processor:
+        convert:
+          field: _ingest._value.id
+          tag: convert_relationships_memory_pattern_ips_data_id_to_ip
+          type: ip
+          ignore_missing: true
+          on_failure:
+            - remove:
+                field:
+                  - _ingest._value.id
+                ignore_missing: true
+            - append:
+                field: error.message
+                value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - foreach:
+      field: gti.file_feed.relationships.memory_pattern_ips.data
+      tag: foreach_relationships_memory_pattern_ips_data_id
+      if: ctx.gti?.file_feed?.relationships?.memory_pattern_ips?.data instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_relationships_memory_pattern_ips_data_id_into_related_ip
+          value: '{{{_ingest._value.id}}}'
+          allow_duplicates: false
+  - foreach:
       field: gti.file_feed.relationships.embedded_domains.data
       tag: foreach_relationships_embedded_domains_data_id
       if: ctx.gti?.file_feed?.relationships?.embedded_domains?.data instanceof List
