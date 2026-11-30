@@ -106,10 +106,17 @@
                             "type": "dashboardLink"
                         },
                         {
+                            "destinationRefName": "link_5bd0ed91-fb74-5bfc-b0f8-80964b4ab5bc_dashboard",
+                            "id": "5bd0ed91-fb74-5bfc-b0f8-80964b4ab5bc",
+                            "label": "FOCUS cost overview",
+                            "order": 2,
+                            "type": "dashboardLink"
+                        },
+                        {
                             "destination": "https://cloud.elastic.co",
                             "id": "c10197c7-0ff6-49ce-81a7-7e140c18d430",
                             "label": "☁️ Elastic Cloud",
-                            "order": 2,
+                            "order": 3,
                             "type": "externalLink"
                         }
                     ]
@@ -281,7 +288,7 @@
                                             ],
                                             "index": "526a9afe6163dadf5ade822595b5568e52d3b7d4ff831b30e1b2031e42b6677e",
                                             "query": {
-                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  total_ECUs_period = SUM(PricingCurrencyEffectiveCost),\n  count_days_period = COUNT_DISTINCT(DATE_TRUNC(1 day, @timestamp))\n| EVAL recent_run_rate = total_ECUs_period / count_days_period\n| KEEP recent_run_rate"
+                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  total_ECUs_period = SUM(PricingCurrencyEffectiveCost),\n  count_days_period = COUNT_DISTINCT(DATE_TRUNC(1 day, @timestamp))\n| EVAL recent_run_rate = total_ECUs_period / count_days_period\n| KEEP recent_run_rate"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -291,7 +298,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  total_ECUs_period = SUM(PricingCurrencyEffectiveCost),\n  count_days_period = COUNT_DISTINCT(DATE_TRUNC(1 day, @timestamp))\n| EVAL recent_run_rate = total_ECUs_period / count_days_period\n| KEEP recent_run_rate"
+                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  total_ECUs_period = SUM(PricingCurrencyEffectiveCost),\n  count_days_period = COUNT_DISTINCT(DATE_TRUNC(1 day, @timestamp))\n| EVAL recent_run_rate = total_ECUs_period / count_days_period\n| KEEP recent_run_rate"
                             },
                             "visualization": {
                                 "icon": "temperature",
@@ -313,7 +320,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  total_ECUs_period = SUM(PricingCurrencyEffectiveCost),\n  count_days_period = COUNT_DISTINCT(DATE_TRUNC(1 day, @timestamp))\n| EVAL recent_run_rate = total_ECUs_period / count_days_period\n| KEEP recent_run_rate"
+                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  total_ECUs_period = SUM(PricingCurrencyEffectiveCost),\n  count_days_period = COUNT_DISTINCT(DATE_TRUNC(1 day, @timestamp))\n| EVAL recent_run_rate = total_ECUs_period / count_days_period\n| KEEP recent_run_rate"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -384,7 +391,7 @@
                                             ],
                                             "index": "526a9afe6163dadf5ade822595b5568e52d3b7d4ff831b30e1b2031e42b6677e",
                                             "query": {
-                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId)"
+                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId)"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -394,7 +401,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId)"
+                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId)"
                             },
                             "visualization": {
                                 "icon": "globe",
@@ -416,7 +423,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId)"
+                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId)"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -510,7 +517,7 @@
                                             ],
                                             "index": "526a9afe6163dadf5ade822595b5568e52d3b7d4ff831b30e1b2031e42b6677e",
                                             "query": {
-                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  ml_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*ml*\""
+                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  ml_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*ml*\""
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -520,7 +527,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  ml_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*ml*\""
+                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  ml_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*ml*\""
                             },
                             "visualization": {
                                 "color": "#EE72A6",
@@ -545,7 +552,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  ml_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*ml*\""
+                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  ml_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*ml*\""
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -650,7 +657,7 @@
                                             ],
                                             "index": "526a9afe6163dadf5ade822595b5568e52d3b7d4ff831b30e1b2031e42b6677e",
                                             "query": {
-                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  frozen_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*frozen*\""
+                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  frozen_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*frozen*\""
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -660,7 +667,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  frozen_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*frozen*\""
+                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  frozen_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*frozen*\""
                             },
                             "visualization": {
                                 "color": "#16C5C0",
@@ -685,7 +692,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp >= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  frozen_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*frozen*\""
+                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| WHERE @timestamp \u003e= ?_tend - 7 days\n| STATS\n  dep_count = COUNT_DISTINCT(ResourceId),\n  frozen_enabled = COUNT_DISTINCT(ResourceId) WHERE SkuPriceId LIKE \"*frozen*\""
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -3990,7 +3997,7 @@
         "title": "[Metrics ESS Billing] Billing dashboard"
     },
     "coreMigrationVersion": "8.8.0",
-    "created_at": "2026-03-12T21:40:54.021Z",
+    "created_at": "2026-11-30T05:49:50.160Z",
     "id": "ess_billing-billingdashboard",
     "references": [
         {
@@ -4082,6 +4089,11 @@
             "id": "metrics-*",
             "name": "6c1840ba-460b-4882-8dd5-92aeb27c33a9:indexpattern-datasource-layer-d4458216-7d1d-4314-aeca-e47939db8a25",
             "type": "index-pattern"
+        },
+        {
+            "id": "ess_billing-focus-overview",
+            "name": "2b4e81ec-acbf-4261-a518-6355b8ad9507:link_5bd0ed91-fb74-5bfc-b0f8-80964b4ab5bc_dashboard",
+            "type": "dashboard"
         }
     ],
     "type": "dashboard",
