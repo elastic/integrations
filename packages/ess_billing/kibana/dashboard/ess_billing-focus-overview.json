@@ -1826,7 +1826,7 @@
                                             ],
                                             "index": "526a9afe6163dadf5ade822595b5568e52d3b7d4ff831b30e1b2031e42b6677e",
                                             "query": {
-                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL resource = COALESCE(ResourceName, CONCAT(ResourceId, \" (no name)\"))\n| STATS cost = SUM(EffectiveCost), ecu = SUM(PricingCurrencyEffectiveCost), services = COUNT_DISTINCT(ServiceName) BY resource, ResourceType\n| SORT cost DESC\n| LIMIT 20\n| KEEP resource, ResourceType, services, ecu, cost"
+                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL resource = COALESCE(ResourceName, CONCAT(ResourceId, \" (no name)\"), \"Organization-level\")\n| STATS cost = SUM(EffectiveCost), ecu = SUM(PricingCurrencyEffectiveCost), services = COUNT_DISTINCT(ServiceName) BY resource, ResourceType\n| SORT cost DESC\n| LIMIT 20\n| KEEP resource, ResourceType, services, ecu, cost"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -1836,19 +1836,21 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL resource = COALESCE(ResourceName, CONCAT(ResourceId, \" (no name)\"))\n| STATS cost = SUM(EffectiveCost), ecu = SUM(PricingCurrencyEffectiveCost), services = COUNT_DISTINCT(ServiceName) BY resource, ResourceType\n| SORT cost DESC\n| LIMIT 20\n| KEEP resource, ResourceType, services, ecu, cost"
+                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL resource = COALESCE(ResourceName, CONCAT(ResourceId, \" (no name)\"), \"Organization-level\")\n| STATS cost = SUM(EffectiveCost), ecu = SUM(PricingCurrencyEffectiveCost), services = COUNT_DISTINCT(ServiceName) BY resource, ResourceType\n| SORT cost DESC\n| LIMIT 20\n| KEEP resource, ResourceType, services, ecu, cost"
                             },
                             "visualization": {
                                 "columns": [
                                     {
                                         "columnId": "resource",
                                         "isMetric": false,
-                                        "isTransposed": false
+                                        "isTransposed": false,
+                                        "width": 200
                                     },
                                     {
                                         "columnId": "ResourceType",
                                         "isMetric": false,
-                                        "isTransposed": false
+                                        "isTransposed": false,
+                                        "width": 110
                                     },
                                     {
                                         "columnId": "services",
@@ -1882,7 +1884,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL resource = COALESCE(ResourceName, CONCAT(ResourceId, \" (no name)\"))\n| STATS cost = SUM(EffectiveCost), ecu = SUM(PricingCurrencyEffectiveCost), services = COUNT_DISTINCT(ServiceName) BY resource, ResourceType\n| SORT cost DESC\n| LIMIT 20\n| KEEP resource, ResourceType, services, ecu, cost"
+                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL resource = COALESCE(ResourceName, CONCAT(ResourceId, \" (no name)\"), \"Organization-level\")\n| STATS cost = SUM(EffectiveCost), ecu = SUM(PricingCurrencyEffectiveCost), services = COUNT_DISTINCT(ServiceName) BY resource, ResourceType\n| SORT cost DESC\n| LIMIT 20\n| KEEP resource, ResourceType, services, ecu, cost"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -1892,7 +1894,7 @@
                 "gridData": {
                     "h": 16,
                     "i": "8304fa66-c044-5b6e-bb63-0a6808f369da",
-                    "w": 24,
+                    "w": 20,
                     "x": 0,
                     "y": 56
                 },
@@ -2037,12 +2039,14 @@
                                     {
                                         "columnId": "ServiceName",
                                         "isMetric": false,
-                                        "isTransposed": false
+                                        "isTransposed": false,
+                                        "width": 240
                                     },
                                     {
                                         "columnId": "SkuId",
                                         "isMetric": false,
-                                        "isTransposed": false
+                                        "isTransposed": false,
+                                        "width": 380
                                     },
                                     {
                                         "columnId": "ConsumedUnit",
@@ -2091,8 +2095,8 @@
                 "gridData": {
                     "h": 16,
                     "i": "22cf8afe-722f-5cc6-ad34-9c0c86523fcd",
-                    "w": 24,
-                    "x": 24,
+                    "w": 28,
+                    "x": 20,
                     "y": 56
                 },
                 "panelIndex": "22cf8afe-722f-5cc6-ad34-9c0c86523fcd",
@@ -2203,7 +2207,7 @@
                                             ],
                                             "index": "526a9afe6163dadf5ade822595b5568e52d3b7d4ff831b30e1b2031e42b6677e",
                                             "query": {
-                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL tagging = CASE(Tags IS NULL, \"No tags\", Tags LIKE \"*chargeback_group*\", \"chargeback_group tag\", \"Other tags\")\n| STATS cost = SUM(EffectiveCost) BY tagging"
+                                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL tagging = CASE(Tags IS NULL, \"No tags\", Tags LIKE \"*\\\"chargeback_group\\\":*\", \"chargeback_group tag\", \"Other tags\")\n| STATS cost = SUM(EffectiveCost) BY tagging"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -2213,7 +2217,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL tagging = CASE(Tags IS NULL, \"No tags\", Tags LIKE \"*chargeback_group*\", \"chargeback_group tag\", \"Other tags\")\n| STATS cost = SUM(EffectiveCost) BY tagging"
+                                "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL tagging = CASE(Tags IS NULL, \"No tags\", Tags LIKE \"*\\\"chargeback_group\\\":*\", \"chargeback_group tag\", \"Other tags\")\n| STATS cost = SUM(EffectiveCost) BY tagging"
                             },
                             "visualization": {
                                 "layers": [
@@ -2268,7 +2272,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL tagging = CASE(Tags IS NULL, \"No tags\", Tags LIKE \"*chargeback_group*\", \"chargeback_group tag\", \"Other tags\")\n| STATS cost = SUM(EffectiveCost) BY tagging"
+                        "esql": "FROM metrics-ess_billing.cost_and_usage-*\n| EVAL tagging = CASE(Tags IS NULL, \"No tags\", Tags LIKE \"*\\\"chargeback_group\\\":*\", \"chargeback_group tag\", \"Other tags\")\n| STATS cost = SUM(EffectiveCost) BY tagging"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -2715,7 +2719,7 @@
         "title": "[Metrics ESS Billing] FOCUS cost overview"
     },
     "coreMigrationVersion": "8.8.0",
-    "created_at": "2026-11-30T05:49:50.160Z",
+    "created_at": "2026-11-30T06:56:56.255Z",
     "id": "ess_billing-focus-overview",
     "references": [
         {

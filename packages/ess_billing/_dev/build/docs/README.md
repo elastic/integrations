@@ -76,7 +76,7 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 | `ess.billing.sku` | `SkuPriceId`, `SkuId`, `SkuPriceDetails.x_SubscriptionLevel` | `SkuId` holds the pricing-table SKU |
 | `ess.billing.ram_per_zone` | `SkuPriceDetails.MemorySize` | Converted from MB per zone to GiB |
 | `ess.billing.zone_count` | `SkuPriceDetails.x_ZoneCount` | Number of availability zones |
-| `cloud.machine.type` | `SkuPriceDetails.InstanceType`, `cloud.machine.type` | Both populated |
+| `cloud.machine.type` | `cloud.machine.type` | Unchanged (ECS field). `SkuPriceDetails.InstanceType` is taken from the billing SKU and is the same value as `SkuId` for capacity SKUs, for example `aws.es.datafrozen.i3en`. |
 | `ess.billing.type` | `SkuMeter` | Billing dimension (for example, `capacity` or `data_transfer`) |
 | `ess.billing.name` | `ChargeDescription` | Line-item description from the billing API |
 | `ess.billing.kind` | `ServiceName`, `ServiceCategory`, `ServiceSubcategory` | Mapped to FOCUS service taxonomy |
@@ -88,6 +88,13 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 | `ess.billing.total_ecu` | `PricingCurrencyEffectiveCost`, `ListCost`, `ContractedCost`, `EffectiveCost`, `BilledCost` | `PricingCurrencyEffectiveCost` in ECU; USD cost columns (`BilledCost: 0` for marketplace) |
 | `ess.billing.cloud.service.type` | `x_ServerlessServiceType` | Serverless SKUs only |
 | `ess.billing.quantity.formatted_value`, `ess.billing.rate.formatted_value`, `ess.billing.display_quantity.*` | Dropped | Display strings derivable from numeric quantity, rate, and unit |
+
+### Dashboards
+
+- **[Metrics ESS Billing] Billing dashboard** and **[Metrics ESS Billing] Credits dashboard**: the dashboards of earlier versions, with their queries on the FOCUS columns.
+- **[Metrics ESS Billing] FOCUS cost overview**: effective, billed and list cost, the saving against list price, cost by service category, service, region and deployment or project, unit cost per SKU, and cost allocation by deployment tags. The three dashboards link to each other.
+
+![FOCUS cost overview dashboard](../img/ess_billing-focus-overview.png)
 
 ## Data streams reference
 

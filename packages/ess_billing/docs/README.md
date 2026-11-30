@@ -76,7 +76,7 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 | `ess.billing.sku` | `SkuPriceId`, `SkuId`, `SkuPriceDetails.x_SubscriptionLevel` | `SkuId` holds the pricing-table SKU |
 | `ess.billing.ram_per_zone` | `SkuPriceDetails.MemorySize` | Converted from MB per zone to GiB |
 | `ess.billing.zone_count` | `SkuPriceDetails.x_ZoneCount` | Number of availability zones |
-| `cloud.machine.type` | `SkuPriceDetails.InstanceType`, `cloud.machine.type` | Both populated |
+| `cloud.machine.type` | `cloud.machine.type` | Unchanged (ECS field). `SkuPriceDetails.InstanceType` is taken from the billing SKU and is the same value as `SkuId` for capacity SKUs, for example `aws.es.datafrozen.i3en`. |
 | `ess.billing.type` | `SkuMeter` | Billing dimension (for example, `capacity` or `data_transfer`) |
 | `ess.billing.name` | `ChargeDescription` | Line-item description from the billing API |
 | `ess.billing.kind` | `ServiceName`, `ServiceCategory`, `ServiceSubcategory` | Mapped to FOCUS service taxonomy |
@@ -88,6 +88,13 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 | `ess.billing.total_ecu` | `PricingCurrencyEffectiveCost`, `ListCost`, `ContractedCost`, `EffectiveCost`, `BilledCost` | `PricingCurrencyEffectiveCost` in ECU; USD cost columns (`BilledCost: 0` for marketplace) |
 | `ess.billing.cloud.service.type` | `x_ServerlessServiceType` | Serverless SKUs only |
 | `ess.billing.quantity.formatted_value`, `ess.billing.rate.formatted_value`, `ess.billing.display_quantity.*` | Dropped | Display strings derivable from numeric quantity, rate, and unit |
+
+### Dashboards
+
+- **[Metrics ESS Billing] Billing dashboard** and **[Metrics ESS Billing] Credits dashboard**: the dashboards of earlier versions, with their queries on the FOCUS columns.
+- **[Metrics ESS Billing] FOCUS cost overview**: effective, billed and list cost, the saving against list price, cost by service category, service, region and deployment or project, unit cost per SKU, and cost allocation by deployment tags. The three dashboards link to each other.
+
+![FOCUS cost overview dashboard](../img/ess_billing-focus-overview.png)
 
 ## Data streams reference
 
@@ -222,7 +229,7 @@ An example event for `cost_and_usage` looks as following:
 | BilledCost | Charge that is the basis for invoicing, in the billing currency. Equal to `ContractedCost` for a direct purchase, 0 for a cloud marketplace purchase because the marketplace invoices the charge. | double |
 | BillingAccountId | ID of the Elastic Cloud organization. | keyword |
 | BillingAccountName | Display name of the billing account, from the Billing account name setting. The organization ID when the setting is empty. | keyword |
-| BillingCurrency | Currency of the cost columns. ECU amounts are reported as USD, at the nominal value of 1.00 USD for one ECU. | keyword |
+| BillingCurrency | Currency of the cost columns, always USD in this version. List cost uses 1.00 USD per ECU; contracted, effective and billed cost use the contracted price of one ECU (Contracted price of one ECU setting). | keyword |
 | BillingPeriodEnd | Start of the next calendar month, exclusive, UTC. | date |
 | BillingPeriodStart | Start of the calendar month of the charge, inclusive, UTC. | date |
 | ChargeCategory | Highest-level classification of the charge. Always `Usage`. | keyword |
@@ -232,7 +239,7 @@ An example event for `cost_and_usage` looks as following:
 | ChargePeriodEnd | End of the day of the billing line item, exclusive, UTC. | date |
 | ChargePeriodStart | Start of the day of the billing line item, inclusive, UTC. | date |
 | ConsumedQuantity | Quantity of the line item, from the billing API. | double |
-| ConsumedUnit | Unit of measure of `ConsumedQuantity`, as returned by the billing API. | keyword |
+| ConsumedUnit | Unit of measure of `ConsumedQuantity`, in the FOCUS 1.4 unit format (for example `Hours`, `GB`, `1000000 Tokens`). | keyword |
 | ContractedCost | Cost in ECU multiplied by the contracted ECU price, in the billing currency. | double |
 | ContractedUnitPrice | Unit price in ECU multiplied by the contracted ECU price, in the billing currency. | double |
 | EffectiveCost | Cost after all reduced rates and discounts, in the billing currency. Equal to `ContractedCost`. | double |
@@ -246,7 +253,7 @@ An example event for `cost_and_usage` looks as following:
 | PricingCurrencyEffectiveCost | Cost of the charge in ECU. | double |
 | PricingCurrencyListUnitPrice | Unit price applied by the billing API, in ECU. | double |
 | PricingQuantity | Quantity of the line item, from the billing API. | double |
-| PricingUnit | Unit of measure of `PricingQuantity`, as returned by the billing API. | keyword |
+| PricingUnit | Unit of measure of `PricingQuantity`, in the FOCUS 1.4 unit format (for example `Hours`, `GB`, `1000000 Tokens`). | keyword |
 | RegionId | Region of the resource, or `global` for services that are not tied to a region. Null when the billing API reports no region. | keyword |
 | RegionName | Name of the region. Equal to `RegionId`. | keyword |
 | ResourceId | ID of the billed instance, as reported by the billing API. For Hosted deployments this is the ID of the Elasticsearch resource. Null for organization-level charges. | keyword |
