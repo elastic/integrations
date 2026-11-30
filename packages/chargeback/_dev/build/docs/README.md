@@ -25,6 +25,7 @@ Chargeback costs are presented based on a configured rate and unit, used to conv
 - Must be on Elasticsearch version **9.2.0+** due to the use of smart [ES|QL LOOKUP JOIN](https://www.elastic.co/docs/reference/query-languages/esql/esql-lookup-join) (conditional joins) in dashboard queries, running on an **Elastic Cloud Hosted (ECH) or self-managed** monitoring cluster.
 - Supports **Agentless** deployment mode (default, beta) for Elastic Cloud Hosted estates as well as traditional Fleet-managed **Elastic Agent** (**9.2.0+**) policies (required for self-managed / On-Premises or private-network clusters, or assets-only installations alongside existing billing and monitoring producers). Agentless execution uses Elastic Managed integration infrastructure: this functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 - **When to use Chargeback versus Chargeback Serverless:** Use **Chargeback** for ECH and On-Premises estates, including mixed Elastic Cloud organizations where you monitor **Serverless projects** alongside ECH or self-managed clusters from an ECH/self-managed monitoring cluster. For **Serverless-only** estates, or mixed estates where Chargeback itself is deployed onto a **Serverless project**, use the dedicated **Chargeback Serverless** integration instead.
+- Nodes that run transforms must have the `remote_cluster_client` role. The `cluster_datastream_contribution`, `cluster_deployment_contribution`, `cluster_tier_and_ds_contribution`, `cluster_tier_contribution`, and `usage_deployment_metadata` transforms include Cross-Cluster Search sources (`*:monitoring-indices*`) and do not start on nodes without that role, even when no remote clusters are configured.
 
 **Self-contained data collection, On-Premises billing prerequisite, and legacy coexistence:**
 
@@ -293,7 +294,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
 
 1. Upgrade the Fleet package to **0.7.1**. Kibana requirement remains `^9.2.0`.
 2. All fourteen transforms advance to `fleet_transform_version: 0.7.1` and `logs-chargeback.lookup-0.7.1-*` destination pipelines while retaining existing `chargeback_lookup.dest_*-1` (`cluster_capacity_utilization_lookup` for utilization) indices, aliases, and manual configuration rows in place.
-3. `chargeback_conf_lookup` and `chargeback_currency_lookup` now scope `source.index` strictly to local `metrics-chargeback.*` wildcards (plus `chargeback_conf_lookup*` on `chargeback_conf_lookup`) and poll every `1m`, avoiding startup failures on transform nodes without the `remote_cluster_client` role or least-privilege roles without `.monitoring-es-*` access and materializing empty `lookup`-mode destination indices immediately on fresh installs before backing data streams exist.
+3. `chargeback_conf_lookup` and `chargeback_currency_lookup` now scope `source.index` strictly to local `metrics-chargeback.*` wildcards (plus `chargeback_conf_lookup*` on `chargeback_conf_lookup`) and poll every `1m`, so these two transforms no longer require the `remote_cluster_client` role or `.monitoring-es-*` read access. The usage contribution transforms still read Cross-Cluster Search sources and still require `remote_cluster_client` (see **Requirements**).
 
 ### Upgrading to 0.7.0
 
