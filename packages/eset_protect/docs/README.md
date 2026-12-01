@@ -11,11 +11,15 @@ Elastic Managed integrations are only supported on Elastic Cloud Serverless and 
 For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 
-The ESET PROTECT integration collects three types of logs: Detection, Device Task and Event.
+The ESET PROTECT integration collects the following types of logs: Detection, Device, Device Task, Device Vulnerability, Event, Incident and Indicator.
 
 **[Detection](https://help.eset.com/protect_cloud/en-US/admin_ct.html?threats.html)** is used to retrieve detections via the [Incident Management - List detections v1](https://help.eset.com/eset_connect/en-US/incident_management_v1_detections_get.html) endpoint.
 
 **[Device Task](https://help.eset.com/protect_cloud/en-US/admin_ct.html?admin_ct.html)** is used to retrieve device tasks via the [Automation - List tasks](https://help.eset.com/eset_connect/en-US/automation_v1_device_tasks_get.html) endpoint.
+
+**[Incident](https://help.eset.com/protect_cloud/en-US/incidents.html)** is used to retrieve incidents via the [Incident Management - List incidents v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_get.html) endpoint. The details of each listed incident, including its affected devices, indicators and MITRE ATT&CK techniques, are retrieved via the [Incident Management - Get incident v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_incidentUuid_get.html) endpoint. Each collected version of an incident is stored as a separate document. Several updates between two polls are stored as one document with the latest values. The `latest_incident` transform keeps only the latest version of each incident in the `logs-eset_protect_latest.incident` index alias.
+
+**[Indicator](https://help.eset.com/protect_cloud/en-US/advanced_search.html)** is used to retrieve indicators via the [Incident Management - List indicators v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_indicators_get.html) endpoint.
 
 **Event** is used to retrieve Detection, Firewall, HIPS, Audit, and ESET Inspect logs using the [Syslog Server](https://help.eset.com/protect_cloud/en-US/admin_server_settings_export_to_syslog.html). ESET notifications are also retrieved but in plain text.
 
@@ -30,6 +34,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 1. [Create API User Account](https://help.eset.com/eset_connect/en-US/create_api_user_account.html)
 2. Retrieve the username and password generated during the creation of an API user account.
 3. Retrieve the region from the ESET Web Console URL.
+4. To collect the Incident and Indicator data streams, give the API user's permission set **Read** access to **Incident Management** in ESET PROTECT, for each tenant to collect. For more details, check the [list of permissions](https://help.eset.com/protect_cloud/en-US/admin_ar_permissions_list.html). Both data streams are disabled by default.
 
 ### Collect data from ESET PROTECT via Syslog
 
@@ -63,15 +68,15 @@ An example event for `detection` looks as following:
 {
     "@timestamp": "2023-10-26T13:36:53.000Z",
     "agent": {
-        "ephemeral_id": "3166280a-d109-4e1a-a949-eae156770c1e",
-        "id": "fbb34d12-6a92-4b08-8435-1076804a69a2",
-        "name": "elastic-agent-11274",
+        "ephemeral_id": "3dcfd5ad-093f-4aa4-8467-e173f0576ac2",
+        "id": "71d2bd93-9cbb-4439-80c6-0618a92fbc0d",
+        "name": "elastic-agent-60664",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.2"
     },
     "data_stream": {
         "dataset": "eset_protect.detection",
-        "namespace": "36613",
+        "namespace": "34625",
         "type": "logs"
     },
     "destination": {
@@ -97,12 +102,12 @@ An example event for `detection` looks as following:
         "port": 443
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "fbb34d12-6a92-4b08-8435-1076804a69a2",
+        "id": "71d2bd93-9cbb-4439-80c6-0618a92fbc0d",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.2"
     },
     "eset_protect": {
         "detection": {
@@ -138,9 +143,9 @@ An example event for `detection` looks as following:
         ],
         "dataset": "eset_protect.detection",
         "id": "xxx-xxxx-xxxx-1234-xxxxxxxxxxxx",
-        "ingested": "2026-04-01T06:55:33Z",
+        "ingested": "2026-12-01T18:53:04Z",
         "kind": "alert",
-        "original": "{\"category\":\"DETECTION_CATEGORY_NETWORK_INTRUSION\",\"context\":{\"circumstances\":\"Eicar\",\"deviceUuid\":\"xxx-xxxx-1234-5678-xxxxxxxxxxxx\",\"process\":{\"path\":\"C:\\\\Windows\\\\chrome.exe\"},\"userName\":\"testingpc\\\\example\"},\"networkCommunication\":{\"protocolName\":\"0\",\"remoteIpAddress\":\"89.160.20.112\",\"remotePort\":443},\"objectHashSha1\":\"AAF4C61DDCC5E8A2DABEDE0F3B4820123456789D\",\"objectTypeName\":\"File\",\"objectUrl\":\"C:\\\\Temp\\\\06516f11-xxxx-xxxx-xxxx-37da66b5de99_ccf7464ba6e2e12e984514f694bfb10d03de77358d8a3afd7a2ffed150ec1df8.zip.e99\\\\ccf7464ba6e2e12e984514f694bfb10d03de77358d8a3afd7a2ffed150ec1df8\",\"occurTime\":\"2023-10-26T13:36:53Z\",\"responses\":[{}],\"severityLevel\":\"SEVERITY_LEVEL_MEDIUM\",\"typeName\":\"TCP Port scanning attack\",\"uuid\":\"xxx-xxxx-xxxx-1234-xxxxxxxxxxxx\"}",
+        "original": "{\"category\":\"DETECTION_CATEGORY_NETWORK_INTRUSION\",\"context\":{\"circumstances\":\"Eicar\",\"deviceUuid\":\"xxx-xxxx-1234-5678-xxxxxxxxxxxx\",\"process\":{\"path\":\"C:\\\\Windows\\\\chrome.exe\"},\"userName\":\"testingpc\\\\example\"},\"deviceDisplayName\":\"\",\"deviceInfo\":{},\"networkCommunication\":{\"protocolName\":\"0\",\"remoteIpAddress\":\"89.160.20.112\",\"remotePort\":443},\"objectHashSha1\":\"AAF4C61DDCC5E8A2DABEDE0F3B4820123456789D\",\"objectTypeName\":\"File\",\"objectUrl\":\"C:\\\\Temp\\\\06516f11-xxxx-xxxx-xxxx-37da66b5de99_ccf7464ba6e2e12e984514f694bfb10d03de77358d8a3afd7a2ffed150ec1df8.zip.e99\\\\ccf7464ba6e2e12e984514f694bfb10d03de77358d8a3afd7a2ffed150ec1df8\",\"occurTime\":\"2023-10-26T13:36:53Z\",\"responses\":[{}],\"severityLevel\":\"SEVERITY_LEVEL_MEDIUM\",\"typeName\":\"TCP Port scanning attack\",\"uuid\":\"xxx-xxxx-xxxx-1234-xxxxxxxxxxxx\"}",
         "reason": "Eicar",
         "type": [
             "info"
@@ -266,26 +271,26 @@ An example event for `device_task` looks as following:
 
 ```json
 {
-    "@timestamp": "2025-11-10T06:07:33.442Z",
+    "@timestamp": "2026-12-01T18:54:40.212Z",
     "agent": {
-        "ephemeral_id": "2de42df7-1a70-45c2-bdb4-f36db2841c08",
-        "id": "3d09e751-a7b0-418a-ba1c-07154b8f5558",
-        "name": "elastic-agent-81384",
+        "ephemeral_id": "3cfe32f3-f7d9-41ae-87b0-fba1a9e1c6fd",
+        "id": "5e74d8f1-de6e-4e12-b8f4-2e34f809a9ad",
+        "name": "elastic-agent-51914",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.2"
     },
     "data_stream": {
         "dataset": "eset_protect.device_task",
-        "namespace": "78597",
+        "namespace": "74778",
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "3d09e751-a7b0-418a-ba1c-07154b8f5558",
+        "id": "5e74d8f1-de6e-4e12-b8f4-2e34f809a9ad",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.2"
     },
     "eset_protect": {
         "device_task": {
@@ -325,7 +330,7 @@ An example event for `device_task` looks as following:
         "action": "Shutdown computer",
         "agent_id_status": "verified",
         "dataset": "eset_protect.device_task",
-        "ingested": "2025-11-10T06:07:36Z",
+        "ingested": "2026-12-01T18:54:43Z",
         "kind": "event",
         "original": "{\"action\":{\"name\":\"Shutdown computer\",\"params\":{\"@type\":\"type.googleapis.com/Era.Common.DataDefinition.Task.ESS.OnDemandScan\",\"cleaningEnabled\":true,\"customProfileName\":\"DefaultProfile\",\"scanProfile\":\"InDepth\",\"scanTargets\":[\"eset://AllTargets\"]}},\"description\":\"Automatically created via context menu\",\"displayName\":\"Reboot Computer - via context menu\",\"targets\":{\"devicesUuids\":[\"0205321e-XXXX-XXXX-1234-feeb35010ea7\",\"0205321e-XXXX-XXXX-5678-feeb35010ea7\",\"0205321e-XXXX-1234-5678-feeb35010ea7\"]},\"triggers\":[{\"manual\":{\"expireTime\":\"2023-12-01T01:30:00Z\"}}],\"uuid\":\"c93070e0-XXXX-1234-5678-c48f0e5e0b7e\",\"versionId\":\"1511\"}",
         "type": [
@@ -401,15 +406,15 @@ An example event for `event` looks as following:
 {
     "@timestamp": "2021-06-21T03:56:20.000Z",
     "agent": {
-        "ephemeral_id": "15db6629-f3a1-4a0f-94ea-1bf6ec62aaba",
-        "id": "adf2804e-ca6b-4c6b-90af-e9060e7ee1b2",
-        "name": "elastic-agent-28441",
+        "ephemeral_id": "1983e2cb-b1fd-4f3e-8f4d-6fdfe3eff3b7",
+        "id": "40bca153-913b-498a-a59c-35cfe4f43077",
+        "name": "elastic-agent-99895",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.2"
     },
     "data_stream": {
         "dataset": "eset_protect.event",
-        "namespace": "71776",
+        "namespace": "34020",
         "type": "logs"
     },
     "destination": {
@@ -434,12 +439,12 @@ An example event for `event` looks as following:
         "ip": "89.160.20.128"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "adf2804e-ca6b-4c6b-90af-e9060e7ee1b2",
+        "id": "40bca153-913b-498a-a59c-35cfe4f43077",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.2"
     },
     "eset_protect": {
         "event": {
@@ -472,7 +477,7 @@ An example event for `event` looks as following:
             "web"
         ],
         "dataset": "eset_protect.event",
-        "ingested": "2025-10-30T10:35:48Z",
+        "ingested": "2026-12-01T18:56:26Z",
         "kind": "alert",
         "original": "{\"event_type\":\"FilteredWebsites_Event\",\"ipv4\":\"192.168.30.30\",\"hostname\":\"win-test\",\"group_name\":\"All/Lost & found\",\"os_name\":\"Microsoft Windows 11 Pro\",\"group_description\":\"Lost & found static group\",\"source_uuid\":\"d9477661-8fa4-4144-b8d4-e37b983bcd69\",\"occured\":\"21-Jun-2021 03:56:20\",\"severity\":\"Warning\",\"event\":\"An attempt to connect to URL\",\"target_address\":\"89.160.20.128\",\"target_address_type\":\"IPv4\",\"scanner_id\":\"HTTP filter\",\"action_taken\":\"blocked\",\"object_uri\":\"https://test.com\",\"hash\":\"ABCDAA625E6961037B8904E113FD0C232A7D0EDC\",\"username\":\"WIN-TEST\\\\Administrator\",\"processname\":\"C:\\\\Program Files\\\\Web browser\\\\brwser.exe\",\"rule_id\":\"Blocked by PUA blacklist\"}",
         "type": [
@@ -498,7 +503,7 @@ An example event for `event` looks as following:
     },
     "log": {
         "source": {
-            "address": "192.168.241.3:58054"
+            "address": "172.19.0.3:35556"
         },
         "syslog": {
             "appname": "ERAServer",
@@ -634,4 +639,708 @@ An example event for `event` looks as following:
 | input.type | Type of Filebeat input. | keyword |
 | log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
+
+
+### Incident
+
+This is the `Incident` dataset.
+
+#### Example
+
+An example event for `incident` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-17T05:36:41.345Z",
+    "agent": {
+        "ephemeral_id": "696ed3fe-f008-4219-a412-593bf19c2583",
+        "id": "d6ed600f-d579-4893-8270-f5f9a64c11a4",
+        "name": "elastic-agent-75041",
+        "type": "filebeat",
+        "version": "8.19.2"
+    },
+    "data_stream": {
+        "dataset": "eset_protect.incident",
+        "namespace": "20170",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "d6ed600f-d579-4893-8270-f5f9a64c11a4",
+        "snapshot": false,
+        "version": "8.19.2"
+    },
+    "eset_protect": {
+        "incident": {
+            "affected_assets": [
+                {
+                    "device_uuid": "0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"
+                },
+                {
+                    "identity_uuid": "a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d"
+                }
+            ],
+            "create_time": "2026-11-17T05:36:31.499Z",
+            "description": "#### Overview\n**EICAR test artifacts blocked and remediated on example-host-01.** A high-integrity `powershell.exe` and a high-integrity `msedge.exe`, both run by *alice.johnson*, attempted to access EICAR test content; local real-time protection deleted the file and the HTTP filter terminated the remote connection on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f).\n\n#### Story\n- A high-integrity [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZTFhMmIzYzQtZDVlNi04ZjcwLWExODItMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) executed as *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) accessed the file `%DESKTOP%\\eicar1.txt`; the file was identified as `Eicar` and real-time file system protection performed a file-cleaned deletion successfully.\n- Later, a high-integrity [msedge.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZjJiM2M0ZDUtZTZmNy04MDgxLWIyOTMtMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) run by *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) attempted to access the URL `hxxps[://]secure[.]eicar[.]org/eicar[.]com[.]txt`; the HTTP filter terminated the connection and the action was successfully remediated.\n\n#### Threat Assessment\n- Primary concern: test/malicious test artifact access (EICAR) by elevated processes; both instances were detected and remediated.\n",
+            "display_name": "EICAR content blocked and remediated on example-host-01 (powershell and msedge)",
+            "indicator_uuids": [
+                "623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3",
+                "34ad2631-5d06-50f0-9457-cae8665cbee7"
+            ],
+            "mitre_technique_ids": [
+                "T1059.001",
+                "T1105"
+            ],
+            "owner_uuid": "6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8",
+            "resolve_reason": "INCIDENT_RESOLVE_REASON_UNSPECIFIED",
+            "severity": "INCIDENT_SEVERITY_LEVEL_MEDIUM",
+            "status": "INCIDENT_STATUS_OPEN",
+            "update_time": "2026-11-17T05:36:41.345Z",
+            "uuid": "1f3e5a7c-9b2d-4e6f-8a1c-3e5f7a9b1c2d"
+        }
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "intrusion_detection"
+        ],
+        "created": "2026-11-17T05:36:31.499Z",
+        "dataset": "eset_protect.incident",
+        "id": "1f3e5a7c-9b2d-4e6f-8a1c-3e5f7a9b1c2d",
+        "ingested": "2026-12-01T18:57:13Z",
+        "kind": "alert",
+        "original": "{\"affectedAssets\":[{\"deviceUuid\":\"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b\"},{\"identityUuid\":\"a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d\"}],\"assigneeUuid\":\"\",\"authorUuid\":\"00000000-0000-0000-0000-000000000000\",\"createTime\":\"2026-11-17T05:36:31.499539Z\",\"description\":\"#### Overview\\n**EICAR test artifacts blocked and remediated on example-host-01.** A high-integrity `powershell.exe` and a high-integrity `msedge.exe`, both run by *alice.johnson*, attempted to access EICAR test content; local real-time protection deleted the file and the HTTP filter terminated the remote connection on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1\\u0026open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg\\u0026stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f).\\n\\n#### Story\\n- A high-integrity [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1\\u0026open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZTFhMmIzYzQtZDVlNi04ZjcwLWExODItMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I\\u0026stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) executed as *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1\\u0026open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg\\u0026stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) accessed the file `%DESKTOP%\\\\eicar1.txt`; the file was identified as `Eicar` and real-time file system protection performed a file-cleaned deletion successfully.\\n- Later, a high-integrity [msedge.exe](https://protect.eset.com?key_type=ENTITIES_V1\\u0026open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZjJiM2M0ZDUtZTZmNy04MDgxLWIyOTMtMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I\\u0026stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) run by *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1\\u0026open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg\\u0026stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) attempted to access the URL `hxxps[://]secure[.]eicar[.]org/eicar[.]com[.]txt`; the HTTP filter terminated the connection and the action was successfully remediated.\\n\\n#### Threat Assessment\\n- Primary concern: test/malicious test artifact access (EICAR) by elevated processes; both instances were detected and remediated.\\n\",\"displayName\":\"EICAR content blocked and remediated on example-host-01 (powershell and msedge)\",\"editorUuid\":\"00000000-0000-0000-0000-000000000000\",\"indicatorUuids\":[\"623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3\",\"34ad2631-5d06-50f0-9457-cae8665cbee7\"],\"mitreTechniqueIds\":[\"T1059.001\",\"T1105\"],\"ownerUuid\":\"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8\",\"resolveReason\":\"INCIDENT_RESOLVE_REASON_UNSPECIFIED\",\"severity\":\"INCIDENT_SEVERITY_LEVEL_MEDIUM\",\"status\":\"INCIDENT_STATUS_OPEN\",\"tags\":[],\"updateTime\":\"2026-11-17T05:36:41.345673Z\",\"uuid\":\"1f3e5a7c-9b2d-4e6f-8a1c-3e5f7a9b1c2d\"}",
+        "severity": 47,
+        "type": [
+            "info"
+        ]
+    },
+    "host": {
+        "id": [
+            "0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "message": "EICAR content blocked and remediated on example-host-01 (powershell and msedge)",
+    "observer": {
+        "product": "ESET PROTECT",
+        "vendor": "ESET"
+    },
+    "organization": {
+        "id": "6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8"
+    },
+    "related": {
+        "hosts": [
+            "0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"
+        ],
+        "user": [
+            "a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "eset_protect-incident"
+    ],
+    "threat": {
+        "framework": "MITRE ATT&CK",
+        "technique": {
+            "id": [
+                "T1059",
+                "T1105"
+            ],
+            "subtechnique": {
+                "id": [
+                    "T1059.001"
+                ]
+            }
+        }
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type | Unit |
+|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |
+| eset_protect.incident.affected_assets.device_uuid | Reference to the device. | keyword |  |
+| eset_protect.incident.affected_assets.identity_uuid | Reference to the identity. | keyword |  |
+| eset_protect.incident.assignee_uuid | User responsible for investigation and remediation. | keyword |  |
+| eset_protect.incident.author_uuid | Principal responsible for the first revision of the entity. It might be the identification of the user. | keyword |  |
+| eset_protect.incident.create_time | Timestamp for when the incident was created. | date |  |
+| eset_protect.incident.description | Arbitrary text describing the incident. | match_only_text |  |
+| eset_protect.incident.display_name | Human-readable name of the incident. | keyword |  |
+| eset_protect.incident.editor_uuid | Principal responsible for the revision of the entity. It might be the identification of the user. Every revision might have a different editor. For non-revisioned entities, the editor denotes the author of the last revision. For just-created entities, `author` and `editor` are the same. | keyword |  |
+| eset_protect.incident.indicator_uuids | List of incident indicators. | keyword |  |
+| eset_protect.incident.mitre_technique_ids | List of MITRE ATT&CK® techniques used in this incident. | keyword |  |
+| eset_protect.incident.owner_uuid | Identifier of the tenant who owns this object. | keyword |  |
+| eset_protect.incident.resolve_reason | Possible reasons for the resolved incident. INCIDENT_RESOLVE_REASON_UNSPECIFIED: fallback. INCIDENT_RESOLVE_REASON_TRUE_POSITIVE: The incident was a true positive, indicating a genuine security threat. INCIDENT_RESOLVE_REASON_FALSE_POSITIVE: The incident was initially thought to be a security threat but later determined to be a false alarm. INCIDENT_RESOLVE_REASON_SUSPICIOUS: The incident is not a confirmed threat (true positive), but investigating it can provide valuable insights into user behavior patterns and help mitigate potential attacks. | keyword |  |
+| eset_protect.incident.response_duration | Time taken to respond to the incident. | double | s |
+| eset_protect.incident.severity | Severity levels abstracted to cover all the possible GUIs. Vocabulary leaves the interpretation of the severity level entirely to the API client. INCIDENT_SEVERITY_LEVEL_UNSPECIFIED: fallback. INCIDENT_SEVERITY_LEVEL_LOW: In some GUIs known as `Warning`. INCIDENT_SEVERITY_LEVEL_MEDIUM: In some GUIs known as `Error` or `Threat`. INCIDENT_SEVERITY_LEVEL_HIGH: In some GUIs known as `Critical`. | keyword |  |
+| eset_protect.incident.status | Defines an enumeration for the incident status. INCIDENT_STATUS_UNSPECIFIED: fallback. INCIDENT_STATUS_OPEN: The incident is OPEN (also known as NEW) and has been reported or detected. INCIDENT_STATUS_IN_PROGRESS: The incident is currently in progress and being actively addressed. INCIDENT_STATUS_CLOSED: The incident has been closed, and the necessary actions have been taken. INCIDENT_STATUS_WAITING_FOR_INPUT: The incident is awaiting input from the customer. | keyword |  |
+| eset_protect.incident.tags | List of tags associated with the incident. | keyword |  |
+| eset_protect.incident.triage_duration | Duration for which the incident remained in the triage status. | double | s |
+| eset_protect.incident.update_time | Represents the timestamp when the resource was most recently updated. Any change to the resource made by users (create/update/delete) must update this value; changes to the resource made internally by the service should refresh this value unless specified otherwise on the entity level. | date |  |
+| eset_protect.incident.uuid | Unique identifier of the entity. | keyword |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
+| input.type | Type of filebeat input. | keyword |  |
+| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |  |
+| log.offset | Log offset. | long |  |
+
+
+### Indicator
+
+This is the `Indicator` dataset.
+
+#### Example
+
+An example event for `indicator` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-17T05:28:36.862Z",
+    "agent": {
+        "ephemeral_id": "1ba3b7eb-d101-448d-86fe-6a3e66f77655",
+        "id": "98a928ac-16a9-4161-a797-6d51688e2990",
+        "name": "elastic-agent-84361",
+        "type": "filebeat",
+        "version": "8.19.2"
+    },
+    "data_stream": {
+        "dataset": "eset_protect.indicator",
+        "namespace": "33191",
+        "type": "logs"
+    },
+    "device": {
+        "manufacturer": "VMware, Inc.",
+        "model": {
+            "name": "VMware7,1"
+        },
+        "serial_number": "VMware-42 0a 1b 2c 3d 4e 5f 60-71 82 93 a4 b5 c6 d7 e8"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "98a928ac-16a9-4161-a797-6d51688e2990",
+        "snapshot": false,
+        "version": "8.19.2"
+    },
+    "eset_protect": {
+        "indicator": {
+            "agent": {
+                "build": {
+                    "original": "13.3.1192.0:13.0.12007.0:[34174 (20261117)]"
+                },
+                "type": "endpoint-security",
+                "version": "13.3.1192.0"
+            },
+            "ecs": {
+                "version": "8.17"
+            },
+            "eset": {
+                "correlation_id": "7e4a0c6b-3f8d-4b2e-1a9c-5d7f3b1e9a2c",
+                "epc_instance": {
+                    "id": "3e9d1c7a-5b2f-4a8e-9c6d-1f0e2d3c4b5a"
+                },
+                "file": {
+                    "code_signature": {
+                        "exists": false,
+                        "status": "none",
+                        "trusted": false,
+                        "valid": false
+                    }
+                },
+                "handling_status": "remediated",
+                "host": {
+                    "group_path": [
+                        "All",
+                        "Lost & found"
+                    ],
+                    "id": "0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b",
+                    "network_isolated": false
+                },
+                "object_uri": "file:///C:/Users/alice.johnson/Desktop/eicar1.txt",
+                "process": {
+                    "integrity_level": "high",
+                    "username": "EXAMPLE-HOST-01\\alice.johnson"
+                },
+                "scan": {
+                    "id": "virlog.dat",
+                    "scanner_version": "34174 (20261117)"
+                },
+                "severity": "Warning",
+                "tenant_id": "6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8",
+                "threat_category": "unspecified",
+                "triggering_event": {
+                    "type": "FileCreated"
+                }
+            },
+            "event": {
+                "dataset": "eset.antivirus",
+                "ingested": "2026-11-17T05:35:11.765223800Z",
+                "module": "eset",
+                "severity": 2
+            },
+            "metadata": {
+                "correlation_id": "7e4a0c6b-3f8d-4b2e-1a9c-5d7f3b1e9a2c",
+                "routing": {
+                    "shard_key": "3e9d1c7a-5b2f-4a8e-9c6d-1f0e2d3c4b5a",
+                    "tenant_id": "6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8"
+                },
+                "severity_level": "Warning"
+            },
+            "process": {
+                "user": {
+                    "domain": "EXAMPLE-HOST-01"
+                }
+            },
+            "uuid": "623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3"
+        }
+    },
+    "event": {
+        "action": "file-cleaned",
+        "agent_id_status": "verified",
+        "category": [
+            "malware",
+            "intrusion_detection",
+            "file"
+        ],
+        "created": "2026-11-17T05:28:37.033579Z",
+        "dataset": "eset_protect.indicator",
+        "id": "623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3",
+        "ingested": "2026-12-01T18:58:02Z",
+        "kind": "alert",
+        "original": "{\"@timestamp\":\"2026-11-17T05:28:36.862140Z\",\"agent\":{\"build\":{\"original\":\"13.3.1192.0:13.0.12007.0:[34174 (20261117)]\"},\"type\":\"endpoint-security\",\"version\":\"13.3.1192.0\"},\"device\":{\"manufacturer\":\"VMware, Inc.\",\"model\":{\"name\":\"VMware7,1\"},\"serial_number\":\"VMware-42 0a 1b 2c 3d 4e 5f 60-71 82 93 a4 b5 c6 d7 e8\"},\"ecs\":{\"version\":\"8.17\"},\"eset\":{\"@type\":\"type.googleapis.com/ecs.eset.v1.IncidentIndicatorLog.EsetExtension\",\"correlation_id\":\"7e4a0c6b-3f8d-4b2e-1a9c-5d7f3b1e9a2c\",\"epc_instance\":{\"id\":\"3e9d1c7a-5b2f-4a8e-9c6d-1f0e2d3c4b5a\"},\"file\":{\"code_emulation_end_reasons\":[],\"code_signature\":{\"exists\":false,\"status\":\"none\",\"trusted\":false,\"valid\":false}},\"handling_status\":\"remediated\",\"host\":{\"group_path\":[\"All\",\"Lost \\u0026 found\"],\"id\":\"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b\",\"network_isolated\":false},\"object_uri\":\"file:///C:/Users/alice.johnson/Desktop/eicar1.txt\",\"process\":{\"ancestors\":[],\"children\":[],\"integrity_level\":\"high\",\"loaded_libraries\":[],\"username\":\"EXAMPLE-HOST-01\\\\alice.johnson\"},\"remediation_actions\":[],\"scan\":{\"id\":\"virlog.dat\",\"scanner_version\":\"34174 (20261117)\"},\"severity\":\"Warning\",\"tenant_id\":\"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8\",\"threat_category\":\"unspecified\",\"triggering_event\":{\"type\":\"FileCreated\"}},\"eset_metadata\":{\"correlation_id\":\"7e4a0c6b-3f8d-4b2e-1a9c-5d7f3b1e9a2c\",\"routing\":{\"shard_key\":\"3e9d1c7a-5b2f-4a8e-9c6d-1f0e2d3c4b5a\",\"tenant_id\":\"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8\"},\"severity_level\":\"Warning\"},\"event\":{\"action\":\"file-cleaned\",\"category\":[\"malware\"],\"created\":\"2026-11-17T05:28:37.033579Z\",\"dataset\":\"eset.antivirus\",\"id\":\"623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3\",\"ingested\":\"2026-11-17T05:35:11.765223800Z\",\"kind\":\"alert\",\"module\":\"eset\",\"outcome\":\"success\",\"provider\":\"Real-time file system protection\",\"reason\":\"Eicar - file:///C:/Users/alice.johnson/Desktop/eicar1.txt\",\"risk_score\":40,\"severity\":\"2\",\"type\":[\"deletion\"]},\"file\":{\"attributes\":[],\"code_signature\":{\"exists\":false,\"status\":\"none\",\"trusted\":false,\"valid\":false},\"directory\":\"C:\\\\Users\\\\alice.johnson\\\\Desktop\",\"extension\":\"txt\",\"hash\":{\"sha1\":\"A6C80CE949469CC86F6C22355F4D3BB8773FC634\",\"sha256\":\"8B3F191819931D1F2CEF7289239B5F77C00B079847B9C2636E56854D1E5EFF71\"},\"name\":\"eicar1.txt\",\"path\":\"C:\\\\Users\\\\alice.johnson\\\\Desktop\\\\eicar1.txt\",\"type\":\"file\"},\"host\":{\"architecture\":\"x86-64\",\"domain\":\"WORKGROUP\",\"hostname\":\"EXAMPLE-HOST-01\",\"id\":\"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b\",\"ip\":[\"192.168.10.20\",\"2001:db8:a:0:1c2d:3e4f:5a6b:7c8d\",\"2001:db8:b:0:2d3e:4f5a:6b7c:8d9e\",\"fe80::3e4f:5a6b:7c8d:9eaf\"],\"mac\":[\"00-00-5E-00-53-01\"],\"name\":\"EXAMPLE-HOST-01\",\"os\":{\"name\":\"Microsoft Windows Server 2022 Standard Evaluation\",\"type\":\"windows\",\"version\":\"10.0.20348.2762\"},\"type\":\"server\"},\"ownerUuid\":\"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8\",\"process\":{\"args\":[\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\"],\"args_count\":\"1\",\"command_line\":\"\\\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\\\" \",\"executable\":\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\",\"parent\":{\"args\":[\"C:\\\\Windows\\\\Explorer.EXE\"],\"args_count\":\"1\",\"command_line\":\"C:\\\\Windows\\\\Explorer.EXE\"},\"pid\":\"6712\",\"start\":\"2026-11-16T11:26:58.140858Z\",\"user\":{\"domain\":\"EXAMPLE-HOST-01\",\"id\":\"S-1-5-21-1004336348-1177238915-682003330-1001\",\"name\":\"alice.johnson\"}},\"related\":{\"hash\":[\"A6C80CE949469CC86F6C22355F4D3BB8773FC634\"],\"hosts\":[\"EXAMPLE-HOST-01\",\"WORKGROUP\"],\"ip\":[\"192.168.10.20\",\"2001:db8:a:0:1c2d:3e4f:5a6b:7c8d\",\"2001:db8:b:0:2d3e:4f5a:6b7c:8d9e\",\"fe80::3e4f:5a6b:7c8d:9eaf\"],\"user\":[\"alice.johnson\",\"EXAMPLE-HOST-01\\\\alice.johnson\",\"S-1-5-21-1004336348-1177238915-682003330-1001\"]},\"rule\":{\"author\":[],\"category\":\"Test file\",\"name\":\"Eicar\"},\"uuid\":\"623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3\",\"volume\":{\"device_type\":\"Disk File System\",\"dos_name\":\"C:\",\"file_system_type\":\"NTFS\",\"removable\":false,\"size\":\"53012856832\"}}",
+        "outcome": "success",
+        "provider": "Real-time file system protection",
+        "reason": "Eicar - file:///C:/Users/alice.johnson/Desktop/eicar1.txt",
+        "risk_score": 40,
+        "severity": 47,
+        "type": [
+            "deletion",
+            "info"
+        ]
+    },
+    "file": {
+        "code_signature": {
+            "exists": false,
+            "status": "none",
+            "trusted": false,
+            "valid": false
+        },
+        "directory": "C:\\Users\\alice.johnson\\Desktop",
+        "extension": "txt",
+        "hash": {
+            "sha1": "a6c80ce949469cc86f6c22355f4d3bb8773fc634",
+            "sha256": "8b3f191819931d1f2cef7289239b5f77c00b079847b9c2636e56854d1e5eff71"
+        },
+        "name": "eicar1.txt",
+        "path": "C:\\Users\\alice.johnson\\Desktop\\eicar1.txt",
+        "type": "file"
+    },
+    "host": {
+        "architecture": "x86-64",
+        "domain": "WORKGROUP",
+        "hostname": "EXAMPLE-HOST-01",
+        "id": "0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b",
+        "ip": [
+            "192.168.10.20",
+            "2001:db8:a:0:1c2d:3e4f:5a6b:7c8d",
+            "2001:db8:b:0:2d3e:4f5a:6b7c:8d9e",
+            "fe80::3e4f:5a6b:7c8d:9eaf"
+        ],
+        "mac": [
+            "00-00-5E-00-53-01"
+        ],
+        "name": "example-host-01",
+        "os": {
+            "name": "Microsoft Windows Server 2022 Standard Evaluation",
+            "type": "windows",
+            "version": "10.0.20348.2762"
+        },
+        "type": "server"
+    },
+    "input": {
+        "type": "cel"
+    },
+    "message": "Eicar - file:///C:/Users/alice.johnson/Desktop/eicar1.txt",
+    "observer": {
+        "product": "ESET PROTECT",
+        "vendor": "ESET"
+    },
+    "organization": {
+        "id": "6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8"
+    },
+    "process": {
+        "args": [
+            "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+        ],
+        "args_count": 1,
+        "command_line": "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" ",
+        "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "parent": {
+            "args": [
+                "C:\\Windows\\Explorer.EXE"
+            ],
+            "args_count": 1,
+            "command_line": "C:\\Windows\\Explorer.EXE"
+        },
+        "pid": 6712,
+        "start": "2026-11-16T11:26:58.140858Z",
+        "user": {
+            "id": "S-1-5-21-1004336348-1177238915-682003330-1001",
+            "name": "alice.johnson"
+        }
+    },
+    "related": {
+        "hash": [
+            "a6c80ce949469cc86f6c22355f4d3bb8773fc634",
+            "8b3f191819931d1f2cef7289239b5f77c00b079847b9c2636e56854d1e5eff71"
+        ],
+        "hosts": [
+            "example-host-01",
+            "workgroup",
+            "0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"
+        ],
+        "ip": [
+            "192.168.10.20",
+            "2001:db8:a:0:1c2d:3e4f:5a6b:7c8d",
+            "2001:db8:b:0:2d3e:4f5a:6b7c:8d9e",
+            "fe80::3e4f:5a6b:7c8d:9eaf"
+        ],
+        "user": [
+            "alice.johnson",
+            "EXAMPLE-HOST-01\\alice.johnson",
+            "S-1-5-21-1004336348-1177238915-682003330-1001"
+        ]
+    },
+    "rule": {
+        "category": "Test file",
+        "name": "Eicar"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "eset_protect-indicator"
+    ],
+    "volume": {
+        "device_type": "Disk File System",
+        "dos_name": "C:",
+        "file_system_type": "NTFS",
+        "removable": false,
+        "size": 53012856832
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| email.attachments | A list of objects describing the attachment files sent along with an email message. | nested |
+| eset_protect.indicator.active_directory |  | flattened |
+| eset_protect.indicator.agent.build.original | Extended build information. | keyword |
+| eset_protect.indicator.agent.ephemeral_id | Ephemeral identifier of this agent. | keyword |
+| eset_protect.indicator.agent.id | Unique identifier of this agent. | keyword |
+| eset_protect.indicator.agent.name | Custom name of the agent. | keyword |
+| eset_protect.indicator.agent.type | Type of agent or integration that collected or observed the event. • endpoint-security—for endpoint protection data (ESET PROTECT) • endpoint-detection-response—for EDR data (ESET Inspect) | keyword |
+| eset_protect.indicator.agent.version | Version of the agent. | keyword |
+| eset_protect.indicator.aws |  | flattened |
+| eset_protect.indicator.azure |  | flattened |
+| eset_protect.indicator.dll.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.ecs.version | ECS version this event conforms to. | keyword |
+| eset_protect.indicator.eset.aggregated_count | In certain cases if the same indicator was triggered during short time span, it produces only one document. This field contains number of how many indicators produced the specific document. | long |
+| eset_protect.indicator.eset.correlation_id | Unique ID shared across multiple related indicators used for correlation of separate indicators. | keyword |
+| eset_protect.indicator.eset.dll.code_emulation_end_reasons |  | keyword |
+| eset_protect.indicator.eset.dll.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.eset.dll.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.eset.dll.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.eset.dll.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.eset.dll.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.eset.dll.file_format | Format of executable file. | keyword |
+| eset_protect.indicator.eset.dll.first_seen |  | date |
+| eset_protect.indicator.eset.dll.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.dll.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.dll.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.dll.id | Unique identifier of the executable. | keyword |
+| eset_protect.indicator.eset.dll.is_dynamically_linked_library | If true, the executable represents dynamically linked library. | boolean |
+| eset_protect.indicator.eset.dll.last_nearmiss_time | The timestamp when the associated file or executable triggered an antivirus detection that was classified as a near miss (for example, similar to known malware but not enough to be confidently reported as malware). | date |
+| eset_protect.indicator.eset.dll.livegrid_findings.age_days | The number of days since the executable was first seen in LiveGrid®. The number is rounded to the equivalent of the common time buckets: day, few days, week, month, half of the year, year, et cetera. | long |
+| eset_protect.indicator.eset.dll.livegrid_findings.popularity | How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: • 0.00 =\> 0 (not yet reported to LiveGrid®) • 0.09 =\> 10⁰ = 1 • 0.18 =\> 10¹ = 10 • 0.27 =\> 10² = 100 • et cetera | double |
+| eset_protect.indicator.eset.dll.livegrid_findings.reputation | Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •\<= 0.38 - potentially unwanted or unsafe •\>= 0.88 - prevalent clean files | double |
+| eset_protect.indicator.eset.dll.marked_safe |  | boolean |
+| eset_protect.indicator.eset.dll.name | The name of the executable, including the extension but without the directory path. | keyword |
+| eset_protect.indicator.eset.dll.packer_name | Name of packer used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.dll.pe_internal_name | Internal name field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.dll.pe_is_native | If true, the executable is a Windows driver. | boolean |
+| eset_protect.indicator.eset.dll.product_version | Product version field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.dll.sfx_name | Name of the SFX tool used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.dll.size | File size of the executable in bytes. | long |
+| eset_protect.indicator.eset.dll.whitelist_type | Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable. | keyword |
+| eset_protect.indicator.eset.epc_instance.id | GUID of the ESET PROTECT instance. | keyword |
+| eset_protect.indicator.eset.executable.code_emulation_end_reasons |  | keyword |
+| eset_protect.indicator.eset.executable.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.eset.executable.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.eset.executable.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.eset.executable.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.eset.executable.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.eset.executable.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.eset.executable.file_format | Format of executable file. | keyword |
+| eset_protect.indicator.eset.executable.first_seen |  | date |
+| eset_protect.indicator.eset.executable.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.executable.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.executable.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.executable.id | Unique identifier of the executable. | keyword |
+| eset_protect.indicator.eset.executable.is_dynamically_linked_library | If true, the executable represents dynamically linked library. | boolean |
+| eset_protect.indicator.eset.executable.last_nearmiss_time | The timestamp when the associated file or executable triggered an antivirus detection that was classified as a near miss (for example, similar to known malware but not enough to be confidently reported as malware). | date |
+| eset_protect.indicator.eset.executable.livegrid_findings.age_days | The number of days since the executable was first seen in LiveGrid®. The number is rounded to the equivalent of the common time buckets: day, few days, week, month, half of the year, year, et cetera. | long |
+| eset_protect.indicator.eset.executable.livegrid_findings.popularity | How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: • 0.00 =\> 0 (not yet reported to LiveGrid®) • 0.09 =\> 10⁰ = 1 • 0.18 =\> 10¹ = 10 • 0.27 =\> 10² = 100 • et cetera | double |
+| eset_protect.indicator.eset.executable.livegrid_findings.reputation | Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •\<= 0.38 - potentially unwanted or unsafe •\>= 0.88 - prevalent clean files | double |
+| eset_protect.indicator.eset.executable.marked_safe |  | boolean |
+| eset_protect.indicator.eset.executable.name | The name of the executable, including the extension but without the directory path. | keyword |
+| eset_protect.indicator.eset.executable.packer_name | Name of packer used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.executable.pe_internal_name | Internal name field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.executable.pe_is_native | If true, the executable is a Windows driver. | boolean |
+| eset_protect.indicator.eset.executable.product_version | Product version field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.executable.sfx_name | Name of the SFX tool used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.executable.size | File size of the executable in bytes. | long |
+| eset_protect.indicator.eset.executable.whitelist_type | Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable. | keyword |
+| eset_protect.indicator.eset.file.code_emulation_end_reasons |  | keyword |
+| eset_protect.indicator.eset.file.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.eset.file.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.eset.file.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.eset.file.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.eset.file.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.eset.file.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.eset.file.file_format | Format of executable file. | keyword |
+| eset_protect.indicator.eset.file.first_seen |  | date |
+| eset_protect.indicator.eset.file.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.file.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.file.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.file.id | Unique identifier of the executable. | keyword |
+| eset_protect.indicator.eset.file.is_dynamically_linked_library | If true, the executable represents dynamically linked library. | boolean |
+| eset_protect.indicator.eset.file.last_nearmiss_time | The timestamp when the associated file or executable triggered an antivirus detection that was classified as a near miss (for example, similar to known malware but not enough to be confidently reported as malware). | date |
+| eset_protect.indicator.eset.file.livegrid_findings.age_days | The number of days since the executable was first seen in LiveGrid®. The number is rounded to the equivalent of the common time buckets: day, few days, week, month, half of the year, year, et cetera. | long |
+| eset_protect.indicator.eset.file.livegrid_findings.popularity | How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: • 0.00 =\> 0 (not yet reported to LiveGrid®) • 0.09 =\> 10⁰ = 1 • 0.18 =\> 10¹ = 10 • 0.27 =\> 10² = 100 • et cetera | double |
+| eset_protect.indicator.eset.file.livegrid_findings.reputation | Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •\<= 0.38 - potentially unwanted or unsafe •\>= 0.88 - prevalent clean files | double |
+| eset_protect.indicator.eset.file.marked_safe |  | boolean |
+| eset_protect.indicator.eset.file.name | The name of the executable, including the extension but without the directory path. | keyword |
+| eset_protect.indicator.eset.file.packer_name | Name of packer used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.file.pe_internal_name | Internal name field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.file.pe_is_native | If true, the executable is a Windows driver. | boolean |
+| eset_protect.indicator.eset.file.product_version | Product version field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.file.sfx_name | Name of the SFX tool used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.file.size | File size of the executable in bytes. | long |
+| eset_protect.indicator.eset.file.whitelist_type | Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable. | keyword |
+| eset_protect.indicator.eset.file_block_source | Identifies source system that added the file hash to a blocked executables list. • sandbox—the file hash was added as a result of ESET LiveGuard sandbox analysis • edr—the file hash was added by triggering an ESET Inspect rule. | keyword |
+| eset_protect.indicator.eset.handling_status | Represents result of automated remediation as executed by ESET security product. • mitigated—partial immediate automated actions were taken to reduce the threat’s impact, but it has not been fully eliminated. Full resolution usually requires a system restart. • remediated—the threat has been completely and permanently resolved by the source system or automation or an automated process, indicating complete eradication and recovery to a secure state at the time of detection. • unhandled—the underlying artifact or observable has not been addressed, and no immediate or automated action was taken to contain, eradicate, or reduce its impact. This remains a high‑priority indicator requiring prompt human analysis, as the threat is still active and unimpeded. | keyword |
+| eset_protect.indicator.eset.host.group_path | Lists the ESET PROTECT Admin Groups the device belongs to. The groups are ordered from the topmost one to the direct parent group of the host. | keyword |
+| eset_protect.indicator.eset.host.id | Unique identifier for the host. Same as host.id. | keyword |
+| eset_protect.indicator.eset.host.network_isolated | If true, the device is isolated from the network. | boolean |
+| eset_protect.indicator.eset.network_communication_category | Categorization of indicators originating from eset.firewall dataset. | keyword |
+| eset_protect.indicator.eset.object_uri | Original URI value as reported by ESET products. | wildcard |
+| eset_protect.indicator.eset.object_uri.text | Multi-field of `eset_protect.indicator.eset.object_uri`. | match_only_text |
+| eset_protect.indicator.eset.process.ancestors.end | End time of ancestor processes. | date |
+| eset_protect.indicator.eset.process.ancestors.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.ancestors.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.ancestors.id | Unique identifiers of ancestors processes. | keyword |
+| eset_protect.indicator.eset.process.ancestors.integrity_level | Integrity level of ancestor processes. | keyword |
+| eset_protect.indicator.eset.process.ancestors.name | Process names of the ancestor processes. | keyword |
+| eset_protect.indicator.eset.process.ancestors.pid | Process identifiers of the ancestor processes. | long |
+| eset_protect.indicator.eset.process.ancestors.start | Start time of ancestor processes. | date |
+| eset_protect.indicator.eset.process.ancestors.subprocesses_count | Number of processes spawned from the ancestor process. | long |
+| eset_protect.indicator.eset.process.ancestors.terminated | Termination status of the ancestor process. | boolean |
+| eset_protect.indicator.eset.process.children.end | End time of children processes. | date |
+| eset_protect.indicator.eset.process.children.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.children.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.children.id | Unique identifiers of children processes. | keyword |
+| eset_protect.indicator.eset.process.children.integrity_level | Integrity level of children processes. | keyword |
+| eset_protect.indicator.eset.process.children.name | Process names of children processes. | keyword |
+| eset_protect.indicator.eset.process.children.pid | Process identifiers of children processes. | long |
+| eset_protect.indicator.eset.process.children.start | Start time of children processes. | date |
+| eset_protect.indicator.eset.process.children.subprocesses_count | Number of processes spawned from the child process. | long |
+| eset_protect.indicator.eset.process.children.terminated | Termination status of children processes. | boolean |
+| eset_protect.indicator.eset.process.dns_query_count | Number of DNS queries made by the process. | long |
+| eset_protect.indicator.eset.process.dropped_executable_count | Number of dropped executables by the process. | long |
+| eset_protect.indicator.eset.process.executable.code_emulation_end_reasons |  | keyword |
+| eset_protect.indicator.eset.process.executable.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.eset.process.executable.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.eset.process.executable.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.eset.process.executable.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.eset.process.executable.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.eset.process.executable.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.eset.process.executable.file_format | Format of executable file. | keyword |
+| eset_protect.indicator.eset.process.executable.first_seen |  | date |
+| eset_protect.indicator.eset.process.executable.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.executable.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.executable.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.executable.id | Unique identifier of the executable. | keyword |
+| eset_protect.indicator.eset.process.executable.is_dynamically_linked_library | If true, the executable represents dynamically linked library. | boolean |
+| eset_protect.indicator.eset.process.executable.last_nearmiss_time | The timestamp when the associated file or executable triggered an antivirus detection that was classified as a near miss (for example, similar to known malware but not enough to be confidently reported as malware). | date |
+| eset_protect.indicator.eset.process.executable.livegrid_findings.age_days | The number of days since the executable was first seen in LiveGrid®. The number is rounded to the equivalent of the common time buckets: day, few days, week, month, half of the year, year, et cetera. | long |
+| eset_protect.indicator.eset.process.executable.livegrid_findings.popularity | How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: • 0.00 =\> 0 (not yet reported to LiveGrid®) • 0.09 =\> 10⁰ = 1 • 0.18 =\> 10¹ = 10 • 0.27 =\> 10² = 100 • et cetera | double |
+| eset_protect.indicator.eset.process.executable.livegrid_findings.reputation | Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •\<= 0.38 - potentially unwanted or unsafe •\>= 0.88 - prevalent clean files | double |
+| eset_protect.indicator.eset.process.executable.marked_safe |  | boolean |
+| eset_protect.indicator.eset.process.executable.name | The name of the executable, including the extension but without the directory path. | keyword |
+| eset_protect.indicator.eset.process.executable.packer_name | Name of packer used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.process.executable.pe_internal_name | Internal name field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.process.executable.pe_is_native | If true, the executable is a Windows driver. | boolean |
+| eset_protect.indicator.eset.process.executable.product_version | Product version field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.process.executable.sfx_name | Name of the SFX tool used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.process.executable.size | File size of the executable in bytes. | long |
+| eset_protect.indicator.eset.process.executable.whitelist_type | Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable. | keyword |
+| eset_protect.indicator.eset.process.http_request_count | Number of HTTP requests made by the process. | long |
+| eset_protect.indicator.eset.process.id | Unique identifier of the process. | keyword |
+| eset_protect.indicator.eset.process.integrity_level | Integrity level of the process. | keyword |
+| eset_protect.indicator.eset.process.livegrid_findings.age_days | The number of days since the executable was first seen in LiveGrid®. The number is rounded to the equivalent of the common time buckets: day, few days, week, month, half of the year, year, et cetera. | long |
+| eset_protect.indicator.eset.process.livegrid_findings.popularity | How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: • 0.00 =\> 0 (not yet reported to LiveGrid®) • 0.09 =\> 10⁰ = 1 • 0.18 =\> 10¹ = 10 • 0.27 =\> 10² = 100 • et cetera | double |
+| eset_protect.indicator.eset.process.livegrid_findings.reputation | Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •\<= 0.38 - potentially unwanted or unsafe •\>= 0.88 - prevalent clean files | double |
+| eset_protect.indicator.eset.process.lnk_path | Specifies the full file system path to the Windows shortcut (.lnk) file that was used to launch the process. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.code_emulation_end_reasons |  | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.eset.process.loaded_libraries.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.eset.process.loaded_libraries.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.eset.process.loaded_libraries.file_format | Format of executable file. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.first_seen |  | date |
+| eset_protect.indicator.eset.process.loaded_libraries.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.id | Unique identifier of the executable. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.is_dynamically_linked_library | If true, the executable represents dynamically linked library. | boolean |
+| eset_protect.indicator.eset.process.loaded_libraries.last_nearmiss_time | The timestamp when the associated file or executable triggered an antivirus detection that was classified as a near miss (for example, similar to known malware but not enough to be confidently reported as malware). | date |
+| eset_protect.indicator.eset.process.loaded_libraries.livegrid_findings.age_days | The number of days since the executable was first seen in LiveGrid®. The number is rounded to the equivalent of the common time buckets: day, few days, week, month, half of the year, year, et cetera. | long |
+| eset_protect.indicator.eset.process.loaded_libraries.livegrid_findings.popularity | How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: • 0.00 =\> 0 (not yet reported to LiveGrid®) • 0.09 =\> 10⁰ = 1 • 0.18 =\> 10¹ = 10 • 0.27 =\> 10² = 100 • et cetera | double |
+| eset_protect.indicator.eset.process.loaded_libraries.livegrid_findings.reputation | Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •\<= 0.38 - potentially unwanted or unsafe •\>= 0.88 - prevalent clean files | double |
+| eset_protect.indicator.eset.process.loaded_libraries.marked_safe |  | boolean |
+| eset_protect.indicator.eset.process.loaded_libraries.name | The name of the executable, including the extension but without the directory path. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.packer_name | Name of packer used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.pe_internal_name | Internal name field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.pe_is_native | If true, the executable is a Windows driver. | boolean |
+| eset_protect.indicator.eset.process.loaded_libraries.product_version | Product version field from the executable metadata. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.sfx_name | Name of the SFX tool used to create the executable as identified by ESET. | keyword |
+| eset_protect.indicator.eset.process.loaded_libraries.size | File size of the executable in bytes. | long |
+| eset_protect.indicator.eset.process.loaded_libraries.whitelist_type | Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable. | keyword |
+| eset_protect.indicator.eset.process.logon_id | Windows logon session ID under which a process is running. | keyword |
+| eset_protect.indicator.eset.process.marked_compromised | If true, the process was marked as compromised by a rule with action MarkAsCompromised. | boolean |
+| eset_protect.indicator.eset.process.modified_file_count | Number of files modified by the process. | long |
+| eset_protect.indicator.eset.process.modified_registry_count | Number of Windows Registry keys modified by the process. | long |
+| eset_protect.indicator.eset.process.network_connection_count | Number of network connections established by the process. | long |
+| eset_protect.indicator.eset.process.sent_bytes | Number of bytes sent through network connections by the process. | long |
+| eset_protect.indicator.eset.process.spawned_child_process_count | Number of processes spawned from the process. | long |
+| eset_protect.indicator.eset.process.threat_detection_performance_excluded | When true, the process is excluded from ESET Endpoint Security threat detection due to a configured performance exclusion. | boolean |
+| eset_protect.indicator.eset.process.username | Stores the concatenated user.domain and user.name in the format domain\username, representing the account under which the process is executed. | keyword |
+| eset_protect.indicator.eset.remediation_actions.created | The timestamp indicating when the remediation action was executed. | date |
+| eset_protect.indicator.eset.remediation_actions.id | Unique ID of the remediation action. | keyword |
+| eset_protect.indicator.eset.remediation_actions.name | Name of the remediation action performed by EDR (ESET Inspect). For more details see the Rules Guide Actions section. | keyword |
+| eset_protect.indicator.eset.remediation_actions.outcome | Indicates the result of the remediation action. | keyword |
+| eset_protect.indicator.eset.scan.id | Identifier of on-demand scan. On-access scans do not have IDs. | keyword |
+| eset_protect.indicator.eset.scan.scanner_version | Version of ESET scanning engine or module that detected or reported the event. | keyword |
+| eset_protect.indicator.eset.severity | Textual representation of event.severity field. Based on event.risk_score field. • 1–39 =\> Informational (1) • 40–69 =\> Warning (2) • 70-100 =\> Threat (3) | keyword |
+| eset_protect.indicator.eset.tenant_id | Identifies destination tenant in multi-tenant deployment. | keyword |
+| eset_protect.indicator.eset.test_only |  | boolean |
+| eset_protect.indicator.eset.threat_category | Categorization of indicators originating from eset.antivirus dataset and eset.blockedfile if file_block_source is set to sandbox. | keyword |
+| eset_protect.indicator.eset.triggering_event.argument | A context‑specific value associated with the event defined in eset.triggering_event.type. This field contains the primary object or parameter relevant to the event—for example, the file path, process path, registry key, network address, or other resource on which the event occurred. | wildcard |
+| eset_protect.indicator.eset.triggering_event.argument.text | Multi-field of `eset_protect.indicator.eset.triggering_event.argument`. | match_only_text |
+| eset_protect.indicator.eset.triggering_event.data | Arbitrary non-schematic, event-type dependent structured data. | flattened |
+| eset_protect.indicator.eset.triggering_event.id | Unique ID of the triggering event. | keyword |
+| eset_protect.indicator.eset.triggering_event.type | Type of the triggering event based on observed behavior. | keyword |
+| eset_protect.indicator.eset.web_threat_category | Categorization of indicators originating from eset.blockedurl dataset. | keyword |
+| eset_protect.indicator.event.dataset | Name of the dataset that the event belongs to. This value is typically used to group related events from the same source or integration. | keyword |
+| eset_protect.indicator.event.ingested | Represents timestamp when the event arrived to the ESET PROTECT console. | date |
+| eset_protect.indicator.event.module | Identifies the name of the integration that generated the event. This field is used to group events by their source. | keyword |
+| eset_protect.indicator.event.original |  | keyword |
+| eset_protect.indicator.event.severity | Numeric value representing the severity of the event as provided by the event source. | long |
+| eset_protect.indicator.file.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.fortinet |  | flattened |
+| eset_protect.indicator.gcp |  | flattened |
+| eset_protect.indicator.metadata.correlation_id | Unique ID used across multiple related indicators used for correlation of separate events. | keyword |
+| eset_protect.indicator.metadata.routing.region | Geographic region where tenant is hosted. | keyword |
+| eset_protect.indicator.metadata.routing.shard_key |  | keyword |
+| eset_protect.indicator.metadata.routing.tenant_id | Identifies destination tenant in multi-tenant deployment. • In MSP scenarios: represents the managed customer's tenant UUID • In direct deployments: same as root customer.id | keyword |
+| eset_protect.indicator.metadata.severity_level | Derived from numeric event.severity of the event according to event source and normalized to one of the three allowed levels. | keyword |
+| eset_protect.indicator.metadata.test_only |  | boolean |
+| eset_protect.indicator.network.iana_number | IANA Protocol Number Standardized list of protocols. | keyword |
+| eset_protect.indicator.network.transport | Underlying transport protocol. In OSI model this is equivalent of Transport layer. | keyword |
+| eset_protect.indicator.okta |  | flattened |
+| eset_protect.indicator.paloalto |  | flattened |
+| eset_protect.indicator.process.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.process.group.domain | Name of the directory the group is a member of. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.digest_algorithm | The hashing algorithm used to sign the process. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.process.group_leader.code_signature.signing_id | Identifier associated with the entity that signed the file. Only populated when data originates from ESET Inspect on macOS devices. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.team_id | Identifier assigned to the development team that signed the file. Only populated when data originates from ESET Inspect on macOS devices. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.process.group_leader.code_signature.timestamp | Date and time when the code signature was generated and signed. | date |
+| eset_protect.indicator.process.group_leader.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.process.group_leader.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.process.group_leader.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.process.group_leader.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.process.group_leader.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.process.parent.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.process.parent.responsible.entity_id | Unique identifier for the process. | keyword |
+| eset_protect.indicator.process.parent.responsible.pid | Process id. | long |
+| eset_protect.indicator.process.parent.responsible.start | The time the process started. | date |
+| eset_protect.indicator.process.responsible.args | Array of process arguments. | keyword |
+| eset_protect.indicator.process.responsible.args_count | Length of the process.args array. | long |
+| eset_protect.indicator.process.responsible.code_signature.digest_algorithm | The hashing algorithm used to sign the process. | keyword |
+| eset_protect.indicator.process.responsible.code_signature.exists | Indicates whether a digital signature is present. | boolean |
+| eset_protect.indicator.process.responsible.code_signature.signing_id | Identifier associated with the entity that signed the file. Only populated when data originates from ESET Inspect on macOS devices. | keyword |
+| eset_protect.indicator.process.responsible.code_signature.status | The validation status of the digital signature, indicating whether it is trusted, invalid, or has another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. • adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted or revoked. • unknown—unable to determine whether a signature is present. • present—signature is present, but trust could not be verified. | keyword |
+| eset_protect.indicator.process.responsible.code_signature.subject_name | Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature. | keyword |
+| eset_protect.indicator.process.responsible.code_signature.team_id | Identifier assigned to the development team that signed the file. Only populated when data originates from ESET Inspect on macOS devices. | keyword |
+| eset_protect.indicator.process.responsible.code_signature.thumbprint_sha1 | Certificate SHA-1 hash that uniquely identifies the code signer. | keyword |
+| eset_protect.indicator.process.responsible.code_signature.timestamp | Date and time when the code signature was generated and signed. | date |
+| eset_protect.indicator.process.responsible.code_signature.trusted | Stores the trust status of the certificate chain. | boolean |
+| eset_protect.indicator.process.responsible.code_signature.valid | Boolean to capture if the digital signature is verified against the binary content. | boolean |
+| eset_protect.indicator.process.responsible.command_line | Full command line that started the process. | wildcard |
+| eset_protect.indicator.process.responsible.command_line.text | Multi-field of `eset_protect.indicator.process.responsible.command_line`. | match_only_text |
+| eset_protect.indicator.process.responsible.entity_id | Unique identifier for the process. | keyword |
+| eset_protect.indicator.process.responsible.executable | Absolute path to the process executable. | keyword |
+| eset_protect.indicator.process.responsible.hash.md5 | The MD5 hash of the file or data. | keyword |
+| eset_protect.indicator.process.responsible.hash.sha1 | The SHA1 hash of the file or data. | keyword |
+| eset_protect.indicator.process.responsible.hash.sha256 | The SHA256 hash of the file or data. | keyword |
+| eset_protect.indicator.process.responsible.interactive | Whether the process is connected to an interactive shell. | boolean |
+| eset_protect.indicator.process.responsible.name | Process name. | keyword |
+| eset_protect.indicator.process.responsible.pid | Process id. | long |
+| eset_protect.indicator.process.responsible.start | The time the process started. | date |
+| eset_protect.indicator.process.user.changes.domain | Domain or realm the user belongs to. | keyword |
+| eset_protect.indicator.process.user.changes.full_name | User’s full name, if available. | keyword |
+| eset_protect.indicator.process.user.changes.id | Unique identifier of the user. | keyword |
+| eset_protect.indicator.process.user.changes.name | The username or account name. | keyword |
+| eset_protect.indicator.process.user.domain | Domain or realm the user belongs to. | keyword |
+| eset_protect.indicator.process.user.email | User email address. | keyword |
+| eset_protect.indicator.process.user.full_name | User’s full name, if available. | keyword |
+| eset_protect.indicator.process.user.group.domain | Name of the directory the group is a member of. | keyword |
+| eset_protect.indicator.process.user.group.id | Unique identifier for the group on the system/platform. | keyword |
+| eset_protect.indicator.process.user.group.name | Name of the group. | keyword |
+| eset_protect.indicator.process.user.target.domain | Domain or realm the user belongs to. | keyword |
+| eset_protect.indicator.process.user.target.full_name | User’s full name, if available. | keyword |
+| eset_protect.indicator.process.user.target.id | Unique identifier of the user. | keyword |
+| eset_protect.indicator.process.user.target.name | The username or account name. | keyword |
+| eset_protect.indicator.threat.enrichments.indicator.id | The ID of the indicator used by this threat to conduct behavior commonly modeled using MITRE ATT&CK®. This field can have multiple values to allow for the identification of the same indicator across systems that use different ID formats. | keyword |
+| eset_protect.indicator.uuid | Unique identifier of the entity. | keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 

@@ -1,0 +1,983 @@
+---
+description: Pipeline for processing indicator logs.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+  - fingerprint:
+      fields:
+        - json.uuid
+      target_field: _id
+      ignore_missing: true
+      tag: fingerprint_indicator
+      if: ctx.json?.uuid instanceof String && ctx.json.uuid != ''
+      description: ESET can list the same indicator in overlapping polling windows. The `_id` is derived from the indicator `uuid` so that a repeated indicator is not indexed twice.
+
+  # eset_protect.indicator.*
+  - remove:
+      field: json.eset.@type
+      tag: remove_eset_extension_type
+      ignore_missing: true
+      description: The Protocol Buffers type of the ESET extension is the same for every indicator.
+  - rename:
+      field: json.eset_metadata
+      target_field: eset_protect.indicator.metadata
+      tag: rename_eset_metadata
+      ignore_missing: true
+  - set:
+      field: _tmp.vendor_fields
+      tag: set_vendor_fields
+      if: ctx.json instanceof Map
+      description: >-
+        ESET fields that are not in ECS 9.5.0, or that collide with the fields
+        set by the Elastic Agent and the integration. They are kept under
+        `eset_protect.indicator` with their ESET names.
+      value:
+        - active_directory
+        - agent
+        - aws
+        - azure
+        - ecs
+        - eset
+        - event.dataset
+        - event.ingested
+        - event.module
+        - event.original
+        - event.severity
+        - fortinet
+        - gcp
+        - okta
+        - paloalto
+        - uuid
+        - dll.code_signature.thumbprint_sha1
+        - file.code_signature.thumbprint_sha1
+        - process.code_signature.thumbprint_sha1
+        - process.group.domain
+        - process.group_leader.code_signature
+        - process.group_leader.hash
+        - process.parent.code_signature.thumbprint_sha1
+        - process.parent.responsible
+        - process.responsible
+        - process.user.changes
+        - process.user.domain
+        - process.user.email
+        - process.user.full_name
+        - process.user.group
+        - process.user.target
+  - foreach:
+      field: _tmp.vendor_fields
+      tag: foreach_vendor_fields
+      if: ctx._tmp?.vendor_fields instanceof List
+      processor:
+        rename:
+          field: 'json.{{{_ingest._value}}}'
+          target_field: 'eset_protect.indicator.{{{_ingest._value}}}'
+          tag: rename_vendor_field
+          ignore_missing: true
+  - script:
+      tag: script_move_threat_enrichments_indicator_id
+      lang: painless
+      description: >-
+        ECS does not define `threat.enrichments.indicator.id`. The identifiers are moved to
+        `eset_protect.indicator.threat.enrichments.indicator.id` by a script because
+        `threat.enrichments` is a list, which a field path cannot go through.
+      if: ctx.json?.threat instanceof Map && ctx.json.threat.enrichments instanceof List
+      source: |-
+        List ids = new ArrayList();
+        for (def enrichment : ctx.json.threat.enrichments) {
+          if (!(enrichment instanceof Map) || !(enrichment.indicator instanceof Map)) {
+            continue;
+          }
+          def id = enrichment.indicator.remove('id');
+          if (id instanceof List) {
+            ids.addAll(id);
+          } else if (id != null) {
+            ids.add(id);
+          }
+        }
+        if (ids.isEmpty()) {
+          return;
+        }
+        Map vendor = ctx.computeIfAbsent('eset_protect', k -> new HashMap()).computeIfAbsent('indicator', k -> new HashMap());
+        vendor.threat = ['enrichments': ['indicator': ['id': ids]]];
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_move_threat_enrichments_indicator_id_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # ECS fields
+  - set:
+      field: _tmp.ecs_fields
+      tag: set_ecs_fields
+      if: ctx.json instanceof Map
+      description: >-
+        ESET fields that are already in ECS. They run after the vendor fields so
+        that the non-ECS parts of `process` have been moved out. The `event`
+        fields are listed one by one because `event.original` belongs to the
+        integration.
+      value:
+        - cloud
+        - destination
+        - device
+        - dll
+        - email
+        - event.action
+        - event.category
+        - event.created
+        - event.id
+        - event.kind
+        - event.outcome
+        - event.provider
+        - event.reason
+        - event.risk_score
+        - event.type
+        - file
+        - host
+        - message
+        - network
+        - observer
+        - organization
+        - process
+        - registry
+        - related
+        - rule
+        - source
+        - threat
+        - url
+        - user
+        - user_agent
+        - volume
+  - foreach:
+      field: _tmp.ecs_fields
+      tag: foreach_ecs_fields
+      if: ctx._tmp?.ecs_fields instanceof List
+      description: The fields of the indicator describe the endpoint that ESET protects. They replace any fields that the Elastic Agent added, such as `host` and `cloud`.
+      processor:
+        rename:
+          field: 'json.{{{_ingest._value}}}'
+          target_field: '{{{_ingest._value}}}'
+          tag: rename_ecs_field
+          ignore_missing: true
+          override: true
+  - rename:
+      field: json.ownerUuid
+      tag: rename_owner_uuid_to_organization_id
+      target_field: organization.id
+      ignore_missing: true
+      if: ctx.organization == null || (ctx.organization instanceof Map && ctx.organization.id == null)
+      description: The `ownerUuid` is the ESET PROTECT tenant that owns the indicator.
+
+  # @timestamp
+  - date:
+      field: json.@timestamp
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      tag: parse_timestamp
+      if: ctx.json instanceof Map && ctx.json['@timestamp'] instanceof String && ctx.json['@timestamp'] != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_timestamp_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # Numbers
+  - script:
+      tag: script_convert_numbers
+      lang: painless
+      description: >-
+        ESET encodes 64-bit integers as strings, and the other numbers can arrive as strings too.
+        The `long_fields` and `double_fields` are converted to numbers in place, including every
+        element of a list and paths that go through a list, such as
+        `eset_protect.indicator.eset.process.ancestors.pid`. An empty string is removed. A value
+        that is not a number, that is out of range, or that has a fraction in a `long` field is
+        removed and reported in `error.message`.
+      params:
+        long_fields:
+          - destination.as.number
+          - destination.nat.port
+          - destination.port
+          - email.attachments.file.size
+          - file.size
+          - process.args_count
+          - process.group_leader.args_count
+          - process.group_leader.pid
+          - process.parent.args_count
+          - process.parent.group_leader.pid
+          - process.parent.pid
+          - process.pid
+          - source.as.number
+          - source.nat.port
+          - source.port
+          - threat.enrichments.indicator.as.number
+          - threat.enrichments.indicator.port
+          - threat.enrichments.indicator.scanner_stats
+          - threat.enrichments.indicator.sightings
+          - threat.indicator.as.number
+          - threat.indicator.port
+          - threat.indicator.scanner_stats
+          - threat.indicator.sightings
+          - url.port
+          - volume.size
+          - eset_protect.indicator.eset.aggregated_count
+          - eset_protect.indicator.eset.dll.livegrid_findings.age_days
+          - eset_protect.indicator.eset.dll.size
+          - eset_protect.indicator.eset.executable.livegrid_findings.age_days
+          - eset_protect.indicator.eset.executable.size
+          - eset_protect.indicator.eset.file.livegrid_findings.age_days
+          - eset_protect.indicator.eset.file.size
+          - eset_protect.indicator.eset.process.ancestors.pid
+          - eset_protect.indicator.eset.process.ancestors.subprocesses_count
+          - eset_protect.indicator.eset.process.children.pid
+          - eset_protect.indicator.eset.process.children.subprocesses_count
+          - eset_protect.indicator.eset.process.dns_query_count
+          - eset_protect.indicator.eset.process.dropped_executable_count
+          - eset_protect.indicator.eset.process.executable.livegrid_findings.age_days
+          - eset_protect.indicator.eset.process.executable.size
+          - eset_protect.indicator.eset.process.http_request_count
+          - eset_protect.indicator.eset.process.livegrid_findings.age_days
+          - eset_protect.indicator.eset.process.loaded_libraries.livegrid_findings.age_days
+          - eset_protect.indicator.eset.process.loaded_libraries.size
+          - eset_protect.indicator.eset.process.modified_file_count
+          - eset_protect.indicator.eset.process.modified_registry_count
+          - eset_protect.indicator.eset.process.network_connection_count
+          - eset_protect.indicator.eset.process.sent_bytes
+          - eset_protect.indicator.eset.process.spawned_child_process_count
+          - eset_protect.indicator.event.severity
+          - eset_protect.indicator.process.parent.responsible.pid
+          - eset_protect.indicator.process.responsible.args_count
+          - eset_protect.indicator.process.responsible.pid
+        double_fields:
+          - event.risk_score
+          - eset_protect.indicator.eset.dll.livegrid_findings.popularity
+          - eset_protect.indicator.eset.dll.livegrid_findings.reputation
+          - eset_protect.indicator.eset.executable.livegrid_findings.popularity
+          - eset_protect.indicator.eset.executable.livegrid_findings.reputation
+          - eset_protect.indicator.eset.file.livegrid_findings.popularity
+          - eset_protect.indicator.eset.file.livegrid_findings.reputation
+          - eset_protect.indicator.eset.process.executable.livegrid_findings.popularity
+          - eset_protect.indicator.eset.process.executable.livegrid_findings.reputation
+          - eset_protect.indicator.eset.process.livegrid_findings.popularity
+          - eset_protect.indicator.eset.process.livegrid_findings.reputation
+          - eset_protect.indicator.eset.process.loaded_libraries.livegrid_findings.popularity
+          - eset_protect.indicator.eset.process.loaded_libraries.livegrid_findings.reputation
+      source: |-
+        boolean isFinite(double number) {
+          return !Double.isNaN(number) && !Double.isInfinite(number);
+        }
+        def toNumber(def value, boolean integer, String name, List invalid) {
+          if (value == null) {
+            return null;
+          }
+          if (value instanceof String) {
+            String text = value.trim();
+            if (text.isEmpty()) {
+              return null;
+            }
+            boolean valid = true;
+            for (int i = 0; i < text.length() && valid; i++) {
+              char c = text.charAt(i);
+              if (c >= (char) '0' && c <= (char) '9') {
+                continue;
+              }
+              if ((c == (char) '-' || c == (char) '+') && (i == 0 || !integer)) {
+                continue;
+              }
+              valid = !integer && (c == (char) '.' || c == (char) 'e' || c == (char) 'E');
+            }
+            if (valid) {
+              try {
+                if (integer) {
+                  return Long.parseLong(text);
+                }
+                double number = Double.parseDouble(text);
+                if (isFinite(number)) {
+                  return number;
+                }
+              } catch (NumberFormatException e) {
+                // Reported below.
+              }
+            }
+          } else if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
+            return integer ? value.longValue() : value;
+          } else if (value instanceof Float || value instanceof Double) {
+            double number = value.doubleValue();
+            if (isFinite(number)) {
+              if (!integer) {
+                return value;
+              }
+              if (number == Math.rint(number) && number >= -9.223372036854775808E18 && number < 9.223372036854775808E18) {
+                return (long) number;
+              }
+            }
+          }
+          String text = String.valueOf(value);
+          invalid.add(name + ' [' + (text.length() > 100 ? text.substring(0, 100) + '...' : text) + ']');
+          return null;
+        }
+        def convertValue(def value, boolean integer, String name, List invalid) {
+          if (!(value instanceof List)) {
+            return toNumber(value, integer, name, invalid);
+          }
+          List numbers = new ArrayList();
+          for (def item : value) {
+            def number = convertValue(item, integer, name, invalid);
+            if (number != null) {
+              numbers.add(number);
+            }
+          }
+          return numbers.isEmpty() ? null : numbers;
+        }
+        void convert(def node, String[] path, int i, boolean integer, String name, List invalid) {
+          if (node instanceof List) {
+            for (def item : node) {
+              convert(item, path, i, integer, name, invalid);
+            }
+            return;
+          }
+          if (!(node instanceof Map) || !node.containsKey(path[i])) {
+            return;
+          }
+          if (i < path.length - 1) {
+            convert(node.get(path[i]), path, i + 1, integer, name, invalid);
+            return;
+          }
+          def number = convertValue(node.get(path[i]), integer, name, invalid);
+          if (number == null) {
+            node.remove(path[i]);
+          } else {
+            node.put(path[i], number);
+          }
+        }
+        List invalid = new ArrayList();
+        for (String name : params.long_fields) {
+          convert(ctx, name.splitOnToken('.'), 0, true, name, invalid);
+        }
+        for (String name : params.double_fields) {
+          convert(ctx, name.splitOnToken('.'), 0, false, name, invalid);
+        }
+        if (!invalid.isEmpty()) {
+          throw new IllegalArgumentException('invalid numbers: ' + String.join(', ', invalid));
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_convert_numbers_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # eset_protect.indicator.eset.triggering_event
+  - json:
+      field: eset_protect.indicator.eset.triggering_event.data.event
+      tag: parse_triggering_event
+      if: ctx.eset_protect?.indicator?.eset?.triggering_event?.data?.event != null && ctx.eset_protect.indicator.eset.triggering_event.data.event.startsWith('{')
+      description: ESET sends the telemetry event that triggered the indicator as a JSON string. It is parsed in place so that its fields can be queried as keys of the flattened `eset_protect.indicator.eset.triggering_event.data` field.
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_triggering_event_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # message
+  - set:
+      field: message
+      tag: set_message_from_event_reason
+      copy_from: event.reason
+      ignore_empty_value: true
+      override: false
+      description: ESET does not send `message`; `event.reason` is the human-readable explanation of the indicator.
+
+  # event.*
+  - set:
+      field: event.severity
+      tag: set_event_severity_low
+      value: 21
+      if: ctx.eset_protect?.indicator?.event?.severity == 1
+  - set:
+      field: event.severity
+      tag: set_event_severity_medium
+      value: 47
+      if: ctx.eset_protect?.indicator?.event?.severity == 2
+  - set:
+      field: event.severity
+      tag: set_event_severity_high
+      value: 73
+      if: ctx.eset_protect?.indicator?.event?.severity == 3
+  - append:
+      field: event.category
+      tag: append_intrusion_detection_to_event_category
+      value: intrusion_detection
+      allow_duplicates: false
+      if: ctx.event?.category instanceof List && ctx.event.category.contains('malware')
+      description: ESET antivirus indicators only have the `malware` category, which ECS expects with the `info` type. The firewall and rule indicators already have the `intrusion_detection` category.
+  - append:
+      field: event.category
+      tag: append_file_to_event_category
+      value: file
+      allow_duplicates: false
+      if: ctx.event?.category instanceof List && ctx.event.category.contains('malware') && ctx.event.type instanceof List && ctx.event.type.contains('deletion') && ctx.file != null
+      description: An antivirus indicator with the `deletion` type reports that the infected file was deleted.
+  - append:
+      field: event.type
+      tag: append_info_to_event_type
+      value: info
+      allow_duplicates: false
+      if: ctx.event?.category instanceof List && ctx.event.category.contains('malware')
+
+  # observer.*
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: ESET
+      override: true
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: ESET PROTECT
+      override: true
+
+  # host.*
+  - lowercase:
+      field: host.name
+      tag: lowercase_host_name
+      ignore_missing: true
+      description: ESET reports the same host with upper-case and lower-case names. ECS recommends the lower-case host name.
+
+  # threat.*
+  - script:
+      tag: script_merge_threat_technique_subtechnique
+      lang: painless
+      description: >-
+        ESET sends `threat.technique.subtechnique` as a list of objects. ECS defines it as one
+        object with list values, so the lists are merged in order. Values that are objects are
+        skipped, because they cannot be mapped.
+      if: ctx.threat instanceof Map && ctx.threat.technique instanceof Map && ctx.threat.technique.subtechnique instanceof List
+      source: |-
+        Map merged = new LinkedHashMap();
+        for (def entry : ctx.threat.technique.subtechnique) {
+          if (!(entry instanceof Map)) {
+            continue;
+          }
+          for (def item : entry.entrySet()) {
+            List values = merged.computeIfAbsent(item.getKey(), k -> new ArrayList());
+            def value = item.getValue();
+            if (value instanceof List) {
+              for (def element : value) {
+                if (element != null && !(element instanceof Map) && !(element instanceof List)) {
+                  values.add(element);
+                }
+              }
+            } else if (value != null && !(value instanceof Map)) {
+              values.add(value);
+            }
+          }
+        }
+        ctx.threat.technique.subtechnique = merged;
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_merge_threat_technique_subtechnique_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # source.*
+  - convert:
+      field: source.address
+      target_field: source.ip
+      tag: convert_source_address_to_ip
+      type: ip
+      if: ctx.source?.address instanceof String && ctx.source.address != '' && ctx.source.ip == null
+      description: ECS expects the address to be copied to `source.ip` or, when it is not an IP address, to `source.domain`.
+      on_failure:
+        - set:
+            field: source.domain
+            tag: set_source_domain_from_address
+            copy_from: source.address
+            override: false
+  - convert:
+      field: source.ip
+      tag: convert_source_ip
+      type: ip
+      ignore_missing: true
+      if: ctx.source?.ip != ''
+      on_failure:
+        - remove:
+            field: source.ip
+            tag: remove_invalid_source_ip
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_source_ip_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: source.nat.ip
+      tag: convert_source_nat_ip
+      type: ip
+      ignore_missing: true
+      if: ctx.source?.nat?.ip != ''
+      on_failure:
+        - remove:
+            field: source.nat.ip
+            tag: remove_invalid_source_nat_ip
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_source_nat_ip_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - geoip:
+      field: source.ip
+      target_field: source.geo
+      ignore_missing: true
+      tag: geoip_source_ip
+      if: ctx.source?.ip != null && ctx.source.ip != '' && ctx.source?.geo == null
+      description: ESET can send its own `source.geo` fields; they are kept as sent.
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      tag: geoip_source_asn
+      if: ctx.source?.ip != null && ctx.source.ip != '' && ctx.source?.as == null
+      description: ESET can send its own `source.as` fields; they are kept as sent.
+  - rename:
+      field: source.as.asn
+      target_field: source.as.number
+      ignore_missing: true
+      override: true
+      tag: rename_source_as_asn
+  - rename:
+      field: source.as.organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+      override: true
+      tag: rename_source_as_organization_name
+
+  # destination.*
+  - convert:
+      field: destination.address
+      target_field: destination.ip
+      tag: convert_destination_address_to_ip
+      type: ip
+      if: ctx.destination?.address instanceof String && ctx.destination.address != '' && ctx.destination.ip == null
+      description: ECS expects the address to be copied to `destination.ip` or, when it is not an IP address, to `destination.domain`.
+      on_failure:
+        - set:
+            field: destination.domain
+            tag: set_destination_domain_from_address
+            copy_from: destination.address
+            override: false
+  - convert:
+      field: destination.ip
+      tag: convert_destination_ip
+      type: ip
+      ignore_missing: true
+      if: ctx.destination?.ip != ''
+      on_failure:
+        - remove:
+            field: destination.ip
+            tag: remove_invalid_destination_ip
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_destination_ip_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: destination.nat.ip
+      tag: convert_destination_nat_ip
+      type: ip
+      ignore_missing: true
+      if: ctx.destination?.nat?.ip != ''
+      on_failure:
+        - remove:
+            field: destination.nat.ip
+            tag: remove_invalid_destination_nat_ip
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_destination_nat_ip_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - geoip:
+      field: destination.ip
+      target_field: destination.geo
+      ignore_missing: true
+      tag: geoip_destination_ip
+      if: ctx.destination?.ip != null && ctx.destination.ip != '' && ctx.destination?.geo == null
+      description: ESET can send its own `destination.geo` fields; they are kept as sent.
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: destination.ip
+      target_field: destination.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      tag: geoip_destination_asn
+      if: ctx.destination?.ip != null && ctx.destination.ip != '' && ctx.destination?.as == null
+      description: ESET can send its own `destination.as` fields; they are kept as sent.
+  - rename:
+      field: destination.as.asn
+      target_field: destination.as.number
+      ignore_missing: true
+      override: true
+      tag: rename_destination_as_asn
+  - rename:
+      field: destination.as.organization_name
+      target_field: destination.as.organization.name
+      ignore_missing: true
+      override: true
+      tag: rename_destination_as_organization_name
+
+  # network.*
+  - rename:
+      field: network.iana_number
+      target_field: eset_protect.indicator.network.iana_number
+      tag: rename_invalid_network_iana_number
+      if: |-
+        def value = ctx.network?.iana_number;
+        if (!(value instanceof String)) {
+          return false;
+        }
+        try {
+          int number = Integer.parseInt(value.trim());
+          return number < 0 || number > 255;
+        } catch (NumberFormatException e) {
+          return true;
+        }
+      description: ESET firewall indicators can send a value that is not an IANA protocol number (0 to 255), such as `16640`.
+  - rename:
+      field: network.transport
+      target_field: eset_protect.indicator.network.transport
+      tag: rename_numeric_network_transport
+      if: |-
+        def value = ctx.network?.transport;
+        if (!(value instanceof String)) {
+          return false;
+        }
+        try {
+          Long.parseLong(value.trim());
+          return true;
+        } catch (NumberFormatException e) {
+          return false;
+        }
+      description: ESET firewall indicators can send a number, such as `16640`, instead of the name of the transport.
+  - lowercase:
+      field: network.transport
+      tag: lowercase_network_transport
+      ignore_missing: true
+  - lowercase:
+      field: network.protocol
+      tag: lowercase_network_protocol
+      ignore_missing: true
+
+  # *.hash.*
+  - foreach:
+      field: file.hash
+      tag: foreach_file_hash_lowercase
+      if: ctx.file?.hash instanceof Map
+      description: ESET sends upper-case hex digests. The `hash` field sets are objects, so each value is lower-cased in a `foreach`.
+      processor:
+        lowercase:
+          field: _ingest._value
+          tag: lowercase_file_hash
+          ignore_missing: true
+  - foreach:
+      field: process.hash
+      tag: foreach_process_hash_lowercase
+      if: ctx.process?.hash instanceof Map
+      processor:
+        lowercase:
+          field: _ingest._value
+          tag: lowercase_process_hash
+          ignore_missing: true
+  - foreach:
+      field: process.parent.hash
+      tag: foreach_process_parent_hash_lowercase
+      if: ctx.process?.parent?.hash instanceof Map
+      processor:
+        lowercase:
+          field: _ingest._value
+          tag: lowercase_process_parent_hash
+          ignore_missing: true
+  - foreach:
+      field: dll.hash
+      tag: foreach_dll_hash_lowercase
+      if: ctx.dll?.hash instanceof Map
+      processor:
+        lowercase:
+          field: _ingest._value
+          tag: lowercase_dll_hash
+          ignore_missing: true
+
+  # related.hash
+  - lowercase:
+      field: related.hash
+      tag: lowercase_related_hash
+      ignore_missing: true
+      description: ESET fills `related.hash` with upper-case digests. It is lower-cased before the hash fields are added, so that each digest appears once.
+  - foreach:
+      field: file.hash
+      tag: foreach_file_hash_related
+      if: ctx.file?.hash instanceof Map
+      processor:
+        append:
+          field: related.hash
+          tag: append_file_hash_to_related_hash
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - foreach:
+      field: process.hash
+      tag: foreach_process_hash_related
+      if: ctx.process?.hash instanceof Map
+      processor:
+        append:
+          field: related.hash
+          tag: append_process_hash_to_related_hash
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - foreach:
+      field: process.parent.hash
+      tag: foreach_process_parent_hash_related
+      if: ctx.process?.parent?.hash instanceof Map
+      processor:
+        append:
+          field: related.hash
+          tag: append_process_parent_hash_to_related_hash
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - foreach:
+      field: dll.hash
+      tag: foreach_dll_hash_related
+      if: ctx.dll?.hash instanceof Map
+      processor:
+        append:
+          field: related.hash
+          tag: append_dll_hash_to_related_hash
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+
+  # related.hosts
+  - lowercase:
+      field: related.hosts
+      tag: lowercase_related_hosts
+      ignore_missing: true
+      description: ESET fills `related.hosts` with the host names as reported, while `host.name` is lower-cased. It is lower-cased before the host fields are added, so that each host appears once.
+  - append:
+      field: related.hosts
+      tag: append_host_name_to_related_hosts
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null
+  - append:
+      field: related.hosts
+      tag: append_host_hostname_to_related_hosts
+      value: '{{{host.hostname}}}'
+      allow_duplicates: false
+      if: ctx.host?.hostname instanceof String && !(ctx.related?.hosts instanceof List && ctx.related.hosts.contains(ctx.host.hostname.toLowerCase()))
+      description: ESET reports `host.hostname` with upper-case letters, and it is usually already in `related.hosts` in lower case.
+  - append:
+      field: related.hosts
+      tag: append_host_id_to_related_hosts
+      value: '{{{host.id}}}'
+      allow_duplicates: false
+      if: ctx.host?.id != null
+  - append:
+      field: related.hosts
+      tag: append_url_domain_to_related_hosts
+      value: '{{{url.domain}}}'
+      allow_duplicates: false
+      if: ctx.url?.domain != null
+  - append:
+      field: related.hosts
+      tag: append_source_domain_to_related_hosts
+      value: '{{{source.domain}}}'
+      allow_duplicates: false
+      if: ctx.source?.domain != null
+  - append:
+      field: related.hosts
+      tag: append_destination_domain_to_related_hosts
+      value: '{{{destination.domain}}}'
+      allow_duplicates: false
+      if: ctx.destination?.domain != null
+
+  # related.ip
+  - foreach:
+      field: host.ip
+      tag: foreach_host_ip
+      if: ctx.host?.ip instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_host_ip_to_related_ip
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: append_source_nat_ip_to_related_ip
+      value: '{{{source.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.nat?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_ip_to_related_ip
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_nat_ip_to_related_ip
+      value: '{{{destination.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.nat?.ip != null
+  - foreach:
+      field: observer.ip
+      tag: foreach_observer_ip
+      if: ctx.observer?.ip instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_observer_ip_to_related_ip
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.ip
+      tag: append_threat_indicator_ip_to_related_ip
+      value: '{{{threat.indicator.ip}}}'
+      allow_duplicates: false
+      if: ctx.threat?.indicator?.ip != null
+  - foreach:
+      field: threat.enrichments
+      tag: foreach_threat_enrichments_indicator_ip
+      if: ctx.threat?.enrichments instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_threat_enrichments_indicator_ip_to_related_ip
+          value: '{{{_ingest._value.indicator.ip}}}'
+          allow_duplicates: false
+
+  # related.user
+  - append:
+      field: related.user
+      tag: append_user_name_to_related_user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_process_user_name_to_related_user
+      value: '{{{process.user.name}}}'
+      allow_duplicates: false
+      if: ctx.process?.user?.name != null
+  - append:
+      field: related.user
+      tag: append_process_user_id_to_related_user
+      value: '{{{process.user.id}}}'
+      allow_duplicates: false
+      if: ctx.process?.user?.id != null
+
+  # cleanup
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - script:
+      tag: script_to_drop_null_values
+      lang: painless
+      description: This script processor iterates over the whole document to remove fields with null values.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_drop_null_values_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

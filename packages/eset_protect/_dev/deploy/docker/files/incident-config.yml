@@ -1,0 +1,299 @@
+rules:
+  # Round 1, page 1: re-send after HTTP 202. A second hit means a stale response-id was reused.
+  # The regression guard response lists two incidents so that hit_count changes even if a real incident is missed.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("{start:[^"]+}")'
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      Response-Id:
+        - "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"1f3e5a7c-9b2d-4e6f-8a1c-3e5f7a9b1c2d","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"EICAR content blocked and remediated on example-host-01 (powershell and msedge)","description":"#### Overview\n**EICAR test artifacts blocked and remediated on example-host-01.** A high-integrity `powershell.exe` and a high-integrity `msedge.exe`, both run by *alice.johnson*, attempted to access EICAR test content; local real-time protection deleted the file and the HTTP filter terminated the remote connection on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f).\n\n#### Story\n- A high-integrity [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZTFhMmIzYzQtZDVlNi04ZjcwLWExODItMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) executed as *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) accessed the file `%DESKTOP%\\eicar1.txt`; the file was identified as `Eicar` and real-time file system protection performed a file-cleaned deletion successfully.\n- Later, a high-integrity [msedge.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZjJiM2M0ZDUtZTZmNy04MDgxLWIyOTMtMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) run by *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) attempted to access the URL `hxxps[://]secure[.]eicar[.]org/eicar[.]com[.]txt`; the HTTP filter terminated the connection and the action was successfully remediated.\n\n#### Threat Assessment\n- Primary concern: test/malicious test artifact access (EICAR) by elevated processes; both instances were detected and remediated.\n","severity":"INCIDENT_SEVERITY_LEVEL_MEDIUM","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-17T05:36:31.499539Z","updateTime":"2026-11-17T05:36:41.345673Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"2a4c6e8f-0b1d-4f3a-9c5e-7a9b1d3f5e6a","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"New AV detection in Environment","description":"XDR service has found an antivirus detection that was not previously seen in your environment for the past 30 days. This detection is notable, as it can indicate a potential new threat introduced in the network and requires further investigation of its origin.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T12:00:12.773833Z","updateTime":"2026-11-20T12:00:21.187733Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":"cGFnZS0yLXRva2Vu"}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000001Z","updateTime":"2026-11-20T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"8a0c2e4f-6b7d-4f9a-8c1e-3a5b7c9d0e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000002Z","updateTime":"2026-11-20T09:00:00.000002Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":""}
+  # Round 1, page 3 (last page).
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("{start:[^"]+}")'
+      pageToken: cGFnZS0zLXRva2Vu
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"5d7f9b1c-3e4a-4c6d-8f8b-1d3f5a7b9c0d","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Registry Dump of SAM or LSA Secrets [D0446]","description":"Attackers can attempt to extract credentials from Security Account Manager (SAM) by extracting the registry hives where the database is stored. `HKLM\\SAM` and `HKLM\\SYSTEM` registry is needed for this technique. Alternatively the attackers can try to obtain LSA secrets contained in `HKLM\\SECURITY\\Policy\\Secrets` for this to be used attacker has to obtain `HKLM\\SYSTEM` and `HKLM\\security`, the technique also requires the attacker to have SYSTEM privileges in order to be able to dump the registry.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T12:46:19.364743Z","updateTime":"2026-11-20T12:53:19.349902Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":""}
+  # Round 1, page 2. The detail call for the second incident returns 404 (deleted).
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("{start:[^"]+}")'
+      pageToken: cGFnZS0yLXRva2Vu
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"4c6e8a0b-2d3f-4b5c-9e7a-0c2e4f6a8b9c","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"PowerShell IEX download from hxxp://example.com (IP 203.0.113.20) and local account creation on example-host-01","description":"#### Overview\n**Remote script download and execution followed by local account creation on `example-host-01`.** A high-integrity [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYTNjNGQ1ZTYtZjcwOC04MTkyLTgzYTQtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) run as *alice.johnson* fetched and executed remote content from `hxxp[://]example[.]com` (IP `203.0.113.20`), used signed download utilities, and created a local account.\n\n#### Story\n- The [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYTNjNGQ1ZTYtZjcwOC04MTkyLTgzYTQtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) (PID 8356) running as *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) opened an outbound TCP connection to IP `203.0.113.20` and executed a remote PowerShell one-liner via `IEX (DownloadString)`.\n- It launched signed [certutil.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYjRkNWU2ZjctMDgxOS04MjAzLTk0YjUtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) (PID 9068) to download `hxxp[://]example[.]com/test[.]txt` into `%TEMP%\\t.txt`.\n- It then executed [net.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYzVlNmY3MDgtMTkyYS04MzE0LWE1YzYtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) (PID 8016) to add a local user `example-user`, which was flagged as suspicious account manipulation.\n\n#### Threat Assessment\n- Primary concern: remote-code retrieval and execution via PowerShell followed by post-exploitation account creation.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_IN_PROGRESS","indicatorUuids":[],"createTime":"2026-11-20T11:53:40.686498Z","updateTime":"2026-11-20T12:53:11Z","affectedAssets":[],"tags":["example-tag"],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"3b5d7f9a-1c2e-4a4b-8d6f-9b1c3e5f7a8b","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Suspicious PowerShell Script Block [D0101]","description":"Attackers can abuse PowerShell script blocks to download and run payloads directly in memory. Review the process tree and the script content.","severity":"INCIDENT_SEVERITY_LEVEL_MEDIUM","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T12:40:02.110934Z","updateTime":"2026-11-20T12:53:11.461795Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":"cGFnZS0zLXRva2Vu"}
+  # Round 3 onwards: the window starts 1us before the cursor (the newest update time), so the newest incident is listed again.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("2026-11-20T13:10:05.123455Z")'
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":[],"createTime":"2026-11-20T13:02:44.918273Z","updateTime":"2026-11-20T13:10:05.123456Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}],"nextPageToken":""}
+  # Round 2: resumes 1us before the round 1 cursor. Lists the boundary incident again plus one new incident.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("2026-11-20T12:53:19.349901Z")'
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"5d7f9b1c-3e4a-4c6d-8f8b-1d3f5a7b9c0d","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Registry Dump of SAM or LSA Secrets [D0446]","description":"Attackers can attempt to extract credentials from Security Account Manager (SAM) by extracting the registry hives where the database is stored. `HKLM\\SAM` and `HKLM\\SYSTEM` registry is needed for this technique. Alternatively the attackers can try to obtain LSA secrets contained in `HKLM\\SECURITY\\Policy\\Secrets` for this to be used attacker has to obtain `HKLM\\SYSTEM` and `HKLM\\security`, the technique also requires the attacker to have SYSTEM privileges in order to be able to dump the registry.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T12:46:19.364743Z","updateTime":"2026-11-20T12:53:19.349902Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":[],"createTime":"2026-11-20T13:02:44.918273Z","updateTime":"2026-11-20T13:10:05.123456Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}],"nextPageToken":""}
+  # Round 1, page 1 (first run, start time is now minus initial_interval): HTTP 202 first. A second hit means the cursor was lost.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("{start:[^"]+}")'
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 202
+        headers:
+          Content-Type:
+            - "application/json"
+          Response-Id:
+            - "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+        body: ""
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000001Z","updateTime":"2026-11-20T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"8a0c2e4f-6b7d-4f9a-8c1e-3a5b7c9d0e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000002Z","updateTime":"2026-11-20T09:00:00.000002Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":""}
+  # Detail re-send after HTTP 202. A second hit means a stale response-id was reused.
+  - path: /v3/incidents/2a4c6e8f-0b1d-4f3a-9c5e-7a9b1d3f5e6a
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      Response-Id:
+        - "8f1e2d3c-4b5a-4968-8776-655443322110"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"2a4c6e8f-0b1d-4f3a-9c5e-7a9b1d3f5e6a","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"New AV detection in Environment","description":"XDR service has found an antivirus detection that was not previously seen in your environment for the past 30 days. This detection is notable, as it can indicate a potential new threat introduced in the network and requires further investigation of its origin.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":["32f14479-133e-5e57-ad73-8ba051e1eed2"],"createTime":"2026-11-20T12:00:12.773833Z","updateTime":"2026-11-20T12:00:21.187733Z","affectedAssets":[{"deviceUuid":"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"},{"identityUuid":"a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d"}],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000001Z","updateTime":"2026-11-20T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}}
+  # Detail not ready yet.
+  - path: /v3/incidents/2a4c6e8f-0b1d-4f3a-9c5e-7a9b1d3f5e6a
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 202
+        headers:
+          Content-Type:
+            - "application/json"
+          Response-Id:
+            - "8f1e2d3c-4b5a-4968-8776-655443322110"
+        body: ""
+  # Detail.
+  - path: /v3/incidents/1f3e5a7c-9b2d-4e6f-8a1c-3e5f7a9b1c2d
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"1f3e5a7c-9b2d-4e6f-8a1c-3e5f7a9b1c2d","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"EICAR content blocked and remediated on example-host-01 (powershell and msedge)","description":"#### Overview\n**EICAR test artifacts blocked and remediated on example-host-01.** A high-integrity `powershell.exe` and a high-integrity `msedge.exe`, both run by *alice.johnson*, attempted to access EICAR test content; local real-time protection deleted the file and the HTTP filter terminated the remote connection on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f).\n\n#### Story\n- A high-integrity [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZTFhMmIzYzQtZDVlNi04ZjcwLWExODItMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) executed as *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) accessed the file `%DESKTOP%\\eicar1.txt`; the file was identified as `Eicar` and real-time file system protection performed a file-cleaned deletion successfully.\n- Later, a high-integrity [msedge.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGlHCBk4KTAokZjJiM2M0ZDUtZTZmNy04MDgxLWIyOTMtMDAwMDAwMDAxMjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) run by *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokMWYzZTVhN2MtOWIyZC00ZTZmLThhMWMtM2U1ZjdhOWIxYzJkGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) attempted to access the URL `hxxps[://]secure[.]eicar[.]org/eicar[.]com[.]txt`; the HTTP filter terminated the connection and the action was successfully remediated.\n\n#### Threat Assessment\n- Primary concern: test/malicious test artifact access (EICAR) by elevated processes; both instances were detected and remediated.\n","severity":"INCIDENT_SEVERITY_LEVEL_MEDIUM","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":["623f7b0d-f9c1-5415-b35c-c8e6f26c6cb3","34ad2631-5d06-50f0-9457-cae8665cbee7"],"createTime":"2026-11-17T05:36:31.499539Z","updateTime":"2026-11-17T05:36:41.345673Z","affectedAssets":[{"deviceUuid":"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"},{"identityUuid":"a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d"}],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":["T1059.001","T1105"]}}
+  # Detail re-send with an expired response-id. The program re-sends without it.
+  - path: /v3/incidents/4c6e8a0b-2d3f-4b5c-9e7a-0c2e4f6a8b9c
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      Response-Id:
+        - "5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - "application/json"
+        body: ""
+  # Detail: not ready on the first call (202), ready on the re-send without a response-id.
+  - path: /v3/incidents/4c6e8a0b-2d3f-4b5c-9e7a-0c2e4f6a8b9c
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 202
+        headers:
+          Content-Type:
+            - "application/json"
+          Response-Id:
+            - "5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716"
+        body: ""
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"4c6e8a0b-2d3f-4b5c-9e7a-0c2e4f6a8b9c","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"PowerShell IEX download from hxxp://example.com (IP 203.0.113.20) and local account creation on example-host-01","description":"#### Overview\n**Remote script download and execution followed by local account creation on `example-host-01`.** A high-integrity [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYTNjNGQ1ZTYtZjcwOC04MTkyLTgzYTQtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) run as *alice.johnson* fetched and executed remote content from `hxxp[://]example[.]com` (IP `203.0.113.20`), used signed download utilities, and created a local account.\n\n#### Story\n- The [powershell.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYTNjNGQ1ZTYtZjcwOC04MTkyLTgzYTQtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) (PID 8356) running as *alice.johnson* on [example-host-01](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGimqBiYKJDBiN2UzZjJhLTVjNGQtNGU2Zi05YTFiLTJjM2Q0ZTVmNmE3Yg&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) opened an outbound TCP connection to IP `203.0.113.20` and executed a remote PowerShell one-liner via `IEX (DownloadString)`.\n- It launched signed [certutil.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYjRkNWU2ZjctMDgxOS04MjAzLTk0YjUtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) (PID 9068) to download `hxxp[://]example[.]com/test[.]txt` into `%TEMP%\\t.txt`.\n- It then executed [net.exe](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNGM2ZThhMGItMmQzZi00YjVjLTllN2EtMGMyZTRmNmE4YjljGlHCBk4KTAokYzVlNmY3MDgtMTkyYS04MzE0LWE1YzYtMDAwMDAwMDAxNjAwEiQwYjdlM2YyYS01YzRkLTRlNmYtOWExYi0yYzNkNGU1ZjZhN2I&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) (PID 8016) to add a local user `example-user`, which was flagged as suspicious account manipulation.\n\n#### Threat Assessment\n- Primary concern: remote-code retrieval and execution via PowerShell followed by post-exploitation account creation.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_IN_PROGRESS","indicatorUuids":["d9c17da7-01c9-50f0-aa01-df7c846e9163","8f69a2d6-f39e-5de9-8b2a-fefc1363a9ae","8bf14ff1-d869-55d3-8f7c-5f3ebd4e1ef5","6806f2bc-e9ee-5a7e-bcf6-0eb0feee4951"],"createTime":"2026-11-20T11:53:40.686498Z","updateTime":"2026-11-20T12:53:11Z","affectedAssets":[{"deviceUuid":"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"},{"identityUuid":"a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d"}],"tags":["example-tag"],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":["T1059.001","T1105","T1136.001"]}}
+  # Detail.
+  - path: /v3/incidents/5d7f9b1c-3e4a-4c6d-8f8b-1d3f5a7b9c0d
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"5d7f9b1c-3e4a-4c6d-8f8b-1d3f5a7b9c0d","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Registry Dump of SAM or LSA Secrets [D0446]","description":"Attackers can attempt to extract credentials from Security Account Manager (SAM) by extracting the registry hives where the database is stored. `HKLM\\SAM` and `HKLM\\SYSTEM` registry is needed for this technique. Alternatively the attackers can try to obtain LSA secrets contained in `HKLM\\SECURITY\\Policy\\Secrets` for this to be used attacker has to obtain `HKLM\\SYSTEM` and `HKLM\\security`, the technique also requires the attacker to have SYSTEM privileges in order to be able to dump the registry.","severity":"INCIDENT_SEVERITY_LEVEL_HIGH","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":["3716d843-608a-5416-b9bb-0a39afd938e6","25310b62-e89b-5580-a1cd-8ccdc7722b6e","6806f2bc-e9ee-5a7e-bcf6-0eb0feee4951","b45f02fe-4442-50bd-8bbd-8822b5eb76c0"],"createTime":"2026-11-20T12:46:19.364743Z","updateTime":"2026-11-20T12:53:19.349902Z","affectedAssets":[{"deviceUuid":"0b7e3f2a-5c4d-4e6f-9a1b-2c3d4e5f6a7b"},{"identityUuid":"a3d2c1b0-9e8f-4a7b-8c6d-5e4f3a2b1c0d"}],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":["T1003.002","T1003.004"]}}
+  # Detail.
+  - path: /v3/incidents/6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":["6cd30f5f-9990-530f-b214-294e4d16c7b2"],"createTime":"2026-11-20T13:02:44.918273Z","updateTime":"2026-11-20T13:10:05.123456Z","affectedAssets":[{"deviceUuid":"1c8f4a3b-6d5e-4f7a-8b2c-3d4e5f6a7b8c"}],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}}
+  # Detail.
+  - path: /v3/incidents/7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000001Z","updateTime":"2026-11-20T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}}
+  # Detail.
+  - path: /v3/incidents/8a0c2e4f-6b7d-4f9a-8c1e-3a5b7c9d0e2f
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"8a0c2e4f-6b7d-4f9a-8c1e-3a5b7c9d0e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"2026-11-20T09:00:00.000002Z","updateTime":"2026-11-20T09:00:00.000002Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}}
+  # Incident deleted between the list and the detail call.
+  - path: /v3/incidents/3b5d7f9a-1c2e-4a4b-8d6f-9b1c3e5f7a8b
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - "application/json"
+        body: ""
