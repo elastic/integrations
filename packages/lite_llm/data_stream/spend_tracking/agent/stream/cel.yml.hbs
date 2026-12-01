@@ -21,6 +21,11 @@ state:
 redact:
   fields:
     - api_key
+# The spend logs API filters on startTime >= start_date with one-second
+# precision, so each poll fetches the cursor's second again. The cursor keeps
+# the request IDs already published for that second so they are not
+# published twice. The cursor is committed only after the last page so that
+# a restart during pagination does not skip the remaining pages.
 program: |-
   (
     state.?want_more.orValue(false) ?
@@ -29,6 +34,8 @@ program: |-
       state.with({
         "start_time": state.?cursor.last_timestamp.orValue((now - duration(state.initial_interval)).format("2006-01-02 15:04:05")),
         "end_time": now.format("2006-01-02 15:04:05"),
+        "newest_timestamp": state.?cursor.last_timestamp.orValue(""),
+        "newest_ids": state.?cursor.last_ids.orValue([]),
       })
   ).as(state, state.with(
     request(
@@ -46,36 +53,49 @@ program: |-
         "Authorization": ["Bearer " + string(state.api_key)]
       }
     }).do_request().as(resp, resp.StatusCode == 200 ?
-      resp.Body.decode_json().as(body, {
-        "events": (
-          has(body.data) ?
-            body.data.map(e, {
-              "message": e.encode_json()
-            })
-          :
-            []
-        ),
-        "cursor": {
-          ?"last_timestamp": (has(body.data) && size(body.data) > 0) ?
-            (has(state.?cursor.last_timestamp) ?
-              optional.of(
-                max(
-                  state.cursor.last_timestamp,
-                  timestamp(body.data[0].startTime).format("2006-01-02 15:04:05")
-                )
-              )
+      resp.Body.decode_json().as(body,
+        body.?data.orValue([]).map(e, {
+          "log": e,
+          "second": timestamp(e.startTime).format("2006-01-02 15:04:05"),
+        }).as(rows,
+          (
+            (size(rows) > 0 && rows[0].second > state.newest_timestamp) ?
+              rows[0].second
             :
-              optional.of(timestamp(body.data[0].startTime).format("2006-01-02 15:04:05"))
+              state.newest_timestamp
+          ).as(newest_timestamp,
+            (
+              (newest_timestamp == state.newest_timestamp) ? state.newest_ids : []
+            ).as(ids,
+              ids + rows.filter(r,
+                r.second == newest_timestamp && !(r.log.request_id in ids)
+              ).map(r, r.log.request_id)
+            ).as(newest_ids,
+              (int(state.?page.orValue(1)) < int(body.total_pages)).as(want_more, {
+                "events": rows.filter(r,
+                  !(
+                    r.second == state.?cursor.last_timestamp.orValue("") &&
+                    r.log.request_id in state.?cursor.last_ids.orValue([])
+                  )
+                ).map(r, {
+                  "message": r.log.encode_json(),
+                }),
+                "newest_timestamp": newest_timestamp,
+                "newest_ids": newest_ids,
+                ?"cursor": (want_more || newest_timestamp == "") ?
+                  state.?cursor
+                :
+                  optional.of({
+                    "last_timestamp": newest_timestamp,
+                    "last_ids": newest_ids,
+                  }),
+                "want_more": want_more,
+                "page": want_more ? int(state.?page.orValue(1)) + 1 : 1,
+              })
             )
-          :
-            state.?cursor.last_timestamp
-          },
-          "want_more": int(state.?page.orValue(1)) < int(body.total_pages),
-          "page": int(state.?page.orValue(1)) < int(body.total_pages) ?
-            int(state.?page.orValue(1)) + 1
-          :
-            1,
-        })
+          )
+        )
+      )
       :
         {
           "events":{
