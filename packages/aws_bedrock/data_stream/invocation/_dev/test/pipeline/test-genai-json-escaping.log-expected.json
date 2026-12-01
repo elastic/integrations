@@ -5,6 +5,7 @@
             "aws_bedrock": {
                 "invocation": {
                     "input": {
+                        "body_text": "{\"inferenceConfig\":{\"maxTokens\":512,\"stopSequences\":[\"\\n\\nHuman:\"],\"temperature\":0.5},\"messages\":[{\"content\":[{\"text\":\"Say \\\"hi\\\" to C:\\\\Users\\\\test\\tthen\\nstop.\\u0001 Naïve café ✓ 🚀\"}],\"role\":\"user\"}],\"system\":[{\"text\":\"Reply with \\\"OK\\\"\\nthen a newline and a \\\\ backslash.\"}]}",
                         "input_body_json": {
                             "inferenceConfig": {
                                 "maxTokens": 512,
@@ -37,6 +38,7 @@
                     },
                     "model_id": "anthropic.claude-3-5-sonnet-20240620-v1:0",
                     "output": {
+                        "body_text": "{\"metrics\":{\"latencyMs\":812},\"output\":{\"message\":{\"content\":[{\"text\":\"Sure: \\\"hi\\\" from C:\\\\Users\\\\test\\n\\tDone ✓\"}],\"role\":\"assistant\"}},\"stopReason\":\"end_turn\",\"usage\":{\"inputTokens\":42,\"outputTokens\":17,\"totalTokens\":59}}",
                         "completion_text": "Sure: \"hi\" from C:\\Users\\test\n\tDone ✓",
                         "output_body_json": {
                             "metrics": {
@@ -86,13 +88,13 @@
                 "outcome": "success"
             },
             "gen_ai": {
-                "completion": "{\"metrics\":{\"latencyMs\":812},\"output\":{\"message\":{\"content\":[{\"text\":\"Sure: \\\"hi\\\" from C:\\\\Users\\\\test\\n\\tDone ✓\"}],\"role\":\"assistant\"}},\"stopReason\":\"end_turn\",\"usage\":{\"inputTokens\":42,\"outputTokens\":17,\"totalTokens\":59}}",
                 "input": {
                     "messages": [
                         {
-                            "content": [
+                            "parts": [
                                 {
-                                    "text": "Say \"hi\" to C:\\Users\\test\tthen\nstop.\u0001 Naïve café ✓ 🚀"
+                                    "content": "Say \"hi\" to C:\\Users\\test\tthen\nstop.\u0001 Naïve café ✓ 🚀",
+                                    "type": "text"
                                 }
                             ],
                             "role": "user"
@@ -105,41 +107,31 @@
                 "output": {
                     "messages": [
                         {
-                            "content": [
+                            "finish_reason": "stop",
+                            "parts": [
                                 {
-                                    "text": "Sure: \"hi\" from C:\\Users\\test\n\tDone ✓"
+                                    "content": "Sure: \"hi\" from C:\\Users\\test\n\tDone ✓",
+                                    "type": "text"
                                 }
                             ],
                             "role": "assistant"
                         }
                     ]
                 },
-                "performance": {
-                    "request_size": 279,
-                    "response_size": 224
-                },
-                "prompt": "{\"inferenceConfig\":{\"maxTokens\":512,\"stopSequences\":[\"\\n\\nHuman:\"],\"temperature\":0.5},\"messages\":[{\"content\":[{\"text\":\"Say \\\"hi\\\" to C:\\\\Users\\\\test\\tthen\\nstop.\\u0001 Naïve café ✓ 🚀\"}],\"role\":\"user\"}],\"system\":[{\"text\":\"Reply with \\\"OK\\\"\\nthen a newline and a \\\\ backslash.\"}]}",
                 "provider": {
                     "name": "aws.bedrock"
                 },
                 "request": {
-                    "id": "0b1d2c3e-0000-4000-8000-000000000001",
                     "max_tokens": 512,
-                    "model": {
-                        "id": "anthropic.claude-3-5-sonnet-20240620-v1:0",
-                        "role": "assistant",
-                        "type": "anthropic"
-                    },
+                    "model": "anthropic.claude-3-5-sonnet-20240620-v1:0",
                     "stop_sequences": [
                         "\n\nHuman:"
                     ],
                     "temperature": 0.5
                 },
                 "response": {
-                    "finish_reasons": "end_turn",
-                    "timestamp": "2025-06-02T10:00:00.000Z"
+                    "finish_reasons": "end_turn"
                 },
-                "system": "aws",
                 "system_instructions": [
                     {
                         "content": "Reply with \"OK\"\nthen a newline and a \\ backslash.",
@@ -147,13 +139,8 @@
                     }
                 ],
                 "usage": {
-                    "completion_tokens": 17,
                     "input_tokens": 42,
-                    "output_tokens": 17,
-                    "prompt_tokens": 42
-                },
-                "user": {
-                    "id": "arn:aws:iam::123456789012:user/test-user"
+                    "output_tokens": 17
                 }
             },
             "related": {
@@ -175,6 +162,7 @@
             "aws_bedrock": {
                 "invocation": {
                     "input": {
+                        "body_text": "{\"anthropic_version\":\"bedrock-2023-05-31\",\"max_tokens\":1024,\"messages\":[{\"content\":[{\"text\":\"Read \\\"C:\\\\temp\\\\a.txt\\\"\\nand summarise.\\u0001\",\"type\":\"text\"}],\"role\":\"user\"}],\"stop_sequences\":[\"\\n\\nHuman:\",\"</answer>\"],\"system\":\"You are a \\\"careful\\\" assistant.\\nAnswer in JSON.\",\"tools\":[{\"description\":\"Read a file such as \\\"C:\\\\temp\\\\a.txt\\\".\",\"input_schema\":{\"properties\":{\"path\":{\"description\":\"The \\\"absolute\\\" path.\",\"type\":\"string\"}},\"required\":[\"path\"],\"type\":\"object\"},\"name\":\"read_file\"}]}",
                         "input_body_json": {
                             "anthropic_version": "bedrock-2023-05-31",
                             "max_tokens": 1024,
@@ -221,6 +209,7 @@
                     },
                     "model_id": "anthropic.claude-3-sonnet-20240229-v1:0",
                     "output": {
+                        "body_text": "{\"content\":[{\"text\":\"{\\\"path\\\": \\\"C:\\\\\\\\temp\\\\\\\\a.txt\\\", \\\"summary\\\": \\\"a \\\\\\\"quoted\\\\\\\" line\\\"}\",\"type\":\"text\"}],\"id\":\"msg_bdrk_escaping01\",\"model\":\"claude-3-sonnet-20240229\",\"role\":\"assistant\",\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"type\":\"message\",\"usage\":{\"input_tokens\":120,\"output_tokens\":30}}",
                         "completion_text": "{\"path\": \"C:\\\\temp\\\\a.txt\", \"summary\": \"a \\\"quoted\\\" line\"}",
                         "output_body_json": {
                             "content": [
@@ -265,13 +254,12 @@
                 "outcome": "success"
             },
             "gen_ai": {
-                "completion": "{\"content\":[{\"text\":\"{\\\"path\\\": \\\"C:\\\\\\\\temp\\\\\\\\a.txt\\\", \\\"summary\\\": \\\"a \\\\\\\"quoted\\\\\\\" line\\\"}\",\"type\":\"text\"}],\"id\":\"msg_bdrk_escaping01\",\"model\":\"claude-3-sonnet-20240229\",\"role\":\"assistant\",\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"type\":\"message\",\"usage\":{\"input_tokens\":120,\"output_tokens\":30}}",
                 "input": {
                     "messages": [
                         {
-                            "content": [
+                            "parts": [
                                 {
-                                    "text": "Read \"C:\\temp\\a.txt\"\nand summarise.\u0001",
+                                    "content": "Read \"C:\\temp\\a.txt\"\nand summarise.\u0001",
                                     "type": "text"
                                 }
                             ],
@@ -282,22 +270,26 @@
                 "operation": {
                     "name": "chat"
                 },
-                "performance": {
-                    "request_size": 498,
-                    "response_size": 306
+                "output": {
+                    "messages": [
+                        {
+                            "finish_reason": "stop",
+                            "parts": [
+                                {
+                                    "content": "{\"path\": \"C:\\\\temp\\\\a.txt\", \"summary\": \"a \\\"quoted\\\" line\"}",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "assistant"
+                        }
+                    ]
                 },
-                "prompt": "{\"anthropic_version\":\"bedrock-2023-05-31\",\"max_tokens\":1024,\"messages\":[{\"content\":[{\"text\":\"Read \\\"C:\\\\temp\\\\a.txt\\\"\\nand summarise.\\u0001\",\"type\":\"text\"}],\"role\":\"user\"}],\"stop_sequences\":[\"\\n\\nHuman:\",\"</answer>\"],\"system\":\"You are a \\\"careful\\\" assistant.\\nAnswer in JSON.\",\"tools\":[{\"description\":\"Read a file such as \\\"C:\\\\temp\\\\a.txt\\\".\",\"input_schema\":{\"properties\":{\"path\":{\"description\":\"The \\\"absolute\\\" path.\",\"type\":\"string\"}},\"required\":[\"path\"],\"type\":\"object\"},\"name\":\"read_file\"}]}",
                 "provider": {
                     "name": "aws.bedrock"
                 },
                 "request": {
-                    "id": "0b1d2c3e-0000-4000-8000-000000000002",
                     "max_tokens": 1024,
-                    "model": {
-                        "id": "anthropic.claude-3-sonnet-20240229-v1:0",
-                        "type": "anthropic",
-                        "version": "bedrock-2023-05-31"
-                    },
+                    "model": "anthropic.claude-3-sonnet-20240229-v1:0",
                     "stop_sequences": [
                         "\n\nHuman:",
                         "</answer>"
@@ -306,10 +298,8 @@
                 "response": {
                     "finish_reasons": "end_turn",
                     "id": "msg_bdrk_escaping01",
-                    "model": "claude-3-sonnet-20240229",
-                    "timestamp": "2025-06-02T10:01:00.000Z"
+                    "model": "claude-3-sonnet-20240229"
                 },
-                "system": "aws",
                 "system_instructions": [
                     {
                         "content": "You are a \"careful\" assistant.\nAnswer in JSON.",
@@ -338,13 +328,8 @@
                     ]
                 },
                 "usage": {
-                    "completion_tokens": 30,
                     "input_tokens": 120,
-                    "output_tokens": 30,
-                    "prompt_tokens": 120
-                },
-                "user": {
-                    "id": "arn:aws:iam::123456789012:user/test-user"
+                    "output_tokens": 30
                 }
             },
             "related": {

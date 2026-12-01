@@ -1,16 +1,31 @@
 ---
 description: >-
   Map Amazon Bedrock model invocation records to the ECS gen_ai fields (ECS 9.5.0) and to
-  vendor fields that have no ECS equivalent. Called by the default pipeline after the legacy
-  gen_ai fields are set and before the massive input and output bodies are removed, so it sees
-  every body. It only adds fields: a value that the default pipeline already set is never
-  overwritten. Scratch values live under _temp.genai and are removed at the end.
+  vendor fields that have no ECS equivalent. Called by the default pipeline after the keys of
+  the bodies are renamed and the guardrail assessments are collected. It reads the request and
+  response bodies whatever their size. It only adds fields: a value that the default pipeline
+  already set is never overwritten. Scratch values live under _temp (_temp.genai, and
+  _temp.root_messages and _temp.root_body_text set by the default pipeline) and are removed
+  at the end.
 processors:
   - set:
       tag: set_gen_ai_provider_name_2df7ec77
       description: Bedrock is the provider whatever the model vendor (OTel aws.bedrock).
       field: gen_ai.provider.name
       value: aws.bedrock
+  - set:
+      tag: set_gen_ai_request_model_47a38ed3
+      description: >-
+        The model id as logged (modelId), verbatim: a model id, an inference profile id, or the
+        ARN of an inference profile, prompt router, provisioned, custom or imported model. Only
+        on invocation log records (schema_type or operation present). A bare stream chunk list
+        has no envelope: normalize_streaming_invocation_list_b4e9a12c writes the response
+        model of its message_start into model_id, which is not the requested model.
+      field: gen_ai.request.model
+      copy_from: aws_bedrock.invocation.model_id
+      if: >-
+        ctx.aws_bedrock?.invocation?.model_id != null &&
+        (ctx.aws_bedrock.invocation.schema_type != null || ctx.event?.action != null)
   - script:
       tag: script_genai_select_bodies_and_classify_8ceb1ac1
       description: >-
@@ -33,7 +48,10 @@ processors:
         inputText string and no messages is text_completion. Image and video models, rerank models (and rerank bodies: documents and
         query without messages) and unknown operations leave it unset; OTel has no value for
         them. gen_ai.output.type comes
-        from the requested output format, or is image for image models.
+        from the requested output format, or is image for image models. _temp.genai.messages
+        says whether the message fields are built: for chat and text completion records, and
+        for records of an unknown operation whose bodies are chat bodies. _temp.genai.root is
+        input or output for an E body that is the record itself.
       lang: painless
       params:
         chat_operations:
@@ -244,6 +262,8 @@ processors:
         boolean isE = inv.schema_type == null && action == null;
         def req = inv.input instanceof Map ? inv.input.input_body_json : null;
         def resp = inv.output instanceof Map ? inv.output.output_body_json : null;
+        // root: the direction of an E body that is the record itself (input or output).
+        String root = null;
         if (isE && req == null && resp == null) {
           def key = dig(ctx, ['aws', 's3', 'object', 'key']);
           String name = key instanceof String ? key.substring(key.lastIndexOf('/') + 1) : '';
@@ -256,6 +276,7 @@ processors:
           } else {
             req = inv;
           }
+          root = req == null ? 'output' : 'input';
         }
 
         String kind = null;
@@ -311,6 +332,11 @@ processors:
         t.req = req;
         t.resp = resp;
         t.kind = kind;
+        t.root = root;
+        // The message fields are built for chat and text completion records, and for records
+        // whose operation gives no kind (an undocumented operation) but whose bodies are chat
+        // bodies. Embeddings, rerank, image and unmapped records get none.
+        t.messages = kind == 'chat' || kind == 'text_completion' || (kind == null && bodyKind(req, resp, params) == 'chat');
         if (!(ctx._temp instanceof Map)) {
           ctx._temp = new HashMap();
         }
@@ -329,6 +355,26 @@ processors:
             ctx.gen_ai.output.type = outputType;
           }
         }
+  - set:
+      tag: set_aws_bedrock_invocation_input_body_text_from_root_body_75a9dbad
+      description: >-
+        An S3 data-prefix request body object whose body is the record itself (record type E)
+        has no input.inputBodyJson. When it is a chat body, its text (made by
+        remarshal_bodies_d3252fa8 from the body as received) goes to input.body_text. Image,
+        embeddings, rerank and unmapped bodies get none.
+      field: aws_bedrock.invocation.input.body_text
+      copy_from: _temp.root_body_text
+      if: ctx._temp?.root_body_text != null && ctx._temp?.genai?.root == 'input' && ctx._temp.genai.kind == 'chat'
+  - set:
+      tag: set_aws_bedrock_invocation_output_body_text_from_root_body_6076e847
+      description: >-
+        An S3 data-prefix response body object whose body is the record itself (record type E)
+        has no output.outputBodyJson. When it is a chat body, its text (made by
+        remarshal_bodies_d3252fa8 from the body as received) goes to output.body_text. Image,
+        embeddings, rerank and unmapped bodies get none.
+      field: aws_bedrock.invocation.output.body_text
+      copy_from: _temp.root_body_text
+      if: ctx._temp?.root_body_text != null && ctx._temp?.genai?.root == 'output' && ctx._temp.genai.kind == 'chat'
   - script:
       tag: script_genai_request_parameters_9f9e2ba5
       description: >-
@@ -734,6 +780,883 @@ processors:
           ctx.gen_ai.tool.definitions = defs;
         }
   - script:
+      tag: script_genai_input_and_output_messages_87968247
+      description: >-
+        Build gen_ai.input.messages and gen_ai.output.messages in the OTel GenAI message shape
+        ({role, parts}, every part with a type) from the request and response bodies of the
+        records that _temp.genai.messages selects. Request formats: a messages list (Converse
+        and Nova blocks keyed by name; Anthropic, OpenAI Chat Completions and AI21 Jamba typed
+        blocks; OpenAI assistant tool_calls and role tool messages); OpenAI Responses input (a
+        string, or message, function_call, reasoning and function_call_output items); Cohere
+        Command R chat_history, tool_results and message; a single prompt or inputText string
+        (Llama, Mistral, DeepSeek, Titan Text, Claude v2), kept verbatim in one user message.
+        Tool results sent in a user turn (Converse toolResult, Anthropic tool_result) move to a
+        role tool message, in source order. Converse and Anthropic system prompts are in
+        gen_ai.system_instructions, not in the messages. On S3 data-prefix request objects
+        (record type E) the messages come from _temp.root_messages, the copy taken before the
+        default pipeline rewrote them. Response formats, one output message per choice or
+        result: Converse and Nova output.message; Anthropic content, and Anthropic stream chunk
+        lists assembled by block index; other stream chunk lists (Titan, Llama, Mistral,
+        DeepSeek, OpenAI, Amazon Nova, Cohere Command R and Claude v2 chunks) concatenated into
+        one message, without tool calls; OpenAI Chat Completions, AI21 Jamba and DeepSeek
+        choices; OpenAI Responses output (one message); Cohere text and tool_calls; Llama
+        generation; Mistral outputs; Titan results; Claude v2 completion. Each output message's
+        finish_reason is the OTel value from the finish_reasons lookup, or the provider value
+        when the lookup has none; gen_ai.response.finish_reasons keeps the provider values.
+        Parts: text, reasoning, redacted_reasoning, tool_call (JSON string arguments decoded),
+        tool_call_response (the response is always a list of parts; JSON strings are not
+        decoded), uri and blob for images, documents and videos (binary data is never copied),
+        json, refusal, and the native type for any other block.
+      lang: painless
+      if: ctx._temp?.genai?.messages == true
+      params:
+        finish_reasons:
+          end_turn: stop
+          stop_sequence: stop
+          FINISH: stop
+          STOP_CRITERIA_MET: stop
+          COMPLETE: stop
+          STOP_SEQUENCE: stop
+          completed: stop
+          tool_use: tool_call
+          tool_calls: tool_call
+          function_call: tool_call
+          TOOL_CALL: tool_call
+          max_tokens: length
+          model_context_window_exceeded: length
+          LENGTH: length
+          MAX_TOKENS: length
+          model_length: length
+          max_output_tokens: length
+          ERROR_LIMIT: length
+          guardrail_intervened: content_filter
+          content_filtered: content_filter
+          CONTENT_FILTERED: content_filter
+          refusal: content_filter
+          ERROR_TOXIC: content_filter
+          malformed_model_output: error
+          malformed_tool_use: error
+          ERROR: error
+          failed: error
+          cancelled: error
+        cohere_roles:
+          USER: user
+          CHATBOT: assistant
+          SYSTEM: system
+          TOOL: tool
+        mime_prefixes:
+          image: image/
+          video: video/
+        sse_types:
+          - message_start
+          - content_block_start
+          - content_block_delta
+          - message_delta
+        delta_block_types:
+          text_delta: text
+          thinking_delta: thinking
+          input_json_delta: tool_use
+        chunk_reason_keys:
+          - stop_reason
+          - finish_reason
+          - completionReason
+      source: |
+        boolean hasText(def v) {
+          return v instanceof String && !((String) v).isEmpty();
+        }
+        // A value that is set: not null and not an empty string. The empty-value cleanup of
+        // the default pipeline skips the message fields, so the parts never get such values.
+        boolean present(def v) {
+          return v != null && !(v instanceof String && ((String) v).isEmpty());
+        }
+        // A copy of an object taken from a body (tool arguments and results), so that the
+        // empty-value cleanup of the raw bodies does not change the message parts.
+        def deepCopy(def v) {
+          if (v instanceof Map) {
+            Map out = new HashMap();
+            for (def e : ((Map) v).entrySet()) {
+              out.put(e.getKey(), deepCopy(e.getValue()));
+            }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : (List) v) {
+              out.add(deepCopy(x));
+            }
+            return out;
+          }
+          return v;
+        }
+        Map textPart(def s) {
+          Map p = new HashMap();
+          p.put('type', 'text');
+          p.put('content', s);
+          return p;
+        }
+        Map reasoningPart(def s) {
+          Map p = new HashMap();
+          p.put('type', 'reasoning');
+          p.put('content', s);
+          return p;
+        }
+        Map typePart(def t) {
+          Map p = new HashMap();
+          p.put('type', t);
+          return p;
+        }
+        Map message(def role, List parts) {
+          Map m = new HashMap();
+          m.put('role', role);
+          m.put('parts', parts);
+          return m;
+        }
+        // Tool arguments: objects as they are (copied), JSON strings decoded (the string is
+        // kept when it is not JSON), nothing when empty.
+        def decodeArguments(def v) {
+          def a = null;
+          if (v instanceof String) {
+            String s = ((String) v).trim();
+            if (s.isEmpty()) {
+              return null;
+            }
+            try {
+              a = Json.load(s);
+            } catch (Exception e) {
+              return v;
+            }
+          } else {
+            a = deepCopy(v);
+          }
+          if (a instanceof Map && ((Map) a).isEmpty()) {
+            return null;
+          }
+          return a;
+        }
+        Map toolCall(def id, def name, def args) {
+          Map p = new HashMap();
+          p.put('type', 'tool_call');
+          if (present(id)) {
+            p.put('id', id);
+          }
+          if (present(name)) {
+            p.put('name', name);
+          }
+          def a = decodeArguments(args);
+          if (a != null) {
+            p.put('arguments', a);
+          }
+          return p;
+        }
+        // An http(s) URL becomes a uri part. A data: URL becomes a blob part without its data.
+        boolean addUrlMedia(List out, String modality, def url) {
+          if (!hasText(url)) {
+            return false;
+          }
+          String u = (String) url;
+          Map p = new HashMap();
+          p.put('modality', modality);
+          if (u.startsWith('data:')) {
+            p.put('type', 'blob');
+            int end = u.indexOf(';');
+            int comma = u.indexOf(',');
+            if (end < 0 || (comma >= 0 && comma < end)) {
+              end = comma;
+            }
+            if (end > 5) {
+              p.put('mime_type', u.substring(5, end));
+            }
+          } else {
+            p.put('type', 'uri');
+            p.put('uri', u);
+          }
+          out.add(p);
+          return true;
+        }
+        // Anthropic image and document sources.
+        boolean addSourceMedia(List out, String modality, def src) {
+          if (!(src instanceof Map)) {
+            return false;
+          }
+          if (src.type == 'url') {
+            return addUrlMedia(out, modality, src.url);
+          }
+          if (src.type == 'base64' || src.type == 'text') {
+            Map p = new HashMap();
+            p.put('type', 'blob');
+            p.put('modality', modality);
+            if (hasText(src.media_type)) {
+              p.put('mime_type', src.media_type);
+            }
+            out.add(p);
+            return true;
+          }
+          return false;
+        }
+        // Converse image, document and video blocks: an S3 location (s3Location.uri, or the
+        // s3Uri that the invocation log writes in place of data it stored in S3) becomes a uri
+        // part, inline bytes a blob part without the bytes.
+        void addConverseMedia(List out, String modality, def m, Map mime) {
+          Map p = new HashMap();
+          def src = m instanceof Map ? m.source : null;
+          def uri = null;
+          if (src instanceof Map && src.s3Location instanceof Map) {
+            uri = src.s3Location.uri;
+          } else if (src instanceof Map) {
+            uri = src.s3Uri;
+          }
+          if (hasText(uri)) {
+            p.put('type', 'uri');
+            p.put('uri', uri);
+          } else {
+            p.put('type', 'blob');
+          }
+          p.put('modality', modality);
+          if (m instanceof Map && hasText(m.format) && mime.containsKey(modality)) {
+            p.put('mime_type', mime.get(modality) + m.format);
+          }
+          out.add(p);
+        }
+        // Converse and Nova blocks, keyed by name.
+        void addKeyedPart(List out, Map b, Map mime) {
+          if (b.containsKey('text')) {
+            if (hasText(b.text)) {
+              out.add(textPart(b.text));
+            }
+            return;
+          }
+          if (b.containsKey('cachePoint')) {
+            return;
+          }
+          if (b.guardContent instanceof Map) {
+            def gt = b.guardContent.text;
+            if (gt instanceof Map && gt.text instanceof String) {
+              if (hasText(gt.text)) {
+                out.add(textPart(gt.text));
+              }
+            } else {
+              out.add(typePart('guardContent'));
+            }
+            return;
+          }
+          if (b.toolUse instanceof Map) {
+            out.add(toolCall(b.toolUse.toolUseId, b.toolUse.name, b.toolUse.input));
+            return;
+          }
+          if (b.toolResult instanceof Map) {
+            Map r = b.toolResult;
+            Map p = new HashMap();
+            p.put('type', 'tool_call_response');
+            if (present(r.toolUseId)) {
+              p.put('id', r.toolUseId);
+            }
+            p.put('response', toolResponse(r.content, mime));
+            if (present(r.status)) {
+              p.put('status', r.status);
+            }
+            out.add(p);
+            return;
+          }
+          if (b.reasoningContent instanceof Map) {
+            def rc = b.reasoningContent;
+            if (rc.reasoningText instanceof Map) {
+              if (hasText(rc.reasoningText.text)) {
+                out.add(reasoningPart(rc.reasoningText.text));
+              }
+            } else if (rc.containsKey('redactedContent')) {
+              out.add(typePart('redacted_reasoning'));
+            } else {
+              out.add(typePart('reasoningContent'));
+            }
+            return;
+          }
+          if (b.containsKey('json')) {
+            if (b.json != null) {
+              Map p = new HashMap();
+              p.put('type', 'json');
+              p.put('content', deepCopy(b.json));
+              out.add(p);
+            }
+            return;
+          }
+          for (String m : ['image', 'document', 'video']) {
+            if (b.get(m) instanceof Map) {
+              addConverseMedia(out, m, b.get(m), mime);
+              return;
+            }
+          }
+          def keys = b.keySet().iterator();
+          if (keys.hasNext()) {
+            out.add(typePart(keys.next()));
+          }
+        }
+        // Anthropic, OpenAI and AI21 Jamba blocks, typed.
+        void addTypedPart(List out, Map b, Map mime) {
+          String t = (String) b.type;
+          if (t == 'text' || t == 'input_text' || t == 'output_text') {
+            if (hasText(b.text)) {
+              out.add(textPart(b.text));
+            }
+          } else if (t == 'thinking') {
+            if (hasText(b.thinking)) {
+              out.add(reasoningPart(b.thinking));
+            }
+          } else if (t == 'redacted_thinking') {
+            out.add(typePart('redacted_reasoning'));
+          } else if (t == 'tool_use') {
+            out.add(toolCall(b.id, b.name, b.input));
+          } else if (t == 'tool_result') {
+            Map p = new HashMap();
+            p.put('type', 'tool_call_response');
+            if (present(b.tool_use_id)) {
+              p.put('id', b.tool_use_id);
+            }
+            p.put('response', toolResponse(b.content, mime));
+            if (b.is_error != null) {
+              p.put('is_error', b.is_error);
+            }
+            out.add(p);
+          } else if (t == 'refusal' && hasText(b.refusal)) {
+            Map p = new HashMap();
+            p.put('type', 'refusal');
+            p.put('content', b.refusal);
+            out.add(p);
+          } else if (t == 'image' || t == 'document') {
+            if (!addSourceMedia(out, t, b.source)) {
+              out.add(typePart(t));
+            }
+          } else if (t == 'image_url' || t == 'input_image') {
+            def u = b.image_url instanceof Map ? b.image_url.url : b.image_url;
+            if (!addUrlMedia(out, 'image', u)) {
+              out.add(typePart(t));
+            }
+          } else if (!t.isEmpty()) {
+            out.add(typePart(t));
+          }
+        }
+        List toParts(def content, Map mime) {
+          List out = new ArrayList();
+          if (content instanceof String) {
+            if (hasText(content)) {
+              out.add(textPart(content));
+            }
+            return out;
+          }
+          List blocks = new ArrayList();
+          if (content instanceof List) {
+            blocks = (List) content;
+          } else if (content instanceof Map) {
+            blocks.add(content);
+          }
+          for (def b : blocks) {
+            if (b instanceof String) {
+              if (hasText(b)) {
+                out.add(textPart(b));
+              }
+            } else if (b instanceof Map) {
+              if (b.type instanceof String) {
+                addTypedPart(out, (Map) b, mime);
+              } else {
+                addKeyedPart(out, (Map) b, mime);
+              }
+            }
+          }
+          return out;
+        }
+        // The response of a tool_call_response part is always a list of parts. A string is
+        // one text part (not decoded), a list of blocks goes through the converter.
+        List toolResponse(def c, Map mime) {
+          if (c instanceof List) {
+            return toParts(c, mime);
+          }
+          List out = new ArrayList();
+          if (c instanceof String) {
+            if (hasText(c)) {
+              out.add(textPart(c));
+            }
+          } else if (c instanceof Map) {
+            Map p = new HashMap();
+            p.put('type', 'json');
+            p.put('content', deepCopy(c));
+            out.add(p);
+          } else if (c != null) {
+            out.add(textPart(c.toString()));
+          }
+          return out;
+        }
+        // Cohere tool results: each output object is a json part. Cohere sends no call id.
+        Map cohereResult(def tr) {
+          Map p = new HashMap();
+          p.put('type', 'tool_call_response');
+          List resp = new ArrayList();
+          if (tr instanceof Map && tr.outputs instanceof List) {
+            for (def o : tr.outputs) {
+              if (o != null) {
+                Map j = new HashMap();
+                j.put('type', 'json');
+                j.put('content', deepCopy(o));
+                resp.add(j);
+              }
+            }
+          }
+          p.put('response', resp);
+          return p;
+        }
+        // Tool results go to a role tool message, the other parts stay in the message role,
+        // in source order.
+        void addSplit(List msgs, def role, List parts) {
+          List cur = new ArrayList();
+          def curRole = role;
+          for (def p : parts) {
+            def r = p.type == 'tool_call_response' ? 'tool' : role;
+            if (r != curRole && !cur.isEmpty()) {
+              msgs.add(message(curRole, cur));
+              cur = new ArrayList();
+            }
+            curRole = r;
+            cur.add(p);
+          }
+          if (!cur.isEmpty()) {
+            msgs.add(message(curRole, cur));
+          }
+        }
+        List flushAssistant(List msgs, List pending) {
+          if (!pending.isEmpty()) {
+            msgs.add(message('assistant', pending));
+          }
+          return new ArrayList();
+        }
+        void addOutput(List out, def role, List parts, def reason, Map fr) {
+          boolean hasReason = hasText(reason);
+          if (parts.isEmpty() && !hasReason) {
+            return;
+          }
+          Map m = message(present(role) ? role : 'assistant', parts);
+          if (hasReason) {
+            m.put('finish_reason', fr.getOrDefault(reason, reason));
+          }
+          out.add(m);
+        }
+        Map newBlock(def type) {
+          Map s = new HashMap();
+          s.put('type', type);
+          s.put('text', new StringBuilder());
+          s.put('json', new StringBuilder());
+          return s;
+        }
+
+        Map t = ctx._temp.genai;
+        def req = t.req;
+        def resp = t.resp;
+        Map mime = params.mime_prefixes;
+        Map fr = params.finish_reasons;
+
+        List input = new ArrayList();
+        if (req instanceof Map) {
+          def msgs = req.messages;
+          if (t.e == true && ctx._temp.root_messages != null) {
+            msgs = ctx._temp.root_messages;
+          }
+          if (msgs instanceof Map) {
+            msgs = [msgs];
+          }
+          if (msgs instanceof List) {
+            for (def m : msgs) {
+              if (!(m instanceof Map) || !present(m.role)) {
+                continue;
+              }
+              if (m.role == 'tool') {
+                // OpenAI Chat Completions tool message.
+                Map p = new HashMap();
+                p.put('type', 'tool_call_response');
+                if (present(m.tool_call_id)) {
+                  p.put('id', m.tool_call_id);
+                }
+                p.put('response', toolResponse(m.content, mime));
+                input.add(message('tool', [p]));
+                continue;
+              }
+              List parts = toParts(m.content, mime);
+              if (m.tool_calls instanceof List) {
+                for (def tc : m.tool_calls) {
+                  if (tc instanceof Map) {
+                    def fn = tc.function instanceof Map ? tc.function : new HashMap();
+                    parts.add(toolCall(tc.id, fn.name, fn.arguments));
+                  }
+                }
+              }
+              addSplit(input, m.role, parts);
+            }
+          } else if (req.input instanceof String) {
+            // OpenAI Responses input as a string.
+            if (hasText(req.input)) {
+              input.add(message('user', [textPart(req.input)]));
+            }
+          } else if (req.input instanceof List) {
+            // OpenAI Responses input items. Consecutive function_call, reasoning and other
+            // items form one assistant message.
+            List pending = new ArrayList();
+            for (def it : req.input) {
+              if (!(it instanceof Map)) {
+                continue;
+              }
+              def ty = it.type;
+              if (present(it.role) && (ty == null || ty == 'message')) {
+                pending = flushAssistant(input, pending);
+                addSplit(input, it.role, toParts(it.content, mime));
+              } else if (ty == 'function_call') {
+                pending.add(toolCall(it.call_id, it.name, it.arguments));
+              } else if (ty == 'reasoning') {
+                if (it.summary instanceof List) {
+                  for (def s : it.summary) {
+                    if (s instanceof Map && hasText(s.text)) {
+                      pending.add(reasoningPart(s.text));
+                    }
+                  }
+                }
+              } else if (ty == 'function_call_output') {
+                pending = flushAssistant(input, pending);
+                Map p = new HashMap();
+                p.put('type', 'tool_call_response');
+                if (present(it.call_id)) {
+                  p.put('id', it.call_id);
+                }
+                p.put('response', toolResponse(it.output, mime));
+                input.add(message('tool', [p]));
+              } else if (hasText(ty)) {
+                pending.add(typePart(ty));
+              }
+            }
+            flushAssistant(input, pending);
+          } else if (req.chat_history instanceof List || req.message instanceof String || req.tool_results instanceof List) {
+            // Cohere Command R: the history, then the tool results, then the message.
+            Map roles = params.cohere_roles;
+            if (req.chat_history instanceof List) {
+              for (def h : req.chat_history) {
+                if (!(h instanceof Map) || !present(h.role)) {
+                  continue;
+                }
+                List parts = new ArrayList();
+                if (hasText(h.message)) {
+                  parts.add(textPart(h.message));
+                }
+                if (h.tool_calls instanceof List) {
+                  for (def tc : h.tool_calls) {
+                    if (tc instanceof Map) {
+                      parts.add(toolCall(null, tc.name, tc.parameters));
+                    }
+                  }
+                }
+                if (h.tool_results instanceof List) {
+                  for (def tr : h.tool_results) {
+                    parts.add(cohereResult(tr));
+                  }
+                }
+                addSplit(input, roles.getOrDefault(h.role, h.role), parts);
+              }
+            }
+            if (req.tool_results instanceof List) {
+              List parts = new ArrayList();
+              for (def tr : req.tool_results) {
+                parts.add(cohereResult(tr));
+              }
+              if (!parts.isEmpty()) {
+                input.add(message('tool', parts));
+              }
+            }
+            if (hasText(req.message)) {
+              input.add(message('user', [textPart(req.message)]));
+            }
+          } else {
+            // A single prompt string, kept verbatim, chat template included.
+            def prompt = req.prompt instanceof String ? req.prompt : req.inputText;
+            if (hasText(prompt)) {
+              input.add(message('user', [textPart(prompt)]));
+            }
+          }
+        }
+
+        List output = new ArrayList();
+        if (resp instanceof List) {
+          boolean sse = false;
+          for (def c : resp) {
+            if (c instanceof Map && params.sse_types.contains(c.type)) {
+              sse = true;
+              break;
+            }
+          }
+          if (sse) {
+            // Anthropic stream: assemble the content blocks by index. Chunks that were not
+            // objects carry only a value key and are skipped.
+            TreeMap blocks = new TreeMap();
+            def role = null;
+            def reason = null;
+            for (def c : resp) {
+              if (!(c instanceof Map)) {
+                continue;
+              }
+              if (c.type == 'message_start') {
+                if (c.message instanceof Map && c.message.role != null) {
+                  role = c.message.role;
+                }
+              } else if (c.type == 'content_block_start') {
+                if (c.index instanceof Number && c.content_block instanceof Map) {
+                  def cb = c.content_block;
+                  Map s = newBlock(cb.type);
+                  if (cb.text instanceof String) {
+                    s.text.append(cb.text);
+                  }
+                  if (cb.thinking instanceof String) {
+                    s.text.append(cb.thinking);
+                  }
+                  s.id = cb.id;
+                  s.name = cb.name;
+                  s.input = cb.input;
+                  blocks.put(((Number) c.index).intValue(), s);
+                }
+              } else if (c.type == 'content_block_delta') {
+                if (c.index instanceof Number && c.delta instanceof Map) {
+                  int i = ((Number) c.index).intValue();
+                  def d = c.delta;
+                  def s = blocks.get(i);
+                  if (s == null) {
+                    s = newBlock(params.delta_block_types.get(d.type));
+                    blocks.put(i, s);
+                  }
+                  if (d.type == 'text_delta' && d.text instanceof String) {
+                    s.text.append(d.text);
+                  } else if (d.type == 'thinking_delta' && d.thinking instanceof String) {
+                    s.text.append(d.thinking);
+                  } else if (d.type == 'input_json_delta' && d.partial_json instanceof String) {
+                    s.json.append(d.partial_json);
+                  }
+                }
+              } else if (c.type == 'message_delta') {
+                if (c.delta instanceof Map && c.delta.stop_reason != null) {
+                  reason = c.delta.stop_reason;
+                }
+              }
+            }
+            List parts = new ArrayList();
+            for (def s : blocks.values()) {
+              def bt = s.type;
+              if (bt == 'text') {
+                if (s.text.length() > 0) {
+                  parts.add(textPart(s.text.toString()));
+                }
+              } else if (bt == 'thinking') {
+                if (s.text.length() > 0) {
+                  parts.add(reasoningPart(s.text.toString()));
+                }
+              } else if (bt == 'redacted_thinking') {
+                parts.add(typePart('redacted_reasoning'));
+              } else if (bt == 'tool_use') {
+                parts.add(toolCall(s.id, s.name, s.json.length() > 0 ? s.json.toString() : s.input));
+              } else if (hasText(bt)) {
+                parts.add(typePart(bt));
+              }
+            }
+            addOutput(output, role, parts, reason, fr);
+          } else {
+            // Other stream chunk lists (Titan, Llama, Mistral, DeepSeek, OpenAI, Amazon Nova,
+            // Cohere Command R, Claude v2): one message with the text of every chunk, and the
+            // reason of the last chunk that has one.
+            StringBuilder sb = new StringBuilder();
+            def role = null;
+            def reason = null;
+            for (def c : resp) {
+              if (!(c instanceof Map)) {
+                continue;
+              }
+              if (c.delta instanceof Map && c.delta.text instanceof String) {
+                sb.append(c.delta.text);
+              }
+              if (c.outputText instanceof String) {
+                sb.append(c.outputText);
+              }
+              if (c.generation instanceof String) {
+                sb.append(c.generation);
+              }
+              // Amazon Nova: messageStart role, contentBlockDelta text, and the messageStop
+              // reason (stopReason, which the default pipeline renamed to stop_reason).
+              if (c.messageStart instanceof Map && present(c.messageStart.role)) {
+                role = c.messageStart.role;
+              }
+              if (c.contentBlockDelta instanceof Map && c.contentBlockDelta.delta instanceof Map && c.contentBlockDelta.delta.text instanceof String) {
+                sb.append(c.contentBlockDelta.delta.text);
+              }
+              if (c.messageStop instanceof Map && hasText(c.messageStop.stop_reason)) {
+                reason = c.messageStop.stop_reason;
+              }
+              // Cohere Command R: the text of the text-generation events. The finish_reason
+              // of the stream-end event is read with the other reason keys below.
+              if (c.event_type == 'text-generation' && c.text instanceof String) {
+                sb.append(c.text);
+              }
+              // Claude v2 Text Completions.
+              if (c.completion instanceof String) {
+                sb.append(c.completion);
+              }
+              if (c.outputs instanceof List) {
+                for (def o : c.outputs) {
+                  if (o instanceof Map) {
+                    if (o.text instanceof String) {
+                      sb.append(o.text);
+                    }
+                    if (hasText(o.stop_reason)) {
+                      reason = o.stop_reason;
+                    }
+                  }
+                }
+              }
+              if (c.choices instanceof List) {
+                for (def ch : c.choices) {
+                  if (ch instanceof Map) {
+                    if (ch.delta instanceof Map && ch.delta.content instanceof String) {
+                      sb.append(ch.delta.content);
+                    }
+                    if (ch.text instanceof String) {
+                      sb.append(ch.text);
+                    }
+                    if (hasText(ch.finish_reason)) {
+                      reason = ch.finish_reason;
+                    } else if (hasText(ch.stop_reason)) {
+                      reason = ch.stop_reason;
+                    }
+                  }
+                }
+              }
+              for (def k : params.chunk_reason_keys) {
+                if (hasText(c.get(k))) {
+                  reason = c.get(k);
+                }
+              }
+            }
+            List parts = new ArrayList();
+            if (sb.length() > 0) {
+              parts.add(textPart(sb.toString()));
+            }
+            addOutput(output, role, parts, reason, fr);
+          }
+        } else if (resp instanceof Map) {
+          if (resp.output instanceof Map && resp.output.message instanceof Map) {
+            // Converse and Nova.
+            def msg = resp.output.message;
+            addOutput(output, msg.role, toParts(msg.content, mime), resp.stop_reason, fr);
+          } else if (resp.output instanceof List) {
+            // OpenAI Responses: one message from every output item.
+            List parts = new ArrayList();
+            for (def it : resp.output) {
+              if (!(it instanceof Map)) {
+                continue;
+              }
+              def ty = it.type;
+              if (ty == 'message') {
+                parts.addAll(toParts(it.content, mime));
+              } else if (ty == 'reasoning') {
+                if (it.summary instanceof List) {
+                  for (def s : it.summary) {
+                    if (s instanceof Map && hasText(s.text)) {
+                      parts.add(reasoningPart(s.text));
+                    }
+                  }
+                }
+              } else if (ty == 'function_call') {
+                parts.add(toolCall(it.call_id, it.name, it.arguments));
+              } else if (hasText(ty)) {
+                parts.add(typePart(ty));
+              }
+            }
+            def reason = resp.status;
+            if (reason == 'incomplete' && resp.incomplete_details instanceof Map && hasText(resp.incomplete_details.reason)) {
+              reason = resp.incomplete_details.reason;
+            }
+            addOutput(output, 'assistant', parts, reason, fr);
+          } else if (resp.content instanceof List) {
+            // Anthropic Messages.
+            addOutput(output, resp.role, toParts(resp.content, mime), resp.stop_reason, fr);
+          } else if (resp.choices instanceof List) {
+            // OpenAI Chat Completions and AI21 Jamba (message), DeepSeek (text).
+            for (def ch : resp.choices) {
+              if (!(ch instanceof Map)) {
+                continue;
+              }
+              List parts = new ArrayList();
+              def role = null;
+              if (ch.message instanceof Map) {
+                def msg = ch.message;
+                role = msg.role;
+                def rc = hasText(msg.reasoning_content) ? msg.reasoning_content : msg.reasoning;
+                if (hasText(rc)) {
+                  parts.add(reasoningPart(rc));
+                }
+                parts.addAll(toParts(msg.content, mime));
+                if (msg.tool_calls instanceof List) {
+                  for (def tc : msg.tool_calls) {
+                    if (tc instanceof Map) {
+                      def fn = tc.function instanceof Map ? tc.function : new HashMap();
+                      parts.add(toolCall(tc.id, fn.name, fn.arguments));
+                    }
+                  }
+                }
+              } else {
+                parts.addAll(toParts(ch.text, mime));
+              }
+              addOutput(output, role, parts, ch.finish_reason != null ? ch.finish_reason : ch.stop_reason, fr);
+            }
+          } else if (resp.results instanceof List) {
+            // Titan Text.
+            for (def r : resp.results) {
+              if (r instanceof Map) {
+                addOutput(output, null, toParts(r.outputText, mime), r.completionReason, fr);
+              }
+            }
+          } else if (resp.outputs instanceof List) {
+            // Mistral.
+            for (def o : resp.outputs) {
+              if (o instanceof Map) {
+                addOutput(output, null, toParts(o.text, mime), o.stop_reason, fr);
+              }
+            }
+          } else if (resp.generation instanceof String) {
+            // Llama.
+            addOutput(output, null, toParts(resp.generation, mime), resp.stop_reason, fr);
+          } else if (resp.completion instanceof String) {
+            // Claude v2 Text Completions.
+            addOutput(output, null, toParts(resp.completion, mime), resp.stop_reason, fr);
+          } else if (resp.text instanceof String || resp.tool_calls instanceof List) {
+            // Cohere Command R. Cohere sends no call id.
+            List parts = toParts(resp.text, mime);
+            if (resp.tool_calls instanceof List) {
+              for (def tc : resp.tool_calls) {
+                if (tc instanceof Map) {
+                  parts.add(toolCall(null, tc.name, tc.parameters));
+                }
+              }
+            }
+            addOutput(output, null, parts, resp.finish_reason, fr);
+          }
+        }
+
+        if (input.isEmpty() && output.isEmpty()) {
+          return;
+        }
+        if (!(ctx.gen_ai instanceof Map)) {
+          ctx.gen_ai = new HashMap();
+        }
+        if (!input.isEmpty()) {
+          if (!(ctx.gen_ai.input instanceof Map)) {
+            ctx.gen_ai.input = new HashMap();
+          }
+          ctx.gen_ai.input.messages = input;
+        }
+        if (!output.isEmpty()) {
+          if (!(ctx.gen_ai.output instanceof Map)) {
+            ctx.gen_ai.output = new HashMap();
+          }
+          ctx.gen_ai.output.messages = output;
+        }
+  - script:
       tag: script_genai_response_fields_b604577d
       description: >-
         Read the response body (an object, or a list of stream chunks) for
@@ -742,7 +1665,8 @@ processors:
         gen_ai.response.id (OpenAI, AI21 Jamba and E response id, Cohere response_id; Converse
         has none), gen_ai.response.finish_reasons (verbatim provider values: Anthropic stream
         message_delta, Titan completionReason, Mistral outputs, DeepSeek, OpenAI and Jamba
-        choices, Cohere finish_reason), the order-aligned gen_ai.tool.name, gen_ai.tool.type
+        choices, Cohere finish_reason, Nova stream messageStop), the order-aligned
+        gen_ai.tool.name, gen_ai.tool.type
         and gen_ai.tool.call.id arrays of the tool calls in the response (the type of the
         request's tool definition with the same name, or function), event.duration from the
         Converse latency or the stream invocationLatency (ms to ns), and the vendor
@@ -848,6 +1772,9 @@ processors:
             addReason(reasons, o.finish_reason);
             addReason(reasons, o.stop_reason);
             addReason(reasons, o.completionReason);
+            if (o.messageStop instanceof Map) {
+              addReason(reasons, o.messageStop.stop_reason);
+            }
           }
           if (dig(o, ['stop_details', 'category']) != null) {
             stopCategory = dig(o, ['stop_details', 'category']);
@@ -1138,7 +2065,7 @@ processors:
         }
   - set:
       tag: set_error_code_from_aws_bedrock_invocation_error_code_4df279fa
-      description: Copy the envelope errorCode. aws_bedrock.invocation.error_code and gen_ai.response.error_code are kept.
+      description: Copy the envelope errorCode. aws_bedrock.invocation.error_code is kept.
       field: error.code
       copy_from: aws_bedrock.invocation.error_code
       if: ctx.aws_bedrock?.invocation?.error_code != null
@@ -1150,43 +2077,8 @@ processors:
       field: aws_bedrock.invocation.request_metadata
       copy_from: aws_bedrock.invocation.requestMetadata
       if: ctx.aws_bedrock?.invocation?.requestMetadata instanceof Map
-  # Guardrail results in the vendor namespace. Same subtree and same values as the legacy
-  # gen_ai.guardrail_id, gen_ai.policy.* and gen_ai.compliance.* fields, which are kept.
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_id_12beac19
-      field: aws_bedrock.invocation.guardrail.id
-      copy_from: gen_ai.guardrail_id
-      if: ctx.gen_ai?.guardrail_id != null
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_policy_name_a2a31274
-      field: aws_bedrock.invocation.guardrail.policy.name
-      copy_from: gen_ai.policy.name
-      if: ctx.gen_ai?.policy?.name != null
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_policy_action_ed7fcc8b
-      field: aws_bedrock.invocation.guardrail.policy.action
-      copy_from: gen_ai.policy.action
-      if: ctx.gen_ai?.policy?.action != null
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_policy_confidence_502ea4fe
-      field: aws_bedrock.invocation.guardrail.policy.confidence
-      copy_from: gen_ai.policy.confidence
-      if: ctx.gen_ai?.policy?.confidence != null
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_policy_match_detail_e34bde6b
-      field: aws_bedrock.invocation.guardrail.policy.match_detail
-      copy_from: gen_ai.policy.match_detail
-      if: ctx.gen_ai?.policy?.match_detail != null
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_compliance_violation_code_a2d33928
-      field: aws_bedrock.invocation.guardrail.compliance.violation_code
-      copy_from: gen_ai.compliance.violation_code
-      if: ctx.gen_ai?.compliance?.violation_code != null
-  - set:
-      tag: set_aws_bedrock_invocation_guardrail_compliance_violation_detected_c81cc236
-      field: aws_bedrock.invocation.guardrail.compliance.violation_detected
-      copy_from: gen_ai.compliance.violation_detected
-      if: ctx.gen_ai?.compliance?.violation_detected != null
+  # The guardrail ids, policies and compliance results are set in aws_bedrock.invocation.guardrail
+  # by get_guardrail_details_831d8861 in the default pipeline.
   - script:
       tag: script_aws_bedrock_invocation_guardrail_details_a16a5805
       description: >-
