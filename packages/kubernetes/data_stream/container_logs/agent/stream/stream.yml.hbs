@@ -93,7 +93,12 @@ processors:
             - kubernetes.annotations.elastic_co/preserve_original_event
         - regexp:
             kubernetes.annotations.elastic_co/preserve_original_event: "^(?i)true$"
-
+{{#if preserve_original_event}}
+- copy_fields:
+    fields:
+      - from: message
+        to: event.original
+{{/if}}
 {{#if processors}}
 {{processors}}
 {{/if}}
