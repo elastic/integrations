@@ -1,9 +1,13 @@
-# End-to-end 0.7.0 -> 0.8.0 Fleet registry upgrade test verifying:
-# - All three additive 0.7.0 transforms (chargeback_currency_lookup, billing_enrichment,
-#   usage_deployment_metadata) exist on 0.7.0 prior to upgrade, are omitted from 0.8.0,
-#   and are cleanly stopped/deleted via the documented post-upgrade cleanup.
+# End-to-end 0.7.1 -> 0.8.0 Fleet registry upgrade test verifying:
+# - All three additive 0.7.x transforms (chargeback_currency_lookup, billing_enrichment,
+#   usage_deployment_metadata) exist prior to upgrade, are omitted from 0.8.0, and are
+#   stopped immediately after upgrade (keeping -1 indices intact for migration) then deleted
+#   during post-upgrade cleanup.
+# - The eight unchanged transforms stay at fleet_transform_version 0.7.1 in place while
+#   Fleet rewrites their dest.pipeline to logs-chargeback.lookup-0.8.0-* and drops the
+#   removed -chargeback_lookup.dest_billing_enrichment* source exclusion.
 # - Historical enrichment (AI/Synthetics pools, group_first_seen) and usage deployment
-#   labels (deployment_name, deployment_group) seeded in 0.7.0 dest_*-1 indices are
+#   labels (deployment_name, deployment_group) seeded in 0.7.x dest_*-1 indices are
 #   preserved in consolidated dest_*-2 indices via the documented _reindex + enrich-merge
 #   migration by composite_key.
 
@@ -20,9 +24,9 @@ install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
 
 docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} cb-mock
 
-install_package_from_registry -profile ${CONFIG_PROFILES}/${PROFILE} ${PACKAGE_NAME} 0.7.0
+install_package_from_registry -profile ${CONFIG_PROFILES}/${PROFILE} ${PACKAGE_NAME} 0.7.1
 
-add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -version 0.7.0 test_config.yaml DATA_STREAM_NAME
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -version 0.7.1 test_config.yaml DATA_STREAM_NAME
 
 # Wait for initial 0.7.0 billing + config_snapshot ingestion, then clear the 60s
 # transform sync.time.delay so _schedule_now processes the ingested documents.
@@ -108,21 +112,40 @@ curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json"
 
 -- scripts/verify_080_from_070.sh --
 #!/bin/sh
-set -e
+set -ex
 CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
 ES="https://localhost:9200"
 
-# 1. Verify 0.8.0 does not install any of the three retired transforms, and execute
-#    the documented post-upgrade stop/delete cleanup for leftover 0.7.0 transforms.
+# 1. Verify 0.8.0 does not install any of the three retired transforms, and immediately
+#    stop leftover 0.7.x transforms (keeping their -1 indices intact for migration below).
 for retired in chargeback_currency_lookup billing_enrichment usage_deployment_metadata; do
   RC08=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.8.0" | jq -r '.transforms | length // 0')
   [ "$RC08" = "0" ]
-  for tid in $(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.7.0" | jq -r '.transforms[]?.id'); do
+  for tid in $(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.7.*" | jq -r '.transforms[]?.id'); do
     curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${tid}/_stop?force=true&wait_for_completion=true" >/dev/null
-    curl -sSf -u elastic:changeme --cacert "$CA" -X DELETE "$ES/_transform/${tid}" >/dev/null
   done
-  RC_REM=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*" | jq -r '.transforms | length // 0')
-  [ "$RC_REM" = "0" ]
+done
+
+# 1b. Verify the eight unchanged transforms kept their -default-0.7.1 IDs in place while
+#     Fleet rewrote their dest.pipeline to logs-chargeback.lookup-0.8.0-* and removed the
+#     retired -chargeback_lookup.dest_billing_enrichment* source exclusion.
+for spec in \
+  "billing_cluster_cost:logs-chargeback.lookup-0.8.0-billing" \
+  "billing_credits:logs-chargeback.lookup-0.8.0-credits" \
+  "cluster_capacity_utilization:logs-chargeback.lookup-0.8.0-capacity_utilization" \
+  "cluster_datastream_contribution:logs-chargeback.lookup-0.8.0-usage" \
+  "cluster_tier_contribution:logs-chargeback.lookup-0.8.0-usage" \
+  "cluster_tier_and_ds_contribution:logs-chargeback.lookup-0.8.0-usage" \
+  "cluster_ai_contrib:logs-chargeback.lookup-0.8.0-usage" \
+  "cluster_synthetics_contrib:logs-chargeback.lookup-0.8.0-usage"; do
+  tname="${spec%%:*}"
+  want_pipe="${spec##*:}"
+  got_pipe=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${tname}-default-0.7.1" | jq -r '.transforms[0].dest.pipeline // empty')
+  [ "$got_pipe" = "$want_pipe" ]
+done
+for uname in cluster_datastream_contribution cluster_tier_contribution cluster_tier_and_ds_contribution; do
+  has_enr=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${uname}-default-0.7.1" | jq '[.transforms[0].source.index[] | select(. == "-chargeback_lookup.dest_billing_enrichment*")] | length')
+  [ "$has_enr" = "0" ]
 done
 
 # 2. Materialize consolidated dest_*-2 indices via 0.8.0 transforms (or managed templates when billing-only).
@@ -196,12 +219,19 @@ jq -e '.hits.total.value == 1 and .hits.hits[0]._source.ai_chargeable_units == 7
 curl -sSf -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_cluster_deployment_contribution-2/_doc/aged_dep" > dep_doc.json
 jq -e '._source.deployment_name == "aged-existing" and ._source.deployment_group == "team-existing" and ._source.deployment_sum_indexing_time == 120' dep_doc.json >/dev/null || { cat dep_doc.json >&2; exit 1; }
 
-# 5. Clean up temporary migration pipelines and enrich policies.
+# 5. Clean up temporary migration pipelines, enrich policies, and stopped retired 0.7.x transforms.
 for p in cb-migrate-billing-enrichment cb-migrate-enrichment-only-rows cb-migrate-usage-metadata; do
   curl -sSf -u elastic:changeme --cacert "$CA" -X DELETE "$ES/_ingest/pipeline/${p}" >/dev/null
 done
 for p in cb-migrate-billing-enrichment cb-migrate-existing-realized-pool cb-migrate-usage-metadata; do
   curl -sSf -u elastic:changeme --cacert "$CA" -X DELETE "$ES/_enrich/policy/${p}" >/dev/null
+done
+for retired in chargeback_currency_lookup billing_enrichment usage_deployment_metadata; do
+  for tid in $(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.7.*" | jq -r '.transforms[]?.id'); do
+    curl -sSf -u elastic:changeme --cacert "$CA" -X DELETE "$ES/_transform/${tid}" >/dev/null
+  done
+  RC_REM=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*" | jq -r '.transforms | length // 0')
+  [ "$RC_REM" = "0" ]
 done
 
 -- test_config.yaml --

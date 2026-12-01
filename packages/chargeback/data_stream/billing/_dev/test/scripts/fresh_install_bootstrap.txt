@@ -68,7 +68,7 @@ done
 
 -- scripts/verify_fresh_bootstrap.sh --
 #!/bin/sh
-set -e
+set -ex
 CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
 ES="https://localhost:9200"
 
@@ -88,13 +88,14 @@ TID_BILL=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-cha
 PKG_VER="${TID_CONF##*-default-}"
 [ -n "$PKG_VER" ]
 
-for tid in "$TID_CONF" "$TID_BILL"; do
-  curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${tid}/_schedule_now" >/dev/null
-done
-
 i=0
 boot_ok="0"
-while [ "$i" -lt 30 ]; do
+while [ "$i" -lt 45 ]; do
+  if [ $((i % 5)) -eq 0 ]; then
+    for tid in "$TID_CONF" "$TID_BILL"; do
+      curl -sS -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${tid}/_schedule_now" >/dev/null || true
+    done
+  fi
   s_conf=$(curl -sS -o /dev/null -w "%{http_code}" -u elastic:changeme --cacert "$CA" "$ES/_alias/chargeback_lookup.chargeback_conf")
   s_bill=$(curl -sS -o /dev/null -w "%{http_code}" -u elastic:changeme --cacert "$CA" "$ES/_alias/chargeback_lookup.billing_cluster_cost")
   if [ "$s_conf" = "200" ] && [ "$s_bill" = "200" ]; then
@@ -104,12 +105,17 @@ while [ "$i" -lt 30 ]; do
   i=$((i + 1))
   sleep 2
 done
-[ "$boot_ok" = "1" ]
+if [ "$boot_ok" != "1" ]; then
+  echo "Step 2 bootstrap alias check timed out (s_conf=${s_conf:-?}, s_bill=${s_bill:-?})" >&2
+  curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_CONF}/_stats" >&2 || true
+  curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_BILL}/_stats" >&2 || true
+  exit 1
+fi
 
 # 3. Poll until chargeback_conf_lookup finishes Checkpoint 1 (started, green, checkpoint >= 1) and destination is an empty lookup-mode index.
 i=0
 tf_ready="0"
-while [ "$i" -lt 30 ]; do
+while [ "$i" -lt 45 ]; do
   if curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_CONF}/_stats" 2>/dev/null | jq -e '.transforms[0].state == "started" and .transforms[0].health.status == "green" and ((.transforms[0].checkpointing.last.checkpoint // 0) >= 1)' >/dev/null 2>&1; then
     tf_ready="1"
     break
@@ -117,7 +123,11 @@ while [ "$i" -lt 30 ]; do
   i=$((i + 1))
   sleep 2
 done
-[ "$tf_ready" = "1" ]
+if [ "$tf_ready" != "1" ]; then
+  echo "Step 3 Checkpoint 1 check timed out" >&2
+  curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_CONF}/_stats" >&2 || true
+  exit 1
+fi
 
 idx="chargeback_lookup.dest_chargeback_conf-2"
 al="chargeback_lookup.chargeback_conf"
@@ -156,30 +166,39 @@ jq -e '.values | length == 1 and (.[0][1] == 85 or .[0][1] == 85.0) and .[0][2] 
 # 5. Simulate the first CEL/Agentless config_snapshot arriving after Checkpoint 1 and verify
 #    that subsequent checkpoints materialize _id=config (including consolidated currency fields)
 #    and _id=config_onprem in chargeback_lookup.dest_chargeback_conf-2.
+CP1=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_CONF}/_stats" | jq -r '.transforms[0].checkpointing.last.checkpoint // 0')
 curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/metrics-chargeback.billing-default/_doc?pipeline=metrics-chargeback.billing-${PKG_VER}&refresh=true" -d '{"@timestamp":"2026-01-15T00:00:00Z","data_stream":{"type":"metrics","dataset":"chargeback.billing","namespace":"default"},"doc_type":"config_snapshot","conf_sync_enabled":true,"conf_schema_version":2,"conf_policy_id":"cel-chargeback.billing-fresh-1","conf_chargeable_unit_rate":1.20,"conf_onprem_chargeable_unit_rate":0.0012,"conf_chargeable_unit_rate_unit":"USD","conf_currency_unit":"USD","conf_currency_symbol":""}' >/dev/null
-
-sleep 65
-curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${TID_CONF}/_schedule_now" >/dev/null
 
 i=0
 synced_ok="0"
-while [ "$i" -lt 30 ]; do
-  ok_cloud="0"
-  ok_onprem="0"
-  if curl -sSf -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_chargeback_conf-2/_doc/config" 2>/dev/null | jq -e '.found == true and ._source.conf_chargeable_unit_rate == 1.2 and ._source.conf_currency_unit == "USD" and ._source.conf_currency_symbol == "$"' >/dev/null 2>&1; then
-    ok_cloud="1"
-  fi
-  if curl -sSf -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_chargeback_conf-2/_doc/config_onprem" 2>/dev/null | jq -e '.found == true and ._source.conf_chargeable_unit_rate == 0.0012 and ._source.conf_currency_symbol == "$"' >/dev/null 2>&1; then
-    ok_onprem="1"
-  fi
-  if [ "$ok_cloud" = "1" ] && [ "$ok_onprem" = "1" ]; then
-    synced_ok="1"
-    break
+CUR_CP="$CP1"
+while [ "$i" -lt 36 ]; do
+  curl -sS -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${TID_CONF}/_schedule_now" >/dev/null || true
+  CUR_CP=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_CONF}/_stats" 2>/dev/null | jq -r '.transforms[0].checkpointing.last.checkpoint // 0')
+  if [ -n "$CUR_CP" ] && [ "$CUR_CP" -gt "$CP1" ]; then
+    ok_cloud="0"
+    ok_onprem="0"
+    if curl -sSf -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_chargeback_conf-2/_doc/config" 2>/dev/null | jq -e '.found == true and ._source.conf_chargeable_unit_rate == 1.2 and ._source.conf_currency_unit == "USD" and ._source.conf_currency_symbol == "$"' >/dev/null 2>&1; then
+      ok_cloud="1"
+    fi
+    if curl -sSf -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_chargeback_conf-2/_doc/config_onprem" 2>/dev/null | jq -e '.found == true and ._source.conf_chargeable_unit_rate == 0.0012 and ._source.conf_currency_symbol == "$"' >/dev/null 2>&1; then
+      ok_onprem="1"
+    fi
+    if [ "$ok_cloud" = "1" ] && [ "$ok_onprem" = "1" ]; then
+      synced_ok="1"
+      break
+    fi
   fi
   i=$((i + 1))
-  sleep 2
+  sleep 5
 done
-[ "$synced_ok" = "1" ]
+if [ "$synced_ok" != "1" ]; then
+  echo "Step 5 sync check timed out (CP1=${CP1}, CUR_CP=${CUR_CP:-0})" >&2
+  curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/${TID_CONF}/_stats" >&2 || true
+  curl -sS -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_chargeback_conf-2/_doc/config" >&2 || true
+  curl -sS -u elastic:changeme --cacert "$CA" "$ES/chargeback_lookup.dest_chargeback_conf-2/_doc/config_onprem" >&2 || true
+  exit 1
+fi
 
 curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/chargeback_lookup.dest_chargeback_conf-2/_refresh" >/dev/null
 curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d @fresh_spend.json > fresh_spend_synced.json
