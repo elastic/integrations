@@ -1337,6 +1337,11 @@ processors:
         - append:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: threat.indicator.last_seen
+      tag: set_threat_indicator_last_seen_from_file_feed_attributes_last_analysis_date
+      copy_from: gti.file_feed.attributes.last_analysis_date
+      ignore_empty_value: true
   - convert:
       field: gti.file_feed.attributes.last_analysis_stats.confirmed_timeout
       tag: convert_attributes_last_analysis_stats_confirmed_timeout_to_long
