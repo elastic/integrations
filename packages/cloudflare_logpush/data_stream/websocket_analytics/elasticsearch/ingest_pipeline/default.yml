@@ -64,12 +64,13 @@ processors:
   # RFC 3339, or an epoch in seconds, milliseconds or nanoseconds depending on
   # the Logpush job's timestamp format. Numeric values (including numeric
   # strings) are normalised to milliseconds so a single date processor handles
-  # every form. Empty and zero values are dropped. The epoch values are also
-  # kept in nanoseconds so event.duration keeps sub-millisecond precision.
+  # every form. Empty and zero values are dropped. Epoch and RFC 3339 values are
+  # also kept in nanoseconds, because the date processor truncates to
+  # milliseconds and event.duration needs sub-millisecond precision.
   - script:
       lang: painless
       tag: script_normalise_timestamps_to_milli
-      description: Normalises epoch timestamps (seconds/millis/nanos) to milliseconds, keeps a nanosecond copy, and drops empty or zero values.
+      description: Normalises epoch timestamps (seconds/millis/nanos) to milliseconds, keeps a nanosecond copy of epoch and RFC 3339 values, and drops empty or zero values.
       if: ctx.json != null
       source: |
         for (String key : params.fields) {
@@ -84,6 +85,15 @@ processors:
               continue;
             }
             if (!s.chars().allMatch(Character::isDigit)) {
+              try {
+                ZonedDateTime z = ZonedDateTime.parse(s);
+                if (ctx._temp == null) {
+                  ctx._temp = new HashMap();
+                }
+                ctx._temp.put(key + '_nanos', z.toEpochSecond() * 1000000000L + z.getNano());
+              } catch (Exception e) {
+                // Left to the date processor, which reports invalid values.
+              }
               continue;
             }
             v = Long.parseLong(s);
