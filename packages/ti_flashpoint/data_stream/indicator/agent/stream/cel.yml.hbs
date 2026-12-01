@@ -70,8 +70,9 @@ program: |
             "cursor": {
               // Flashpoint can return indicators with modified_at in the future.
               // Storing one of those would stop collection until that time.
+              // A missing or unparsable modified_at must not fail the page.
               "last_timestamp": (
-                body.?items.orValue([]).map(e, has(e.modified_at), timestamp(e.modified_at)).filter(t, t <= now) + [lower]
+                body.?items.orValue([]).map(e, !is_error(timestamp(e.modified_at)), timestamp(e.modified_at)).filter(t, t <= now) + [lower]
               ).max().format("2006-01-02T15:04:05Z"),
             },
             "next": {

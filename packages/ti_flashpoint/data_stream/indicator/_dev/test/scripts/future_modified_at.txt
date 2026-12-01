@@ -1,6 +1,8 @@
 # The first page contains an indicator with a modified_at far in the future.
 # The cursor must not move to that time, otherwise the next request asks for
 # indicators modified after 2099 and the indicator "three" is never collected.
+# An indicator without a usable modified_at must not stop the page being
+# collected or affect the cursor.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -11,11 +13,11 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} flashp
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
 exec jq -r '[.hits.hits[]._source.threat.indicator.id[]] | sort | join(",")' got_docs.json
-stdout '^future,one,three$'
+stdout '^future,no-time,one,three$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
@@ -88,4 +90,4 @@ rules:
           Content-Type:
             - 'application/json'
         body: |-
-          {"items":[{"id":"one","type":"domain","value":"one.example.com","modified_at":"2026-01-01T00:00:01.250000Z"},{"id":"future","type":"domain","value":"future.example.com","modified_at":"2099-01-01T00:00:00.000000Z"}],"pagination":{"next":null}}
+          {"items":[{"id":"no-time","type":"domain","value":"no-time.example.com","modified_at":null},{"id":"one","type":"domain","value":"one.example.com","modified_at":"2026-01-01T00:00:01.250000Z"},{"id":"future","type":"domain","value":"future.example.com","modified_at":"2099-01-01T00:00:00.000000Z"}],"pagination":{"next":null}}
