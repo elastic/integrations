@@ -46,17 +46,24 @@ source:
       type: keyword
       script:
         source: |
+          String resolved = '';
           for (String f : ['tenant_id.keyword', 'tenant_id']) {
             try {
               if (doc.containsKey(f) && !doc[f].empty) {
                 String v = doc[f].value.toString();
-                if (v != '') { emit(v); return; }
+                if (v != '') { resolved = v; break; }
               }
             } catch (Exception e) {}
           }
-          def sv = params._source?.get('tenant_id');
-          if (sv != null && sv.toString() != '') {
-            emit(sv.toString());
+          if (resolved == '') {
+            def sv = params._source?.get('tenant_id');
+            if (sv != null && sv.toString() != '') {
+              resolved = sv.toString();
+            }
+          }
+          if (resolved != '' && resolved != '__cb_stream_head__') {
+            emit(resolved);
+            emit('__cb_stream_head__');
           }
     cb_sync_ts:
       type: date
@@ -526,6 +533,8 @@ pivot:
           if (winCol == null) {
             return null;
           }
+          String winColId = (winCol.get('col_key') != null ? winCol.get('col_key').toString() : '')
+            + '|' + (winCol.get('base_run_id') != null ? winCol.get('base_run_id').toString() : '');
 
           Map ptRun = (Map)winCol.get('passthrough');
           Map ingRun = (Map)winCol.get('ingest');
@@ -673,6 +682,7 @@ pivot:
           res.put('storage_share_source', stoSrc);
           res.put('query_share_source', qrySrc);
           res.put('is_fallback_bucket', isFb);
+          res.put('winning_collection_id', winColId);
           if (depName != '') { res.put('deployment_name', depName); }
           if (hasDepGroup) { res.put('deployment_group', depGroup); }
           return res;

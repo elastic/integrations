@@ -8,7 +8,7 @@ processors:
       source: |
         if (ctx.sub_rollup instanceof Map) {
           Map sr = (Map)ctx.sub_rollup;
-          for (String sk : ['attribution_field', 'attribution_source', 'weight_metric', 'size_field', 'storage_share_source', 'query_share_source', 'deployment_name']) {
+          for (String sk : ['attribution_field', 'attribution_source', 'weight_metric', 'size_field', 'storage_share_source', 'query_share_source', 'deployment_name', 'winning_collection_id']) {
             if (sr.get(sk) != null && sr.get(sk).toString() != '') {
               ctx[sk] = sr.get(sk).toString();
             }
@@ -111,6 +111,27 @@ processors:
               ctx.composite_datastream_key = ctx.composite_key + '_' + ctx.datastream;
             }
           }
+        }
+
+        if ('__cb_stream_head__'.equals(ctx.tenant_id)) {
+          if (ctx.composite_datastream_key != null) {
+            ctx.stream_head_key = ctx.composite_datastream_key;
+          }
+          if (ctx.winning_collection_id != null && ctx.winning_collection_id.toString() != '') {
+            ctx.stream_winning_collection_id = ctx.winning_collection_id.toString();
+          }
+          ctx.remove('winning_collection_id');
+          ctx.ingest_doc_count = 0L;
+          ctx.ingest_bytes = 0.0;
+          ctx.storage_doc_count = 0L;
+          ctx.storage_bytes = 0.0;
+          ctx.ingest_share_pct = 0.0;
+          ctx.storage_share_pct = 0.0;
+          ctx.query_share_pct = 0.0;
+          ctx.is_fallback_bucket = false;
+        } else {
+          ctx.remove('stream_head_key');
+          ctx.remove('stream_winning_collection_id');
         }
   - set:
       field: event.ingested
