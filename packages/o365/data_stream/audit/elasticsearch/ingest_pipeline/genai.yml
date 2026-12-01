@@ -281,6 +281,31 @@ processors:
       field: gen_ai.tool.call.arguments
       copy_from: _tmp.genai_tool_call_arguments
       if: ctx._tmp?.genai_tool_call_arguments instanceof Map
+
+  # Agent 365 and Sentinel AI tool records have no ResultStatus, so the default
+  # pipeline sets event.outcome to success. They report a failure in
+  # ErrorType or ErrorMessage (inside CopilotEventData on AIInferenceCall) and
+  # in FailureReason.
+  - script:
+      tag: script_set_event_outcome_failure_genai
+      lang: painless
+      if: >-
+        ctx.o365audit?.ResultStatus == null
+        && (ctx._tmp?.genai_record == 'sentinel_ai_tool'
+        || (ctx._tmp?.genai_record instanceof String && ctx._tmp.genai_record.startsWith('agent365_')))
+      source: |-
+        boolean hasValue(def v) {
+          return v != null && !(v instanceof String && v.trim().isEmpty());
+        }
+        def a = ctx.o365audit;
+        def ced = a.CopilotEventData instanceof Map ? a.CopilotEventData : [:];
+        if (hasValue(a.FailureReason) || hasValue(a.ErrorType) || hasValue(a.ErrorMessage)
+            || hasValue(ced.ErrorType) || hasValue(ced.ErrorMessage)) {
+          if (ctx.event == null) {
+            ctx.event = [:];
+          }
+          ctx.event.outcome = 'failure';
+        }
 on_failure:
   - append:
       tag: append_error_message_genai
