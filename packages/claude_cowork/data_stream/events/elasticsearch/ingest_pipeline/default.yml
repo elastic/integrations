@@ -159,23 +159,27 @@ processors:
       field: url.full
       copy_from: attributes.tool_parameters_flattened.url
       if: ctx.attributes?.tool_parameters_flattened?.url != null
-  - script:
-      tag: script_destination_address
-      description: Hostname from url.full on a tool call.
-      lang: painless
-      if: ctx.url?.full instanceof String && ctx.url.full.contains('://')
-      source: |
-        String rest = ctx.url.full.substring(ctx.url.full.indexOf('://') + 3);
-        int at = rest.indexOf('@');
-        if (at >= 0) { rest = rest.substring(at + 1); }
-        int slash = rest.indexOf('/');
-        if (slash >= 0) { rest = rest.substring(0, slash); }
-        int colon = rest.indexOf(':');
-        if (colon >= 0) { rest = rest.substring(0, colon); }
-        if (rest.length() > 0) {
-          ctx.destination = ctx.destination ?: new HashMap();
-          ctx.destination.address = rest;
-        }
+  - uri_parts:
+      tag: uri_parts_url_full
+      field: url.full
+      target_field: _temp.url
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.url?.full != null
+  - set:
+      tag: set_destination_address
+      field: destination.address
+      copy_from: _temp.url.domain
+      if: ctx._temp?.url?.domain != null && ctx._temp.url.domain != ''
+  - set:
+      tag: set_destination_address_host
+      field: destination.address
+      copy_from: _temp.url.host
+      if: ctx.destination?.address == null && ctx._temp?.url?.host != null && ctx._temp.url.host != ''
+  - remove:
+      tag: remove_temp_url
+      field: _temp.url
+      ignore_missing: true
   - dot_expander:
       tag: expand_attributes
       field: "*"
