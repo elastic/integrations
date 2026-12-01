@@ -86,6 +86,7 @@ inputs:
             size(raw_rules_list) <= 64 &&
             !raw_rules_list.exists(r,
             type(r) != map ||
+            r.keys().exists(k, !(k in ["index_pattern", "targets", "skip", "field", "size_field", "storage_mode"])) ||
             !has(r.index_pattern) || r.index_pattern == null || type(r.index_pattern) != string || string(r.index_pattern).trim_space() == "" ||
             (has(r.targets) && r.targets != null && (type(r.targets) != list || r.targets.exists(tg, tg == null || !(type(tg) in [string, int, double])))) ||
             (has(r.skip) && r.skip != null && type(r.skip) != bool) ||
@@ -553,7 +554,7 @@ inputs:
             (size(all_ds_raw) > 0 ? zip(all_ds_raw, all_ds_raw).keys() : []).as(uniq_ds,
             uniq_ds.map(ds,
             mapped_rows.filter(r, string(r.ds) == ds).map(r, string(r.idx)).as(all_idxs,
-            mapped_rows.filter(r, string(r.ds) == ds && !bool(r.frozen)).map(r, string(r.idx)).as(nf_idxs,
+            (all_idxs.exists(idx, string(idx).startsWith(".ds-") || string(idx).contains("-.ds-")) ? ds : (size(all_idxs) <= 30 ? all_idxs.map(x, string(x)).join(",") : (ds + "*"))).as(srch_target,
             ds.split("-").as(parts,
             (size(parts) >= 3 && (parts[0] in ["logs", "metrics", "traces", "synthetics", "profiling"])) ?
             {
@@ -636,8 +637,7 @@ inputs:
             "ds_type": ds_meta.ds_type,
             "ds_dataset": ds_meta.ds_dataset,
             "ds_ns": ds_meta.ds_ns,
-            "all_indices": all_idxs,
-            "nf_indices": nf_idxs,
+            "target": srch_target,
             "field": eff_field,
             "size_field": eff_size_field,
             "storage_mode": eff_storage_mode,
@@ -710,8 +710,7 @@ inputs:
             string(item.ds_type).as(ds_type,
             string(item.ds_dataset).as(ds_dataset,
             string(item.ds_ns).as(ds_ns,
-            item.all_indices.as(all_idxs,
-            item.nf_indices.as(nf_idxs,
+            string(item.?target.orValue(ds)).as(srch_target,
             string(item.field).as(req_field,
             string(item.size_field).as(req_size_field,
             string(item.storage_mode).as(eff_storage_mode,
@@ -736,14 +735,10 @@ inputs:
             "want_more": true,
             }
             :
-            (all_idxs.exists(idx, string(idx).startsWith(".ds-") || string(idx).contains("-.ds-")) ? ds : (size(nf_idxs) > 0 ? nf_idxs : all_idxs).as(fc_idxs,
-            [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].filter(i, i < size(fc_idxs)).map(i, string(fc_idxs[i])).join(",")
-            )).as(fc_target,
-            (size(all_idxs) <= 30 ? all_idxs.map(x, string(x)).join(",") : (all_idxs[0].startsWith(".ds-") ? ds : (ds + "*"))).as(all_search_target,
-            (size(nf_idxs) <= 30 && size(nf_idxs) > 0 ? nf_idxs.map(x, string(x)).join(",") : all_search_target).as(nf_search_target,
             state.?cursor.stream_state.orValue(dyn({})).as(ss,
             string(ss.?step.orValue("field_caps")).as(step,
             string(ss.?run_id.orValue(day_from_str + ":" + string(now_sec))).as(run_id,
+            int(ss.?attempt.orValue(0)).as(cur_attempt,
             disc_hub_url.as(hub_url,
             (hub_url != "" ? (hub_key_secret != "" ? hub_key_secret : (has_cloud ? clean_api_key : "")) : "").as(hub_key,
 
@@ -751,38 +746,44 @@ inputs:
             (
             [req_field] + (req_field.endsWith(".keyword") ? [] : [req_field + ".keyword"]) + (req_size_field != "" ? [req_size_field] : [])
             ).join(",").as(fc_fields_param,
-            (es_base + "/" + fc_target + "/_field_caps?" + {
+            (es_base + "/" + srch_target + "/_field_caps?" + {
             "fields": [fc_fields_param],
             "ignore_unavailable": ["true"],
             "allow_no_indices": ["true"],
             "expand_wildcards": ["open,hidden"],
             }.format_query()).as(fc_url,
             try(get_request(fc_url).with({ "Header": { "Authorization": ["ApiKey " + es_key] } }).do_request(), "req_err").as(fc_resp,
+            (
             has(fc_resp.req_err) ?
-            {
-            "events": [dyn({ "error": { "code": "transport_error", "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } })],
-            "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
-            "want_more": true,
-            }
+            { "ok": false, "retryable": true, "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } }), "body": dyn({}) }
             : (fc_resp.StatusCode != 200) ?
-            {
-            "events": [dyn({ "error": { "code": string(fc_resp.StatusCode), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } })],
-            "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
-            "want_more": true,
-            }
+            { "ok": false, "retryable": (fc_resp.StatusCode == 429 || fc_resp.StatusCode >= 500), "err": dyn({ "error": { "code": string(fc_resp.StatusCode), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } }), "body": dyn({}) }
             :
             try(bytes(fc_resp.Body).decode_json(), "json_err").as(fc_body,
             (type(fc_body) != map || has(fc_body.json_err)) ?
+            { "ok": false, "retryable": false, "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "GET " + fc_url + ": invalid JSON" } }), "body": dyn({}) }
+            :
+            { "ok": true, "retryable": false, "err": dyn({}), "body": fc_body }
+            )
+            ).as(fc_res,
+            (!fc_res.ok && fc_res.retryable && cur_attempt < 3) ?
             {
-            "events": [dyn({ "error": { "code": "decode_error", "id": tid, "message": "GET " + fc_url + ": invalid JSON" } })],
+            "events": [fc_res.err],
+            "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": q_idx, "stream_state": ss.with({ "step": "field_caps", "run_id": run_id, "attempt": cur_attempt + 1 }), "good_key_idx": prev_good_idx },
+            "want_more": false,
+            }
+            : (!fc_res.ok) ?
+            {
+            "events": [fc_res.err],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
             "want_more": true,
             }
             :
+            fc_res.body.as(fc_body,
             ((has(fc_body.fields) && fc_body.fields != null && type(fc_body.fields) == map) ? fc_body.fields : dyn({})).as(fc_map,
             (
-            (req_field in fc_map && type(fc_map[req_field]) == map && size(fc_map[req_field]) > 0 && !fc_map[req_field].keys().exists(tp, type(fc_map[req_field][tp]) != map || !has(fc_map[req_field][tp].aggregatable) || !bool(fc_map[req_field][tp].aggregatable))) ? req_field
-            : ((!req_field.endsWith(".keyword") && (req_field + ".keyword") in fc_map && type(fc_map[req_field + ".keyword"]) == map && size(fc_map[req_field + ".keyword"]) > 0 && !fc_map[req_field + ".keyword"].keys().exists(tp, type(fc_map[req_field + ".keyword"][tp]) != map || !has(fc_map[req_field + ".keyword"][tp].aggregatable) || !bool(fc_map[req_field + ".keyword"][tp].aggregatable))) ? (req_field + ".keyword")
+            (req_field in fc_map && type(fc_map[req_field]) == map && size(fc_map[req_field]) > 0 && !fc_map[req_field].keys().exists(tp, !(tp in ["keyword", "constant_keyword"]) || type(fc_map[req_field][tp]) != map || !has(fc_map[req_field][tp].aggregatable) || !bool(fc_map[req_field][tp].aggregatable))) ? req_field
+            : ((!req_field.endsWith(".keyword") && (req_field + ".keyword") in fc_map && type(fc_map[req_field + ".keyword"]) == map && size(fc_map[req_field + ".keyword"]) > 0 && !fc_map[req_field + ".keyword"].keys().exists(tp, !(tp in ["keyword", "constant_keyword"]) || type(fc_map[req_field + ".keyword"][tp]) != map || !has(fc_map[req_field + ".keyword"][tp].aggregatable) || !bool(fc_map[req_field + ".keyword"][tp].aggregatable))) ? (req_field + ".keyword")
             : "")
             ).as(resolved_field,
             (resolved_field == "") ?
@@ -848,9 +849,9 @@ inputs:
             "req_err"
             ).as(hub_runs_resp,
             has(hub_runs_resp.req_err) ?
-            { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_run_lookup/_search: " + string(hub_runs_resp.req_err) } }) }
+            { "ok": false, "retryable": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_run_lookup/_search: " + string(hub_runs_resp.req_err) } }) }
             : (hub_runs_resp.StatusCode != 200 && hub_runs_resp.StatusCode != 404) ?
-            { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": string(hub_runs_resp.StatusCode), "id": tid, "message": "POST " + hub_runs_resp.Request.URL + ": " + string(hub_runs_resp.Status) } }) }
+            { "ok": false, "retryable": (hub_runs_resp.StatusCode == 429 || hub_runs_resp.StatusCode >= 500), "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": string(hub_runs_resp.StatusCode), "id": tid, "message": "POST " + hub_runs_resp.Request.URL + ": " + string(hub_runs_resp.Status) } }) }
             :
             (hub_runs_resp.StatusCode == 404 ? [] :
             try(bytes(hub_runs_resp.Body).decode_json(), "json_err").as(hr_b,
@@ -882,31 +883,41 @@ inputs:
             "req_err"
             ).as(hub_tot_resp,
             has(hub_tot_resp.req_err) ?
-            { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: " + string(hub_tot_resp.req_err) } }) }
+            { "ok": false, "retryable": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: " + string(hub_tot_resp.req_err) } }) }
             : (hub_tot_resp.StatusCode != 200) ?
-            { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": string(hub_tot_resp.StatusCode), "id": tid, "message": "POST " + hub_tot_resp.Request.URL + ": " + string(hub_tot_resp.Status) } }) }
+            { "ok": false, "retryable": (hub_tot_resp.StatusCode == 429 || hub_tot_resp.StatusCode >= 500), "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": string(hub_tot_resp.StatusCode), "id": tid, "message": "POST " + hub_tot_resp.Request.URL + ": " + string(hub_tot_resp.Status) } }) }
             :
             try(bytes(hub_tot_resp.Body).decode_json(), "json_err").as(hb_t,
-            (type(hb_t) != map || has(hb_t.json_err) || (has(hb_t.timed_out) && bool(hb_t.timed_out)) || (has(hb_t._shards) && hb_t._shards != null && has(hb_t._shards.failed) && hb_t._shards.failed != null && int(hb_t._shards.failed) > 0)) ?
-            { "ok": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: invalid, timed_out, or partial shard response" } }) }
+            (type(hb_t) != map || has(hb_t.json_err)) ?
+            { "ok": false, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: invalid JSON" } }) }
+            :
+            ((has(hb_t.timed_out) && bool(hb_t.timed_out)) || (has(hb_t._shards) && hb_t._shards != null && has(hb_t._shards.failed) && hb_t._shards.failed != null && int(hb_t._shards.failed) > 0)) ?
+            { "ok": false, "retryable": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({ "error": { "code": "partial_shard_attribution", "id": tid, "message": "POST " + hub_url + "/serverless_sub_attribution_lookup/_search: timed_out or failed shards reported by Elasticsearch" } }) }
             :
             (has(hb_t.hits) && has(hb_t.hits.total) && has(hb_t.hits.total.value) && hb_t.hits.total.value != null && int(hb_t.hits.total.value) > 0) ?
             {
             "ok": true,
+            "retryable": false,
             "has_prior": true,
             "prior_docs": (has(hb_t.aggregations) && has(hb_t.aggregations.prior_docs) && hb_t.aggregations.prior_docs.value != null) ? int(hb_t.aggregations.prior_docs.value) : 0,
             "prior_bytes": (has(hb_t.aggregations) && has(hb_t.aggregations.prior_bytes) && hb_t.aggregations.prior_bytes.value != null) ? double(hb_t.aggregations.prior_bytes.value) : 0.0,
             "run_keys": win_run_keys,
             "err": dyn({}),
             }
-            : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": win_run_keys, "err": dyn({}) }
+            : { "ok": true, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": win_run_keys, "err": dyn({}) }
             )
             )
             )
             )
-            : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({}) }
+            : { "ok": true, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "run_keys": [], "err": dyn({}) }
             ).as(prior_info,
-            (!prior_info.ok) ?
+            (!prior_info.ok && prior_info.retryable && cur_attempt < 3) ?
+            {
+            "events": [prior_info.err],
+            "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": q_idx, "stream_state": ss.with({ "step": "field_caps", "run_id": run_id, "attempt": cur_attempt + 1 }), "good_key_idx": prev_good_idx },
+            "want_more": false,
+            }
+            : (!prior_info.ok) ?
             {
             "events": [prior_info.err],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
@@ -926,6 +937,7 @@ inputs:
             "stream_state": {
             "step": "ingest_page",
             "run_id": run_id,
+            "attempt": 0,
             "resolved_field": resolved_field,
             "resolved_size_field": resolved_size_field,
             "weight_metric": (resolved_size_field != "" ? "bytes" : "doc_count"),
@@ -955,6 +967,7 @@ inputs:
             )
             )
             )
+            )
             :
             (step == "ingest_page" || step == "storage_live_page") ?
             (step == "ingest_page").as(is_ingest,
@@ -976,28 +989,23 @@ inputs:
             double(ss.?ingest_tot_bytes.orValue(0.0)).as(ingest_tot_bytes,
             ss.?acc.orValue([]).as(prev_acc,
             ss.?ing_done.orValue(dyn({})).as(ing_d,
-            (is_ingest && eff_storage_mode == "live_open" && size(nf_idxs) > 0).as(will_run_live_sto,
+            (is_ingest && eff_storage_mode == "live_open").as(will_run_live_sto,
             (is_ingest && eff_storage_mode == "rolling_hub" && has_prior && (prior_docs > 0 || prior_bytes > 0.0) && hub_url != "" && hub_key != "").as(will_run_hub_sto,
-            (is_ingest ? all_search_target : nf_search_target).as(srch_target,
-            (is_ingest ? all_idxs : nf_idxs).as(srch_idxs,
-            (es_base + "/" + srch_target + "/_search?ignore_unavailable=true&allow_no_indices=true&expand_wildcards=open,hidden&ignore_throttled=true").as(srch_url,
+            (es_base + "/" + srch_target + "/_search?ignore_unavailable=true&allow_no_indices=true&expand_wildcards=open,hidden").as(srch_url,
             ({
             "size": 0,
             "track_total_hits": (page_num == 1),
-            "query": {
+            "query": (is_ingest ?
+            {
             "bool": {
-            "filter": (is_ingest ?
-            [
-            { "terms": { "_index": srch_idxs } },
+            "filter": [
             { "range": { "@timestamp": { "gte": day_from_str, "lt": day_to_str } } },
-            ]
+            ],
+            },
+            }
             :
-            [
-            { "terms": { "_index": srch_idxs } },
-            ]
+            { "match_all": {} }
             ),
-            },
-            },
             "aggs": (
             {
             "by_tenant": {
@@ -1020,21 +1028,27 @@ inputs:
             ).as(s_resp,
             (
             has(s_resp.req_err) ?
-            { "ok": false, "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + srch_url + ": " + string(s_resp.req_err) } }), "sb": dyn({}) }
+            { "ok": false, "retryable": true, "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + srch_url + ": " + string(s_resp.req_err) } }), "sb": dyn({}) }
             : (s_resp.StatusCode != 200) ?
-            { "ok": false, "err": dyn({ "error": { "code": string(s_resp.StatusCode), "id": tid, "message": "POST " + s_resp.Request.URL + ": " + string(s_resp.Status) } }), "sb": dyn({}) }
+            { "ok": false, "retryable": (s_resp.StatusCode == 429 || s_resp.StatusCode >= 500), "err": dyn({ "error": { "code": string(s_resp.StatusCode), "id": tid, "message": "POST " + s_resp.Request.URL + ": " + string(s_resp.Status) } }), "sb": dyn({}) }
             :
             try(bytes(s_resp.Body).decode_json(), "json_err").as(sb_raw,
             (type(sb_raw) != map || has(sb_raw.json_err)) ?
-            { "ok": false, "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + srch_url + ": invalid JSON" } }), "sb": dyn({}) }
+            { "ok": false, "retryable": false, "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + srch_url + ": invalid JSON" } }), "sb": dyn({}) }
             :
             ((has(sb_raw.timed_out) && bool(sb_raw.timed_out)) || (has(sb_raw._shards) && sb_raw._shards != null && has(sb_raw._shards.failed) && sb_raw._shards.failed != null && int(sb_raw._shards.failed) > 0)) ?
-            { "ok": false, "err": dyn({ "error": { "code": "partial_shard_attribution", "id": tid, "message": "Aborting " + step + " for " + ds + " on " + tid + ": timed_out or failed shards reported by Elasticsearch; incomplete run discarded." } }), "sb": dyn({}) }
+            { "ok": false, "retryable": true, "err": dyn({ "error": { "code": "partial_shard_attribution", "id": tid, "message": "Aborting " + step + " for " + ds + " on " + tid + ": timed_out or failed shards reported by Elasticsearch; incomplete run discarded." } }), "sb": dyn({}) }
             :
-            { "ok": true, "err": dyn({}), "sb": sb_raw }
+            { "ok": true, "retryable": false, "err": dyn({}), "sb": sb_raw }
             )
             ).as(srch_res,
-            (!srch_res.ok) ?
+            (!srch_res.ok && srch_res.retryable && cur_attempt < 3) ?
+            {
+            "events": [srch_res.err],
+            "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": q_idx, "stream_state": ss.with({ "attempt": cur_attempt + 1 }), "good_key_idx": prev_good_idx },
+            "want_more": false,
+            }
+            : (!srch_res.ok) ?
             (
             (!is_ingest && has(ing_d.acc)) ?
             (
@@ -1197,12 +1211,14 @@ inputs:
             (emitted_docs + page_docs).as(new_emitted_docs,
             (emitted_bytes + page_bytes).as(new_emitted_bytes,
             (emitted_tenants + size(kept_named)).as(new_emitted_tenants,
-            (!has_next || ceiling_hit).as(is_last_page,
+            (has_after && has_next && next_after == after_key).as(stuck_after,
+            (has_next && page_num >= (((raw_max_buckets + raw_page_size - 1) / raw_page_size) + 1)).as(page_cap_hit,
+            (!has_next || ceiling_hit || stuck_after || page_cap_hit).as(is_last_page,
             ((is_last_page && new_emitted_docs > tot_docs) ? new_emitted_docs : tot_docs).as(eff_tot_docs,
             ((is_last_page && eff_wm == "bytes" && new_emitted_bytes > tot_bytes) ? new_emitted_bytes : tot_bytes).as(eff_tot_bytes,
             max(0, eff_tot_docs - new_emitted_docs).as(ov_docs,
             ((eff_wm == "bytes" && eff_tot_bytes > new_emitted_bytes) ? (eff_tot_bytes - new_emitted_bytes) : 0.0).as(ov_bytes,
-            (ceiling_hit && (ov_docs > 0 || ov_bytes > 0.0)).as(emit_overflow,
+            ((ceiling_hit || stuck_after || page_cap_hit) && (ov_docs > 0 || ov_bytes > 0.0)).as(emit_overflow,
             kept_buckets.map(b,
             ((!has(b.key) || !has(b.key.tenant) || b.key.tenant == null) ? {
             "tid_val": clean_unattr_label,
@@ -1245,6 +1261,7 @@ inputs:
             "stream_state": ({
             "step": step,
             "run_id": run_id,
+            "attempt": 0,
             "resolved_field": res_field,
             "resolved_size_field": eff_sf,
             "weight_metric": eff_wm,
@@ -1294,6 +1311,7 @@ inputs:
             "stream_state": {
             "step": "storage_live_page",
             "run_id": run_id + ":sto",
+            "attempt": 0,
             "resolved_field": res_field,
             "resolved_size_field": res_size_field,
             "weight_metric": (res_size_field != "" ? "bytes" : "doc_count"),
@@ -1328,6 +1346,7 @@ inputs:
             "stream_state": {
             "step": "storage_hub_page",
             "run_id": run_id + ":prior",
+            "attempt": 0,
             "resolved_field": res_field,
             "resolved_size_field": eff_sf,
             "weight_metric": eff_wm,
@@ -1719,17 +1738,28 @@ inputs:
             "req_err"
             ).as(hp_resp,
             (
-            (has(hp_resp.req_err) || hp_resp.StatusCode != 200) ?
-            { "ok": false, "err": dyn({ "error": { "code": has(hp_resp.req_err) ? "transport_error" : string(hp_resp.StatusCode), "id": tid, "message": "POST " + hub_srch_url + ": failed rolling_hub history lookup" } }), "hb": dyn({}) }
+            has(hp_resp.req_err) ?
+            { "ok": false, "retryable": true, "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_srch_url + ": " + string(hp_resp.req_err) } }), "hb": dyn({}) }
+            : (hp_resp.StatusCode != 200) ?
+            { "ok": false, "retryable": (hp_resp.StatusCode == 429 || hp_resp.StatusCode >= 500), "err": dyn({ "error": { "code": string(hp_resp.StatusCode), "id": tid, "message": "POST " + hub_srch_url + ": failed rolling_hub history lookup" } }), "hb": dyn({}) }
             :
             try(bytes(hp_resp.Body).decode_json(), "json_err").as(hb_raw,
-            (type(hb_raw) != map || has(hb_raw.json_err) || (has(hb_raw.timed_out) && bool(hb_raw.timed_out)) || (has(hb_raw._shards) && hb_raw._shards != null && has(hb_raw._shards.failed) && hb_raw._shards.failed != null && int(hb_raw._shards.failed) > 0)) ?
-            { "ok": false, "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_srch_url + ": invalid, timed_out, or partial shard response" } }), "hb": dyn({}) }
+            (type(hb_raw) != map || has(hb_raw.json_err)) ?
+            { "ok": false, "retryable": false, "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_srch_url + ": invalid JSON" } }), "hb": dyn({}) }
             :
-            { "ok": true, "err": dyn({}), "hb": hb_raw }
+            ((has(hb_raw.timed_out) && bool(hb_raw.timed_out)) || (has(hb_raw._shards) && hb_raw._shards != null && has(hb_raw._shards.failed) && hb_raw._shards.failed != null && int(hb_raw._shards.failed) > 0)) ?
+            { "ok": false, "retryable": true, "err": dyn({ "error": { "code": "partial_shard_attribution", "id": tid, "message": "POST " + hub_srch_url + ": timed_out or failed shards reported by Elasticsearch" } }), "hb": dyn({}) }
+            :
+            { "ok": true, "retryable": false, "err": dyn({}), "hb": hb_raw }
             )
             ).as(hp_res,
-            (!hp_res.ok) ?
+            (!hp_res.ok && hp_res.retryable && cur_attempt < 3) ?
+            {
+            "events": [hp_res.err],
+            "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "disc_hub_url": disc_hub_url, "stream_queue": queue, "queue_idx": q_idx, "stream_state": ss.with({ "attempt": cur_attempt + 1 }), "good_key_idx": prev_good_idx },
+            "want_more": false,
+            }
+            : (!hp_res.ok) ?
             (
             has(ing_d.acc) ?
             (
@@ -1887,13 +1917,15 @@ inputs:
             (emitted_docs + page_docs).as(new_emitted_docs,
             (emitted_bytes + page_bytes).as(new_emitted_bytes,
             (emitted_tenants + size(kept_named)).as(new_emitted_tenants,
-            (!has_next || ceiling_hit).as(is_last_page,
-            ((!ceiling_hit) ? new_emitted_docs : max(prior_tot_docs, new_emitted_docs)).as(eff_prior_docs,
-            ((!ceiling_hit && cur_wmetric == "bytes") ? new_emitted_bytes : ((cur_wmetric == "bytes" && new_emitted_bytes > prior_tot_bytes) ? new_emitted_bytes : prior_tot_bytes)).as(eff_prior_bytes,
+            (has_after && has_next && next_after == after_key).as(stuck_after,
+            (has_next && page_num >= (((raw_max_buckets + raw_page_size - 1) / raw_page_size) + 1)).as(page_cap_hit,
+            (!has_next || ceiling_hit || stuck_after || page_cap_hit).as(is_last_page,
+            ((!ceiling_hit && !stuck_after && !page_cap_hit) ? new_emitted_docs : max(prior_tot_docs, new_emitted_docs)).as(eff_prior_docs,
+            ((!ceiling_hit && !stuck_after && !page_cap_hit && cur_wmetric == "bytes") ? new_emitted_bytes : ((cur_wmetric == "bytes" && new_emitted_bytes > prior_tot_bytes) ? new_emitted_bytes : prior_tot_bytes)).as(eff_prior_bytes,
             (eff_prior_docs > 0 || (cur_wmetric == "bytes" && eff_prior_bytes > 0.0)).as(prior_has_signal,
             max(0, eff_prior_docs - new_emitted_docs).as(ov_docs,
             ((cur_wmetric == "bytes" && eff_prior_bytes > new_emitted_bytes) ? (eff_prior_bytes - new_emitted_bytes) : 0.0).as(ov_bytes,
-            (ceiling_hit && (ov_docs > 0 || ov_bytes > 0.0)).as(emit_overflow,
+            ((ceiling_hit || stuck_after || page_cap_hit) && (ov_docs > 0 || ov_bytes > 0.0)).as(emit_overflow,
             kept_buckets.map(b,
             dyn([
             string(b.key.tenant),
@@ -1916,6 +1948,7 @@ inputs:
             "stream_state": {
             "step": "storage_hub_page",
             "run_id": run_id,
+            "attempt": 0,
             "resolved_field": res_field,
             "resolved_size_field": res_size_field,
             "weight_metric": cur_wmetric,
@@ -2208,9 +2241,9 @@ inputs:
             )
             ))
             )))
-            ))))))))))))))))))))))))))))))))))
+            ))))))))))))))))))))))))))))))))))))
             )
-            ))))))))))))))))))))))))))))))
+            )))))))))))))))))))))))))))
             )
             )
             )

@@ -56,7 +56,7 @@ streams:
           # - index_pattern: "logs-internal-*"
           #   skip: true
       - name: storage_attribution_mode
-        type: text
+        type: select
         title: Storage Attribution Mode
         description: >-
           Storage share calculation strategy: rolling_hub (default; combines Hub rolling retention history in serverless_sub_attribution_lookup with zero extra target scans) or live_open (scans open backing indices via paginated composite aggregation).
@@ -64,6 +64,11 @@ streams:
         required: true
         show_user: true
         default: "rolling_hub"
+        options:
+          - value: rolling_hub
+            text: Rolling Hub history (no extra target scans)
+          - value: live_open
+            text: Live open-index scan
       - name: storage_rolling_days
         type: integer
         title: Rolling Storage Window (Days)
@@ -74,7 +79,7 @@ streams:
         show_user: true
         default: 30
       - name: query_attribution_fallback
-        type: text
+        type: select
         title: Query Share Estimation Mode
         description: >-
           Query share attribution strategy derived from per-driver shares: blend (default; 50% ingest + 50% storage), ingest, or storage.
@@ -82,6 +87,13 @@ streams:
         required: true
         show_user: true
         default: "blend"
+        options:
+          - value: blend
+            text: Blend (50% ingest + 50% storage)
+          - value: ingest
+            text: Ingest share
+          - value: storage
+            text: Storage share
       - name: max_buckets
         type: integer
         title: Maximum Tenant Buckets per Stream

@@ -1,0 +1,36 @@
+input: cel
+service: attribution_mock
+wait_for_data_timeout: 2m
+vars:
+  organization_id: "1111"
+  cloud_api_key: "test-edge-cloud-api-key"
+  currency_unit: "USD"
+  currency_symbol: "$"
+  unit_rate: "1.0"
+  cloud_api_base: "http://{{{Hostname}}}:{{{Port}}}/edge"
+  enable_request_tracer: true
+data_stream:
+  vars:
+    default_tenant_field: "organization.id"
+    shared_namespaces:
+      - "default"
+    page_size: 2
+    max_buckets: 3
+    interval: "2s"
+    lookbehind: 1
+assert:
+  # 5 docs from logs-paginated-default (__unattributed__=3, t1=2, t2=2, t3=2, __overflow__=1; sum=10 == stream_total_docs)
+  # + 1 field_unmapped doc from logs-numeric-default (long field rejected cleanly, zero _search calls)
+  # + 1 partial_shard_attribution error doc from logs-retry-default attempt 1 (timed_out: true -> want_more: false)
+  # + 1 recovered doc from logs-retry-default attempt 2 (recovered-tenant=50) = 8 documents.
+  hit_count: 8
+  fields_present:
+    - doc_type
+    - project_id
+    - datastream
+    - tenant_id
+    - attribution_source
+    - ingest_doc_count
+    - stream_total_docs
+    - error.code
+    - error.message

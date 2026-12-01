@@ -180,6 +180,128 @@
                 "panelIndex": "cd7200d2-4c0e-5aa3-a5d7-0c12abe97acf",
                 "title": "Fleet Configuration, Policy Settings & Serverless Project Registry",
                 "type": "custom_content"
+            },
+            {
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [],
+                        "state": {
+                            "adHocDataViews": {
+                                "serverless-sub-attribution-dv": {
+                                    "allowHidden": false,
+                                    "allowNoIndex": false,
+                                    "fieldFormats": {},
+                                    "id": "serverless-sub-attribution-dv",
+                                    "managed": false,
+                                    "name": "serverless_sub_attribution_lookup",
+                                    "runtimeFieldMap": {},
+                                    "sourceFilters": [],
+                                    "timeFieldName": "@timestamp",
+                                    "title": "serverless_sub_attribution_lookup",
+                                    "type": "esql"
+                                }
+                            },
+                            "datasourceStates": {
+                                "textBased": {
+                                    "layers": {
+                                        "8d4e1b23-5c2f-5b9e-ad3a-21b5f9c3e6a2": {
+                                            "columnMapping": {},
+                                            "columns": [
+                                                {
+                                                    "columnId": "Last Seen",
+                                                    "fieldName": "Last Seen",
+                                                    "meta": {
+                                                        "type": "date"
+                                                    }
+                                                },
+                                                {
+                                                    "columnId": "Error Code",
+                                                    "fieldName": "Error Code",
+                                                    "meta": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                {
+                                                    "columnId": "Target / Scope",
+                                                    "fieldName": "Target / Scope",
+                                                    "meta": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                {
+                                                    "columnId": "Occurrences",
+                                                    "fieldName": "Occurrences",
+                                                    "meta": {
+                                                        "type": "number"
+                                                    }
+                                                },
+                                                {
+                                                    "columnId": "Sample Message",
+                                                    "fieldName": "Sample Message",
+                                                    "meta": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            ],
+                                            "index": "",
+                                            "query": {
+                                                "esql": "FROM metrics-chargeback_serverless.attribution-*\n| WHERE error.message IS NOT NULL\n| STATS `Last Seen` = MAX(@timestamp), `Occurrences` = COUNT(*), `Sample Message` = MAX(error.message) BY error.code, error.id\n| RENAME error.code AS `Error Code`, error.id AS `Target / Scope`\n| SORT `Last Seen` DESC\n| LIMIT 100"
+                                            },
+                                            "timeField": "@timestamp"
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "needsRefresh": false,
+                            "query": {
+                                "esql": "FROM metrics-chargeback_serverless.attribution-*\n| WHERE error.message IS NOT NULL\n| STATS `Last Seen` = MAX(@timestamp), `Occurrences` = COUNT(*), `Sample Message` = MAX(error.message) BY error.code, error.id\n| RENAME error.code AS `Error Code`, error.id AS `Target / Scope`\n| SORT `Last Seen` DESC\n| LIMIT 100"
+                            },
+                            "visualization": {
+                                "columns": [
+                                    {
+                                        "columnId": "Last Seen"
+                                    },
+                                    {
+                                        "columnId": "Error Code"
+                                    },
+                                    {
+                                        "columnId": "Target / Scope"
+                                    },
+                                    {
+                                        "columnId": "Occurrences",
+                                        "summaryRow": "sum"
+                                    },
+                                    {
+                                        "columnId": "Sample Message"
+                                    }
+                                ],
+                                "layerId": "8d4e1b23-5c2f-5b9e-ad3a-21b5f9c3e6a2",
+                                "layerType": "data",
+                                "paging": {
+                                    "enabled": true,
+                                    "size": 15
+                                },
+                                "rowHeight": "single"
+                            }
+                        },
+                        "title": "Attribution Collector Errors",
+                        "version": 2,
+                        "visualizationType": "lnsDatatable"
+                    },
+                    "description": "Consolidated bill per project and unified tenant_id combining shared document-field attribution with zero-query dedicated namespace passthrough.",
+                    "title": "Attribution Collector Errors"
+                },
+                "gridData": {
+                    "x": 0,
+                    "y": 46,
+                    "w": 48,
+                    "h": 10,
+                    "i": "cbs-cfg-attr-err-0001"
+                },
+                "panelIndex": "cbs-cfg-attr-err-0001",
+                "title": "Unified Cost Bill by Tenant / Service",
+                "type": "lens"
             }
         ],
         "timeFrom": "now-30d",

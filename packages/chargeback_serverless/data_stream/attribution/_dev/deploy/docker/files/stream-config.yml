@@ -179,7 +179,7 @@ rules:
           Content-Type:
             - 'application/json'
         body: '{"hits":{"total":{"value":0,"relation":"eq"}},"aggregations":{"prior_docs":{"value":0},"prior_bytes":{"value":0}}}'
-  - path: /es-hub/.ds-traces-apm-default-2026.11.27-000001/_search
+  - path: /es-hub/traces-apm-default/_search
     methods: ['POST']
     request_headers:
       Authorization:
@@ -288,4 +288,244 @@ rules:
                 "docs.count": "400"
               }
             ]
+          `}}
+
+  # Edge-case suite for test-pagination-errors-config.yml (multi-page composite + __overflow__, numeric field rejection, timed_out retry recovery)
+  - path: /edge/api/v1/serverless/projects/elasticsearch
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "items": [
+                {
+                  "id": "proj-edge-1",
+                  "name": "Edge Cases Project",
+                  "endpoints": {
+                    "elasticsearch": "http://svc-attribution_mock:8080/es-edge"
+                  }
+                }
+              ],
+              "next_page": ""
+            }
+          `}}
+  - path: /edge/api/v1/serverless/projects/observability
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"items":[],"next_page":""}'
+  - path: /edge/api/v1/serverless/projects/security
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"items":[],"next_page":""}'
+  - path: /edge/api/v1/serverless/projects/vectordb
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"items":[],"next_page":""}'
+  - path: /es-edge/_cat/indices/*,.ds-*
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            [
+              {
+                "index": ".ds-logs-paginated-default-2026.11.27-000001",
+                "docs.count": "10"
+              },
+              {
+                "index": ".ds-logs-numeric-default-2026.11.27-000001",
+                "docs.count": "100"
+              },
+              {
+                "index": ".ds-logs-retry-default-2026.11.27-000001",
+                "docs.count": "50"
+              }
+            ]
+          `}}
+  - path: /es-edge/logs-paginated-default/_field_caps
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "fields": {
+                "organization.id": {
+                  "keyword": { "type": "keyword", "searchable": true, "aggregatable": true }
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/logs-paginated-default/_search
+    methods: ['POST']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    request_body: /"after"/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 10, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "t3" }, "doc_count": 2 },
+                    { "key": { "tenant": "t4" }, "doc_count": 1 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/logs-paginated-default/_search
+    methods: ['POST']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 10, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "after_key": { "tenant": "t2" },
+                  "buckets": [
+                    { "key": { "tenant": null }, "doc_count": 3 },
+                    { "key": { "tenant": "t1" }, "doc_count": 2 },
+                    { "key": { "tenant": "t2" }, "doc_count": 2 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/logs-numeric-default/_field_caps
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "fields": {
+                "organization.id": {
+                  "long": { "type": "long", "searchable": true, "aggregatable": true }
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/logs-retry-default/_field_caps
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "fields": {
+                "organization.id": {
+                  "keyword": { "type": "keyword", "searchable": true, "aggregatable": true }
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/logs-retry-default/_search
+    methods: ['POST']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": true,
+              "_shards": { "total": 1, "successful": 0, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 0, "relation": "eq" } },
+              "aggregations": {}
+            }
+          `}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 50, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "recovered-tenant" }, "doc_count": 50 }
+                  ]
+                }
+              }
+            }
           `}}
