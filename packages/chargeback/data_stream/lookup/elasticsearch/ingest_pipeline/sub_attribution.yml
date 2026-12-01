@@ -130,6 +130,9 @@ processors:
           ctx.query_share_pct = 0.0;
           ctx.is_fallback_bucket = false;
         } else {
+          if (ctx.tenant_id != null && ctx.tenant_id.toString().startsWith('__cb_esc__')) {
+            ctx.tenant_id = ctx.tenant_id.toString().substring(10);
+          }
           ctx.remove('stream_head_key');
           ctx.remove('stream_winning_collection_id');
         }

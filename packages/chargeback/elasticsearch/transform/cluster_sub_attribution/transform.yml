@@ -61,8 +61,12 @@ source:
               resolved = sv.toString();
             }
           }
-          if (resolved != '' && resolved != '__cb_stream_head__') {
-            emit(resolved);
+          if (resolved != '') {
+            if (resolved == '__cb_stream_head__' || resolved.startsWith('__cb_esc__')) {
+              emit('__cb_esc__' + resolved);
+            } else {
+              emit(resolved);
+            }
             emit('__cb_stream_head__');
           }
     cb_sync_ts:
