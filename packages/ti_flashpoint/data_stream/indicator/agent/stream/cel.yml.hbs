@@ -28,66 +28,76 @@ redact:
   fields:
     - api_token
 program: |
-  state.with(
-    request(
-      "GET",
-      state.?next.url.orValue(
-        state.url.trim_right("/") + "/technical-intelligence/v2/indicators?" + {
-          "size": [string(state.page_size)],
-          "sort": ["modified_at:asc"],
-          "modified_after": [state.?cursor.last_timestamp.orValue((now - duration(state.initial_interval)).format("2006-01-02T15:04:05Z"))],
-        }.format_query()
-      )
-    ).with({
-      "Header": {
-        "Accept": ["application/json"],
-        "Authorization": ["Bearer " + state.api_token],
-        "X-FP-IntegrationPlatform": ["Elastic"],
-        "X-FP-IntegrationVersion": [state.integration_version],
-        "X-FP-IntegrationPlatformVersion": [state.integration_platform_version],
-      }
-    }).do_request().as(resp, resp.StatusCode == 200 ?
-      resp.Body.decode_json().as(body,
-        {
-          // Publish events
-          "events": ((has(body.items) && size(body.items) > 0) ?
-            body.items.map(e, {
-              "message": e.encode_json()
-            })
-          :
-            // Added placeholder to ensure cursor gets stored
-            // This will be dropped later in the pipeline
-            [{"message": "empty_events_placeholder"}]
-          ),
-          "cursor": {
-            ?"last_timestamp": has(body.items) && size(body.items) > 0 ?
-              optional.of(timestamp(body.items[size(body.items) - 1].modified_at).format("2006-01-02T15:04:05"))
+  // Cursors from earlier versions have no trailing "Z", and may hold a future
+  // time taken from a future-dated indicator. A future cursor would match
+  // nothing until that time, so treat it as unset.
+  state.?cursor.last_timestamp.optMap(t,
+    t.parse_time(["2006-01-02T15:04:05Z", "2006-01-02T15:04:05"])
+  ).orValue(now - duration(state.initial_interval)).as(c,
+    (c <= now) ? c : now - duration(state.initial_interval)
+  ).as(lower,
+    state.with(
+      request(
+        "GET",
+        state.?next.url.orValue(
+          state.url.trim_right("/") + "/technical-intelligence/v2/indicators?" + {
+            "size": [string(state.page_size)],
+            "sort": ["modified_at:asc"],
+            "modified_after": [lower.format("2006-01-02T15:04:05Z")],
+          }.format_query()
+        )
+      ).with({
+        "Header": {
+          "Accept": ["application/json"],
+          "Authorization": ["Bearer " + state.api_token],
+          "X-FP-IntegrationPlatform": ["Elastic"],
+          "X-FP-IntegrationVersion": [state.integration_version],
+          "X-FP-IntegrationPlatformVersion": [state.integration_platform_version],
+        }
+      }).do_request().as(resp, resp.StatusCode == 200 ?
+        resp.Body.decode_json().as(body,
+          {
+            // Publish events
+            "events": ((has(body.items) && size(body.items) > 0) ?
+              body.items.map(e, {
+                "message": e.encode_json()
+              })
             :
-              state.?cursor.last_timestamp
+              // Added placeholder to ensure cursor gets stored
+              // This will be dropped later in the pipeline
+              [{"message": "empty_events_placeholder"}]
+            ),
+            "cursor": {
+              // Flashpoint can return indicators with modified_at in the future.
+              // Storing one of those would stop collection until that time.
+              "last_timestamp": (
+                body.?items.orValue([]).map(e, has(e.modified_at), timestamp(e.modified_at)).filter(t, t <= now) + [lower]
+              ).max().format("2006-01-02T15:04:05Z"),
+            },
+            "next": {
+              ?"url": has(body.?pagination.next) && body.pagination.next != null ? body.?pagination.next : optional.none()
+            },
+            "want_more": has(body.?pagination.next) && body.pagination.next != null
+          }
+        )
+      :
+        {
+          "events": {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": string(resp.Status),
+              "message": "GET " + state.url.trim_right("/") + "/technical-intelligence/v2/indicators: " + (
+                size(resp.Body) != 0 ?
+                  string(resp.Body)
+                :
+                  string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
+              ),
+            },
           },
-          "next": {
-            ?"url": has(body.?pagination.next) && body.pagination.next != null ? body.?pagination.next : optional.none()
-          },
-          "want_more": has(body.?pagination.next) && body.pagination.next != null
+          "next": {},
+          "want_more": false
         }
       )
-    :
-      {
-        "events": {
-          "error": {
-            "code": string(resp.StatusCode),
-            "id": string(resp.Status),
-            "message": "GET " + state.url.trim_right("/") + "/technical-intelligence/v2/indicators: " + (
-              size(resp.Body) != 0 ?
-                string(resp.Body)
-              :
-                string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
-            ),
-          },
-        },
-        "next": {},
-        "want_more": false
-      }
     )
   )
 tags:
