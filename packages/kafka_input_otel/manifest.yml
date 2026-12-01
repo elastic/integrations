@@ -1,7 +1,7 @@
 format_version: 3.6.0
 name: kafka_input_otel
 title: "Kafka Consumer (OpenTelemetry)"
-version: 0.1.2
+version: 0.2.0
 source:
   license: "Elastic-2.0"
 description: "Consume logs, metrics, and traces from Kafka topics via the OTel Collector. Use this to ingest OTLP-format telemetry routed through Kafka."
@@ -67,13 +67,6 @@ policy_templates:
         description: Rack identifier for replica selection preference.
         required: false
         show_user: false
-      - name: resolve_canonical_bootstrap_servers_only
-        type: bool
-        title: Resolve Canonical Bootstrap Servers Only
-        description: Whether to resolve then reverse-lookup broker IPs during startup.
-        required: false
-        show_user: false
-        default: false
       - name: use_leader_epoch
         type: bool
         title: Use Leader Epoch (Experimental)
@@ -108,22 +101,15 @@ policy_templates:
         required: false
         show_user: false
         default: 3s
-      - name: group_rebalance_strategy
-        type: select
-        title: Group Rebalance Strategy
-        description: Partition assignment strategy.
+      - name: group_rebalance_strategies
+        type: text
+        title: Group Rebalance Strategies
+        description: >-
+          Partition assignment strategies to advertise, in order of preference: `range`, `roundrobin`, `sticky` or
+          `cooperative-sticky`. Leave empty to use `cooperative-sticky`. Setting a value requires Elastic Agent 9.4.4 or later.
+        multi: true
         required: false
         show_user: false
-        default: cooperative-sticky
-        options:
-          - value: range
-            text: Range
-          - value: roundrobin
-            text: Round Robin
-          - value: sticky
-            text: Sticky
-          - value: cooperative-sticky
-            text: Cooperative Sticky
       - name: group_instance_id
         type: text
         title: Group Instance ID
