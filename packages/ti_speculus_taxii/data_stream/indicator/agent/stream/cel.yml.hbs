@@ -47,25 +47,31 @@ redact:
 # CEL program — single-collection TAXII 2.1 poller for the Speculus feed.
 # Each interval tick either continues pagination (if a previous tick left a
 # `next` cursor) or starts a fresh incremental sweep using `added_after`.
-# `checkpoint` holds the start time of the last completed sweep; the next
-# sweep asks the server for everything modified at-or-after it. Boundary
-# re-fetches are harmless — the ingest pipeline dedupes on stix.id + modified.
+# `checkpoint` holds the server's own `X-Taxii-Date-Added-Last` from the last
+# completed sweep, falling back to this agent's evaluation time only when the
+# server omits the header. TAXII 2.1 evaluates `added_after` against the
+# server-side `date_added`, so the cursor must come from the server's clock:
+# using the agent's clock skips objects that land inside the skew window, and
+# an incremental feed only serves each object once. Boundary re-fetches are
+# harmless — the ingest pipeline dedupes on stix.id + modified.
+# The `now` global is bound once per evaluation by the input, so the request
+# window and the recorded checkpoint cannot drift apart.
 program: |-
   (
     (state.?next_url.orValue("") != "") ?
       {
         "url": state.next_url,
-        "sweep_started_at": state.?sweep_started_at.orValue(now().format(time_layout.RFC3339)),
+        "sweep_started_at": state.?sweep_started_at.orValue(now.format(time_layout.RFC3339)),
       }
     :
       {
         "url": state.base_url.trim_right("/") + "/" + state.api_root + "/collections/" + state.collection_id + "/objects/?" + {
           ?"added_after": (state.?checkpoint.orValue("") != "") ?
             optional.of([state.checkpoint])
-          : state.?initial_interval.optMap(i, [(now() - duration(i)).format(time_layout.RFC3339)]),
+          : state.?initial_interval.optMap(i, [(now - duration(i)).format(time_layout.RFC3339)]),
           ?"limit": state.?limit.optMap(l, [string(int(l))]),
         }.format_query(),
-        "sweep_started_at": now().format(time_layout.RFC3339),
+        "sweep_started_at": now.format(time_layout.RFC3339),
       }
   ).as(req,
     request("GET", req.url).with(
@@ -95,7 +101,7 @@ program: |-
               "checkpoint": has_more ?
                 state.?checkpoint.orValue("")
               :
-                req.sweep_started_at,
+                resp.Header[?"X-Taxii-Date-Added-Last"].optMap(v, v[0]).orValue(req.sweep_started_at),
               "sweep_started_at": req.sweep_started_at,
               "base_url": state.base_url,
               "api_root": state.api_root,
