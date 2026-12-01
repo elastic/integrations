@@ -568,11 +568,11 @@ inputs:
             "active_day": day_from_str,
             "phase": "discover_streams",
             "disc_targets": targets,
-            "target_idx": t_idx + 1,
+            "target_idx": t_idx,
             "stream_queue": cur_queue,
             "good_key_idx": prev_good_idx,
             },
-            "want_more": true,
+            "want_more": false,
             }
             :
             prev_good_idx.with(zip([tid], [idx_disc.key_idx])).as(upd_good_idx,
@@ -925,9 +925,6 @@ inputs:
             { "term": { "cluster_name": tid } },
             { "term": { "datastream": ds } },
             { "range": { "@timestamp": { "gte": rolling_from_str, "lt": day_from_str } } },
-            ] + (size(prior_win_filters) > 0 ? [{ "bool": { "should": prior_win_filters, "minimum_should_match": 1 } }] : []),
-            "must_not": [
-            { "exists": { "field": "stream_head_key" } },
             ],
             },
             },
@@ -1782,6 +1779,9 @@ inputs:
             { "term": { "cluster_name": tid } },
             { "term": { "datastream": ds } },
             { "range": { "@timestamp": { "gte": rolling_from_str, "lt": day_from_str } } },
+            ] + (size(prior_win_filters) > 0 ? [{ "bool": { "should": prior_win_filters, "minimum_should_match": 1 } }] : []),
+            "must_not": [
+            { "exists": { "field": "stream_head_key" } },
             ],
             },
             },
