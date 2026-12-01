@@ -32,9 +32,11 @@
   description: Conversation identifier. Copied from the Claude Code session id.
 - name: gen_ai.input.messages
   type: flattened
+  ignore_above: 8191
   description: Input messages from an api_request_body event.
 - name: gen_ai.output.messages
   type: flattened
+  ignore_above: 8191
   description: Output messages from an api_response_body event.
 - name: gen_ai.tool.name
   type: keyword
@@ -124,6 +126,12 @@
     - name: effort
       type: keyword
       description: Thinking effort level (high, medium, low).
+    - name: body
+      type: text
+      description: Raw Messages API JSON from api_request_body and api_response_body events.
+    - name: body_length
+      type: long
+      description: Length of the raw Messages API body in bytes.
     # User prompt events
     - name: prompt_text
       type: text

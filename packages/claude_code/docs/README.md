@@ -404,6 +404,8 @@ An example event for `events` looks as following:
 |---|---|---|
 | @timestamp | Event timestamp. | date |
 | claude_code.events.agent_path_count | Number of agent paths in the plugin. | long |
+| claude_code.events.body | Raw Messages API JSON from api_request_body and api_response_body events. | text |
+| claude_code.events.body_length | Length of the raw Messages API body in bytes. | long |
 | claude_code.events.command_name | Slash command name from user_prompt events. | keyword |
 | claude_code.events.command_path_count | Number of command paths in the plugin. | long |
 | claude_code.events.cost_usd | Cost of the API request in USD. | double |

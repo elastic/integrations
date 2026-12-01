@@ -81,23 +81,27 @@ processors:
       field: url.full
       copy_from: attributes.tool_parameters_flattened.url
       if: ctx.attributes?.tool_parameters_flattened?.url != null
-  - script:
-      tag: script_destination_address
-      description: Hostname from url.full for web tool calls.
-      lang: painless
-      if: ctx.url?.full instanceof String && ctx.url.full.contains('://')
-      source: |
-        String rest = ctx.url.full.substring(ctx.url.full.indexOf('://') + 3);
-        int at = rest.indexOf('@');
-        if (at >= 0) { rest = rest.substring(at + 1); }
-        int slash = rest.indexOf('/');
-        if (slash >= 0) { rest = rest.substring(0, slash); }
-        int colon = rest.indexOf(':');
-        if (colon >= 0) { rest = rest.substring(0, colon); }
-        if (rest.length() > 0) {
-          ctx.destination = ctx.destination ?: new HashMap();
-          ctx.destination.address = rest;
-        }
+  - uri_parts:
+      tag: uri_parts_url_full
+      field: url.full
+      target_field: _temp.url
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.url?.full != null
+  - set:
+      tag: set_destination_address
+      field: destination.address
+      copy_from: _temp.url.domain
+      if: ctx._temp?.url?.domain != null && ctx._temp.url.domain != ''
+  - set:
+      tag: set_destination_address_host
+      field: destination.address
+      copy_from: _temp.url.host
+      if: ctx.destination?.address == null && ctx._temp?.url?.host != null && ctx._temp.url.host != ''
+  - remove:
+      tag: remove_temp_url
+      field: _temp.url
+      ignore_missing: true
 
   - script:
       tag: ecs_categorization
@@ -112,6 +116,16 @@ processors:
             type:
               - info
           api_request:
+            category:
+              - api
+            type:
+              - info
+          api_request_body:
+            category:
+              - api
+            type:
+              - info
+          api_response_body:
             category:
               - api
             type:
@@ -283,6 +297,11 @@ processors:
   - convert:
       tag: convert_prompt_length
       field: claude_code.events.prompt_length
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_body_length
+      field: claude_code.events.body_length
       type: long
       ignore_missing: true
   - convert:
@@ -538,6 +557,11 @@ processors:
       allow_duplicates: false
       if: ctx.user?.id != null
 
+  - pipeline:
+      name: '{{ IngestPipeline "genai" }}'
+      tag: pipeline_genai
+      if: "ctx.claude_code?.events?.event?.name == 'api_request_body' || ctx.claude_code?.events?.event?.name == 'api_response_body'"
+
   - script:
       description: This script processor iterates over the whole document to remove fields with null/empty values.
       tag: remove_nulls
@@ -563,11 +587,6 @@ processors:
             });
         }
         handleMap(ctx);
-
-  - pipeline:
-      name: '{{ IngestPipeline "genai" }}'
-      tag: pipeline_genai
-      if: "ctx.claude_code?.events?.event?.name == 'api_request_body' || ctx.claude_code?.events?.event?.name == 'api_response_body'"
 
   - set:
       tag: set_pipeline_error_to_event_kind
