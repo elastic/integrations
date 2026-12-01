@@ -1,6 +1,22 @@
 ---
 description: Pipeline for processing STIX 2.1 IOCs from the Speculus TAXII feed
 processors:
+  # Agentless policies on Kibana below 8.18.5 / 9.0.5 add these fields to every
+  # event (elastic/kibana#221312, fixed by #230479). This package's Kibana
+  # constraint still admits those releases, so strip them before they collide
+  # with ECS organization.*. Remove this processor when the floor moves past them.
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+
   # _conf is set on every event (including error events) by the CEL input's
   # static `fields:` block. On the error path below, terminate exits with
   # whatever fields exist at that point, so _conf must be stripped here,
@@ -398,12 +414,10 @@ processors:
         }
         drop(ctx);
 
-  - remove:
-      field: event.original
-      tag: remove_event_original
-      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
-      ignore_missing: true
-
+  # Error tagging must run before event.original is removed: processors with
+  # their own on_failure handlers (script_conf_ioc_expiration,
+  # date_ioc_expiration_date) let execution continue with error.message set,
+  # and those are exactly the documents an operator needs the raw payload for.
   - set:
       field: event.kind
       tag: set_pipeline_error_into_event_kind
@@ -411,9 +425,16 @@ processors:
       if: ctx.error?.message != null
   - append:
       field: tags
+      tag: append_preserve_original_event_on_error
       value: preserve_original_event
       allow_duplicates: false
       if: ctx.error?.message != null
+
+  - remove:
+      field: event.original
+      tag: remove_event_original
+      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
+      ignore_missing: true
 on_failure:
   - append:
       field: error.message
