@@ -14,6 +14,9 @@
             },
             "aws_bedrock": {
                 "invocation": {
+                    "input": {
+                        "body_text": "{\"max_tokens\":1024,\"messages\":[{\"content\":[{\"text\":\"Summarize the attached report.\",\"type\":\"text\"}],\"role\":\"user\"}],\"system\":\"You are a careful analyst.\"}"
+                    },
                     "max_tokens": 1024,
                     "messages": [
                         {
@@ -46,9 +49,18 @@
                 "outcome": "success"
             },
             "gen_ai": {
-                "performance": {
-                    "request_size": 0,
-                    "response_size": 0
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "content": "Summarize the attached report.",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ]
                 },
                 "provider": {
                     "name": "aws.bedrock"
@@ -56,7 +68,6 @@
                 "request": {
                     "max_tokens": 1024
                 },
-                "system": "aws",
                 "system_instructions": [
                     {
                         "content": "You are a careful analyst.",
@@ -89,6 +100,7 @@
                     },
                     "model_id": "claude-3-5-haiku-20241022",
                     "output": {
+                        "body_text": "[{\"message\":{\"content\":[],\"id\":\"msg_bdrk_01Ee2Ff3Gg4Hh5Ii6Jj7Kk8L\",\"model\":\"claude-3-5-haiku-20241022\",\"role\":\"assistant\",\"stop_reason\":null,\"type\":\"message\",\"usage\":{\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"input_tokens\":30000,\"output_tokens\":1}},\"type\":\"message_start\"},{\"content_block\":{\"id\":\"toolu_bdrk_01Mm2Nn3Oo4Pp5Qq6Rr7Ss8T\",\"input\":{},\"name\":\"save_summary\",\"type\":\"tool_use\"},\"index\":0,\"type\":\"content_block_start\"},{\"delta\":{\"partial_json\":\"{\\\"text\\\": \\\"ok\\\"}\",\"type\":\"input_json_delta\"},\"index\":0,\"type\":\"content_block_delta\"},{\"index\":0,\"type\":\"content_block_stop\"},{\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"type\":\"message_delta\",\"usage\":{\"output_tokens\":40}},{\"amazon-bedrock-invocationMetrics\":{\"firstByteLatency\":800,\"inputTokenCount\":30000,\"invocationLatency\":5200,\"outputTokenCount\":40},\"type\":\"message_stop\"}]",
                         "output_body_json": [
                             {
                                 "message": {
@@ -164,21 +176,26 @@
                 "outcome": "success"
             },
             "gen_ai": {
-                "completion": "[{\"message\":{\"content\":[],\"id\":\"msg_bdrk_01Ee2Ff3Gg4Hh5Ii6Jj7Kk8L\",\"model\":\"claude-3-5-haiku-20241022\",\"role\":\"assistant\",\"stop_reason\":null,\"type\":\"message\",\"usage\":{\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"input_tokens\":30000,\"output_tokens\":1}},\"type\":\"message_start\"},{\"content_block\":{\"id\":\"toolu_bdrk_01Mm2Nn3Oo4Pp5Qq6Rr7Ss8T\",\"input\":{},\"name\":\"save_summary\",\"type\":\"tool_use\"},\"index\":0,\"type\":\"content_block_start\"},{\"delta\":{\"partial_json\":\"{\\\"text\\\": \\\"ok\\\"}\",\"type\":\"input_json_delta\"},\"index\":0,\"type\":\"content_block_delta\"},{\"index\":0,\"type\":\"content_block_stop\"},{\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"type\":\"message_delta\",\"usage\":{\"output_tokens\":40}},{\"amazon-bedrock-invocationMetrics\":{\"firstByteLatency\":800,\"inputTokenCount\":30000,\"invocationLatency\":5200,\"outputTokenCount\":40},\"type\":\"message_stop\"}]",
-                "performance": {
-                    "request_size": 0,
-                    "response_size": 863,
-                    "response_time": 5200,
-                    "start_response_time": 800
+                "output": {
+                    "messages": [
+                        {
+                            "finish_reason": "tool_call",
+                            "parts": [
+                                {
+                                    "arguments": {
+                                        "text": "ok"
+                                    },
+                                    "id": "toolu_bdrk_01Mm2Nn3Oo4Pp5Qq6Rr7Ss8T",
+                                    "name": "save_summary",
+                                    "type": "tool_call"
+                                }
+                            ],
+                            "role": "assistant"
+                        }
+                    ]
                 },
                 "provider": {
                     "name": "aws.bedrock"
-                },
-                "request": {
-                    "model": {
-                        "id": "claude-3-5-haiku-20241022",
-                        "role": "assistant"
-                    }
                 },
                 "response": {
                     "finish_reasons": [
@@ -187,7 +204,6 @@
                     "id": "msg_bdrk_01Ee2Ff3Gg4Hh5Ii6Jj7Kk8L",
                     "model": "claude-3-5-haiku-20241022"
                 },
-                "system": "aws",
                 "tool": {
                     "call": {
                         "id": [
@@ -200,10 +216,6 @@
                     "type": [
                         "function"
                     ]
-                },
-                "usage": {
-                    "completion_tokens": 40,
-                    "prompt_tokens": 30000
                 }
             },
             "tags": [
@@ -258,17 +270,12 @@
                 "output": {
                     "type": "image"
                 },
-                "performance": {
-                    "request_size": 0,
-                    "response_size": 0
-                },
                 "provider": {
                     "name": "aws.bedrock"
                 },
                 "request": {
                     "seed": 99
-                },
-                "system": "aws"
+                }
             },
             "tags": [
                 "preserve_original_event",
@@ -311,14 +318,9 @@
                 "output": {
                     "type": "image"
                 },
-                "performance": {
-                    "request_size": 0,
-                    "response_size": 0
-                },
                 "provider": {
                     "name": "aws.bedrock"
-                },
-                "system": "aws"
+                }
             },
             "tags": [
                 "preserve_original_event",
@@ -340,6 +342,7 @@
             "aws_bedrock": {
                 "invocation": {
                     "input": {
+                        "body_text": "{\"input\":\"Which order is still pending for customer 4411?\",\"instructions\":\"You are a support assistant. Answer with JSON.\",\"max_output_tokens\":800,\"model\":\"openai.gpt-oss-120b-1:0\",\"temperature\":0.2,\"text\":{\"format\":{\"type\":\"json_object\"}},\"tools\":[{\"description\":\"Look up an order by customer.\",\"name\":\"lookup_order\",\"parameters\":{\"properties\":{\"customer_id\":{\"type\":\"string\"}},\"required\":[\"customer_id\"],\"type\":\"object\"},\"type\":\"function\"}]}",
                         "input_body_json": {
                             "input": "Which order is still pending for customer 4411?",
                             "instructions": "You are a support assistant. Answer with JSON.",
@@ -387,14 +390,22 @@
                 "outcome": "success"
             },
             "gen_ai": {
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "content": "Which order is still pending for customer 4411?",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ]
+                },
                 "output": {
                     "type": "json"
                 },
-                "performance": {
-                    "request_size": 443,
-                    "response_size": 0
-                },
-                "prompt": "{\"input\":\"Which order is still pending for customer 4411?\",\"instructions\":\"You are a support assistant. Answer with JSON.\",\"max_output_tokens\":800,\"model\":\"openai.gpt-oss-120b-1:0\",\"temperature\":0.2,\"text\":{\"format\":{\"type\":\"json_object\"}},\"tools\":[{\"description\":\"Look up an order by customer.\",\"name\":\"lookup_order\",\"parameters\":{\"properties\":{\"customer_id\":{\"type\":\"string\"}},\"required\":[\"customer_id\"],\"type\":\"object\"},\"type\":\"function\"}]}",
                 "provider": {
                     "name": "aws.bedrock"
                 },
@@ -402,7 +413,6 @@
                     "max_tokens": 800,
                     "temperature": 0.2
                 },
-                "system": "aws",
                 "system_instructions": [
                     {
                         "content": "You are a support assistant. Answer with JSON.",
@@ -450,6 +460,7 @@
             "aws_bedrock": {
                 "invocation": {
                     "output": {
+                        "body_text": "{\"created_at\":1790003700,\"id\":\"resp_79b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6\",\"model\":\"gpt-oss-120b\",\"object\":\"response\",\"output\":[{\"id\":\"rs_79b2c3d4e5f6a7b8\",\"summary\":[],\"type\":\"reasoning\"},{\"arguments\":\"{\\\"customer_id\\\": \\\"4411\\\"}\",\"call_id\":\"call_Qr8St9Uv0Wx1Yz2Ab3Cd4Ef\",\"id\":\"fc_79b2c3d4e5f6a7b9\",\"name\":\"lookup_order\",\"status\":\"completed\",\"type\":\"function_call\"}],\"status\":\"completed\",\"usage\":{\"input_tokens\":120000,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":60,\"output_tokens_details\":{\"reasoning_tokens\":30},\"total_tokens\":120060}}",
                         "output_body_json": {
                             "created_at": 1790003700,
                             "id": "resp_79b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
@@ -499,10 +510,23 @@
                 "outcome": "success"
             },
             "gen_ai": {
-                "completion": "{\"created_at\":1790003700,\"id\":\"resp_79b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6\",\"model\":\"gpt-oss-120b\",\"object\":\"response\",\"output\":[{\"id\":\"rs_79b2c3d4e5f6a7b8\",\"summary\":[],\"type\":\"reasoning\"},{\"arguments\":\"{\\\"customer_id\\\": \\\"4411\\\"}\",\"call_id\":\"call_Qr8St9Uv0Wx1Yz2Ab3Cd4Ef\",\"id\":\"fc_79b2c3d4e5f6a7b9\",\"name\":\"lookup_order\",\"status\":\"completed\",\"type\":\"function_call\"}],\"status\":\"completed\",\"usage\":{\"input_tokens\":120000,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":60,\"output_tokens_details\":{\"reasoning_tokens\":30},\"total_tokens\":120060}}",
-                "performance": {
-                    "request_size": 0,
-                    "response_size": 548
+                "output": {
+                    "messages": [
+                        {
+                            "finish_reason": "stop",
+                            "parts": [
+                                {
+                                    "arguments": {
+                                        "customer_id": "4411"
+                                    },
+                                    "id": "call_Qr8St9Uv0Wx1Yz2Ab3Cd4Ef",
+                                    "name": "lookup_order",
+                                    "type": "tool_call"
+                                }
+                            ],
+                            "role": "assistant"
+                        }
+                    ]
                 },
                 "provider": {
                     "name": "aws.bedrock"
@@ -511,7 +535,6 @@
                     "id": "resp_79b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
                     "model": "gpt-oss-120b"
                 },
-                "system": "aws",
                 "tool": {
                     "call": {
                         "id": [
@@ -524,6 +547,133 @@
                     "type": [
                         "function"
                     ]
+                }
+            },
+            "tags": [
+                "preserve_original_event",
+                "preserve_duplicate_custom_fields"
+            ]
+        },
+        {
+            "aws": {
+                "s3": {
+                    "bucket": {
+                        "arn": "arn:aws:s3:::example-bedrock-logs",
+                        "name": "example-bedrock-logs"
+                    },
+                    "object": {
+                        "key": "AWSLogs/111122223333/BedrockModelInvocationLogs/us-east-1/2026/10/01/12/data/3b4c5d6e-7f8a-4b9c-8d0e-2f3a4b5c6d7e_input.json.gz"
+                    }
+                }
+            },
+            "aws_bedrock": {
+                "invocation": {
+                    "input": {
+                        "body_text": "{\"max_tokens\":512,\"messages\":[{\"content\":\"Check the disk usage.\",\"role\":\"user\"},{\"content\":[{\"id\":\"toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O\",\"input\":{\"command\":\"df -h\"},\"name\":\"bash\",\"type\":\"tool_use\"}],\"role\":\"assistant\"},{\"content\":[{\"content\":\"/dev/sda1 80% used\",\"tool_use_id\":\"toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O\",\"type\":\"tool_result\"},{\"text\":\"Is that a problem?\",\"type\":\"text\"}],\"role\":\"user\"}]}"
+                    },
+                    "max_tokens": 512,
+                    "messages": [
+                        {
+                            "content": {
+                                "text": "Check the disk usage.",
+                                "type": "text"
+                            },
+                            "role": "user"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "{\"input\":{\"command\":\"df -h\"},\"name\":\"bash\",\"id\":\"toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O\"}",
+                                    "type": "tool_use"
+                                }
+                            ],
+                            "role": "assistant"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "/dev/sda1 80% used",
+                                    "type": "tool_result"
+                                },
+                                {
+                                    "text": "Is that a problem?",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ],
+                    "request_id": "3b4c5d6e-7f8a-4b9c-8d0e-2f3a4b5c6d7e"
+                }
+            },
+            "cloud": {
+                "service": {
+                    "name": "bedrock"
+                }
+            },
+            "ecs": {
+                "version": "9.5.0"
+            },
+            "event": {
+                "original": "{\"max_tokens\":512,\"messages\":[{\"role\":\"user\",\"content\":\"Check the disk usage.\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O\",\"name\":\"bash\",\"input\":{\"command\":\"df -h\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O\",\"content\":\"/dev/sda1 80% used\"},{\"type\":\"text\",\"text\":\"Is that a problem?\"}]}]}",
+                "outcome": "success"
+            },
+            "gen_ai": {
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "content": "Check the disk usage.",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "user"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "arguments": {
+                                        "command": "df -h"
+                                    },
+                                    "id": "toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O",
+                                    "name": "bash",
+                                    "type": "tool_call"
+                                }
+                            ],
+                            "role": "assistant"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "id": "toolu_bdrk_01Ab2Cd3Ef4Gh5Ij6Kl7Mn8O",
+                                    "response": [
+                                        {
+                                            "content": "/dev/sda1 80% used",
+                                            "type": "text"
+                                        }
+                                    ],
+                                    "type": "tool_call_response"
+                                }
+                            ],
+                            "role": "tool"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "content": "Is that a problem?",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ]
+                },
+                "provider": {
+                    "name": "aws.bedrock"
+                },
+                "request": {
+                    "max_tokens": 512
                 }
             },
             "tags": [
