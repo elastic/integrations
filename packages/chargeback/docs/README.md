@@ -290,7 +290,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
 ### Upgrading to 0.8.0
 
 1. Upgrade the Fleet package to **0.8.0**. Kibana requirement remains `^9.2.0`.
-2. **Stop the three retired `0.7.x` transforms immediately (if upgrading from `0.7.0` or `0.7.1`):** Fleet package upgrades leave transforms omitted from newer package versions installed. In particular, `usage_deployment_metadata` will fail on its next checkpoint until stopped because Fleet deletes its `0.7.x` destination pipeline (`logs-chargeback.lookup-0.7.x-usage_metadata`) during the upgrade, and the updated Transform Health alert template stops monitoring the retired transforms. Stopping keeps the `-1` indices intact on disk for the optional migration steps below. First list the concrete `transforms[].id` values:
+2. **Stop the three retired `0.7.x` transforms immediately (if upgrading from `0.7.0` or `0.7.1`):** Fleet package upgrades leave transforms omitted from newer package versions installed. In particular, `usage_deployment_metadata` will fail on its next checkpoint until stopped because Fleet deletes its `0.7.x` destination pipeline (`logs-chargeback.lookup-0.7.x-usage_metadata`) during the upgrade, and the updated Transform Health alert template stops monitoring the retired transforms. Stopping keeps the `-1` indices intact on disk for the optional migration in steps 4 and 5. First list the concrete `transforms[].id` values:
 
    ```json
    GET /_transform/logs-chargeback.chargeback_currency_lookup-*-0.7.*,logs-chargeback.billing_enrichment-*-0.7.*,logs-chargeback.usage_deployment_metadata-*-0.7.*
@@ -302,7 +302,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
    POST /_transform/<transform_id>/_stop?force=true&wait_for_completion=true
    ```
 
-   Keep the `-1` indices intact until after the optional migration steps below, then delete the stopped transforms and `-1` indices in step 6.
+   Keep the `-1` indices intact until after any optional migration in steps 4 and 5, then delete the stopped transforms and `-1` indices in step 6.
 3. **Consolidated transforms (14 → 11):** To reduce synchronous Fleet package installation work and prevent reverse-proxy timeouts on Elastic Cloud Hosted, the three additive `0.7.0` transforms are merged into their matching primary transforms with versioned `dest_*-2` destination indices (`move_on_creation: true`):
    - `billing_enrichment` → `billing_realized_pool` (`chargeback_lookup.dest_billing_realized_pool-2`, aliased as `chargeback_lookup.billing_realized_pool`). Because `billing_realized_pool` now processes all billing SKUs to track AI/ML, Synthetics, and `group_first_seen` alongside data-tier capacity, days with only non-data-tier billing SKUs (for example, AI-only or data-transfer-only days) now produce rows with `data_tier_capacity_ecu: 0` (included at zero cost on the Usage and Cost Allocation dashboard).
    - `chargeback_currency_lookup` → `chargeback_conf_lookup` (`chargeback_lookup.dest_chargeback_conf-2`, aliased as `chargeback_lookup.chargeback_conf`)
