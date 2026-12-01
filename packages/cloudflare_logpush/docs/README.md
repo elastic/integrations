@@ -5965,11 +5965,24 @@ An example event for `websocket_analytics` looks as following:
 {
     "@timestamp": "2025-03-10T12:02:05.500Z",
     "agent": {
-        "ephemeral_id": "1508dab1-d443-4a0e-babf-09809d922cba",
-        "id": "e4b45e75-8233-4299-bf64-e0662687593b",
-        "name": "elastic-agent-57013",
+        "ephemeral_id": "1d43bbae-ff55-4f48-9580-ff251c321dc4",
+        "id": "9f328b85-9a44-496c-9b8b-4bf477e7ee35",
+        "name": "elastic-agent-70124",
         "type": "filebeat",
         "version": "8.17.1"
+    },
+    "client": {
+        "bytes": 10240,
+        "geo": {
+            "continent_name": "Europe",
+            "country_iso_code": "NO",
+            "country_name": "Norway",
+            "location": {
+                "lat": 62,
+                "lon": 10
+            }
+        },
+        "ip": "2a02:cf40::1"
     },
     "cloudflare_logpush": {
         "websocket_analytics": {
@@ -5992,17 +6005,14 @@ An example event for `websocket_analytics` looks as following:
     },
     "data_stream": {
         "dataset": "cloudflare_logpush.websocket_analytics",
-        "namespace": "17030",
+        "namespace": "94561",
         "type": "logs"
-    },
-    "destination": {
-        "bytes": 4096
     },
     "ecs": {
         "version": "9.3.0"
     },
     "elastic_agent": {
-        "id": "e4b45e75-8233-4299-bf64-e0662687593b",
+        "id": "9f328b85-9a44-496c-9b8b-4bf477e7ee35",
         "snapshot": false,
         "version": "8.17.1"
     },
@@ -6014,7 +6024,7 @@ An example event for `websocket_analytics` looks as following:
         "dataset": "cloudflare_logpush.websocket_analytics",
         "duration": 5500000000,
         "end": "2025-03-10T12:02:05.500Z",
-        "ingested": "2026-11-25T09:57:24Z",
+        "ingested": "2026-12-01T19:50:20Z",
         "kind": "event",
         "original": "{\"BytesReceivedClient\":10240,\"BytesReceivedOrigin\":4096,\"BytesSentClient\":4096,\"BytesSentOrigin\":10240,\"ClientASN\":0,\"ClientIP\":\"2a02:cf40::1\",\"ClientRequestHost\":\"ws.example.org\",\"ClientRequestPath\":\"/graphql\",\"ClientRequestUserAgent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15\",\"ColoCode\":\"FRA\",\"ConnectionCloseReason\":\"peerReset\",\"ConnectionCloseSource\":\"downstream\",\"ConnectionID\":\"c0ffee00deadbeef\",\"ConnectionTransportCloseCode\":40,\"EdgeEndTimestamp\":1741608125500000000,\"EdgeStartTimestamp\":1741608120000000000,\"RayID\":\"8f1d2c3b4a5e6f72\"}",
         "outcome": "failure",
@@ -6045,18 +6055,8 @@ An example event for `websocket_analytics` looks as following:
             "2a02:cf40::1"
         ]
     },
-    "source": {
-        "bytes": 10240,
-        "geo": {
-            "continent_name": "Europe",
-            "country_iso_code": "NO",
-            "country_name": "Norway",
-            "location": {
-                "lat": 62,
-                "lon": 10
-            }
-        },
-        "ip": "2a02:cf40::1"
+    "server": {
+        "bytes": 4096
     },
     "tags": [
         "preserve_original_event",

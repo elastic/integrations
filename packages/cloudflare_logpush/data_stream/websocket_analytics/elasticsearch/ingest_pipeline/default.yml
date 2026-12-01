@@ -301,14 +301,13 @@ processors:
       target_field: http.request.id
       ignore_missing: true
 
-  # source.*, destination.* and network.*
-  # The client is the source and the proxied host is the destination, so the
-  # bytes sent by the client are source.bytes and the bytes sent to the client
-  # are destination.bytes.
+  # client.*, server.* and network.*
+  # The bytes received from the client are client.bytes and the bytes sent to
+  # the client are server.bytes.
   - convert:
-      tag: convert_json_ClientIP_to_source_ip
+      tag: convert_json_ClientIP_to_client_ip
       field: json.ClientIP
-      target_field: source.ip
+      target_field: client.ip
       type: ip
       ignore_missing: true
       if: ctx.json?.ClientIP != null && ctx.json.ClientIP != ''
@@ -338,15 +337,15 @@ processors:
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   # An ASN of 0 is not a valid AS number, so it is treated as absent.
   - rename:
-      tag: rename_json_ClientASN_to_source_as_number
+      tag: rename_json_ClientASN_to_client_as_number
       field: json.ClientASN
-      target_field: source.as.number
+      target_field: client.as.number
       ignore_missing: true
-      if: ctx.json?.ClientASN != null && ctx.json.ClientASN != 0
+      if: ctx.json?.ClientASN instanceof Number && ctx.json.ClientASN != 0
   - convert:
-      tag: convert_json_BytesReceivedClient_to_source_bytes
+      tag: convert_json_BytesReceivedClient_to_client_bytes
       field: json.BytesReceivedClient
-      target_field: source.bytes
+      target_field: client.bytes
       type: long
       ignore_missing: true
       if: ctx.json?.BytesReceivedClient != ''
@@ -360,9 +359,9 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
-      tag: convert_json_BytesSentClient_to_destination_bytes
+      tag: convert_json_BytesSentClient_to_server_bytes
       field: json.BytesSentClient
-      target_field: destination.bytes
+      target_field: server.bytes
       type: long
       ignore_missing: true
       if: ctx.json?.BytesSentClient != ''
@@ -378,46 +377,46 @@ processors:
   - script:
       lang: painless
       tag: script_set_network_bytes
-      description: Sets network.bytes as the sum of source.bytes and destination.bytes.
-      if: ctx.source?.bytes instanceof Number && ctx.destination?.bytes instanceof Number
+      description: Sets network.bytes as the sum of client.bytes and server.bytes.
+      if: ctx.client?.bytes instanceof Number && ctx.server?.bytes instanceof Number
       source: |
-        ctx.network.bytes = ctx.source.bytes + ctx.destination.bytes;
+        ctx.network.bytes = ctx.client.bytes + ctx.server.bytes;
       on_failure:
         - append:
             tag: append_error_message_network_bytes_script
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - geoip:
-      tag: geoip_source_ip_to_source_geo
-      field: source.ip
-      target_field: source.geo
+      tag: geoip_client_ip_to_client_geo
+      field: client.ip
+      target_field: client.geo
       ignore_missing: true
-      if: ctx.source?.ip != null
+      if: ctx.client?.ip != null
   # The ASN lookup is written to a temporary field so that it does not replace
   # the ClientASN value from the log. The organization name is only taken when
   # the looked-up ASN matches ClientASN, or when ClientASN is absent.
   - geoip:
-      tag: geoip_source_ip_to_source_as
+      tag: geoip_client_ip_to_client_as
       database_file: GeoLite2-ASN.mmdb
-      field: source.ip
-      target_field: _temp.source_as
+      field: client.ip
+      target_field: _temp.client_as
       properties:
         - asn
         - organization_name
       ignore_missing: true
-      if: ctx.source?.ip != null
+      if: ctx.client?.ip != null
   - rename:
-      tag: rename_temp_source_as_organization_name_to_source_as_organization_name
-      field: _temp.source_as.organization_name
-      target_field: source.as.organization.name
+      tag: rename_temp_client_as_organization_name_to_client_as_organization_name
+      field: _temp.client_as.organization_name
+      target_field: client.as.organization.name
       ignore_missing: true
-      if: ctx._temp?.source_as != null && (ctx.source?.as?.number == null || ctx.source.as.number == ctx._temp.source_as.asn)
+      if: ctx._temp?.client_as != null && (ctx.client?.as?.number == null || ctx.client.as.number == ctx._temp.client_as.asn)
   - rename:
-      tag: rename_temp_source_as_asn_to_source_as_number
-      field: _temp.source_as.asn
-      target_field: source.as.number
+      tag: rename_temp_client_as_asn_to_client_as_number
+      field: _temp.client_as.asn
+      target_field: client.as.number
       ignore_missing: true
-      if: ctx.source?.as?.number == null
+      if: ctx.client?.as?.number == null
 
   # url.*
   - rename:
@@ -445,10 +444,10 @@ processors:
 
   # related.*
   - append:
-      tag: append_source_ip_into_related_ip
+      tag: append_client_ip_into_related_ip
       field: related.ip
-      value: '{{{source.ip}}}'
-      if: ctx.source?.ip != null
+      value: '{{{client.ip}}}'
+      if: ctx.client?.ip != null
       allow_duplicates: false
   - append:
       tag: append_url_domain_into_related_hosts
