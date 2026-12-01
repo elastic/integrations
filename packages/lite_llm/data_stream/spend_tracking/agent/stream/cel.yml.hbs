@@ -31,82 +31,108 @@ program: |-
     state.?want_more.orValue(false) ?
       state
     :
-      state.with({
-        "start_time": state.?cursor.last_timestamp.orValue((now - duration(state.initial_interval)).format("2006-01-02 15:04:05")),
-        "end_time": now.format("2006-01-02 15:04:05"),
-        "newest_timestamp": state.?cursor.last_timestamp.orValue(""),
-        "newest_ids": state.?cursor.last_ids.orValue([]),
-      })
-  ).as(state, state.with(
-    request(
-      "GET",
-      state.url.trim_right("/") + "/spend/logs/v2?" +
+      state.with(
         {
+          "start_time": state.?cursor.last_timestamp.orValue((now - duration(state.initial_interval)).format("2006-01-02 15:04:05")),
+          "end_time": now.format("2006-01-02 15:04:05"),
+          "newest_timestamp": state.?cursor.last_timestamp.orValue(""),
+          "newest_ids": state.?cursor.last_ids.orValue([]),
+        }
+      )
+  ).as(state,
+    state.with(
+      request(
+        "GET",
+        state.url.trim_right("/") + "/spend/logs/v2?" + {
           "page": [string(state.?page.orValue(1))],
           "page_size": [string(state.batch_size)],
           "start_date": [state.start_time],
           "end_date": [state.end_time],
           "sort_order": ["desc"],
         }.format_query()
-    ).with({
-      "Header": {
-        "Authorization": ["Bearer " + string(state.api_key)]
-      }
-    }).do_request().as(resp, resp.StatusCode == 200 ?
-      resp.Body.decode_json().as(body,
-        body.?data.orValue([]).map(e, {
-          "log": e,
-          "second": timestamp(e.startTime).format("2006-01-02 15:04:05"),
-        }).as(rows,
-          (
-            (size(rows) > 0 && rows[0].second > state.newest_timestamp) ?
-              rows[0].second
-            :
-              state.newest_timestamp
-          ).as(newest_timestamp,
-            (
-              (newest_timestamp == state.newest_timestamp) ? state.newest_ids : []
-            ).as(ids,
-              ids + rows.filter(r,
-                r.second == newest_timestamp && !(r.log.request_id in ids)
-              ).map(r, r.log.request_id)
-            ).as(newest_ids,
-              (int(state.?page.orValue(1)) < int(body.total_pages)).as(want_more, {
-                "events": rows.filter(r,
-                  !(
-                    r.second == state.?cursor.last_timestamp.orValue("") &&
-                    r.log.request_id in state.?cursor.last_ids.orValue([])
-                  )
-                ).map(r, {
+      ).with(
+        {
+          "Header": {
+            "Authorization": ["Bearer " + string(state.api_key)],
+          },
+        }
+      ).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          body.?data.orValue([]).map(e,
+            {
+              "log": e,
+              "second": timestamp(e.startTime).format("2006-01-02 15:04:05"),
+            }
+          ).as(rows,
+            {
+              "rows": rows,
+              "events": rows.map(r,
+                !(
+                  r.second == state.?cursor.last_timestamp.orValue("") && r.log.request_id in state.?cursor.last_ids.orValue([])
+                ),
+                {
                   "message": r.log.encode_json(),
-                }),
-                "newest_timestamp": newest_timestamp,
-                "newest_ids": newest_ids,
-                ?"cursor": (want_more || newest_timestamp == "") ?
-                  state.?cursor
-                :
-                  optional.of({
-                    "last_timestamp": newest_timestamp,
-                    "last_ids": newest_ids,
-                  }),
-                "want_more": want_more,
-                "page": want_more ? int(state.?page.orValue(1)) + 1 : 1,
-              })
+                }
+              ),
+              "newest_timestamp": (size(rows) > 0 && rows[0].second > state.newest_timestamp) ?
+                rows[0].second
+              :
+                state.newest_timestamp,
+              "want_more": int(state.?page.orValue(1)) < int(body.total_pages),
+            }
+          ).as(batch,
+            batch.with(
+              {
+                "newest_ids": ((batch.newest_timestamp == state.newest_timestamp) ? state.newest_ids : []).as(ids,
+                  ids + batch.rows.map(r,
+                    r.second == batch.newest_timestamp && !(r.log.request_id in ids),
+                    r.log.request_id
+                  )
+                ),
+              }
             )
+          ).as(batch,
+            {
+              // The input does not persist the cursor of an empty batch and ends
+              // the run, so publish a placeholder, dropped by the drop_event
+              // processor, when the page continues pagination or changes the
+              // cursor.
+              "events": (
+                size(batch.events) == 0 && (
+                  batch.want_more || batch.newest_timestamp != state.?cursor.last_timestamp.orValue("") ||
+                  size(batch.newest_ids) != size(state.?cursor.last_ids.orValue([]))
+                )
+              ) ?
+                dyn([{"retry": true}])
+              :
+                dyn(batch.events),
+              "newest_timestamp": batch.newest_timestamp,
+              "newest_ids": batch.newest_ids,
+              ?"cursor": (batch.want_more || batch.newest_timestamp == "") ?
+                (state.?cursor)
+              :
+                optional.of(
+                  {
+                    "last_timestamp": batch.newest_timestamp,
+                    "last_ids": batch.newest_ids,
+                  }
+                ),
+              "want_more": batch.want_more,
+              "page": batch.want_more ? (int(state.?page.orValue(1)) + 1) : 1,
+            }
           )
         )
-      )
       :
         {
-          "events":{
+          "events": {
             "error": {
               "code": string(resp.StatusCode),
               "id": resp.Status,
               "message": "GET:" + state.url.trim_right("/") + "/spend/logs/v2: " + (
-                size(resp.Body) != 0 ?
+                (size(resp.Body) != 0) ?
                   string(resp.Body)
                 :
-                  resp.Status + ' (' + string(resp.StatusCode) + ')'
+                  resp.Status + " (" + string(resp.StatusCode) + ")"
               ),
             },
           },
@@ -114,7 +140,8 @@ program: |-
           "page": 1,
         }
       )
-    ))
+    )
+  )
 tags:
 {{#if preserve_original_event}}
   - preserve_original_event
@@ -125,7 +152,8 @@ tags:
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true
 {{/contains}}
-{{#if processors}}
 processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
 {{processors}}
 {{/if}}

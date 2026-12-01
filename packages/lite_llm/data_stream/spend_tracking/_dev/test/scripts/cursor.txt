@@ -1,0 +1,155 @@
+# Test the spend_tracking CEL cursor.
+#
+# The mock serves five spend logs in three pages (batch_size 2), newest
+# first. The first request for page 2 fails with a 400, which the input does
+# not retry, so the first poll ends after page 1. The cursor must not advance until the last page has been collected,
+# so the next poll starts from the initial interval again and collects the
+# remaining pages.
+#
+# Once the cursor is at the newest spend log's second (2026-07-18 10:00:05),
+# the mock answers that start_date with the newest spend log and a late spend
+# log from the same second. The late one must be collected, and neither may be
+# published again on later polls. The pipeline fingerprints request_id into
+# _id, so a republished spend log overwrites its document; event.ingested
+# changing between two snapshots shows that.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} spend-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Six spend logs and the error document for the failed page 2 request.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 7 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout first.json
+
+exec jq -r '[.hits.hits[]._source.event.id | select(. != null)] | sort | join(",")' first.json
+stdout '^R1,R2,R3,R4,R5,R6$'
+exec jq -r '[.hits.hits[]._source.error.message | select(. != null)] | length' first.json
+stdout '^1$'
+
+# Wait for at least three more polls (interval 10s) and check that no spend
+# log was indexed again.
+sleep 35s
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 7 -timeout 1m ${DATA_STREAM_NAME}
+cp stdout second.json
+
+exec jq -r '[.hits.hits[]._source | select(.event.id != null) | .event.id + "=" + .event.ingested] | sort | join(",")' first.json
+cp stdout first_ingested.txt
+exec jq -r '[.hits.hits[]._source | select(.event.id != null) | .event.id + "=" + .event.ingested] | sort | join(",")' second.json
+cmp stdout first_ingested.txt
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down spend-mock
+
+-- test_config.yaml --
+input: cel
+data_stream:
+  vars:
+    url: http://svc-spend-mock:8090
+    api_key: xxxx
+    interval: 10s
+    initial_interval: 24h
+    batch_size: 2
+
+-- spend-mock/docker-compose.yml --
+version: '2.3'
+services:
+  spend-mock:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    hostname: spend-mock
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+
+-- spend-mock/config.yml --
+rules:
+  # Polls that start at the cursor's second: the newest spend log again and a
+  # late spend log from the same second.
+  - path: /spend/logs/v2
+    methods: ['GET']
+    query_params:
+      page: '1'
+      page_size: '2'
+      sort_order: 'desc'
+      start_date: '2026-07-18 10:00:05'
+      end_date: '{end_date:.*}'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"request_id":"R6","startTime":"2026-07-18T10:00:05.900+00:00","endTime":"2026-07-18T10:00:06.100+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0006},{"request_id":"R5","startTime":"2026-07-18T10:00:05.100+00:00","endTime":"2026-07-18T10:00:05.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0005}],"total":2,"page":1,"page_size":2,"total_pages":1}
+  - path: /spend/logs/v2
+    methods: ['GET']
+    query_params:
+      page: '1'
+      page_size: '2'
+      sort_order: 'desc'
+      start_date: '{start_date:.*}'
+      end_date: '{end_date:.*}'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"request_id":"R5","startTime":"2026-07-18T10:00:05.100+00:00","endTime":"2026-07-18T10:00:05.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0005},{"request_id":"R4","startTime":"2026-07-18T10:00:04.100+00:00","endTime":"2026-07-18T10:00:04.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0004}],"total":5,"page":1,"page_size":2,"total_pages":3}
+  # The first request for page 2 fails; later requests succeed. A 5xx would
+  # be retried by the HTTP client and never reach the program.
+  - path: /spend/logs/v2
+    methods: ['GET']
+    query_params:
+      page: '2'
+      page_size: '2'
+      sort_order: 'desc'
+      start_date: '{start_date:.*}'
+      end_date: '{end_date:.*}'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 400
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"error":{"message":"Bad Request"}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"request_id":"R3","startTime":"2026-07-18T10:00:03.100+00:00","endTime":"2026-07-18T10:00:03.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0003},{"request_id":"R2","startTime":"2026-07-18T10:00:02.100+00:00","endTime":"2026-07-18T10:00:02.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0002}],"total":5,"page":2,"page_size":2,"total_pages":3}
+  - path: /spend/logs/v2
+    methods: ['GET']
+    query_params:
+      page: '3'
+      page_size: '2'
+      sort_order: 'desc'
+      start_date: '{start_date:.*}'
+      end_date: '{end_date:.*}'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"request_id":"R1","startTime":"2026-07-18T10:00:01.100+00:00","endTime":"2026-07-18T10:00:01.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0001}],"total":5,"page":3,"page_size":2,"total_pages":3}
