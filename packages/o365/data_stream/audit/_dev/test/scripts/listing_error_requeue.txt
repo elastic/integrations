@@ -1,5 +1,5 @@
-# Every listing request gets a 503, with client retries off. The same listing
-# is requested once per poll: not skipped, and not retried in a loop.
+# Listing requests get 403 and 503 in turn, with client retries off. The same
+# listing is requested once per poll: not skipped, and not retried in a loop.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -95,13 +95,19 @@ rules:
         body: |-
           {"contentType":"Audit.Exchange","status":"enabled","webhook":null}
 
-  # List content. Every listing request is rejected.
+  # List content. Responses roll: 403, then 503, and so on.
   - path: /api/v1.0/test-cel-tenant-id/activity/feed/subscriptions/content
     methods: [GET]
     request_headers:
       Authorization:
         - "Bearer test-token"
     responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":{"code":"AF10001","message":"The permission set (ActivityFeed.ReadDlp) sent in the request does not include the expected permission."}}
       - status_code: 503
         headers:
           Content-Type:
