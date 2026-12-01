@@ -66,7 +66,7 @@ program: |
                 has(state.?token.access_token) && has(state.?token.expires) && now() < timestamp(int(state.token.expires) - 60) ?
                   state.token
                 :
-                  try(request(
+                  request(
                     "POST",
                     base_url + "/v1/login",
                     {
@@ -80,14 +80,14 @@ program: |
                         "Content-Type": ["application/json"],
                       },
                     }
-                  ).do_request()).as(auth_resp,
-                    type(auth_resp) == string ?
+                  ).do_request().as(auth_resp,
+                    is_error(auth_resp) ?
                       {
                         "events": {
                           "error": {
                             "code": "connection_error",
                             "id": "transport_error",
-                            "message": "POST " + base_url + "/v1/login: " + string(auth_resp),
+                            "message": "POST " + base_url + "/v1/login: " + try(auth_resp),
                           },
                         },
                         "want_more": false,
@@ -119,7 +119,7 @@ program: |
               ).as(token, !has(token.access_token) ?
                 token
               :
-                try(request(
+                request(
                   "GET",
                   base_url + "/threatfox/v1/iocs?" + {
                     "since": [since],
@@ -132,14 +132,14 @@ program: |
                       "Authorization": ["Bearer " + token.access_token],
                     },
                   }
-                ).do_request()).as(resp,
-                  type(resp) == string ?
+                ).do_request().as(resp,
+                  is_error(resp) ?
                     {
                       "events": {
                         "error": {
                           "code": "connection_error",
                           "id": "transport_error",
-                          "message": "GET " + base_url + "/threatfox/v1/iocs: " + string(resp),
+                          "message": "GET " + base_url + "/threatfox/v1/iocs: " + try(resp),
                         },
                       },
                       "want_more": false,
@@ -210,18 +210,12 @@ program: |
           (
             has(state.?cursor.last_success) ?
               (now - timestamp(state.cursor.last_success)).as(elapsed,
-                elapsed <= duration("24h") ? 1
-                : elapsed <= duration("48h") ? 2
-                : elapsed <= duration("72h") ? 3
-                : elapsed <= duration("96h") ? 4
-                : elapsed <= duration("120h") ? 5
-                : elapsed <= duration("144h") ? 6
-                : 7
+                min((int(elapsed - duration("1ns")) / int(duration("24h"))) + 1, 7)
               )
             :
               int(state.?cursor.days.orValue(state.initial_interval))
           ).as(lookback,
-            try(request(
+            request(
               "POST",
               state.url,
               "{ \"query\": \"get_iocs\", \"days\": " + string(lookback) + " }"
@@ -232,14 +226,14 @@ program: |
                   "Auth-Key": [state.auth_key],
                 },
               }
-            ).do_request()).as(resp,
-              type(resp) == string ?
+            ).do_request().as(resp,
+              is_error(resp) ?
                 {
                   "events": {
                     "error": {
                       "code": "connection_error",
                       "id": "transport_error",
-                      "message": "POST " + state.url.trim_right("/") + ":" + string(resp),
+                      "message": "POST " + state.url.trim_right("/") + ":" + try(resp),
                     },
                   },
                   "want_more": false,

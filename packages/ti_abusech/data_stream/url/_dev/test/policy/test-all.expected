@@ -56,7 +56,7 @@ inputs:
                           has(state.?token.access_token) && has(state.?token.expires) && now() < timestamp(int(state.token.expires) - 60) ?
                             state.token
                           :
-                            try(request(
+                            request(
                               "POST",
                               base_url + "/v1/login",
                               {
@@ -70,14 +70,14 @@ inputs:
                                   "Content-Type": ["application/json"],
                                 },
                               }
-                            ).do_request()).as(auth_resp,
-                              type(auth_resp) == string ?
+                            ).do_request().as(auth_resp,
+                              is_error(auth_resp) ?
                                 {
                                   "events": {
                                     "error": {
                                       "code": "connection_error",
                                       "id": "transport_error",
-                                      "message": "POST " + base_url + "/v1/login: " + string(auth_resp),
+                                      "message": "POST " + base_url + "/v1/login: " + try(auth_resp),
                                     },
                                   },
                                   "want_more": false,
@@ -109,7 +109,7 @@ inputs:
                         ).as(token, !has(token.access_token) ?
                           token
                         :
-                          try(request(
+                          request(
                             "GET",
                             base_url + "/urlhaus/v1/urls?" + {
                               "since": [since],
@@ -122,14 +122,14 @@ inputs:
                                 "Authorization": ["Bearer " + token.access_token],
                               },
                             }
-                          ).do_request()).as(resp,
-                            type(resp) == string ?
+                          ).do_request().as(resp,
+                            is_error(resp) ?
                               {
                                 "events": {
                                   "error": {
                                     "code": "connection_error",
                                     "id": "transport_error",
-                                    "message": "GET " + base_url + "/urlhaus/v1/urls: " + string(resp),
+                                    "message": "GET " + base_url + "/urlhaus/v1/urls: " + try(resp),
                                   },
                                 },
                                 "want_more": false,
@@ -219,21 +219,21 @@ inputs:
                       "want_more": false,
                     }
                   :
-                    try(request("GET", state.url).with(
+                    request("GET", state.url).with(
                       {
                         "Header": {
                           "Content-Type": ["application/json"],
                           "Auth-Key": [state.auth_key],
                         },
                       }
-                    ).do_request()).as(resp,
-                      type(resp) == string ?
+                    ).do_request().as(resp,
+                      is_error(resp) ?
                         {
                           "events": {
                             "error": {
                               "code": "connection_error",
                               "id": "transport_error",
-                              "message": "GET " + state.url.trim_right("/") + ":" + string(resp),
+                              "message": "GET " + state.url.trim_right("/") + ":" + try(resp),
                             },
                           },
                           "want_more": false,

@@ -27,15 +27,15 @@ inputs:
                 target: environment
           program: |-
             state.with(
-              try(get(state.url)).as(resp,
-                type(resp) == string ?
+              get(state.url).as(resp,
+                is_error(resp) ?
                   dyn(
                     {
                       "events": {
                         "error": {
                           "code": "connection_error",
                           "id": "transport_error",
-                          "message": "GET " + state.url + ": " + string(resp),
+                          "message": "GET " + state.url + ": " + try(resp),
                         },
                       },
                     }
