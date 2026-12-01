@@ -216,6 +216,41 @@ program: |-
   ).as(norm_rules,
 
   (phase == "discover_targets") ?
+  string(state.?cursor.wait_prev_day.orValue("")).as(wait_prev_day,
+  int(state.?cursor.wait_until_sec.orValue(0)).as(wait_until_sec,
+  (
+  (wait_prev_day != "" && has_hub && now_sec < wait_until_sec) ?
+  try(
+  request("POST", clean_hub_url + "/chargeback_lookup.cluster_sub_attribution/_count?ignore_unavailable=true&allow_no_indices=true").with({
+  "Header": { "Authorization": ["ApiKey " + clean_hub_key], "Content-Type": ["application/json"] },
+  "Body": {
+  "query": {
+  "range": { "@timestamp": { "gte": wait_prev_day, "lt": day_from_str } },
+  },
+  }.encode_json(),
+  }).do_request(),
+  "req_err"
+  ).as(wr,
+  (!has(wr.req_err) && wr.StatusCode == 200) ?
+  try(bytes(wr.Body).decode_json(), "json_err").as(wb,
+  (type(wb) == map && !has(wb.json_err) && has(wb.count) && wb.count != null && int(wb.count) > 0)
+  ) : false
+  ) : true
+  ).as(wait_ready,
+  (!wait_ready) ?
+  {
+  "events": [dyn({ "fake": true })],
+  "cursor": {
+  "last_to": high_water.format(time_layout.RFC3339),
+  "active_day": day_from_str,
+  "phase": "discover_targets",
+  "wait_prev_day": wait_prev_day,
+  "wait_until_sec": wait_until_sec,
+  "good_key_idx": prev_good_idx,
+  },
+  "want_more": false,
+  }
+  :
   int(state.?cursor.disc_dep_from.orValue(has_cloud ? 0 : -1)).as(dep_from,
   string(state.?cursor.disc_es_next.orValue(has_cloud ? "START" : "")).as(es_next,
   string(state.?cursor.disc_obs_next.orValue(has_cloud ? "START" : "")).as(obs_next,
@@ -425,7 +460,7 @@ program: |-
   )
   )
   )
-  ))))))))))
+  )))))))))))))
   :
   (phase == "discover_streams") ?
   state.cursor.disc_targets.as(targets,
@@ -443,6 +478,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": cur_queue,
   "queue_idx": 0,
+  "retry_queue": [],
   "stream_state": dyn({}),
   "good_key_idx": prev_good_idx,
   },
@@ -745,12 +781,39 @@ program: |-
   state.cursor.disc_targets.as(targets,
   state.cursor.stream_queue.as(queue,
   int(state.cursor.?queue_idx.orValue(0)).as(q_idx,
+  state.?cursor.retry_queue.orValue([]).as(retry_q,
   (q_idx >= size(queue)) ?
+  (
+  (size(retry_q) > 0) ?
+  {
+  "events": [dyn({ "fake": true })],
+  "cursor": {
+  "last_to": high_water.format(time_layout.RFC3339),
+  "active_day": day_from_str,
+  "phase": "process_streams",
+  "disc_targets": targets,
+  "stream_queue": retry_q,
+  "queue_idx": 0,
+  "retry_queue": [],
+  "stream_state": dyn({}),
+  "good_key_idx": prev_good_idx,
+  },
+  "want_more": false,
+  }
+  :
   (day_to >= latest_ready_to).as(day_done,
+  (!day_done && has_hub && raw_rolling_days > 1 && queue.exists(qi, string(qi.storage_mode) == "rolling_hub")).as(need_hub_wait,
   {
   "events": [dyn({ "fake": true })],
   "cursor": day_done ? {
   "last_to": day_to_str,
+  "good_key_idx": prev_good_idx,
+  } : need_hub_wait ? {
+  "last_to": day_to_str,
+  "active_day": day_to_str,
+  "phase": "discover_targets",
+  "wait_prev_day": day_from_str,
+  "wait_until_sec": now_sec + 420,
   "good_key_idx": prev_good_idx,
   } : {
   "last_to": day_to_str,
@@ -758,8 +821,10 @@ program: |-
   "phase": "discover_targets",
   "good_key_idx": prev_good_idx,
   },
-  "want_more": !day_done,
+  "want_more": !day_done && !need_hub_wait,
   }
+  )
+  )
   )
   :
   queue[q_idx].as(item,
@@ -791,14 +856,11 @@ program: |-
   (es_key == "") ?
   {
   "events": [dyn({ "error": { "code": "missing_credentials", "id": tid, "message": "Skipping sub-data-stream attribution for " + ds + " on " + tid + ": no matching Elasticsearch API key." } })],
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   :
-  ((size(nf_idxs) > 0 ? nf_idxs : all_idxs).as(fc_idxs,
-  [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].filter(i, i < size(fc_idxs)).map(i, string(fc_idxs[i])).join(",")
-  )).as(fc_target,
-  (size(all_idxs) <= 30 ? all_idxs.map(x, string(x)).join(",") : (all_idxs[0].startsWith(".ds-") ? ds : (ds + "*"))).as(all_search_target,
+  (size(all_idxs) <= 30 ? all_idxs.map(x, string(x)).join(",") : (all_idxs.exists(x, x.startsWith(".ds-")) ? ds : (ds + "*"))).as(all_search_target,
   (size(nf_idxs) <= 30 && size(nf_idxs) > 0 ? nf_idxs.map(x, string(x)).join(",") : all_search_target).as(nf_search_target,
   state.?cursor.stream_state.orValue(dyn({})).as(ss,
   string(ss.?step.orValue("field_caps")).as(step,
@@ -810,7 +872,7 @@ program: |-
   (
   [req_field] + (req_field.endsWith(".keyword") ? [] : [req_field + ".keyword"]) + (req_size_field != "" ? [req_size_field] : [])
   ).join(",").as(fc_fields_param,
-  (es_base + "/" + fc_target + "/_field_caps?" + {
+  (es_base + "/" + all_search_target + "/_field_caps?" + {
   "fields": [fc_fields_param],
   "ignore_unavailable": ["true"],
   "allow_no_indices": ["true"],
@@ -820,13 +882,13 @@ program: |-
   has(fc_resp.req_err) ?
   {
   "events": [dyn({ "error": { "code": "transport_error", "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } })],
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   : (fc_resp.StatusCode != 200) ?
   {
   "events": [dyn({ "error": { "code": string(fc_resp.StatusCode), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } })],
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   :
@@ -834,7 +896,7 @@ program: |-
   (type(fc_body) != map || has(fc_body.json_err)) ?
   {
   "events": [dyn({ "error": { "code": "decode_error", "id": tid, "message": "GET " + fc_url + ": invalid JSON" } })],
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   :
@@ -876,7 +938,7 @@ program: |-
   "run_id": run_id,
   "pass_complete": true,
   })],
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   :
@@ -933,7 +995,7 @@ program: |-
   (!prior_info.ok) ?
   {
   "events": [prior_info.err],
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   :
@@ -946,6 +1008,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": q_idx,
+  "retry_queue": retry_q,
   "stream_state": {
   "step": "ingest_page",
   "run_id": run_id,
@@ -960,6 +1023,7 @@ program: |-
   "emitted_bytes": 0.0,
   "total_docs": 0,
   "total_bytes": 0.0,
+  "is_mv": false,
   "has_prior": prior_info.has_prior,
   "prior_docs": prior_info.prior_docs,
   "prior_bytes": prior_info.prior_bytes,
@@ -991,6 +1055,7 @@ program: |-
   double(ss.emitted_bytes).as(emitted_bytes,
   int(ss.total_docs).as(prev_total_docs,
   double(ss.total_bytes).as(prev_total_bytes,
+  bool(ss.?is_mv.orValue(false)).as(prev_is_mv,
   bool(ss.?has_prior.orValue(false)).as(has_prior,
   int(ss.?prior_docs.orValue(0)).as(prior_docs,
   double(ss.?prior_bytes.orValue(0.0)).as(prior_bytes,
@@ -1031,7 +1096,7 @@ program: |-
   }).with(has_after ? { "after": after_key } : {}),
   }.with(res_size_field != "" ? { "aggs": { "sub_bytes": { "sum": { "field": res_size_field } } } } : {}),
   }
-  ).with((page_num == 1 && res_size_field != "") ? { "stream_total_bytes": { "sum": { "field": res_size_field } } } : {}),
+  ).with(page_num == 1 ? { "stream_mv_values": { "value_count": { "field": res_field } }, "stream_mv_missing": { "missing": { "field": res_field } } } : {}).with((page_num == 1 && res_size_field != "") ? { "stream_total_bytes": { "sum": { "field": res_size_field } } } : {}),
   }).as(srch_payload,
   try(
   request("POST", srch_url).with({
@@ -1155,13 +1220,16 @@ program: |-
   ).as(ing_fb_evts,
   {
   "events": [srch_res.err] + ing_fb_evts,
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": is_ingest ? (retry_q + [item]) : retry_q, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   )
   :
   srch_res.sb.as(sb,
-  (page_num == 1 ? ((has(sb.hits) && has(sb.hits.total) && has(sb.hits.total.value) && sb.hits.total.value != null) ? int(sb.hits.total.value) : 0) : prev_total_docs).as(tot_docs,
+  (page_num == 1 ? ((has(sb.hits) && has(sb.hits.total) && has(sb.hits.total.value) && sb.hits.total.value != null) ? int(sb.hits.total.value) : 0) : 0).as(raw_hits_docs,
+  (page_num == 1 ? (((has(sb.aggregations) && has(sb.aggregations.stream_mv_values) && sb.aggregations.stream_mv_values.value != null) ? int(sb.aggregations.stream_mv_values.value) : 0) + ((has(sb.aggregations) && has(sb.aggregations.stream_mv_missing) && sb.aggregations.stream_mv_missing.doc_count != null) ? int(sb.aggregations.stream_mv_missing.doc_count) : 0)) : 0).as(mv_sum_docs,
+  (page_num == 1 ? (mv_sum_docs > raw_hits_docs) : prev_is_mv).as(is_mv,
+  (page_num == 1 ? max(raw_hits_docs, mv_sum_docs) : prev_total_docs).as(tot_docs,
   (page_num == 1 ? ((res_size_field != "" && has(sb.aggregations) && has(sb.aggregations.stream_total_bytes) && sb.aggregations.stream_total_bytes.value != null) ? double(sb.aggregations.stream_total_bytes.value) : 0.0) : prev_total_bytes).as(tot_bytes,
   (page_num == 1 && res_size_field != "" && tot_docs > 0 && tot_bytes <= 0.0).as(fallback_doc_count,
   (fallback_doc_count ? "" : res_size_field).as(eff_sf,
@@ -1214,9 +1282,13 @@ program: |-
   (emitted_bytes + page_bytes).as(new_emitted_bytes,
   (emitted_tenants + size(kept_named)).as(new_emitted_tenants,
   (!has_next || ceiling_hit).as(is_last_page,
-  ((is_last_page && !ceiling_hit && new_emitted_docs > tot_docs) ? new_emitted_docs : tot_docs).as(eff_tot_docs,
-  ((is_last_page && !ceiling_hit && eff_wm == "bytes" && new_emitted_bytes > tot_bytes) ? new_emitted_bytes : tot_bytes).as(eff_tot_bytes,
+  ((is_last_page && new_emitted_docs > tot_docs) ? new_emitted_docs : tot_docs).as(eff_tot_docs,
   max(0, eff_tot_docs - new_emitted_docs).as(ov_docs,
+  ((is_last_page && eff_wm == "bytes") ?
+  ((ceiling_hit && is_mv && new_emitted_docs > 0 && ov_docs > 0) ?
+  (new_emitted_bytes + (new_emitted_bytes * double(ov_docs) / double(new_emitted_docs))).as(mv_est_bytes, (mv_est_bytes > tot_bytes ? mv_est_bytes : tot_bytes))
+  : (new_emitted_bytes > tot_bytes ? new_emitted_bytes : tot_bytes))
+  : tot_bytes).as(eff_tot_bytes,
   ((eff_wm == "bytes" && eff_tot_bytes > new_emitted_bytes) ? (eff_tot_bytes - new_emitted_bytes) : 0.0).as(ov_bytes,
   (ceiling_hit && (ov_docs > 0 || ov_bytes > 0.0)).as(emit_overflow,
   kept_buckets.map(b,
@@ -1257,6 +1329,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": q_idx,
+  "retry_queue": retry_q,
   "stream_state": ({
   "step": step,
   "run_id": run_id,
@@ -1271,6 +1344,7 @@ program: |-
   "emitted_bytes": new_emitted_bytes,
   "total_docs": tot_docs,
   "total_bytes": tot_bytes,
+  "is_mv": is_mv,
   "has_prior": has_prior,
   "prior_docs": prior_docs,
   "prior_bytes": prior_bytes,
@@ -1304,6 +1378,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": q_idx,
+  "retry_queue": retry_q,
   "stream_state": {
   "step": "storage_live_page",
   "run_id": run_id + ":sto",
@@ -1318,6 +1393,7 @@ program: |-
   "emitted_bytes": 0.0,
   "total_docs": 0,
   "total_bytes": 0.0,
+  "is_mv": false,
   "ingest_tot_docs": eff_tot_docs,
   "ingest_tot_bytes": eff_tot_bytes,
   "ing_done": next_ing_done,
@@ -1337,6 +1413,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": q_idx,
+  "retry_queue": retry_q,
   "stream_state": {
   "step": "storage_hub_page",
   "run_id": run_id + ":prior",
@@ -1467,6 +1544,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": next_q_idx,
+  "retry_queue": retry_q,
   "stream_state": dyn({}),
   "good_key_idx": prev_good_idx,
   },
@@ -1656,12 +1734,13 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": next_q_idx,
+  "retry_queue": retry_q,
   "stream_state": dyn({}),
   "good_key_idx": prev_good_idx,
   },
   "want_more": true,
   }
-  ))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  ))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
   :
   string(ss.resolved_field).as(res_field,
   string(ss.resolved_size_field).as(res_size_field,
@@ -1821,7 +1900,7 @@ program: |-
   ).as(ing_fb_evts,
   {
   "events": [hp_res.err] + ing_fb_evts,
-  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
+  "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q, "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   )
@@ -1899,6 +1978,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": q_idx,
+  "retry_queue": retry_q,
   "stream_state": {
   "step": "storage_hub_page",
   "run_id": run_id,
@@ -2169,6 +2249,7 @@ program: |-
   "disc_targets": targets,
   "stream_queue": queue,
   "queue_idx": next_q_idx,
+  "retry_queue": retry_q,
   "stream_state": dyn({}),
   "good_key_idx": prev_good_idx,
   },

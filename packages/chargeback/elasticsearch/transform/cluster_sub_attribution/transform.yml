@@ -137,6 +137,20 @@ pivot:
               ingTs = ZonedDateTime.parse(params._source.event.ingested.toString().trim()).toInstant().toEpochMilli();
             }
           } catch (Exception e) {}
+          long obsTs = 0L;
+          try {
+            if (doc.containsKey('period_obs_ts') && !doc['period_obs_ts'].empty) {
+              obsTs = doc['period_obs_ts'].value.toInstant().toEpochMilli();
+            } else if (params._source?.get('period_obs_ts') != null) {
+              def rawObs = params._source.get('period_obs_ts');
+              if (rawObs instanceof Number) {
+                obsTs = ((Number)rawObs).longValue();
+              } else {
+                String os = rawObs.toString().trim();
+                if (os != '') { obsTs = ZonedDateTime.parse(os).toInstant().toEpochMilli(); }
+              }
+            }
+          } catch (Exception e) {}
 
           String dn = '';
           for (String dnf : ['deployment_name.keyword', 'deployment_name']) {
@@ -338,13 +352,16 @@ pivot:
             baseRunId = baseRunId.substring(0, baseRunId.length() - 6);
           }
 
-          String rk = ns + '|' + polId + '|' + collectorId + '||' + dpass + '||' + runId;
+          String colKey = ns + '|' + polId + '|' + collectorId;
+          String rk = colKey + '||' + dpass + '||' + runId;
           Map r = (Map)state.runs.get(rk);
           if (r == null) {
             r = new HashMap();
+            r.put('col_key', colKey);
             r.put('pass', dpass);
             r.put('run_id', runId);
             r.put('base_run_id', baseRunId);
+            r.put('obs_ts', obsTs);
             r.put('ing_ts', ingTs);
             r.put('complete', passComp);
             r.put('ing_docs', 0L);
@@ -375,6 +392,7 @@ pivot:
           }
           if (passComp) { r.put('complete', true); }
           if (stoPassComp) { r.put('sto_complete', true); }
+          if (obsTs > ((Number)r.get('obs_ts')).longValue()) { r.put('obs_ts', obsTs); }
           if (ingTs > ((Number)r.get('ing_ts')).longValue()) { r.put('ing_ts', ingTs); }
           r.put('ing_docs', ((Number)r.get('ing_docs')).longValue() + ingDocs);
           r.put('ing_bytes', ((Number)r.get('ing_bytes')).doubleValue() + ingBytes);
@@ -428,6 +446,9 @@ pivot:
               } else {
                 if (Boolean.TRUE.equals(sr.get('complete'))) { dr.put('complete', true); }
                 if (Boolean.TRUE.equals(sr.get('sto_complete'))) { dr.put('sto_complete', true); }
+                long srObsTs = sr.get('obs_ts') instanceof Number ? ((Number)sr.get('obs_ts')).longValue() : 0L;
+                long drObsTs = dr.get('obs_ts') instanceof Number ? ((Number)dr.get('obs_ts')).longValue() : 0L;
+                if (srObsTs > drObsTs) { dr.put('obs_ts', srObsTs); }
                 long srTs = ((Number)sr.get('ing_ts')).longValue();
                 if (srTs > ((Number)dr.get('ing_ts')).longValue()) { dr.put('ing_ts', srTs); }
                 dr.put('ing_docs', ((Number)dr.get('ing_docs')).longValue() + ((Number)sr.get('ing_docs')).longValue());
@@ -458,96 +479,68 @@ pivot:
             }
           }
 
-          Map bestByPass = new HashMap();
+          // Group completed passes by stream/day collection identity (collector + base_run_id)
+          // and select one winning collection identity deterministically via stream/day-invariant
+          // (period_obs_ts, base_run_id, col_key) so concurrent collectors never mix tenants across runs.
+          Map collections = new HashMap();
           for (def re : mergedRuns.entrySet()) {
             Map r = (Map)re.getValue();
             if (!Boolean.TRUE.equals(r.get('complete'))) { continue; }
-            String dp = r.get('pass') != null ? r.get('pass').toString() : 'ingest';
-            Map cur = (Map)bestByPass.get(dp);
-            if (cur == null) {
-              bestByPass.put(dp, r);
-            } else {
-              long rTs = ((Number)r.get('ing_ts')).longValue();
-              long cTs = ((Number)cur.get('ing_ts')).longValue();
-              String rId = r.get('run_id') != null ? r.get('run_id').toString() : '';
-              String cId = cur.get('run_id') != null ? cur.get('run_id').toString() : '';
-              if (rTs > cTs || (rTs == cTs && rId.compareTo(cId) > 0)) {
-                bestByPass.put(dp, r);
-              }
+            String ck = r.get('col_key') != null ? r.get('col_key').toString() : '';
+            String br = r.get('base_run_id') != null ? r.get('base_run_id').toString() : '';
+            String colId = ck + '||' + br;
+            Map col = (Map)collections.get(colId);
+            if (col == null) {
+              col = new HashMap();
+              col.put('col_key', ck);
+              col.put('base_run_id', br);
+              col.put('obs_ts', 0L);
+              collections.put(colId, col);
             }
+            long rObs = r.get('obs_ts') instanceof Number ? ((Number)r.get('obs_ts')).longValue() : 0L;
+            if (rObs > ((Number)col.get('obs_ts')).longValue()) {
+              col.put('obs_ts', rObs);
+            }
+            String dp = r.get('pass') != null ? r.get('pass').toString() : 'ingest';
+            col.put(dp, r);
           }
 
-          Map ptRun = (Map)bestByPass.get('passthrough');
-          Map ingRun = (Map)bestByPass.get('ingest');
-          Map stoLiveRun = (Map)bestByPass.get('storage');
-          Map stoPriorRun = (Map)bestByPass.get('storage_prior');
-          Map latestActiveRun = ingRun;
-          for (Map cand : [stoLiveRun, stoPriorRun]) {
-            if (cand == null) { continue; }
-            if (latestActiveRun == null) {
-              latestActiveRun = cand;
+          Map winCol = null;
+          for (def ce : collections.entrySet()) {
+            Map col = (Map)ce.getValue();
+            if (winCol == null) {
+              winCol = col;
             } else {
-              long cTs = ((Number)cand.get('ing_ts')).longValue();
-              long aTs = ((Number)latestActiveRun.get('ing_ts')).longValue();
-              String cId = cand.get('run_id') != null ? cand.get('run_id').toString() : '';
-              String aId = latestActiveRun.get('run_id') != null ? latestActiveRun.get('run_id').toString() : '';
-              if (cTs > aTs || (cTs == aTs && cId.compareTo(aId) > 0)) {
-                latestActiveRun = cand;
+              long o1 = ((Number)col.get('obs_ts')).longValue();
+              long o2 = ((Number)winCol.get('obs_ts')).longValue();
+              String b1 = col.get('base_run_id') != null ? col.get('base_run_id').toString() : '';
+              String b2 = winCol.get('base_run_id') != null ? winCol.get('base_run_id').toString() : '';
+              String k1 = col.get('col_key') != null ? col.get('col_key').toString() : '';
+              String k2 = winCol.get('col_key') != null ? winCol.get('col_key').toString() : '';
+              int cmpB = b1.compareTo(b2);
+              if (o1 > o2 || (o1 == o2 && (cmpB > 0 || (cmpB == 0 && k1.compareTo(k2) > 0)))) {
+                winCol = col;
               }
             }
           }
-          boolean usePassthrough = false;
-          if (ptRun != null && latestActiveRun == null) {
-            usePassthrough = true;
-          } else if (ptRun != null && latestActiveRun != null) {
-            long ptTs = ((Number)ptRun.get('ing_ts')).longValue();
-            long acTs = ((Number)latestActiveRun.get('ing_ts')).longValue();
-            String ptId = ptRun.get('run_id') != null ? ptRun.get('run_id').toString() : '';
-            String acId = latestActiveRun.get('run_id') != null ? latestActiveRun.get('run_id').toString() : '';
-            if (ptTs > acTs || (ptTs == acTs && ptId.compareTo(acId) > 0)) {
-              usePassthrough = true;
-            }
+          if (winCol == null) {
+            return null;
           }
-          Map metaRun = usePassthrough ? ptRun : (ingRun != null ? ingRun : latestActiveRun);
+
+          Map ptRun = (Map)winCol.get('passthrough');
+          Map ingRun = (Map)winCol.get('ingest');
+          Map effStoLiveRun = (Map)winCol.get('storage');
+          Map effStoPriorRun = (Map)winCol.get('storage_prior');
+          boolean usePassthrough = (ptRun != null && ingRun == null && effStoLiveRun == null && effStoPriorRun == null);
+          Map metaRun = usePassthrough ? ptRun : (ingRun != null ? ingRun : (effStoLiveRun != null ? effStoLiveRun : effStoPriorRun));
           if (metaRun == null) {
             return null;
           }
 
-          Map effStoLiveRun = stoLiveRun;
-          if (effStoLiveRun != null && ingRun != null) {
-            String lvBase = effStoLiveRun.get('base_run_id') != null ? effStoLiveRun.get('base_run_id').toString() : '';
-            String inBase = ingRun.get('base_run_id') != null ? ingRun.get('base_run_id').toString() : '';
-            long lvTs = ((Number)effStoLiveRun.get('ing_ts')).longValue();
-            long inTs = ((Number)ingRun.get('ing_ts')).longValue();
-            if (!lvBase.equals(inBase) && lvTs <= inTs) {
-              effStoLiveRun = null;
-            }
-          }
-          Map effStoPriorRun = stoPriorRun;
-          if (effStoPriorRun != null && ingRun != null) {
-            String prBase = effStoPriorRun.get('base_run_id') != null ? effStoPriorRun.get('base_run_id').toString() : '';
-            String inBase = ingRun.get('base_run_id') != null ? ingRun.get('base_run_id').toString() : '';
-            long prTs = ((Number)effStoPriorRun.get('ing_ts')).longValue();
-            long inTs = ((Number)ingRun.get('ing_ts')).longValue();
-            if (!prBase.equals(inBase) && prTs <= inTs) {
-              effStoPriorRun = null;
-            }
-          }
-
           boolean liveStoMode = false;
-          if (effStoLiveRun != null && effStoPriorRun != null) {
-            long lvTs = ((Number)effStoLiveRun.get('ing_ts')).longValue();
-            long prTs = ((Number)effStoPriorRun.get('ing_ts')).longValue();
-            String lvBase = effStoLiveRun.get('base_run_id') != null ? effStoLiveRun.get('base_run_id').toString() : '';
-            String prBase = effStoPriorRun.get('base_run_id') != null ? effStoPriorRun.get('base_run_id').toString() : '';
-            if (lvTs > prTs || (lvTs == prTs && lvBase.compareTo(prBase) >= 0)) {
-              liveStoMode = true;
-              effStoPriorRun = null;
-            } else {
-              effStoLiveRun = null;
-            }
-          } else if (effStoLiveRun != null) {
+          if (effStoLiveRun != null) {
             liveStoMode = true;
+            effStoPriorRun = null;
           } else if (effStoPriorRun == null && ingRun != null && 'live_open'.equals(ingRun.get('sto_src'))) {
             liveStoMode = true;
           }

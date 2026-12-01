@@ -1,4 +1,4 @@
-# End-to-end verification of Chargeback 0.8.0 sub-data-stream attribution:
+# End-to-end verification of Chargeback 0.9.0 sub-data-stream attribution:
 # - Ingest pipeline _id uniqueness across missing/blank/literal_unattributed and error preservation
 # - Transform cluster_sub_attribution ignores incomplete pass_complete=false runs,
 #   merges paginated runs, computes decoupled ingest/storage/query shares
@@ -80,7 +80,9 @@ cat <<'EOF' > sim_req.json
   ]
 }
 EOF
-curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_ingest/pipeline/metrics-chargeback.attribution-0.8.0/_simulate" -d @sim_req.json > sim_res.json
+PIPE_ID=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_ingest/pipeline/metrics-chargeback.attribution-*" | jq -r 'keys[0]')
+[ -n "$PIPE_ID" ] && [ "$PIPE_ID" != "null" ]
+curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_ingest/pipeline/${PIPE_ID}/_simulate" -d @sim_req.json > sim_res.json
 jq -e '(.docs | length == 8) and ([.docs[0,1,2,3,4,5,6].doc._id] | unique | length == 7) and (.docs[0].doc._source.tenant_id == "__unattributed__") and (.docs[7].doc._source.error.message == "Forbidden")' sim_res.json >/dev/null || { cat sim_res.json >&2; exit 1; }
 
 # 2. Ingest attribution events into metrics-chargeback.attribution-default
@@ -166,11 +168,11 @@ jq -e '
 # 4. Seed supporting lookup tables (PUT/bulk auto-creates via Fleet index templates), then bind read aliases & execute all 5 live dashboard ES|QL queries
 CK="2026-11-27_dep-e2e-01"
 cat <<EOF > seed_lookups.ndjson
-{"index":{"_index":"chargeback_lookup.dest_billing_realized_pool-1","_id":"bp1"}}
+{"index":{"_index":"chargeback_lookup.dest_billing_realized_pool-2","_id":"bp1"}}
 {"@timestamp":"${DAY_ISO}","composite_key":"${CK}","deployment_id":"dep-e2e-01","deployment_name":"prod-e2e","deployment_group":"platform","data_tier_capacity_ecu":100.0,"is_onprem":false}
 {"index":{"_index":"cluster_capacity_utilization_lookup","_id":"util1"}}
 {"@timestamp":"${DAY_ISO}","composite_key":"${CK}","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","heap_used_pct_p95":100.0,"disk_used_pct_p95":100.0}
-{"index":{"_index":"chargeback_lookup.dest_cluster_deployment_contribution-1","_id":"dep1"}}
+{"index":{"_index":"chargeback_lookup.dest_cluster_deployment_contribution-2","_id":"dep1"}}
 {"@timestamp":"${DAY_ISO}","composite_key":"${CK}","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","usage_source":"native","deployment_sum_indexing_time":1000,"deployment_sum_query_time":1000,"deployment_sum_store_size":1000,"deployment_sum_data_set_store_size":1000}
 {"index":{"_index":"chargeback_lookup.dest_cluster_datastream_contribution-1","_id":"ds1"}}
 {"@timestamp":"${DAY_ISO}","composite_key":"${CK}","composite_datastream_key":"${CK}_traces-apm-default","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","datastream":"traces-apm-default","ds_type":"traces","ds_namespace":"default","usage_source":"native","datastream_sum_indexing_time":250,"datastream_sum_query_time":250,"datastream_sum_store_size":250,"datastream_sum_data_set_store_size":250}
@@ -180,20 +182,17 @@ cat <<EOF > seed_lookups.ndjson
 {"@timestamp":"${DAY_ISO}","composite_key":"${CK}","composite_datastream_key":"${CK}_logs-app-default","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","datastream":"logs-app-default","ds_type":"logs","ds_namespace":"default","usage_source":"native","datastream_sum_indexing_time":250,"datastream_sum_query_time":250,"datastream_sum_store_size":250,"datastream_sum_data_set_store_size":250}
 {"index":{"_index":"chargeback_lookup.dest_cluster_datastream_contribution-1","_id":"ds4"}}
 {"@timestamp":"${DAY_ISO}","composite_key":"${CK}","composite_datastream_key":"${CK}_logs-custom-default","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","datastream":"logs-custom-default","ds_type":"logs","ds_namespace":"default","usage_source":"native","datastream_sum_indexing_time":250,"datastream_sum_query_time":250,"datastream_sum_store_size":250,"datastream_sum_data_set_store_size":250}
-{"index":{"_index":"chargeback_lookup.dest_chargeback_conf-1","_id":"cfg1"}}
-{"config_join_key":"chargeback_config","conf_chargeable_unit_rate":1.0,"conf_chargeable_unit_rate_unit":"EUR","conf_indexing_weight":25.0,"conf_query_weight":25.0,"conf_storage_weight":50.0,"conf_utilization_memory_weight":70.0,"conf_utilization_storage_weight":30.0,"conf_utilization_floor":0.10,"conf_start_date":"2020-01-01T00:00:00Z","conf_end_date":"2099-12-31T23:59:59.999Z"}
-{"index":{"_index":"chargeback_lookup.dest_chargeback_currency-1","_id":"cur1"}}
-{"config_join_key":"chargeback_config","conf_currency_symbol":"€","conf_currency_unit":"EUR","conf_start_date":"2020-01-01T00:00:00Z","conf_end_date":"2099-12-31T23:59:59.999Z"}
+{"index":{"_index":"chargeback_lookup.dest_chargeback_conf-2","_id":"cfg1"}}
+{"config_join_key":"chargeback_config","conf_chargeable_unit_rate":1.0,"conf_chargeable_unit_rate_unit":"EUR","conf_currency_symbol":"€","conf_currency_unit":"EUR","conf_indexing_weight":25.0,"conf_query_weight":25.0,"conf_storage_weight":50.0,"conf_utilization_memory_weight":70.0,"conf_utilization_storage_weight":30.0,"conf_utilization_floor":0.10,"conf_start_date":"2020-01-01T00:00:00Z","conf_end_date":"2099-12-31T23:59:59.999Z"}
 EOF
 curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/x-ndjson" -X POST "$ES/_bulk?refresh=true" --data-binary @seed_lookups.ndjson > seed_res.json
 jq -e '.errors == false' seed_res.json >/dev/null || { cat seed_res.json >&2; exit 1; }
 
 for pair in \
   "chargeback_lookup.dest_cluster_datastream_contribution-1:chargeback_lookup.cluster_datastream_contribution" \
-  "chargeback_lookup.dest_cluster_deployment_contribution-1:chargeback_lookup.cluster_deployment_contribution" \
-  "chargeback_lookup.dest_billing_realized_pool-1:chargeback_lookup.billing_realized_pool" \
-  "chargeback_lookup.dest_chargeback_conf-1:chargeback_lookup.chargeback_conf" \
-  "chargeback_lookup.dest_chargeback_currency-1:chargeback_lookup.chargeback_currency"; do
+  "chargeback_lookup.dest_cluster_deployment_contribution-2:chargeback_lookup.cluster_deployment_contribution" \
+  "chargeback_lookup.dest_billing_realized_pool-2:chargeback_lookup.billing_realized_pool" \
+  "chargeback_lookup.dest_chargeback_conf-2:chargeback_lookup.chargeback_conf"; do
   idx="${pair%%:*}"
   al="${pair##*:}"
   curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_aliases" -d "{\"actions\":[{\"add\":{\"index\":\"${idx}\",\"alias\":\"${al}\"}}]}" >/dev/null || true
