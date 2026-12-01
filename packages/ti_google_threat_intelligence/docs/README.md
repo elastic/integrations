@@ -1459,7 +1459,7 @@ An example event for `file_feed` looks as following:
 | gti.file_feed.type | The type of the indicator object (for example, file). | keyword |
 | input.type | Type of filebeat input. | keyword |
 | labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
 | log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
 | log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
 | log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |

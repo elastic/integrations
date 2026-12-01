@@ -45,16 +45,23 @@ processors:
           'last_submission_date', 'md5', 'meaningful_name', 'names', 'size',
           'tags', 'times_submitted', 'type_tags', 'vhash'];
         ctx.gti.file_feed.attributes.keySet().retainAll(keep);
+  - script:
+      tag: keep_file_feed_gti_assessment_fields
+      lang: painless
+      if: ctx.gti?.file_feed?.attributes?.gti_assessment instanceof Map
+      description: >-
+        Allow-list the gti_assessment fields the shared File IOC destination maps (the scalar verdict/
+        severity/threat_score values and contributing_factors.gti_confidence_score) and drop everything
+        else (gti_description_cards and the other contributing_factors signals), so new contributing
+        factors cannot leak into the shared dynamic index.
+      source: |-
+        def ga = ctx.gti.file_feed.attributes.gti_assessment;
+        ga.keySet().retainAll(['verdict', 'severity', 'threat_score', 'contributing_factors']);
+        if (ga.contributing_factors instanceof Map) {
+          ga.contributing_factors.keySet().retainAll(['gti_confidence_score']);
+        }
   - remove:
       field:
-        # gti_assessment is kept whole above, but the destination maps only its scalar `.value` fields
-        # and contributing_factors.gti_confidence_score. Drop the unmapped nested report subtrees.
-        - gti.file_feed.attributes.gti_assessment.contributing_factors.associated_malware_configuration
-        - gti.file_feed.attributes.gti_assessment.contributing_factors.gavs_detections
-        - gti.file_feed.attributes.gti_assessment.contributing_factors.malicious_sandbox_verdict
-        - gti.file_feed.attributes.gti_assessment.contributing_factors.matched_malicious_yara
-        - gti.file_feed.attributes.gti_assessment.contributing_factors.normalised_categories
-        - gti.file_feed.attributes.gti_assessment.gti_description_cards
         # Sibling objects under gti.file_feed (outside attributes) that the destination does not map.
         - gti.file_feed.context_attributes.download_url
         - gti.file_feed.context_attributes.submitter
