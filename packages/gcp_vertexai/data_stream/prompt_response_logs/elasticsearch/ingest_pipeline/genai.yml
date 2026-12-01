@@ -324,12 +324,26 @@ processors:
       tag: script_drop_empty_values_keep_tool_definitions
       description: >-
         Drop null and empty values recursively. gen_ai.tool.definitions is left
-        out, because empty and null values in a tool's parameter schema are
-        part of the tool interface.
+        out. Function-call arguments, tool response bodies, and parameter
+        schemas are also left intact, because empty values there are part of
+        the tool input. Other fields named response, arguments, or parameters
+        are still cleaned.
       lang: painless
       source: |
-        boolean opaque(def key) {
-          return key == 'args' || key == 'arguments' || key == 'response' || key == 'parameters' || key == 'parametersJsonSchema' || key == 'parameters_json_schema' || key == 'responseJsonSchema' || key == 'response_json_schema';
+        boolean toolPayload(Map parent, def key) {
+          if (parent.get('name') == null) {
+            return false;
+          }
+          if (key == 'args' || key == 'arguments') {
+            return true;
+          }
+          if (key == 'parameters' || key == 'parameters_json_schema' || key == 'parametersJsonSchema') {
+            return true;
+          }
+          if (key == 'response' || key == 'response_json_schema' || key == 'responseJsonSchema') {
+            return parent.get('finish_reasons') == null;
+          }
+          return false;
         }
         boolean drop(Object o) {
           if (o == null || o == '') {
@@ -337,7 +351,7 @@ processors:
           } else if (o instanceof Map) {
             Map m = (Map) o;
             for (def key : new ArrayList(m.keySet())) {
-              if (opaque(key)) { continue; }
+              if (toolPayload(m, key)) { continue; }
               if (drop(m.get(key))) { m.remove(key); }
             }
             return m.size() == 0;
