@@ -33,7 +33,7 @@ processors:
   - set:
       tag: set_ecs_version_0f7334bb
       field: ecs.version
-      value: '8.11.0'
+      value: '9.5.0'
   - set:
       tag: set_event_kind_de80643c
       field: event.kind
@@ -429,6 +429,10 @@ processors:
         "148": "ComplianceConnector"
         "174": "DataShareOperation"
         "181": "EduDataLakeDownloadOperation"
+        "261": "CopilotInteraction"
+        "284": "AIAppInteraction"
+        "328": "ConnectedAIAppInteraction"
+        "334": "TeamCopilotInteraction"
       source: >
         def schemaId = ctx.o365audit.RecordType.toString();
         def schema = params[schemaId];
@@ -1337,7 +1341,7 @@ processors:
   - gsub:
       tag: extract_ipv4_and_port
       field: client._temp
-      pattern: '^\[?::ffff:([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(?:\](:[0-9]+)?)?$'
+      pattern: '^\[?(?:::)?ffff:([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(?:\](:[0-9]+)?)?$'
       replacement: '$1$2'
       ignore_missing: true
   - grok:
@@ -2056,6 +2060,128 @@ processors:
       tag: rename_folders_exchange
       description: 'move generic Folders field to the O365 ExchangeAggregatedFolders field type'
       if: ctx.o365audit?.Folders != null && ctx.o365audit.RecordType == "50"
+
+  # Copilot and AI app interaction Schema (CopilotInteraction,
+  # AIAppInteraction, ConnectedAIAppInteraction and TeamCopilotInteraction)
+  - script:
+      tag: script_normalize_copilot_event_data
+      description: >-
+        Normalize CopilotEventData in Copilot and AI app interaction records.
+        Moves key casing variants in AccessedResources, AISystemPlugin,
+        Contexts and Messages to their canonical names without overwriting a
+        canonical key that is already present, and converts boolean values
+        sent as "true"/"false" strings to booleans. A single object in place
+        of a list is handled in place, and elements that are not objects are
+        skipped. Sets _tmp.copilot_threat_detected when a message reports a
+        jailbreak attempt or an accessed resource reports a cross-prompt
+        injection (XPIA) attempt. Numeric strings are converted later by
+        script_convert_numbers.
+      if: ctx.o365audit?.CopilotEventData instanceof Map
+      lang: painless
+      params:
+        lists:
+          AISystemPlugin:
+            renames:
+              ID: Id
+          AccessedResources:
+            renames:
+              ID: Id
+              ListItemUniqueId: listItemUniqueId
+            booleans:
+              - XPIADetected
+            detection: XPIADetected
+          Contexts:
+            renames:
+              ID: Id
+          Messages:
+            renames:
+              ID: Id
+              IsPrompt: isPrompt
+            booleans:
+              - isPrompt
+              - JailbreakDetected
+            detection: JailbreakDetected
+      source: |-
+        def toBoolean(def value) {
+          if (value instanceof String) {
+            String s = value.trim();
+            if (s.equalsIgnoreCase('true')) {
+              return true;
+            }
+            if (s.equalsIgnoreCase('false')) {
+              return false;
+            }
+          }
+          return value;
+        }
+        // Return the objects held by value, which may be a list or a
+        // single object.
+        List objects(def value) {
+          List result = new ArrayList();
+          if (value instanceof Map) {
+            result.add(value);
+          } else if (value instanceof List) {
+            for (def item : value) {
+              if (item instanceof Map) {
+                result.add(item);
+              }
+            }
+          }
+          return result;
+        }
+        def data = ctx.o365audit.CopilotEventData;
+        boolean detected = false;
+        for (def entry : params.lists.entrySet()) {
+          def spec = entry.getValue();
+          for (def item : objects(data[entry.getKey()])) {
+            if (spec.renames != null) {
+              for (def rename : spec.renames.entrySet()) {
+                if (item.containsKey(rename.getKey()) && !item.containsKey(rename.getValue())) {
+                  item[rename.getValue()] = item.remove(rename.getKey());
+                }
+              }
+            }
+            if (spec.booleans != null) {
+              for (def key : spec.booleans) {
+                if (item[key] != null) {
+                  item[key] = toBoolean(item[key]);
+                }
+              }
+            }
+            if (spec.detection != null && item[spec.detection] == true) {
+              detected = true;
+            }
+          }
+        }
+        if (detected) {
+          ctx._tmp = ctx._tmp ?: [:];
+          ctx._tmp.copilot_threat_detected = true;
+        }
+  - set:
+      tag: set_event_category_copilot_api
+      description: Copilot and AI app interactions are API activity; replaces the generic web category.
+      field: event.category
+      value: [api]
+      if: ctx.o365audit?.CopilotEventData instanceof Map
+  - set:
+      tag: set_event_type_copilot_access
+      description: Copilot and AI app interactions access data on behalf of the user; replaces the generic info type.
+      field: event.type
+      value: [access]
+      if: ctx.o365audit?.CopilotEventData instanceof Map
+  - append:
+      tag: append_event_category_copilot_intrusion_detection
+      description: A jailbreak or cross-prompt injection (XPIA) attempt was detected in the interaction.
+      field: event.category
+      value: intrusion_detection
+      allow_duplicates: false
+      if: ctx._tmp?.copilot_threat_detected == true
+  - append:
+      tag: append_event_type_copilot_info
+      field: event.type
+      value: info
+      allow_duplicates: false
+      if: ctx._tmp?.copilot_threat_detected == true
   - script:
       tag: script_convert_numbers
       description: |
@@ -2075,10 +2201,14 @@ processors:
           - o365audit.Actions.Entities.CountByProtectionStatus.*
           - o365audit.Actions.Entities.CountByThreatType.*
           - o365audit.Actions.Entities.MailCount
+          - o365audit.CopilotEventData.DLPEvaluationDeferred
+          - o365audit.CopilotEventData.Messages.Size
+          - o365audit.DataScanned
           - o365audit.ExchangeAggregatedFolders.FolderItems.SizeInBytes
           - o365audit.ExchangeAggregatedMessages.MessageItems.SizeInBytes
           - o365audit.ExchangeMetaData.FileSize
           - o365audit.ExchangeMetaData.RecipientCount
+          - o365audit.ExecutionDuration
           - o365audit.FileSize
           - o365audit.FileSizeBytes
           - o365audit.Item.SizeInBytes
@@ -2090,6 +2220,8 @@ processors:
           - o365audit.SensitivityLabelEventData.ActionSourceDetail
           - o365audit.SensitivityLabelEventData.LabelEventType
           - o365audit.SharePointMetaData.FileSize
+          - o365audit.TotalCpuHours
+          - o365audit.TotalSCUHours
       source: |-
         // Convert obj[key] in place if it is a numeric string.
         void convert(def obj, def key) {
@@ -2165,6 +2297,62 @@ processors:
           }
         }
         ctx.o365audit.ThreatDetectionMethods = result;
+
+  # GenAI records: Copilot and AI app interactions, Copilot scheduled prompts,
+  # Agent 365 runtime records and Microsoft Sentinel AI tool records.
+  - script:
+      tag: script_classify_genai_record
+      description: >-
+        Set _tmp.genai_record to the kind of GenAI record, for the gen_ai
+        mappings of the genai pipeline. Agent 365 records are recognized by
+        their Purview operation names, or by the OpenTelemetry operation names
+        on a record with a top-level AgentId or TargetAgentId. They take
+        precedence over the record type, because AIInferenceCall records also
+        carry CopilotEventData, and their RecordType is not published. Other
+        records are classified by RecordType.
+      if: ctx.o365audit instanceof Map
+      lang: painless
+      params:
+        agent365_operations:
+          AIInvokeAgent: agent365_invoke_agent
+          AIExecuteTool: agent365_execute_tool
+          AIInferenceCall: agent365_chat
+        agent365_otel_operations:
+          invoke_agent: agent365_invoke_agent
+          execute_tool: agent365_execute_tool
+          chat: agent365_chat
+        record_types:
+          "261": copilot_interaction
+          "284": copilot_interaction
+          "328": copilot_interaction
+          "334": copilot_interaction
+          "363": scheduled_prompt
+          "370": sentinel_ai_tool
+      source: |-
+        boolean hasValue(def value) {
+          return value != null && !(value instanceof String && value.trim().isEmpty());
+        }
+        def audit = ctx.o365audit;
+        def action = ctx.event != null ? ctx.event.action : null;
+        def kind = null;
+        if (action instanceof String) {
+          kind = params.agent365_operations[action];
+          if (kind == null && (hasValue(audit.AgentId) || hasValue(audit.TargetAgentId))) {
+            kind = params.agent365_otel_operations[action];
+          }
+        }
+        if (kind == null && audit.RecordType != null) {
+          kind = params.record_types[audit.RecordType.toString()];
+        }
+        if (kind != null) {
+          ctx._tmp = ctx._tmp ?: [:];
+          ctx._tmp.genai_record = kind;
+        }
+  - pipeline:
+      tag: pipeline_genai
+      description: Populate ECS gen_ai fields on the records classified by script_classify_genai_record.
+      name: '{{ IngestPipeline "genai" }}'
+      if: ctx._tmp?.genai_record != null
   - rename:
       tag: rename_o365audit_to_o365_audit_77e76ef2
       field: o365audit
@@ -2317,7 +2505,9 @@ processors:
       ignore_missing: true
   - script:
       tag: script_e2ccbdd7
-      description: Drops null/empty values recursively.
+      description: >-
+        Drops null/empty values recursively. gen_ai.tool.call.arguments is left
+        out, because its null and empty values are what was passed to the tool.
       lang: painless
       source: |
         boolean dropEmptyFields(Object object) {
@@ -2332,7 +2522,75 @@ processors:
           }
           return false;
         }
+        def toolArguments = null;
+        if (ctx.gen_ai instanceof Map && ctx.gen_ai.tool instanceof Map && ctx.gen_ai.tool.call instanceof Map) {
+          toolArguments = ctx.gen_ai.tool.call.remove('arguments');
+        }
         dropEmptyFields(ctx);
+        if (toolArguments != null) {
+          if (!(ctx.gen_ai instanceof Map)) {
+            ctx.gen_ai = new HashMap();
+          }
+          if (!(ctx.gen_ai.tool instanceof Map)) {
+            ctx.gen_ai.tool = new HashMap();
+          }
+          if (!(ctx.gen_ai.tool.call instanceof Map)) {
+            ctx.gen_ai.tool.call = new HashMap();
+          }
+          ctx.gen_ai.tool.call.arguments = toolArguments;
+        }
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested
+        more than 20 levels deep, which a tool input can reach. Store any
+        object below max_depth levels in the gen_ai flattened fields as a JSON
+        string. Values within the limit are unchanged. Runs after
+        script_e2ccbdd7, so that the strings it creates are not touched.
+      lang: painless
+      params:
+        max_depth: 20
+        fields:
+          - [gen_ai, input, messages]
+          - [gen_ai, tool, call, arguments]
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def path : params.fields) {
+          def parent = ctx;
+          for (int i = 0; i < path.size() - 1 && parent instanceof Map; i++) {
+            parent = parent.get(path.get(i));
+          }
+          if (!(parent instanceof Map)) { continue; }
+          String leaf = path.get(path.size() - 1);
+          def v = parent.get(leaf);
+          if (v != null && depth(v) > params.max_depth) {
+            parent.put(leaf, cap(v, 1, params.max_depth));
+          }
+        }
   - set:
       tag: set_event_kind_92954dfa
       field: event.kind
