@@ -118,7 +118,7 @@ Metrics can be summed across models and keys (for example, total spend across al
 The current day is polled again on every collection interval, so the same daily bucket can appear
 in several documents with growing totals. When aggregating, first take `MAX` per `@timestamp`, model and
 API key, then `SUM`. `blended_cost_per_million_tokens` is a rate: do not sum it, derive it from
-`total_usage / tokens_total` instead.
+deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 
 #### Usage fields
 
@@ -247,7 +247,7 @@ Alert rule templates require Elastic Stack version 9.2.0 or later.
 |---|---|
 | [OpenRouter] Cache Hit Rate Drop | Alerts when the request-weighted cache hit rate of a model over the last 6 hours falls below half of its own rate over the preceding days. Models that do not use prompt caching are ignored. A sudden drop can signal prompt changes, model switching, or cache invalidation that increases effective token cost. |
 | [OpenRouter] Daily Cost Anomaly | Alerts when today's total cost exceeds 1.5 times the average daily cost of the previous days with usage and is above 10 USD. Catches unexpected spend spikes from runaway workloads or new model adoption. |
-| [OpenRouter] Model Latency Regression | Alerts when a model's worst p99 end-to-end latency over the last 6 hours is more than twice its median p99 latency over the preceding days. Detects model or provider degradation relative to each model's own normal. |
+| [OpenRouter] Model Latency Regression | Alerts when a model's worst p99 time to first token (TTFT) over the last 6 hours is more than twice its median p99 TTFT over the preceding days. Detects model or provider degradation relative to each model's own normal. |
 
 </details>
 

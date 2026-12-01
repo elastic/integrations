@@ -117,7 +117,7 @@ Metrics can be summed across models and keys (for example, total spend across al
 The current day is polled again on every collection interval, so the same daily bucket can appear
 in several documents with growing totals. When aggregating, first take `MAX` per `@timestamp`, model and
 API key, then `SUM`. `blended_cost_per_million_tokens` is a rate: do not sum it, derive it from
-`total_usage / tokens_total` instead.
+deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 
 #### Usage fields
 
