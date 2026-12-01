@@ -1,0 +1,184 @@
+format_version: 3.5.0
+name: azure_monitor_input_otel
+title: "Azure Monitor Input (OpenTelemetry)"
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: "Collect Azure resource metrics with the OpenTelemetry azure_monitor receiver. Authentication is provided by the azure_auth extension."
+type: input
+categories:
+  - azure
+  - cloud
+  - observability
+  - opentelemetry
+conditions:
+  kibana:
+    version: "^9.5.0"
+  elastic:
+    subscription: "basic"
+icons:
+  - src: /img/logo_azure.svg
+    title: Azure with OpenTelemetry
+    size: 32x32
+    type: image/svg+xml
+policy_templates:
+  - name: azure_monitor
+    type: metrics
+    title: Azure Monitor OpenTelemetry Metrics
+    description: Collect Azure resource metrics with azure_monitor and authenticate with azure_auth.
+    input: otelcol
+    template_path: input.yml.hbs
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        is_default: true
+        release: beta
+        organization: observability
+        division: engineering
+        team: obs-signals-integrations-team
+    vars:
+      - name: use_client_certificate
+        type: bool
+        title: Service principal certificate
+        description: >-
+          Authenticate with a certificate on the Entra app registration. This is
+          the agentless option. Enable only one authentication method.
+        default: true
+        required: true
+        show_user: true
+      - name: use_client_secret
+        type: bool
+        title: Service principal secret
+        description: >-
+          Authenticate with a client secret. This stores a long-lived password.
+          Enable only one authentication method.
+        default: false
+        required: true
+        show_user: true
+        secret: false
+      - name: use_workload_identity
+        type: bool
+        title: Workload identity
+        description: >-
+          Exchange a short-lived JWT from federated_token_file. Use this when
+          the collector runs on a cluster that projects the token. Enable only
+          one authentication method.
+        default: false
+        required: true
+        show_user: true
+      - name: use_managed_identity
+        type: bool
+        title: Managed identity
+        description: >-
+          Use the managed identity of the Azure compute running the collector.
+          This does not work for an Elastic-hosted collector. Enable only one
+          authentication method.
+        default: false
+        required: true
+        show_user: true
+      - name: tenant_id
+        type: text
+        title: Tenant ID
+        description: Directory (tenant) ID of the Entra app registration. Required for a service principal and for workload identity.
+        required: false
+        show_user: true
+      - name: client_id
+        type: text
+        title: Client ID
+        description: >-
+          Application (client) ID. Required for a service principal and for
+          workload identity. For a user-assigned managed identity, set the
+          identity's client ID. Leave empty for a system-assigned managed identity.
+        required: false
+        show_user: true
+      - name: client_certificate_path
+        type: text
+        title: Client certificate path
+        description: >-
+          Path on the collector to a PEM file containing the certificate and
+          private key. The public certificate is uploaded to the Entra app
+          registration. Required when service principal certificate is enabled.
+        required: false
+        show_user: true
+      - name: client_secret
+        type: password
+        title: Client secret
+        description: Client secret for the Entra app registration. Required when service principal secret is enabled.
+        required: false
+        show_user: true
+        secret: true
+      - name: federated_token_file
+        type: text
+        title: Federated token file
+        description: >-
+          Path to the projected service-account token. On AKS this is the file
+          named by AZURE_FEDERATED_TOKEN_FILE. Required when workload identity
+          is enabled.
+        required: false
+        show_user: true
+      - name: subscription_ids
+        type: text
+        multi: true
+        title: Subscription IDs
+        description: Subscriptions to collect from. Required unless discover subscriptions is enabled.
+        required: false
+        show_user: true
+      - name: discover_subscriptions
+        type: bool
+        title: Discover subscriptions
+        description: Collect from every subscription visible to the app in the tenant.
+        default: false
+        required: true
+        show_user: true
+      - name: resource_groups
+        type: text
+        multi: true
+        title: Resource groups
+        description: Limit collection to these resource groups. Empty collects every resource group in the selected subscriptions.
+        required: false
+        show_user: true
+      - name: services
+        type: text
+        multi: true
+        title: Resource types
+        description: >-
+          Azure resource types to collect, for example
+          Microsoft.Compute/virtualMachines. Empty collects every resource type
+          the Metrics API exposes.
+        required: false
+        show_user: true
+      - name: collection_interval
+        type: duration
+        title: Collection interval
+        description: How often azure_monitor polls Azure.
+        default: 5m
+        required: false
+        show_user: true
+      - name: use_batch_api
+        type: bool
+        title: Use batch API
+        description: >-
+          Read metric values from the Azure Monitor metrics data-plane batch API.
+          This raises the rate-limit ceiling. The collector is still polling.
+        default: true
+        required: true
+        show_user: true
+      - name: cloud
+        type: select
+        title: Azure cloud
+        description: Azure cloud to query.
+        default: AzureCloud
+        required: true
+        show_user: true
+        options:
+          - value: AzureCloud
+            text: AzureCloud
+          - value: AzureUSGovernment
+            text: AzureUSGovernment
+          - value: AzureChinaCloud
+            text: AzureChinaCloud
+owner:
+  github: elastic/obs-signals-integrations-team
+  type: elastic
