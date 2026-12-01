@@ -302,7 +302,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
    POST /_transform/<transform_id>/_stop?force=true&wait_for_completion=true
    ```
 
-   Keep the `-1` indices intact until after any optional migration in steps 4 and 5, then delete the stopped transforms and `-1` indices in step 6.
+   Keep the `-1` indices intact until after any optional migration in steps 4 and 5 and alerting rule updates in step 6, then delete the stopped transforms and `-1` indices in step 7.
 3. **Consolidated transforms (14 → 11):** To reduce synchronous Fleet package installation work and prevent reverse-proxy timeouts on Elastic Cloud Hosted, the three additive `0.7.0` transforms are merged into their matching primary transforms with versioned `dest_*-2` destination indices (`move_on_creation: true`):
    - `billing_enrichment` → `billing_realized_pool` (`chargeback_lookup.dest_billing_realized_pool-2`, aliased as `chargeback_lookup.billing_realized_pool`). Because `billing_realized_pool` now processes all billing SKUs to track AI/ML, Synthetics, and `group_first_seen` alongside data-tier capacity, days with only non-data-tier billing SKUs (for example, AI-only or data-transfer-only days) now produce rows with `data_tier_capacity_ecu: 0` (included at zero cost on the Usage and Cost Allocation dashboard).
    - `chargeback_currency_lookup` → `chargeback_conf_lookup` (`chargeback_lookup.dest_chargeback_conf-2`, aliased as `chargeback_lookup.chargeback_conf`)
@@ -324,7 +324,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
    ```
 
    If `sync_fleet_config` is `false` and you want your manual `_id: config` / `_id: config_onprem` rows from `-1` to take precedence over any default document written to `-2`, omit `"op_type": "create"` and `"conflicts": "proceed"`. If you also customized `chargeback_lookup.dest_chargeback_currency-1` manually with `sync_fleet_config: false`, re-apply your `conf_currency_unit` and `conf_currency_symbol` values on `chargeback_lookup.chargeback_conf` (`POST chargeback_lookup.chargeback_conf/_update/config` or `_update/config_onprem`).
-5. **Carry forward historical usage and realized-pool rows older than raw ILM retention:** The `cluster_deployment_contribution` and `billing_realized_pool` transforms automatically backfill retained history from `metrics-chargeback.*`, `monitoring-indices*`, and `metrics-ess_billing.*` into their `-2` destination indices. If your raw monitoring or billing streams use shorter ILM retention than your lookup indices (including historical rows previously imported during a `0.6.0` upgrade), reindex older daily rows (earlier than the oldest retained raw source timestamp) from `-1` into `-2` so historical cost attribution is preserved:
+5. **Carry forward historical usage and realized-pool rows older than raw ILM retention:** The `cluster_deployment_contribution` and `billing_realized_pool` transforms automatically backfill retained history from `metrics-chargeback.*`, `monitoring-indices*`, and `metrics-ess_billing.*` into their `-2` destination indices. If your raw monitoring or billing streams use shorter ILM retention than your lookup indices (including historical rows previously imported during a `0.6.0` upgrade), reindex older daily rows from `-1` into `-2` so historical cost attribution is preserved. Because ILM rarely deletes on a UTC day boundary, the earliest retained raw day is usually partial and produces an undercounted boundary-day row in `-2`. Set the cutoff to `00:00:00Z` UTC of the **first fully retained day** (the UTC midnight immediately following the earliest retained raw timestamp; for example, `2026-01-16T00:00:00Z` if the earliest retained raw document is on `2026-01-15`) and omit `"op_type": "create"` so the complete `-1` row replaces the partial boundary-day row in `-2` (rows before that boundary day do not exist in `-2` yet, so overwriting only touches the boundary day):
 
    ```json
    POST _reindex?refresh=true
@@ -334,22 +334,20 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
        "query": {
          "range": {
            "@timestamp": {
-             "lt": "<earliest-retained-raw-usage-timestamp>"
+             "lt": "<first-fully-retained-usage-utc-day>T00:00:00Z"
            }
          }
        }
      },
      "dest": {
-       "index": "chargeback_lookup.dest_cluster_deployment_contribution-2",
-       "op_type": "create"
-     },
-     "conflicts": "proceed"
+       "index": "chargeback_lookup.dest_cluster_deployment_contribution-2"
+     }
    }
    ```
 
-   Run the same range-filtered `_reindex` from `chargeback_lookup.dest_billing_realized_pool-1` to `chargeback_lookup.dest_billing_realized_pool-2` (filtering `@timestamp` earlier than your earliest retained raw billing timestamp) if raw billing retention is shorter than your lookup history.
+   Run the same range-filtered `_reindex` from `chargeback_lookup.dest_billing_realized_pool-1` to `chargeback_lookup.dest_billing_realized_pool-2` (filtering `@timestamp` earlier than `<first-fully-retained-billing-utc-day>T00:00:00Z`, omitting `"op_type": "create"`) if raw billing retention is shorter than your lookup history.
 
-   If you are upgrading from **0.7.0** or **0.7.1** with raw history older than your ILM retention, merge the historical `0.7.x` enrichment fields (`ai_chargeable_units`, `synthetics_chargeable_units`, `synthetics_pings_units`, `synthetics_executions_units`, `group_first_seen`) from `chargeback_lookup.dest_billing_enrichment-1` into `chargeback_lookup.dest_billing_realized_pool-2` and the historical usage deployment labels (`deployment_name`, `deployment_group`) from `chargeback_lookup.dest_usage_deployment_metadata-1` into `chargeback_lookup.dest_cluster_deployment_contribution-2` by `composite_key` before deleting the `-1` indices:
+   If you are upgrading from **0.7.0** or **0.7.1** with raw history older than your ILM retention, merge the historical `0.7.x` enrichment fields (`ai_chargeable_units`, `synthetics_chargeable_units`, `synthetics_pings_units`, `synthetics_executions_units`, `group_first_seen`) from `chargeback_lookup.dest_billing_enrichment-1` into `chargeback_lookup.dest_billing_realized_pool-2` and the historical usage deployment labels (`deployment_name`, `deployment_group`) from `chargeback_lookup.dest_usage_deployment_metadata-1` into `chargeback_lookup.dest_cluster_deployment_contribution-2` by `composite_key` (using the same first-fully-retained-day cutoffs so the boundary day is enriched as well) before deleting the `-1` indices:
 
    ```json
    PUT /_enrich/policy/cb-migrate-billing-enrichment
@@ -394,7 +392,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
      "query": {
        "range": {
          "@timestamp": {
-           "lt": "<earliest-retained-raw-billing-timestamp>"
+           "lt": "<first-fully-retained-billing-utc-day>T00:00:00Z"
          }
        }
      }
@@ -443,7 +441,7 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
        "query": {
          "range": {
            "@timestamp": {
-             "lt": "<earliest-retained-raw-billing-timestamp>"
+             "lt": "<first-fully-retained-billing-utc-day>T00:00:00Z"
            }
          }
        }
@@ -490,15 +488,21 @@ For more information, refer to the [Elastic documentation](https://www.elastic.c
      "query": {
        "range": {
          "@timestamp": {
-           "lt": "<earliest-retained-raw-usage-timestamp>"
+           "lt": "<first-fully-retained-usage-utc-day>T00:00:00Z"
          }
        }
      }
    }
    ```
 
-   After verifying the merged and backfilled rows in `-2` (including any historical AI/Synthetics-only days that had no `0.7.0` data-tier realized-pool row), remove the temporary migration pipelines and enrich policies (`DELETE /_ingest/pipeline/cb-migrate-billing-enrichment`, `DELETE /_enrich/policy/cb-migrate-billing-enrichment`, `DELETE /_ingest/pipeline/cb-migrate-enrichment-only-rows`, `DELETE /_enrich/policy/cb-migrate-existing-realized-pool`, `DELETE /_ingest/pipeline/cb-migrate-usage-metadata`, `DELETE /_enrich/policy/cb-migrate-usage-metadata`).
-6. **Post-upgrade cleanup:** After verifying that `chargeback_lookup.chargeback_conf`, `chargeback_lookup.billing_realized_pool`, and `chargeback_lookup.cluster_deployment_contribution` point to their `-2` indices and contain your expected configuration and historical rows:
+   After verifying the merged and backfilled rows in `-2` (including any historical AI/Synthetics-only days that had no `0.7.x` data-tier realized-pool row), remove the temporary migration pipelines and enrich policies (`DELETE /_ingest/pipeline/cb-migrate-billing-enrichment`, `DELETE /_enrich/policy/cb-migrate-billing-enrichment`, `DELETE /_ingest/pipeline/cb-migrate-enrichment-only-rows`, `DELETE /_enrich/policy/cb-migrate-existing-realized-pool`, `DELETE /_ingest/pipeline/cb-migrate-usage-metadata`, `DELETE /_enrich/policy/cb-migrate-usage-metadata`).
+6. **Update or recreate alerting rules created from `0.7.x` templates (if upgrading from `0.7.0` or `0.7.1`):** Upgrading to `0.8.0` updates the package alerting rule templates, but rules already created from `0.7.x` templates retain their original ES|QL queries referencing the retired lookup aliases. Those rules read stale data once the retired transforms are stopped in step 2 and fail on every run (`verification_exception: ... Unknown index`) once the `-1` indices are deleted in step 7. Before deleting the `-1` indices, recreate any rules created from these five templates using the updated `0.8.0` templates, or update their ES|QL queries to target the consolidated aliases (`chargeback_lookup.chargeback_conf`, `chargeback_lookup.billing_realized_pool`, and `chargeback_lookup.cluster_deployment_contribution`):
+   - `chargeback-alert-data-trust-health` (replace `chargeback_lookup.chargeback_currency` with `chargeback_lookup.chargeback_conf`, and `chargeback_lookup.usage_deployment_metadata` with `chargeback_lookup.cluster_deployment_contribution`)
+   - `chargeback-alert-deployment-spend` (replace `chargeback_lookup.chargeback_currency` with `chargeback_lookup.chargeback_conf`)
+   - `chargeback-alert-deployment-spend-spike` (replace `chargeback_lookup.chargeback_currency` with `chargeback_lookup.chargeback_conf`)
+   - `chargeback-alert-total-monthly-spend` (replace `chargeback_lookup.chargeback_currency` with `chargeback_lookup.chargeback_conf`)
+   - `chargeback-new-group-detected` (replace `chargeback_lookup.billing_enrichment` with `chargeback_lookup.billing_realized_pool`)
+7. **Post-upgrade cleanup:** After verifying that `chargeback_lookup.chargeback_conf`, `chargeback_lookup.billing_realized_pool`, and `chargeback_lookup.cluster_deployment_contribution` point to their `-2` indices and contain your expected configuration and historical rows, and after updating any `0.7.x` alerting rules in step 6:
    - **Delete the stopped `0.7.x` transforms** (if upgrading from `0.7.0` or `0.7.1`) using each concrete `<transform_id>` returned in step 2 (the Delete Transform API requires a concrete transform ID rather than a wildcard; for example, `logs-chargeback.chargeback_currency_lookup-default-0.7.1`):
 
      ```json
