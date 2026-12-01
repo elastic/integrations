@@ -10,8 +10,8 @@
 # the mock answers that start_date with the newest spend log and a late spend
 # log from the same second. The late one must be collected, and neither may be
 # published again on later polls. The pipeline fingerprints request_id into
-# _id, so a republished spend log overwrites its document; event.ingested
-# changing between two snapshots shows that.
+# _id and data stream writes use create, so a republished spend log is
+# rejected as a version conflict instead of being indexed again.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -31,16 +31,21 @@ stdout '^R1,R2,R3,R4,R5,R6$'
 exec jq -r '[.hits.hits[]._source.error.message | select(. != null)] | length' first.json
 stdout '^1$'
 
-# Wait for at least three more polls (interval 10s) and check that no spend
-# log was indexed again.
-sleep 35s
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 7 -timeout 1m ${DATA_STREAM_NAME}
-cp stdout second.json
+# Version conflicts count writes rejected because the document already exists
+# in the backing index. Collecting page 1 again after the failed page 2
+# request re-sends R5 and R4; nothing else may be re-sent.
+exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem -X GET 'https://localhost:9200/'${DATA_STREAM_NAME}'/_stats/indexing'
+cp stdout first_stats.json
+exec jq '._all.primaries.indexing.index_failed_due_to_version_conflict' first_stats.json
+stdout '^2$'
 
-exec jq -r '[.hits.hits[]._source | select(.event.id != null) | .event.id + "=" + .event.ingested] | sort | join(",")' first.json
-cp stdout first_ingested.txt
-exec jq -r '[.hits.hits[]._source | select(.event.id != null) | .event.id + "=" + .event.ingested] | sort | join(",")' second.json
-cmp stdout first_ingested.txt
+# Wait for at least three more polls (interval 10s) and check that no spend
+# log was published again.
+sleep 35s
+exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem -X GET 'https://localhost:9200/'${DATA_STREAM_NAME}'/_stats/indexing'
+cp stdout second_stats.json
+exec jq '._all.primaries.indexing.index_failed_due_to_version_conflict' second_stats.json
+stdout '^2$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
