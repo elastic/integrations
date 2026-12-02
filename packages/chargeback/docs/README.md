@@ -261,6 +261,8 @@ Tracks Elastic Synthetics SKU billing (`chargeback_lookup.billing_cluster_cost`)
 
 Allocates each attributed data stream's weighted indexing, query, and storage cost pools across a unified `tenant_id` contract (`chargeback_lookup.cluster_sub_attribution`) combining shared document-field attribution (`service.name`, `organization.id`, `labels.team`, or custom YAML rules), zero-query dedicated namespace passthrough, and explicit `__unattributed__` and `__overflow__` conservation buckets so tenant costs reconcile 100% with the attributed data streams' blended cost (excluding streams skipped via `skip: true` or days missing realized-pool or usage telemetry). On the **Unified Tenant & Service Bill**, `Ingest Docs (Shared)` and the cost columns are summed over the selected time range, while `Storage Docs` is the average number of documents stored per day (a daily snapshot), so it is not inflated on multi-day ranges.
 
+![Tenant and Service Attribution](../img/chargeback-tenant-attribution.png)
+
 ### [Chargeback] Configuration
 
 Fleet Data Stream health and deployment harvest registry showing freshness-based status (`Active` when telemetry arrived within the last 72 hours versus `Stale` or `Missing`) alongside separate historical coverage counts across core `chargeback.billing`, `chargeback.usage`, and `chargeback.node_stats` streams (`chargeback.attribution` is opt-in and monitored via `metrics-chargeback.attribution-*` and `[Chargeback] Tenant & Service Attribution`), per-deployment ECH, Serverless, and On-Premises telemetry status, and a quick-reference Fleet UI setup guide.
