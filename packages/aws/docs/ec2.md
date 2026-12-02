@@ -164,12 +164,6 @@ An example event for `ec2` looks as following:
 
 ## Metrics reference
 
-### Metrics from CloudWatch Metric Streams
-
-EC2 metrics sent through CloudWatch Metric Streams and Amazon Data Firehose contain only the metric datapoints and their dimensions.
-The EC2 metrics input also calls the EC2 `DescribeInstances` API and adds instance metadata, such as `aws.ec2.instance.state.name`, `aws.ec2.instance.image.id`, `cloud.instance.name`, `cloud.machine.type`, and `cloud.availability_zone`.
-Metric Streams data does not have these fields, so the **EC2 Instance State** panel on the **[Metrics AWS] EC2 Overview** dashboard stays empty for it.
-
 An example event for `ec2` looks as following:
 
 ```json
