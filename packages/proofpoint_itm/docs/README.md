@@ -61,50 +61,48 @@ An example event for `report` looks as following:
 
 ```json
 {
-    "@timestamp": "2025-03-01T12:00:00.000Z",
+    "@timestamp": "2125-03-01T12:00:00.000Z",
     "agent": {
-        "ephemeral_id": "12fe4ae6-bc36-46eb-8476-a1bd11861a63",
-        "id": "45f2c37d-e743-4930-a341-4fb252244526",
-        "name": "elastic-agent-17075",
+        "ephemeral_id": "12826c7b-0c27-4b0a-a97e-f5dc2f1557b5",
+        "id": "de732722-7439-4720-88f7-09d438cb4e2e",
+        "name": "elastic-agent-26053",
         "type": "filebeat",
-        "version": "8.18.0"
+        "version": "9.4.3"
     },
     "data_stream": {
         "dataset": "proofpoint_itm.report",
-        "namespace": "39091",
+        "namespace": "63606",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "45f2c37d-e743-4930-a341-4fb252244526",
-        "snapshot": true,
-        "version": "8.18.0"
+        "id": "de732722-7439-4720-88f7-09d438cb4e2e",
+        "snapshot": false,
+        "version": "9.4.3"
     },
     "event": {
         "agent_id_status": "verified",
         "category": [
             "session"
         ],
-        "created": "2025-02-25T16:08:11.000Z",
+        "created": "2125-03-01T12:00:00.000Z",
         "dataset": "proofpoint_itm.report",
         "id": "7340EB6D-A8BB-4F25-9408-2BD807FB7B13",
-        "ingested": "2025-03-20T06:31:52Z",
+        "ingested": "2026-12-02T10:27:41Z",
         "kind": "alert",
-        "original": "{\"_time\":\"2025-02-25T16:08:11Z\",\"accessedSiteName\":\"c-awfi.top\",\"accessedUrl\":\"http://c-awfi.top/\",\"applicationName\":\"Windows Shell Experience Host\",\"collectorId\":\"C2C1C429-C002-4FB8-99F4-7F1005ED9889\",\"collectorUrl\":\"https://code1.preview.observeit.net/\",\"command\":\"example_command\",\"commandParams\":\"--example --params\",\"createdAt\":\"2025-02-25T16:08:11Z\",\"databaseName\":\"example_database\",\"details\":\"Detailed description of the event.\",\"detailsUrl\":\"https://details.example.com/event/abcde\",\"domainName\":\"code1.observeit.net\",\"endpointId\":\"E035BBC2-1D72-4F25-9408-2BD807FB7B13\",\"endpointName\":\"Example Endpoint\",\"eventPlaybackUrl\":\"https://playback.example.com/event/abcde\",\"host\":\"host.example.com\",\"id\":\"7340EB6D-A8BB-4F25-9408-2BD807FB7B13\",\"loginName\":\"Administrator\",\"observedAt\":\"2025-02-25T16:08:11Z\",\"operationKind\":\"Read\",\"originFileName\":\"confidential.docx\",\"originSiteName\":\"Internal SharePoint\",\"os\":\"Windows\",\"playbackUrl\":\"https://code1.preview.observeit.net/ObserveIT/SlideViewer.aspx?SessionID=1A8B5249-EDAC-A8BB-4F25-9408-2BD807FB7B13\",\"processExecutable\":\"shellexexperiencehost\",\"remoteAddress\":\"175.16.199.0\",\"remoteHostName\":\"Dake-WinX\",\"risingValue\":\"2025-03-01T12:00:00Z\",\"ruleCategoryName\":\"Security\",\"ruleDesc\":\"Description of the security rule.\",\"ruleName\":\"Invalid User Asstempt\",\"secondaryDomainName\":\"n/a\",\"secondaryLoginName\":\"n/a\",\"sessionId\":\"1A8B52A9-EDAC-448E-9871-79DB21D53C28\",\"sessionUrl\":\"https://session.example.com/abc123\",\"severity\":\"High\",\"sqlCommand\":\"SELECT * FROM users;\",\"sqlUserName\":\"db_user\",\"targetFileName\":\"confidential_copy.docx\",\"targetSiteName\":\"External Drive\",\"timezoneOffset\":\"0\",\"userActivityEventId\":9876543210,\"userActivityObservedAt\":\"2025-02-25T16:08:11Z\",\"windowTitle\":\"Start\"}",
+        "module": "proofpoint_itm",
+        "original": "{\"_time\":\"2125-03-01T12:00:00Z\",\"accessedSiteName\":\"c-awfi.top\",\"accessedUrl\":\"http://c-awfi.top/\",\"applicationName\":\"Windows Shell Experience Host\",\"collectorId\":\"C2C1C429-C002-4FB8-99F4-7F1005ED9889\",\"collectorUrl\":\"https://itm.example.com/\",\"command\":\"example_command\",\"commandParams\":\"--example --params\",\"createdAt\":\"2125-03-01T12:00:00Z\",\"details\":\"Detailed description of the event.\",\"detailsUrl\":\"https://itm.example.com/details/1\",\"domainName\":\"EXAMPLE\",\"endpointId\":\"E035BBC2-1D72-4F25-9408-2BD807FB7B13\",\"endpointName\":\"WS-0001\",\"eventPlaybackUrl\":\"https://itm.example.com/playback/1\",\"id\":\"7340EB6D-A8BB-4F25-9408-2BD807FB7B13\",\"loginName\":\"Administrator\",\"observedAt\":\"2125-03-01T12:00:00Z\",\"os\":\"Windows\",\"playbackUrl\":\"https://itm.example.com/ObserveIT/SlideViewer.aspx?SessionID=1A8B5249-EDAC-A8BB-4F25-9408-2BD807FB7B13\",\"processExecutable\":\"shellexexperiencehost\",\"remoteAddress\":\"175.16.199.0\",\"remoteHostName\":\"WS-0001\",\"reportId\":\"alert_v0\",\"risingValue\":\"2125-03-01T12:00:00Z\",\"ruleCategoryName\":\"Security\",\"ruleDesc\":\"Description of the security rule.\",\"ruleName\":\"Invalid User Attempt\",\"secondaryDomainName\":\"n/a\",\"secondaryLoginName\":\"n/a\",\"sessionId\":\"1A8B52A9-EDAC-448E-9871-79DB21D53C28\",\"sessionUrl\":\"https://itm.example.com/session/1\",\"severity\":\"High\",\"timezoneOffset\":\"0\",\"userActivityEventId\":9876543210,\"userActivityObservedAt\":\"2125-03-01T12:00:00Z\",\"windowTitle\":\"Start\"}",
         "type": [
             "info"
         ]
-    },
-    "file": {
-        "name": "confidential.docx"
     },
     "host": {
         "ip": [
             "175.16.199.0"
         ],
-        "name": "Dake-WinX",
+        "name": "WS-0001",
         "os": {
             "type": "windows"
         }
@@ -124,7 +122,7 @@ An example event for `report` looks as following:
     },
     "proofpoint_itm": {
         "report": {
-            "_time": "2025-02-25T16:08:11.000Z",
+            "_time": "2125-03-01T12:00:00.000Z",
             "accessed": {
                 "site_name": "c-awfi.top",
                 "url": "http://c-awfi.top/"
@@ -132,46 +130,40 @@ An example event for `report` looks as following:
             "application_name": "Windows Shell Experience Host",
             "collector": {
                 "id": "C2C1C429-C002-4FB8-99F4-7F1005ED9889",
-                "url": "https://code1.preview.observeit.net/"
+                "url": "https://itm.example.com/"
             },
             "command": {
                 "params": "--example --params",
                 "value": "example_command"
             },
-            "created_at": "2025-02-25T16:08:11.000Z",
-            "database_name": "example_database",
+            "created_at": "2125-03-01T12:00:00.000Z",
             "details": {
                 "name": "Detailed description of the event.",
-                "url": "https://details.example.com/event/abcde"
+                "url": "https://itm.example.com/details/1"
             },
-            "domain_name": "code1.observeit.net",
+            "domain_name": "EXAMPLE",
             "endpoint": {
                 "id": "E035BBC2-1D72-4F25-9408-2BD807FB7B13",
-                "name": "Example Endpoint"
+                "name": "WS-0001"
             },
-            "event_playback_url": "https://playback.example.com/event/abcde",
-            "friendly_name": "Invalid User Asstempt",
-            "host": "host.example.com",
+            "event_playback_url": "https://itm.example.com/playback/1",
+            "friendly_name": "Invalid User Attempt",
             "id": "7340EB6D-A8BB-4F25-9408-2BD807FB7B13",
             "login_name": "Administrator",
-            "observed_at": "2025-02-25T16:08:11.000Z",
-            "operation_kind": "Read",
-            "origin": {
-                "file_name": "confidential.docx",
-                "site_name": "Internal SharePoint"
-            },
+            "observed_at": "2125-03-01T12:00:00.000Z",
             "os": "Windows",
-            "playback_url": "https://code1.preview.observeit.net/ObserveIT/SlideViewer.aspx?SessionID=1A8B5249-EDAC-A8BB-4F25-9408-2BD807FB7B13",
+            "playback_url": "https://itm.example.com/ObserveIT/SlideViewer.aspx?SessionID=1A8B5249-EDAC-A8BB-4F25-9408-2BD807FB7B13",
             "process_executable": "shellexexperiencehost",
             "remote": {
                 "address": "175.16.199.0",
-                "host_name": "Dake-WinX"
+                "host_name": "WS-0001"
             },
-            "rising_value": "2025-03-01T12:00:00.000Z",
+            "report_id": "alert_v0",
+            "rising_value": "2125-03-01T12:00:00.000Z",
             "rule": {
                 "category_name": "Security",
                 "desc": "Description of the security rule.",
-                "name": "Invalid User Asstempt"
+                "name": "Invalid User Attempt"
             },
             "secondary": {
                 "domain_name": "n/a",
@@ -179,45 +171,36 @@ An example event for `report` looks as following:
             },
             "session": {
                 "id": "1A8B52A9-EDAC-448E-9871-79DB21D53C28",
-                "url": "https://session.example.com/abc123"
+                "url": "https://itm.example.com/session/1"
             },
             "severity": "High",
-            "sql": {
-                "command": "SELECT * FROM users;",
-                "user_name": "db_user"
-            },
-            "target": {
-                "file_name": "confidential_copy.docx",
-                "site_name": "External Drive"
-            },
             "timezone_offset": 0,
             "user_activity": {
                 "event_id": "9876543210",
-                "observed_at": "2025-02-25T16:08:11.000Z"
+                "observed_at": "2125-03-01T12:00:00.000Z"
             },
             "window_title": "Start"
         }
     },
     "related": {
         "hosts": [
-            "Dake-WinX"
+            "WS-0001"
         ],
         "ip": [
             "175.16.199.0"
         ],
         "user": [
             "Administrator",
-            "n/a",
-            "db_user"
+            "n/a"
         ]
     },
     "rule": {
         "category": "Security",
         "description": "Description of the security rule.",
-        "name": "Invalid User Asstempt"
+        "name": "Invalid User Attempt"
     },
     "source": {
-        "domain": "code1.observeit.net"
+        "domain": "EXAMPLE"
     },
     "tags": [
         "preserve_original_event",

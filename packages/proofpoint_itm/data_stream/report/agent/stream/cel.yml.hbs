@@ -34,9 +34,12 @@ program: |-
   (
     // Each configured report is collected in turn. cursor.since holds the
     // greatest risingValue seen for each report and is the inclusive lower bound
-    // of its next query. cursor.run holds the pass in progress: the reports still
-    // to collect, the page offset within the current report and the greatest
-    // risingValue seen so far in that report.
+    // of its next query. cursor.seen holds hashes of the events at that
+    // risingValue that were already published, so they are not published again
+    // when the next query returns them. cursor.run holds the pass in progress:
+    // the reports still to collect, the page offset within the current report,
+    // and the greatest risingValue seen so far in that report with the hashes of
+    // its events.
     (size(state.?cursor.run.queue.orValue([])) != 0) ?
       state
     :
@@ -51,6 +54,7 @@ program: |-
                 )
               )
             ),
+            ?"seen": state.?cursor.seen,
             "run": {
               "queue": state.report_ids,
               "offset": 0,
@@ -62,9 +66,15 @@ program: |-
     state.cursor.run.queue[0].as(id,
       {
         "id": id,
+        "path": state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports/" + id + "/data",
         "since": timestamp(state.cursor.since[id]),
+        "seen": state.?cursor.seen[?id].orValue([]),
         "max": timestamp(state.cursor.run.?max.orValue(state.cursor.since[id])),
+        "max_seen": state.cursor.run.?seen.orValue(state.?cursor.seen[?id].orValue([])),
         "offset": int(state.cursor.run.offset),
+        // The documented maximum page size is 1000. Policies created before
+        // 1.4.0 may still have the old default of 10000.
+        "limit": [int(state.batch_size), 1000].min(),
         "next": (size(state.cursor.run.queue) > 1) ?
           optional.of(
             {
@@ -76,27 +86,91 @@ program: |-
           optional.none(),
       }
     ).as(page,
-      state.with(
+      try(
         request(
           "GET",
-          state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports/" + page.id + "/data?" + {
+          page.path + "?" + {
             "rql": [
-              "and(ge(risingValue,epoch:" + string(int(page.since) * 1000 + page.since.getMilliseconds()) + ")," + "limit(" + string(int(state.batch_size)) + "," + string(page.offset) + "))",
+              "and(ge(risingValue,epoch:" + string(int(page.since) * 1000 + page.since.getMilliseconds()) + ")," + "limit(" + string(page.limit) + "," + string(page.offset) + "))",
             ],
           }.format_query()
-        ).do_request().as(resp,
-          (resp.StatusCode == 200) ?
-            resp.Body.decode_json().?data.orValue([]).as(data,
-              ([page.max] + data.map(e, has(e.risingValue), timestamp(e.risingValue))).max().as(max,
-                (size(data) == int(state.batch_size)) ?
+        ).do_request(),
+        "error"
+      ).as(resp,
+        has(resp.error) ?
+          {
+            "ok": false,
+            "error": {
+              "message": "GET " + page.path + ": " + string(resp.error),
+            },
+          }
+        : (resp.StatusCode != 200) ?
+          {
+            "ok": false,
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": string(resp.Status),
+              "message": "GET " + page.path + ": " + (
+                (size(resp.Body) != 0) ?
+                  string(resp.Body)
+                :
+                  string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+              ),
+            },
+          }
+        :
+          try(resp.Body.decode_json(), "error").as(body,
+            has(body.error) ?
+              {
+                "ok": false,
+                "error": {
+                  "message": "GET " + page.path + ": " + string(body.error),
+                },
+              }
+            :
+              {
+                "ok": true,
+                "data": body.?data.orValue([]),
+              }
+          )
+      ).as(result,
+        state.with(
+          !result.ok ?
+            // Report the error and move on to the next report. The report's
+            // cursor is unchanged, so it is retried on the next interval.
+            {
+              "events": [{"error": result.error}],
+              "cursor": {
+                "since": state.cursor.since,
+                ?"seen": state.?cursor.seen,
+                ?"run": page.next,
+              },
+              "want_more": page.next.hasValue(),
+            }
+          :
+            ([page.max] + result.data.map(e, has(e.risingValue), timestamp(e.risingValue))).max().as(max,
+              {
+                "events": result.data.filter(e, !(e.encode_json().sha256().hex() in page.seen)).as(events,
+                  (size(events) != 0) ?
+                    events.map(e, {"message": e.with({"reportId": page.id}).encode_json()})
+                  :
+                    [{"message": "retry"}]
+                ),
+                "max_seen": ((max == page.max) ? page.max_seen : []) + result.data.map(e,
+                  has(e.risingValue) && timestamp(e.risingValue) == max && !(e.encode_json().sha256().hex() in page.max_seen),
+                  e.encode_json().sha256().hex()
+                ),
+              }.as(out,
+                (size(result.data) == page.limit) ?
                   {
-                    "events": data.map(e, {"message": e.with({"reportId": page.id}).encode_json()}),
+                    "events": out.events,
                     "cursor": state.cursor.with(
                       {
                         "run": state.cursor.run.with(
                           {
-                            "offset": page.offset + size(data),
+                            "offset": page.offset + size(result.data),
                             "max": string(max),
+                            "seen": out.max_seen,
                           }
                         ),
                       }
@@ -105,40 +179,16 @@ program: |-
                   }
                 :
                   {
-                    "events": (size(data) != 0) ?
-                      data.map(e, {"message": e.with({"reportId": page.id}).encode_json()})
-                    :
-                      [{"message": "retry"}],
+                    "events": out.events,
                     "cursor": {
                       "since": state.cursor.since.with({page.id: string(max)}),
+                      "seen": state.?cursor.seen.orValue({}).with({page.id: out.max_seen}),
                       ?"run": page.next,
                     },
                     "want_more": page.next.hasValue(),
                   }
               )
             )
-          :
-            {
-              "events": [
-                {
-                  "error": {
-                    "code": string(resp.StatusCode),
-                    "id": string(resp.Status),
-                    "message": "GET " + state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports/" + page.id + "/data: " + (
-                      (size(resp.Body) != 0) ?
-                        string(resp.Body)
-                      :
-                        string(resp.Status) + " (" + string(resp.StatusCode) + ")"
-                    ),
-                  },
-                },
-              ],
-              "cursor": {
-                "since": state.cursor.since,
-                ?"run": page.next,
-              },
-              "want_more": page.next.hasValue(),
-            }
         )
       )
     )
