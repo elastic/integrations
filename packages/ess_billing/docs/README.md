@@ -64,7 +64,7 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 * **Automatic backfill:** Upgrading creates `metrics-ess_billing.cost_and_usage-*` and collects historical billing data from the Elastic Cloud Billing API for your configured lookbehind period (`365d` by default).
 * **Existing indices:** Old `metrics-ess_billing.billing-*` indices are not deleted automatically. Update custom saved searches, dashboards, alerts, transforms, and exports to read from `metrics-ess_billing.cost_and_usage-*` and the new fields below, then delete `metrics-ess_billing.billing-*` when no longer needed.
 * **Marketplace organizations:** Set **Purchase channel** in the integration policy when upgrading. Rows collected before changing this setting carry the `direct` default (`InvoiceIssuerName: "Elastic"`).
-* **Chargeback integration:** Upgrade the Chargeback integration alongside `ess_billing` `2.0.0` so its transforms query `metrics-ess_billing.cost_and_usage-*`.
+* **Chargeback integration:** Not affected by this upgrade; it collects billing data itself. Support for the `cost_and_usage` data stream follows in a later Chargeback release (elastic/integrations#22795).
 
 | 1.x field | 2.0 field(s) | Notes |
 | --- | --- | --- |
