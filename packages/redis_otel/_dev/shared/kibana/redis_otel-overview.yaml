@@ -443,7 +443,7 @@ dashboards:
       query:
       - FROM metrics-redisreceiver.otel-*
       - WHERE data_stream.dataset == "redisreceiver.otel"
-      - WHERE redis.db.keys IS NOT NULL
+      - WHERE redis.db.keys IS NOT NULL OR redis.db.avg_ttl IS NOT NULL
       - STATS keys = MAX(redis.db.keys), expires = MAX(redis.db.expires), avg_ttl = AVG(redis.db.avg_ttl) BY db = attributes.db
       - SORT keys DESC
       - LIMIT 16
