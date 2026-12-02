@@ -32,7 +32,8 @@ Fleet does not currently install this pipeline for the data stream that an
 input package writes to, so events are indexed without this parsing (see
 [#21107](https://github.com/elastic/integrations/issues/21107)). To apply it,
 add its processors to the `logs-<dataset>@custom` ingest pipeline of your
-dataset, which the data stream's default pipeline calls.
+dataset, which the data stream's default pipeline calls. Change the processor
+that sets `event.dataset` to your dataset, because it sets `unifiedlogs.log`.
 
 The pipeline performs the following:
 
