@@ -529,3 +529,131 @@ rules:
               }
             }
           `}}
+
+  # Discovery-stall regression suite for test-discovery-stall-config.yml (permanently 403 project must not starve subsequent healthy project)
+  - path: /stall/api/v1/serverless/projects/elasticsearch
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "items": [
+                {
+                  "id": "proj-stall-a",
+                  "name": "Forbidden Project",
+                  "endpoints": {
+                    "elasticsearch": "http://svc-attribution_mock:8080/es-stall-a"
+                  }
+                },
+                {
+                  "id": "proj-stall-b",
+                  "name": "Healthy Project",
+                  "endpoints": {
+                    "elasticsearch": "http://svc-attribution_mock:8080/es-stall-b"
+                  }
+                }
+              ],
+              "next_page": ""
+            }
+          `}}
+  - path: /stall/api/v1/serverless/projects/observability
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"items":[],"next_page":""}'
+  - path: /stall/api/v1/serverless/projects/security
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"items":[],"next_page":""}'
+  - path: /stall/api/v1/serverless/projects/vectordb
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"items":[],"next_page":""}'
+  - path: /es-stall-a/_cat/indices/*,.ds-*
+    methods: ['GET']
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '{"error":{"type":"security_exception","reason":"action [indices:monitor/stats] is unauthorized"},"status":403}'
+  - path: /es-stall-b/_cat/indices/*,.ds-*
+    methods: ['GET']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: '[{"index":".ds-logs-ok-default-2026.11.27-000001","docs.count":"10"}]'
+  - path: /es-stall-b/logs-ok-default/_field_caps
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "fields": {
+                "organization.id": {
+                  "keyword": { "type": "keyword", "searchable": true, "aggregatable": true }
+                }
+              }
+            }
+          `}}
+  - path: /es-stall-b/logs-ok-default/_search
+    methods: ['POST']
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 10, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "tenant-healthy" }, "doc_count": 10 }
+                  ]
+                }
+              }
+            }
+          `}}
