@@ -34,7 +34,17 @@ This integration collects a single data stream:
 
 ## How do I deploy this integration?
 
-This integration is deployed using the Elastic Agent. See the general [Observability getting started guide](https://www.elastic.co/guide/en/observability/current/observability-get-started.html) for an end-to-end overview of installing the Agent and adding integrations.
+This integration supports both Elastic Managed and Agent-based installations.
+
+### Elastic Managed enabled integration
+
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
+
+### Agent-based installation
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md). You can install only one Elastic Agent per host.
 
 ### Onboard and configure
 
@@ -42,7 +52,7 @@ This integration is deployed using the Elastic Agent. See the general [Observabi
 2. Click **Add Speculus Threat Intelligence**.
 3. Configure the following settings:
    - **Speculus TAXII Base URL**: Default `https://feed.speculus.co`. Change only if Speculus provides a different host.
-   - **Collection ID**: Default is the `speculus-ioc-feed` collection. Change only if Speculus provides a different collection.
+   - **Collection ID**: The UUID of the Speculus TAXII collection to poll. Defaults to `f3a1c2d4-5b6e-4a7f-8c9d-0e1f2a3b4c5d`, the `speculus-ioc-feed` collection. Change only if Speculus provides a different collection.
    - **API Key**: Your Speculus API key, sent as a Bearer token. Stored as a policy secret and masked in the UI.
    - **Interval**: Time between polling cycles (default `15m`, matching the Speculus feed refresh cadence).
    - **Initial Interval**: How far back to look on first start (default `720h`, i.e. 30 days).
@@ -50,7 +60,7 @@ This integration is deployed using the Elastic Agent. See the general [Observabi
    - **Limit**: Max STIX objects per TAXII request (default `1000`). The agent paginates using the TAXII `next` cursor.
    - **Proxy URL** (optional): If you need to connect through a proxy.
    - **SSL Configuration** (optional): Custom SSL settings if needed.
-4. Both Fleet-managed and agentless deployment modes are supported.
+4. Both Elastic Managed and Agent-based deployment modes are supported.
 5. Click **Save and continue** to deploy the integration.
 
 ### Validation
@@ -93,7 +103,6 @@ The CEL input paginates the collection using the TAXII `next` cursor with the co
 | Field | Description | Type |
 |---|---|---|
 | @timestamp | Event timestamp. | date |
-| _conf.ioc_expiration_duration |  | keyword |
 | cloud.image.id | Image ID for the cloud instance. | keyword |
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
@@ -104,6 +113,7 @@ The CEL input paginates the collection using the TAXII `next` cursor with the co
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |
 | input.type | Input type | keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or the in latest destination index. | constant_keyword |
 | related.ip | All of the IPs seen on your event. | ip |
 | threat.feed.name | The name of the threat feed in UI friendly format. | constant_keyword |
 | threat.feed.reference | Reference information for the threat feed in a UI friendly format. | keyword |
@@ -117,6 +127,8 @@ The CEL input paginates the collection using the TAXII `next` cursor with the co
 | threat.indicator.geo.country_iso_code | Country ISO code. | keyword |
 | threat.indicator.geo.country_name | Country name. | keyword |
 | threat.indicator.geo.location | Longitude and latitude. | geo_point |
+| threat.indicator.geo.location.coordinates | Coordinates of the geo_point as [lon, lat]. | object |
+| threat.indicator.geo.location.type | GeoJSON type of the geo_point (always "Point"). | keyword |
 | threat.indicator.ip | Identifies a threat indicator as an IP address (irrespective of direction). | ip |
 | threat.indicator.last_seen | The date and time when intelligence source last reported sighting this indicator. | date |
 | threat.indicator.marking.tlp | Traffic Light Protocol sharing markings. | keyword |
@@ -181,26 +193,26 @@ An example event for `indicator` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-06-26T01:41:05.160Z",
+    "@timestamp": "2026-02-17T12:00:00.000Z",
     "agent": {
-        "ephemeral_id": "43af6da1-b18c-4817-8688-f525c200d434",
-        "id": "8257fe94-2ac6-48cf-bd18-2ded67e2c463",
-        "name": "elastic-agent-58386",
+        "ephemeral_id": "c37bcc4d-d0a4-4133-b07b-e9984aecc368",
+        "id": "f35346d5-5798-4b14-b15a-bcbdec94d9f3",
+        "name": "elastic-agent-19522",
         "type": "filebeat",
-        "version": "8.18.0"
+        "version": "9.4.2"
     },
     "data_stream": {
         "dataset": "ti_speculus_taxii.indicator",
-        "namespace": "default",
+        "namespace": "53796",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "8257fe94-2ac6-48cf-bd18-2ded67e2c463",
+        "id": "f35346d5-5798-4b14-b15a-bcbdec94d9f3",
         "snapshot": false,
-        "version": "8.18.0"
+        "version": "9.4.2"
     },
     "event": {
         "agent_id_status": "verified",
@@ -208,10 +220,11 @@ An example event for `indicator` looks as following:
             "threat"
         ],
         "dataset": "ti_speculus_taxii.indicator",
-        "id": "indicator--00000062-24ff-5d95-af62-99932efee6c4",
-        "ingested": "2026-06-26T01:45:00Z",
+        "id": "indicator--11111111-1111-1111-1111-111111111101",
+        "ingested": "2026-12-02T00:32:04Z",
         "kind": "enrichment",
-        "original": "{\"type\":\"indicator\",\"spec_version\":\"2.1\",\"id\":\"indicator--00000062-24ff-5d95-af62-99932efee6c4\",\"created_by_ref\":\"identity--1444bd44-5335-5f48-b93b-99429c4c9ff2\",\"created\":\"2026-06-26T01:41:05.160Z\",\"modified\":\"2026-06-26T01:41:05.160Z\",\"name\":\"Speculus: residential proxy - 203.0.113.50\",\"description\":\"This IP is a Botting Tools residential proxy node in Hanau, Germany.\",\"indicator_types\":[\"anomalous-activity\"],\"pattern\":\"[ipv4-addr:value = '203.0.113.50']\",\"pattern_type\":\"stix\",\"valid_from\":\"2026-06-26T01:41:05.160Z\",\"object_marking_refs\":[\"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9\"],\"x_speculus_risk\":\"low\",\"x_speculus_is_datacenter\":true,\"x_speculus_vpn_proxy\":true,\"x_speculus_identity\":{\"ip\":\"203.0.113.50\",\"isp\":\"F.N.S. HOLDINGS LIMITED\",\"org\":\"VPN Consumer Frankfurt, Germany\",\"asn\":206092},\"x_speculus_location\":{\"city\":\"Hanau\",\"country\":\"Germany\",\"country_code\":\"DE\",\"lat\":50.1342,\"lon\":8.91418}}",
+        "module": "ti_speculus_taxii",
+        "original": "{\"created\":\"2026-02-17T12:00:00.000Z\",\"created_by_ref\":\"identity--1444bd44-5335-5f48-b93b-99429c4c9ff2\",\"description\":\"This IP is a residential proxy node in Berlin, Germany.\",\"id\":\"indicator--11111111-1111-1111-1111-111111111101\",\"indicator_types\":[\"anomalous-activity\"],\"labels\":[\"speculus:risk:low\",\"speculus:proxy:residential\"],\"modified\":\"2026-02-17T12:00:00.000Z\",\"modified_at\":\"2026-02-17T12:00:00.000Z\",\"name\":\"Speculus: residential proxy - 203.0.113.10\",\"object_marking_refs\":[\"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9\"],\"pattern\":\"[ipv4-addr:value = '203.0.113.10']\",\"pattern_type\":\"stix\",\"spec_version\":\"2.1\",\"type\":\"indicator\",\"valid_from\":\"2026-02-17T12:00:00.000Z\",\"x_speculus_identity\":{\"asn\":64500,\"ip\":\"203.0.113.10\",\"isp\":\"Test ISP GmbH\",\"org\":\"Test Org\"},\"x_speculus_location\":{\"city\":\"Berlin\",\"country\":\"Germany\",\"country_code\":\"DE\",\"lat\":52.52,\"lon\":13.405},\"x_speculus_residential_proxy\":{\"days_seen\":27,\"first_seen\":\"2025-09-17T06:00:00Z\",\"last_seen\":\"2026-02-16T21:00:00Z\",\"provider\":\"Test Proxy Co\",\"type\":\"residential\"},\"x_speculus_risk\":\"low\"}",
         "type": [
             "indicator"
         ]
@@ -219,9 +232,12 @@ An example event for `indicator` looks as following:
     "input": {
         "type": "cel"
     },
+    "labels": {
+        "is_ioc_transform_source": "true"
+    },
     "related": {
         "ip": [
-            "203.0.113.50"
+            "203.0.113.10"
         ]
     },
     "tags": [
@@ -229,9 +245,7 @@ An example event for `indicator` looks as following:
         "forwarded",
         "ti_speculus_taxii-indicator",
         "speculus:risk:low",
-        "speculus:proxy:residential",
-        "speculus:datacenter",
-        "speculus:vpn-or-proxy"
+        "speculus:proxy:residential"
     ],
     "threat": {
         "feed": {
@@ -240,55 +254,67 @@ An example event for `indicator` looks as following:
         },
         "indicator": {
             "as": {
-                "number": 206092,
+                "number": 64500,
                 "organization": {
-                    "name": "VPN Consumer Frankfurt, Germany"
+                    "name": "Test Org"
                 }
             },
             "confidence": "Low",
-            "description": "This IP is a Botting Tools residential proxy node in Hanau, Germany.",
-            "first_seen": "2026-06-26T01:41:05.160Z",
+            "description": "This IP is a residential proxy node in Berlin, Germany.",
+            "first_seen": "2026-02-17T12:00:00.000Z",
             "geo": {
-                "city_name": "Hanau",
+                "city_name": "Berlin",
                 "country_iso_code": "DE",
                 "country_name": "Germany",
                 "location": {
-                    "lat": 50.1342,
-                    "lon": 8.91418
+                    "coordinates": [
+                        13.404999962076545,
+                        52.51999998930842
+                    ],
+                    "type": "Point"
                 }
             },
-            "ip": [
-                "203.0.113.50"
-            ],
-            "last_seen": "2026-06-26T01:41:05.160Z",
+            "ip": "203.0.113.10",
+            "last_seen": "2026-02-17T12:00:00.000Z",
             "marking": {
                 "tlp": "WHITE"
             },
-            "modified_at": "2026-06-26T01:41:05.160Z",
-            "name": "Speculus: residential proxy - 203.0.113.50",
+            "modified_at": "2026-02-17T12:00:00.000Z",
+            "name": "Speculus: residential proxy - 203.0.113.10",
             "provider": "Speculus",
             "type": "ipv4-addr"
         }
     },
     "ti_speculus_taxii": {
         "stix": {
-            "created": "2026-06-26T01:41:05.160Z",
+            "created": "2026-02-17T12:00:00.000Z",
             "created_by_ref": "identity--1444bd44-5335-5f48-b93b-99429c4c9ff2",
-            "id": "indicator--00000062-24ff-5d95-af62-99932efee6c4",
-            "indicator_types": [
-                "anomalous-activity"
-            ],
-            "ioc_expiration_date": "2026-09-24T01:41:05.160Z",
+            "id": "indicator--11111111-1111-1111-1111-111111111101",
+            "indicator_types": "anomalous-activity",
+            "ioc_expiration_date": "2026-05-18T12:00:00.000Z",
             "ioc_expiration_duration": "90d",
             "ioc_expiration_reason": "Expiration set by Elastic from the integration's parameter `IOC Expiration Duration`",
-            "modified": "2026-06-26T01:41:05.160Z",
-            "object_marking_refs": [
-                "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
-            ],
-            "pattern": "[ipv4-addr:value = '203.0.113.50']",
+            "modified": "2026-02-17T12:00:00.000Z",
+            "modified_at": "2026-02-17T12:00:00.000Z",
+            "object_marking_refs": "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
+            "pattern": "[ipv4-addr:value = '203.0.113.10']",
             "pattern_type": "stix",
             "spec_version": "2.1",
-            "valid_from": "2026-06-26T01:41:05.160Z"
+            "type": "indicator",
+            "valid_from": "2026-02-17T12:00:00.000Z",
+            "x_speculus_identity": {
+                "ip": "203.0.113.10",
+                "isp": "Test ISP GmbH",
+                "org": "Test Org"
+            },
+            "x_speculus_residential_proxy": {
+                "days_seen": 27,
+                "first_seen": "2025-09-17T06:00:00.000Z",
+                "last_seen": "2026-02-16T21:00:00.000Z",
+                "provider": "Test Proxy Co",
+                "type": "residential"
+            },
+            "x_speculus_risk": "low"
         }
     }
 }
@@ -333,13 +359,34 @@ STIX `confidence` (0-100, the Speculus risk score) is mapped to ECS `threat.indi
 | 50-100 | High |
 | absent | Low |
 
-### IOC expiration
+### IOC expiration and the latest destination index
 
-By default, indicators expire 90 days after their last seen timestamp. The behavior is controlled by **IOC Expiration Duration**:
+Every polling cycle re-ingests the indicators the feed still reports, so the `logs-ti_speculus_taxii.indicator-*` data stream holds repeated copies of the same indicator and keeps expired ones until its backing indices are deleted.
+
+An [Elastic Transform](https://www.elastic.co/docs/explore-analyze/transforms) keeps the active, deduplicated view. It writes to the destination index `logs-ti_speculus_taxii_latest.indicator-1`, which has the alias `logs-ti_speculus_taxii_latest.indicator`, and retains one current entry per indicator, keyed on `ti_speculus_taxii.stix.id`. The transform's retention policy drops each indicator once `ti_speculus_taxii.stix.ioc_expiration_date` has passed.
+
+**When querying for active indicators or setting up indicator match rules, use the `logs-ti_speculus_taxii_latest.indicator` alias**, not the source data stream. Querying the source data stream produces false positives from expired and superseded copies of indicators. Documents in the source data stream are labelled `labels.is_ioc_transform_source: "true"`, which is how Elastic's built-in Threat Intel Indicator Match rules exclude them; documents in the destination are labelled `"false"`.
+
+The expiration date is set as follows, and the rule that applied is recorded in `ti_speculus_taxii.stix.ioc_expiration_reason`:
 
 - If `valid_until` is present in the STIX object, it is used as the expiration date.
-- Otherwise the expiration is calculated as `modified + ioc_expiration_duration`.
-- The reason is recorded in `ti_speculus_taxii.stix.ioc_expiration_reason`.
+- Otherwise, if the object is `revoked`, it expires immediately at its `modified` timestamp.
+- Otherwise the expiration is calculated as `modified + ioc_expiration_duration`, which defaults to 90 days (**IOC Expiration Duration**).
+
+### Data retention
+
+The source data stream is a staging area for the transform, so the package bounds its growth. Retention is defined twice, because each deployment type uses a different mechanism:
+
+| Data stream | Self-managed and Elastic Cloud Hosted (ILM policy) | Serverless (data stream lifecycle) |
+|---|---|---|
+| `logs-ti_speculus_taxii.indicator-*` | `logs-ti_speculus_taxii.indicator-default_policy`: roll over after 1d, delete 5d after rollover | delete 5d after rollover |
+
+On self-managed and Elastic Cloud Hosted deployments the ILM policy applies and the data stream lifecycle shipped with the package is not used. ILM counts the delete age from the rollover of a backing index, so a document can remain for up to the rollover age plus the delete age. On Serverless, ILM is not available and the [data stream lifecycle](https://www.elastic.co/docs/manage-data/lifecycle/data-stream#data-streams-lifecycle-how-it-works) applies instead; it also works per backing index, so a document stays for the retention plus up to one rollover interval. The transform's destination indices are not affected by either — they are governed by the transform's own retention policy described above.
+
+To keep source data for a different period:
+
+- Self-managed and Elastic Cloud Hosted: edit the ILM policy in Kibana under **Stack Management → Index Lifecycle Policies**, or with `PUT _ilm/policy/logs-ti_speculus_taxii.indicator-default_policy`. A package upgrade reinstalls the package's ILM policies, so check your change after upgrading. Alternatively set `index.lifecycle.name` in the `logs-ti_speculus_taxii.indicator@custom` [component template](https://www.elastic.co/docs/reference/fleet/data-streams), which Fleet preserves across upgrades. Either applies from the next rollover.
+- Serverless: set the retention on the data stream, for example `PUT _data_stream/logs-ti_speculus_taxii.indicator-default/_lifecycle` with the body `{"data_retention": "30d"}`. Replace `default` with your namespace.
 
 ### External references
 
