@@ -249,9 +249,13 @@ When several teams share one deployment, assign each team a unique Fleet **names
 
 Tracks dedicated ML node, Inference API, EIS, and Agent Builder billing SKUs (`chargeback_lookup.billing_cluster_cost`) alongside trained ML model and Inference API endpoint compute activity (`chargeback_lookup.cluster_ai_model_contribution`).
 
+![AI and Machine Learning](../img/chargeback-ai-ml.png)
+
 ### [Chargeback] Synthetics
 
 Tracks Elastic Synthetics SKU billing (`chargeback_lookup.billing_cluster_cost`) alongside per-monitor check volume, up/down availability, observer locations, average duration (`chargeback_lookup.cluster_synthetics_monitor_contribution`), and `synthetics-*` data stream footprint (`chargeback_lookup.cluster_datastream_contribution`).
+
+![Synthetics](../img/chargeback-synthetics.png)
 
 ### [Chargeback] Tenant & Service Attribution
 
