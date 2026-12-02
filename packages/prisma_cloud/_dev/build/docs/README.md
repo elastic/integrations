@@ -113,6 +113,8 @@ For more information, refer to [Elastic Managed integrations](https://www.elasti
 
 This is the `Alert` dataset.
 
+Each alert includes the compliance metadata (standards, requirements and sections) of its policy, in the source fields `policy.complianceMetadata` and `riskDetail.policyScores[].complianceMetadata`. The same compliance metadata is repeated on every alert for a policy, and for policies that map to many compliance standards it can make up most of an alert's size. If you don't use it, disable the **Include Compliance Metadata** advanced setting. The agent then removes it before sending events, which keeps it out of the `prisma_cloud.alert.policy.compliance_metadata` and `prisma_cloud.alert.risk_detail.policy_scores.compliance_metadata` fields and reduces the size of events sent to the output (for example, Logstash).
+
 #### Example
 
 {{event "alert"}}
