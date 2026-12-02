@@ -1027,35 +1027,12 @@ An example event for `file_feed` looks as following:
 | gti.file_feed.attributes.gti_assessment.verdict.value | The assessed threat verdict (benign, undetected, suspicious, malicious, or unknown). | keyword |
 | gti.file_feed.attributes.html_info.hrefs | The hrefs of the HTML content. | keyword |
 | gti.file_feed.attributes.html_info.html_meta | An object containing the html meta of the HTML content. | flattened |
-| gti.file_feed.attributes.html_info.iframes.attributes.allowfullscreen | The allowfullscreen of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.allowtransparency | The allowtransparency of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.class | The class of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.frameborder | The frameborder of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.height | The height of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.id | The id of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.scrolling | The scrolling of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.src | The src of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.style | The style of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.textalign | The textalign of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.width | The width of the iframe. | keyword |
-| gti.file_feed.attributes.html_info.iframes.attributes.youtube_src_id | The youtube src id of the iframe. | keyword |
+| gti.file_feed.attributes.html_info.iframes.attributes | An object containing the attributes of the iframes. | flattened |
 | gti.file_feed.attributes.html_info.iframes.sha256 | The SHA-256 hash of the iframes. | keyword |
 | gti.file_feed.attributes.html_info.scripts.attributes | An object containing the attributes of the scripts. | flattened |
 | gti.file_feed.attributes.html_info.scripts.sha256 | The SHA-256 hash of the scripts. | keyword |
 | gti.file_feed.attributes.html_info.title | The title of the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.amazon_associates.url | The URL of the Amazon Associates tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.amazon_cloudfront.id | The id of the Amazon Cloudfront tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.amazon_cloudfront.url | The URL of the Amazon Cloudfront tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.facebook_connect.id | The id of the Facebook Connect tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.facebook_connect.url | The URL of the Facebook Connect tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.google_ad_sense.id | The id of the Google AdSense tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.google_ad_sense.url | The URL of the Google AdSense tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.google_analytics.id | The id of the Google Analytics tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.google_analytics.url | The URL of the Google Analytics tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.google_tag_manager.id | The id of the Google Tag Manager tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.google_tag_manager.url | The URL of the Google Tag Manager tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.yandex.id | The id of the Yandex tracker found in the HTML content. | keyword |
-| gti.file_feed.attributes.html_info.trackers.yandex.url | The URL of the Yandex tracker found in the HTML content. | keyword |
+| gti.file_feed.attributes.html_info.trackers | An object mapping each tracker detected in the HTML content to the identifiers and URLs found for it. | flattened |
 | gti.file_feed.attributes.jar_info.filenames | The filenames of the JAR archive. | keyword |
 | gti.file_feed.attributes.jar_info.files_by_type | An object containing the number of files of each type in the JAR archive. | flattened |
 | gti.file_feed.attributes.jar_info.manifest | The manifest of the JAR archive. | keyword |
