@@ -2192,7 +2192,7 @@ processors:
         as keyword or flattened. A value that parses as a number becomes a
         long, or a double if it is fractional or too large; other values are
         left unchanged. A path applies to every element of any list along it,
-        and a final "*" covers every key of a map.
+        including a list at its end, and a final "*" covers every key of a map.
       lang: painless
       params:
         fields:
@@ -2221,24 +2221,35 @@ processors:
           - o365audit.SensitivityLabelEventData.LabelEventType
           - o365audit.SharePointMetaData.FileSize
           - o365audit.TotalCpuHours
+          - o365audit.TotalRows
           - o365audit.TotalSCUHours
       source: |-
-        // Convert obj[key] in place if it is a numeric string.
-        void convert(def obj, def key) {
-          def v = obj[key];
+        // Return v as a number if it is a numeric string, otherwise unchanged.
+        def toNumber(def v) {
           if (!(v instanceof String)) {
-            return;
+            return v;
           }
           BigDecimal d;
           try {
             d = new BigDecimal(v.trim());
           } catch (NumberFormatException e) {
-            return;
+            return v;
           }
           try {
-            obj[key] = d.longValueExact();
+            return d.longValueExact();
           } catch (ArithmeticException e) {
-            obj[key] = d.doubleValue();
+            return d.doubleValue();
+          }
+        }
+        // Convert obj[key] in place if it is a numeric string or a list of them.
+        void convert(def obj, def key) {
+          def v = obj[key];
+          if (v instanceof List) {
+            for (int i = 0; i < v.size(); i++) {
+              v[i] = toNumber(v[i]);
+            }
+          } else {
+            obj[key] = toNumber(v);
           }
         }
         // Convert every value reachable from root through the dotted path.
