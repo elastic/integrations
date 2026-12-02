@@ -1,0 +1,238 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a successful passkey or FIDO2 authentication step in a Microsoft Entra ID sign-in using an Authenticator Attestation GUID (AAGUID) not previously seen in the tenant. A tenant-new AAGUID is an authenticator model the organization has not used before, which can be a newly adopted authenticator or an attacker-registered shadow passkey from tooling such as ROADtools roadtx or DSInternals.Passkeys. All-zero and malformed AAGUIDs carry no authenticator model information and are not evaluated by this rule.",
+        "false_positives": [
+            "A user legitimately enrolling and then signing in with a new authenticator model the organization has not used before (a newly adopted hardware key vendor, a new platform passkey provider, or a new phone) produces a first-seen AAGUID for the tenant. Correlate the AAGUID with the known-good authenticators for the environment (the FIDO Metadata Service or the public passkey AAGUID reference), confirm the user registered the passkey, and review the source, device, and whether the registration was recent and self-service. Environments without meaningful passkey adoption will see first-seen AAGUIDs more often as adoption ramps."
+        ],
+        "from": "now-5d",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Entra ID Passkey Sign-In with Unusual Authenticator AAGUID",
+        "note": "## Triage and analysis\n\n### Investigating Entra ID Passkey Sign-In with Unusual Authenticator AAGUID\n\nA user successfully completed a passkey or FIDO2 authentication step (the step's own `succeeded` flag is checked, not the sign-in level `event.outcome`) with an authenticator whose AAGUID has not been seen for the tenant in the lookback window. First-seen is evaluated on ingestion time so delayed sign-in logs are not missed. The AAGUID identifies the authenticator model or provider; one that is new to the organization can be a newly adopted legitimate authenticator, or an attacker-registered shadow passkey being used for phishing-resistant persistence. Offensive tooling such as roadtx `registerpasskey` and DSInternals.Passkeys can register software passkeys with an arbitrary AAGUID, which may not match the organization's known authenticators.\n\n### Possible investigation steps\n\n- Resolve the AAGUID (`Esql.passkey_aaguid`) and provider string (`Esql.provider_values`) against the organization's known-good authenticators, the FIDO Metadata Service, or the public passkey AAGUID reference. An unknown or software-provider AAGUID on an account that normally uses a hardware key or platform passkey is higher priority. Note that an operator can set the AAGUID to spoof a known-good value, so a familiar AAGUID does not clear the sign-in on its own.\n- Confirm the user actually registered this passkey: review the `User registered security info` / FIDO2 registration audit events for the user, who initiated them, whether they were self-service, and whether the initiating application is the expected My Security Info portal rather than a script or API client.\n- Review the sign-in context (`Esql.user_values`, `Esql.source_ip_values`, `Esql.user_agent_values`, `Esql.app_values`) for a hosting or VPS origin, an anomalous user agent, or a first-party client inconsistent with the user's norm.\n- Determine whether the target holds privileged roles; a shadow passkey on a privileged account is high impact.\n\n### False positive analysis\n\n- A genuinely new but legitimate authenticator model (new hardware key vendor, new platform passkey provider, new phone) produces a first-seen AAGUID. Baseline the organization's authenticators and add exceptions for approved AAGUIDs.\n- As passkey adoption ramps in an environment, first-seen AAGUIDs appear more often; tune the lookback and expect early volume.\n\n### Response and remediation\n\n- If the user did not enroll this authenticator, treat the account as potentially compromised: delete the attacker-registered passkey and any attacker-registered device (delete devices first to break device-bound PRT persistence), then revoke sessions and refresh tokens and reset credentials.\n- Enforce FIDO2 attestation and configure AAGUID key restrictions so only approved authenticators can be registered and used; without enforced attestation an attacker can spoof an allowed AAGUID.\n",
+        "query": "FROM logs-azure.signinlogs-*\n\n| WHERE azure.signinlogs.category == \"SignInLogs\"\n    AND azure.signinlogs.properties.authentication_details IS NOT NULL\n    AND azure.tenant_id IS NOT NULL\n\n// filter for Passkey or FIDO2 security key sign-ins\n| EVAL ad = TO_STRING(azure.signinlogs.properties.authentication_details)\n| WHERE ad LIKE \"*Passkey (*\" OR ad LIKE \"*FIDO2 security key*\"\n\n// Pair each authentication method with its own success flag; event.outcome is sign-in level and is not tied to the passkey step\n| GROK ad \"\"\"\"authentication_method\":%{DATA:method_raw},\"authentication_\"\"\"\n| GROK ad \"\"\"\"succeeded\":%{DATA:succeeded_raw}}\"\"\"\n| EVAL Esql.auth_methods = SPLIT(REPLACE(method_raw, \"\"\"[\\[\\]\"]\"\"\", \"\"), \",\"),\n       Esql.auth_method_succeeded = SPLIT(REPLACE(succeeded_raw, \"\"\"[\\[\\]\"]\"\"\", \"\"), \",\")\n| EVAL Esql.method_outcome_pairs = MV_CONCAT(MV_ZIP(Esql.auth_methods, Esql.auth_method_succeeded, \"~\"), \" || \")\n\n// Require the passkey or FIDO2 step itself to have succeeded\n| WHERE Esql.method_outcome_pairs LIKE \"*Passkey (synced)~true*\"\n    OR Esql.method_outcome_pairs LIKE \"*Passkey (device-bound)~true*\"\n    OR Esql.method_outcome_pairs LIKE \"*FIDO2 security key~true*\"\n\n// extract AAGUID from authentication method detail\n// a sign-in can carry several auth steps, so expand multi-valued details and evaluate each one\n| EVAL ad_detail = FIELD_EXTRACT(azure.signinlogs.properties.authentication_details, \"authentication_method_detail\")\n| MV_EXPAND ad_detail\n\n// find a well-formed 8-4-4-4-12 hex AAGUID anywhere in the value, independent of provider text or separator\n// the lookarounds reject longer hex/dash runs so a malformed value is not partially matched\n| GROK ad_detail \"\"\"(?<![0-9A-Fa-f-])(?<aaguid_raw>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})(?![0-9A-Fa-f-])\"\"\"\n\n// lowercase to normalize case; ignore missing or zeroed AAGUIDs, which carry no authenticator model\n| EVAL aaguid_raw = TO_LOWER(aaguid_raw)\n| WHERE aaguid_raw IS NOT NULL AND aaguid_raw != \"00000000-0000-0000-0000-000000000000\"\n\n// aggregate sign-in statistics by tenant and AAGUID\n| STATS Esql.first_ingested = MIN(event.ingested),\n        Esql.first_time_seen = MIN(@timestamp),\n        Esql.last_time_seen = MAX(@timestamp),\n        Esql.signin_count = COUNT(*),\n        Esql.user_count = COUNT_DISTINCT(azure.signinlogs.properties.user_id),\n        Esql.provider_values = VALUES(ad_detail),\n        Esql.user_values = VALUES(azure.signinlogs.properties.user_principal_name),\n        Esql.app_values = VALUES(azure.signinlogs.properties.app_display_name),\n        Esql.app_id_values = VALUES(azure.signinlogs.properties.app_id),\n        Esql.resource_values = VALUES(azure.signinlogs.properties.resource_display_name),\n        Esql.client_app_used_values = VALUES(azure.signinlogs.properties.client_app_used),\n        Esql.incoming_token_type_values = VALUES(azure.signinlogs.properties.incoming_token_type),\n        Esql.source_ip_values = VALUES(source.ip),\n        Esql.source_as_number_values = VALUES(source.`as`.number),\n        Esql.user_agent_values = VALUES(user_agent.original),\n        Esql.device_trust_type_values = VALUES(azure.signinlogs.properties.device_detail.trust_type),\n        Esql.device_is_managed_values = VALUES(azure.signinlogs.properties.device_detail.is_managed),\n        Esql.device_is_compliant_values = VALUES(azure.signinlogs.properties.device_detail.is_compliant),\n        Esql.conditional_access_status_values = VALUES(azure.signinlogs.properties.conditional_access_status),\n        Esql.auth_requirement_values = VALUES(azure.signinlogs.properties.authentication_requirement),\n        Esql.risk_state_values = VALUES(azure.signinlogs.properties.risk_state),\n        Esql.risk_level_during_signin_values = VALUES(azure.signinlogs.properties.risk_level_during_signin),\n        Esql.result_signature_values = VALUES(azure.signinlogs.result_signature),\n        Esql.correlation_id_values = VALUES(azure.signinlogs.properties.correlation_id),\n        Esql.session_id_values = VALUES(azure.signinlogs.properties.session_id),\n        Esql.unique_token_identifier_values = VALUES(azure.signinlogs.properties.unique_token_identifier)\n      BY azure.tenant_id, Esql.passkey_aaguid = aaguid_raw\n\n// first ingested within the last 10 minutes; ingestion time keeps delayed sign-in logs from aging out of the gate\n| EVAL Esql.recent_minutes = DATE_DIFF(\"minute\", Esql.first_ingested, NOW())\n| WHERE Esql.recent_minutes <= 10\n| KEEP Esql.*, azure.tenant_id\n",
+        "references": [
+            "https://specterops.io/wp-content/uploads/sites/3/2026/08/Pass-the-Passkey_A4_v2.pdf",
+            "https://learn.microsoft.com/en-us/entra/identity/authentication/how-to-authentication-passkeys-fido2",
+            "https://cybersecurity.bureauveritas.com/services/information-technology/pentesting-services/what-can-be-pentested/cloud-pentesting/abusing-fido2-passkeys",
+            "https://www.elastic.co/security-labs/entra-id-oauth-phishing-detection"
+        ],
+        "related_integrations": [
+            {
+                "integration": "adlogs",
+                "package": "azure",
+                "version": ">=1.22.0"
+            },
+            {
+                "integration": "events",
+                "package": "azure",
+                "version": ">=1.22.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "aaguid_raw",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "ad",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "ad_detail",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.app_display_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.app_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.authentication_details",
+                "type": "flattened"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.authentication_requirement",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.client_app_used",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.conditional_access_status",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.correlation_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.device_detail.is_compliant",
+                "type": "boolean"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.device_detail.is_managed",
+                "type": "boolean"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.device_detail.trust_type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.incoming_token_type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.resource_display_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.risk_level_during_signin",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.risk_state",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.session_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.unique_token_identifier",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.user_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.properties.user_principal_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.signinlogs.result_signature",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "azure.tenant_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.ingested",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "method_raw",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.number",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": false,
+                "name": "succeeded_raw",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "user_agent.original",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "369fad3d-6abd-4f98-a20f-07dc444fde6e",
+        "setup": "#### Required Microsoft Entra ID Sign-In Logs\nThis rule requires the Azure integration with Microsoft Entra ID Sign-In logs enabled and collected via Azure Event Hub.\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Cloud",
+            "Domain: Identity",
+            "Platform: Entra ID",
+            "Platform: Azure",
+            "Data Source: Entra ID Sign-In Logs",
+            "Use Case: Identity and Access Audit",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Rule Type: ES|QL",
+            "Resources: Investigation Guide",
+            "Profile: Beta"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1098",
+                        "name": "Account Manipulation",
+                        "reference": "https://attack.mitre.org/techniques/T1098/",
+                        "subtechnique": [
+                            {
+                                "id": "T1098.001",
+                                "name": "Additional Cloud Credentials",
+                                "reference": "https://attack.mitre.org/techniques/T1098/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "369fad3d-6abd-4f98-a20f-07dc444fde6e_1",
+    "type": "security-rule"
+}
