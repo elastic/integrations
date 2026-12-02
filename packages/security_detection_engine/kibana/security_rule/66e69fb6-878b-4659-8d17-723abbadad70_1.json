@@ -1,0 +1,113 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects the Microsoft devtunnel command line client started with the host or connect subcommand, which exposes a local port through, or connects to, a tunnel relayed by Microsoft Dev Tunnels infrastructure. The client is signed by Microsoft and its traffic goes to trusted Microsoft domains, which makes it a Living-Off-The-Land vector for command and control and for exposing internal services.",
+        "false_positives": [
+            "Developers use Microsoft Dev Tunnels to share a local web application or API during development and testing. Verify the user, the parent process and the exposed port before adding exceptions."
+        ],
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Attempt to Establish Microsoft Dev Tunnel",
+        "note": "## Triage and analysis\n\n### Investigating Attempt to Establish Microsoft Dev Tunnel\n\nMicrosoft Dev Tunnels lets a user expose a local port to the internet through a relay hosted by Microsoft. The `devtunnel host` subcommand publishes one or more local ports, and `devtunnel connect` attaches to an existing tunnel and forwards its ports to the local host. Because the client is signed by Microsoft and only talks to `*.devtunnels.ms` and `global.rel.tunnels.api.visualstudio.com`, adversaries use it to reach a compromised host from the outside, to bridge into internal networks, or to carry command and control traffic that blends with legitimate developer activity.\n\n### Possible investigation steps\n\n- Review `process.command_line` for the exposed ports (`-p`/`--port-numbers`), whether anonymous access was allowed (`--allow-anonymous`), and any tunnel ID passed to `connect`.\n- Identify how the binary got on the host. Check `process.executable` against standard installation paths and look for recent file creation events for `devtunnel` or `devtunnel.exe` in user writable or temporary directories.\n- Examine the parent process. A shell, script interpreter, Office application or remote management tool as parent is more suspicious than an IDE or terminal used interactively by a developer.\n- Search for a preceding `devtunnel user login` or `devtunnel create` execution and for authentication with a GitHub or Microsoft account that is not associated with the user.\n- Review network events from the process and from the services listening on the exposed ports to see what was accessed through the tunnel.\n\n### False positive analysis\n\n- Software developers commonly use Dev Tunnels from Visual Studio, Visual Studio Code or the command line to test webhooks and share local services. Confirm the user's role and whether the tunnel was expected.\n- If Dev Tunnels is approved in the environment, add exceptions scoped to the expected users or hosts together with `process.parent.executable`.\n\n### Response and remediation\n\n- If the activity is not authorized, terminate the devtunnel process and remove the binary.\n- Block `*.devtunnels.ms` and `global.rel.tunnels.api.visualstudio.com` at the proxy or firewall where Dev Tunnels is not used.\n- Investigate the services exposed through the tunnel for unauthorized access and review the host for persistence that would restart the tunnel.\n- Rotate credentials of the account used to authenticate the tunnel if it is suspected to be compromised.\n",
+        "query": "process where host.os.type in (\"windows\", \"linux\", \"macos\") and event.type == \"start\" and\n  event.action in (\"exec\", \"start\") and\n  (process.name : (\"devtunnel\", \"devtunnel.exe\") or ?process.pe.original_file_name : \"devtunnel.exe\") and \n  process.args : (\"host\", \"connect\") and\n  not process.args : (\"create\", \"delete\", \"list\", \"show\", \"update\", \"token\", \"access\", \"port\", \"user\")\n",
+        "references": [
+            "https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/cli-commands"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.pe.original_file_name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "66e69fb6-878b-4659-8d17-723abbadad70",
+        "setup": "## Setup\n\nThis rule is designed for data generated by [Elastic Defend](https://www.elastic.co/security/endpoint-security), which provides native endpoint detection and response, along with event enrichments designed to work with our detection rules.\n\nSetup instructions: https://ela.st/install-elastic-defend\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Windows",
+            "OS: Linux",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Windows",
+            "Platform: Linux",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1102",
+                        "name": "Web Service",
+                        "reference": "https://attack.mitre.org/techniques/T1102/",
+                        "subtechnique": [
+                            {
+                                "id": "T1102.002",
+                                "name": "Bidirectional Communication",
+                                "reference": "https://attack.mitre.org/techniques/T1102/002/"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "T1572",
+                        "name": "Protocol Tunneling",
+                        "reference": "https://attack.mitre.org/techniques/T1572/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "66e69fb6-878b-4659-8d17-723abbadad70_1",
+    "type": "security-rule"
+}
