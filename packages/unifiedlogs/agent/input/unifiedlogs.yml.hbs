@@ -49,9 +49,15 @@ tags:
 {{/if}}
 {{#if pipeline}}
 {{!-- logs-unifiedlogs.log-default was the default before 0.5.3 and is never installed.
-      Policies created earlier still store it, so skip it instead of sending events to a missing pipeline. --}}
-{{#unless (contains "logs-unifiedlogs.log-default" pipeline)}}
+      Policies created earlier still store it, so skip exactly that value instead of sending
+      events to a missing pipeline. contains checks substrings, so checking both directions
+      matches only the exact value. --}}
+{{#if (contains "logs-unifiedlogs.log-default" pipeline)}}
+{{#unless (contains pipeline "logs-unifiedlogs.log-default")}}
 pipeline: {{pipeline}}
 {{/unless}}
+{{else}}
+pipeline: {{pipeline}}
+{{/if}}
 {{/if}}
 {{custom}}
