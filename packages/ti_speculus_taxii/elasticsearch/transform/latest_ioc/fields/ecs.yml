@@ -30,6 +30,16 @@
   external: ecs
 - name: threat.indicator.geo.location
   external: ecs
+# Synthetic _source (logsdb index mode) reconstructs a geo_point from
+# doc_values as GeoJSON, so these sub-fields are present in indexed documents
+# and have to be mapped. Same approach as packages/gdacs.
+- name: threat.indicator.geo.location.coordinates
+  type: object
+  object_type: double
+  description: Coordinates of the geo_point as [lon, lat].
+- name: threat.indicator.geo.location.type
+  type: keyword
+  description: GeoJSON type of the geo_point (always "Point").
 - name: threat.indicator.geo.country_iso_code
   external: ecs
 - name: threat.indicator.geo.country_name
