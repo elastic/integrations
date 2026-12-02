@@ -273,7 +273,7 @@ inputs:
             }
             )
             )
-            : { "ok": false, "err": dyn({ "error": { "code": string(dep_resp.StatusCode), "id": string(dep_resp.Status), "message": "POST " + dep_resp.Request.URL + ": " + string(dep_resp.Status) } }), "items": [], "next_from": -1 }
+            : { "ok": false, "err": dyn({ "error": { "code": string(dep_resp.StatusCode), "id": "deployments_search", "message": "POST " + dep_resp.Request.URL + ": " + string(dep_resp.Status) } }), "items": [], "next_from": -1 }
             )
             )
             : { "ok": true, "err": dyn({}), "items": [], "next_from": -1 }).as(dep_page,
@@ -320,7 +320,7 @@ inputs:
             )
             : ((r.StatusCode == 204 || r.StatusCode == 404) ? { "ok": true, "err": dyn({}), "items": [], "next": "" } : {
             "ok": false,
-            "err": dyn({ "error": { "code": string(r.StatusCode), "id": string(r.Status), "message": "GET " + r.Request.URL + ": " + string(r.Status) } }),
+            "err": dyn({ "error": { "code": string(r.StatusCode), "id": "serverless_" + sp.name, "message": "GET " + r.Request.URL + ": " + string(r.Status) } }),
             "items": [],
             "next": "",
             })
@@ -381,7 +381,7 @@ inputs:
             }
             )
             )
-            : { "ok": false, "err": [dyn({ "error": { "code": string(hub_resp.StatusCode), "id": string(hub_resp.Status), "message": "GET " + hub_resp.Request.URL + ": " + string(hub_resp.Status) } })], "targets": cloud_targets }
+            : { "ok": false, "err": [dyn({ "error": { "code": string(hub_resp.StatusCode), "id": "hub_discovery", "message": "GET " + hub_resp.Request.URL + ": " + string(hub_resp.Status) } })], "targets": cloud_targets }
             )
             : { "ok": true, "err": [], "targets": cloud_targets }).as(hub_disc,
             (any_cloud_err || size(hub_disc.err) > 0) ?
@@ -432,6 +432,7 @@ inputs:
             (phase == "discover_streams") ?
             state.cursor.disc_targets.as(targets,
             int(state.?cursor.target_idx.orValue(0)).as(t_idx,
+            int(state.?cursor.disc_attempt.orValue(0)).as(disc_attempt,
             state.?cursor.stream_queue.orValue([]).as(cur_queue,
             (t_idx >= size(targets)) ?
             (
@@ -498,6 +499,7 @@ inputs:
             "phase": "discover_streams",
             "disc_targets": targets,
             "target_idx": t_idx + 1,
+            "disc_attempt": 0,
             "stream_queue": cur_queue,
             "good_key_idx": prev_good_idx,
             },
@@ -558,10 +560,25 @@ inputs:
             { "ok": true, "key_idx": int(att.i), "key": att.key, "rows": raw_rows, "err": dyn({}) }
             )
             )
-            : { "ok": false, "key_idx": -1, "key": "", "rows": [], "err": dyn({ "error": { "code": string(hr.StatusCode), "id": string(hr.Status), "message": "GET " + hr.Request.URL + ": " + string(hr.Status) } }) }
+            : { "ok": false, "key_idx": -1, "key": "", "rows": [], "err": dyn({ "error": { "code": string(hr.StatusCode), "id": tid, "message": "GET " + hr.Request.URL + ": " + string(hr.Status) } }) }
             )
             ).as(idx_disc,
-            (!idx_disc.ok) ?
+            (!idx_disc.ok && disc_attempt < 3) ?
+            {
+            "events": [dyn({ "error": { "code": "retrying", "id": string(idx_disc.err.error.id), "message": string(idx_disc.err.error.message) } })],
+            "cursor": {
+            "last_to": high_water.format(time_layout.RFC3339),
+            "active_day": day_from_str,
+            "phase": "discover_streams",
+            "disc_targets": targets,
+            "target_idx": t_idx,
+            "disc_attempt": disc_attempt + 1,
+            "stream_queue": cur_queue,
+            "good_key_idx": prev_good_idx,
+            },
+            "want_more": false,
+            }
+            : (!idx_disc.ok) ?
             {
             "events": [idx_disc.err],
             "cursor": {
@@ -569,11 +586,12 @@ inputs:
             "active_day": day_from_str,
             "phase": "discover_streams",
             "disc_targets": targets,
-            "target_idx": t_idx,
+            "target_idx": t_idx + 1,
+            "disc_attempt": 0,
             "stream_queue": cur_queue,
             "good_key_idx": prev_good_idx,
             },
-            "want_more": false,
+            "want_more": true,
             }
             :
             prev_good_idx.with(zip([tid], [idx_disc.key_idx])).as(upd_good_idx,
@@ -734,6 +752,7 @@ inputs:
             "phase": "discover_streams",
             "disc_targets": targets,
             "target_idx": t_idx + 1,
+            "disc_attempt": 0,
             "stream_queue": next_queue,
             "good_key_idx": upd_good_idx,
             },
@@ -743,7 +762,7 @@ inputs:
             )))
             )
             )
-            )))))))))))))))
+            ))))))))))))))))
             :
             state.cursor.disc_targets.as(targets,
             state.cursor.stream_queue.as(queue,
@@ -849,13 +868,13 @@ inputs:
             try(get_request(fc_url).with({ "Header": { "Authorization": ["ApiKey " + es_key] } }).do_request(), "req_err").as(fc_resp,
             has(fc_resp.req_err) ?
             {
-            "events": [dyn({ "error": { "code": "transport_error", "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } })],
+            "events": [dyn({ "error": { "code": (item_retries < 3 ? "retrying" : "transport_error"), "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } })],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": (item_retries < 3 ? (retry_q + [item.with({ "retry_count": item_retries + 1 })]) : retry_q), "stream_state": dyn({}), "good_key_idx": prev_good_idx },
             "want_more": true,
             }
             : (fc_resp.StatusCode != 200) ?
             {
-            "events": [dyn({ "error": { "code": string(fc_resp.StatusCode), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } })],
+            "events": [dyn({ "error": { "code": (((fc_resp.StatusCode == 429 || fc_resp.StatusCode >= 500) && item_retries < 3) ? "retrying" : string(fc_resp.StatusCode)), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } })],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": (((fc_resp.StatusCode == 429 || fc_resp.StatusCode >= 500) && item_retries < 3) ? (retry_q + [item.with({ "retry_count": item_retries + 1 })]) : retry_q), "stream_state": dyn({}), "good_key_idx": prev_good_idx },
             "want_more": true,
             }
@@ -920,7 +939,6 @@ inputs:
             "Header": { "Authorization": ["ApiKey " + hub_key], "Content-Type": ["application/json"] },
             "Body": {
             "size": 0,
-            "track_total_hits": true,
             "query": {
             "bool": {
             "filter": [
@@ -940,22 +958,54 @@ inputs:
             "win": { "terms": { "field": "stream_winning_collection_id", "size": 1 } },
             },
             },
-            "rows": {
-            "filter": { "bool": { "must_not": [{ "exists": { "field": "stream_head_key" } }] } },
+            },
+            },
+            },
+            }.encode_json(),
+            }).do_request(),
+            "req_err"
+            ).as(hub_heads_resp,
+            has(hub_heads_resp.req_err) ?
+            { "ok": false, "retryable": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({ "error": { "code": "transport_error", "id": tid, "message": "POST " + hub_url + "/chargeback_lookup.cluster_sub_attribution/_search: " + string(hub_heads_resp.req_err) } }) }
+            : (hub_heads_resp.StatusCode != 200) ?
+            { "ok": false, "retryable": (hub_heads_resp.StatusCode == 429 || hub_heads_resp.StatusCode >= 500), "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({ "error": { "code": string(hub_heads_resp.StatusCode), "id": tid, "message": "POST " + hub_heads_resp.Request.URL + ": " + string(hub_heads_resp.Status) } }) }
+            :
+            try(bytes(hub_heads_resp.Body).decode_json(), "json_err").as(hb_h,
+            (type(hb_h) != map || has(hb_h.json_err)) ?
+            { "ok": false, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({ "error": { "code": "decode_error", "id": tid, "message": "POST " + hub_url + "/chargeback_lookup.cluster_sub_attribution/_search: invalid JSON" } }) }
+            : ((has(hb_h.timed_out) && bool(hb_h.timed_out)) || (has(hb_h._shards) && hb_h._shards != null && has(hb_h._shards.failed) && hb_h._shards.failed != null && int(hb_h._shards.failed) > 0)) ?
+            { "ok": false, "retryable": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({ "error": { "code": "partial_shard_attribution", "id": tid, "message": "POST " + hub_url + "/chargeback_lookup.cluster_sub_attribution/_search: timed_out or failed shards reported by Elasticsearch" } }) }
+            :
+            ((has(hb_h.aggregations) && has(hb_h.aggregations.by_day) && has(hb_h.aggregations.by_day.buckets) && hb_h.aggregations.by_day.buckets != null) ? hb_h.aggregations.by_day.buckets : []).map(db,
+            string(db.key).as(d_ck,
+            ((has(db.head) && has(db.head.win) && has(db.head.win.buckets) && db.head.win.buckets != null && size(db.head.win.buckets) > 0) ? string(db.head.win.buckets[0].key) : "").as(d_win,
+            d_win != "" ? dyn({ "bool": { "filter": [{ "term": { "composite_datastream_key": d_ck } }, { "term": { "winning_collection_id": d_win } }] } }) : dyn({ "term": { "composite_datastream_key": d_ck } })
+            ))).as(day_win_filters,
+            (size(day_win_filters) == 0) ?
+            { "ok": true, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({}) }
+            :
+            try(
+            request("POST", hub_url + "/chargeback_lookup.cluster_sub_attribution/_search?ignore_unavailable=true&allow_no_indices=true").with({
+            "Header": { "Authorization": ["ApiKey " + hub_key], "Content-Type": ["application/json"] },
+            "Body": {
+            "size": 0,
+            "query": {
+            "bool": {
+            "filter": [
+            { "term": { "cluster_name": tid } },
+            { "term": { "datastream": ds } },
+            { "range": { "@timestamp": { "gte": rolling_from_str, "lt": day_from_str } } },
+            ],
+            "must_not": [
+            { "exists": { "field": "stream_head_key" } },
+            ],
+            "should": day_win_filters,
+            "minimum_should_match": 1,
+            },
+            },
             "aggs": {
-            "by_col": {
-            "terms": { "field": "winning_collection_id", "size": 50 },
-            "aggs": {
-            "p_docs": { "sum": { "field": "ingest_doc_count" } },
-            "p_bytes": { "sum": { "field": "ingest_bytes" } },
-            },
-            },
-            "all_docs": { "sum": { "field": "ingest_doc_count" } },
-            "all_bytes": { "sum": { "field": "ingest_bytes" } },
-            },
-            },
-            },
-            },
+            "prior_docs": { "sum": { "field": "ingest_doc_count" } },
+            "prior_bytes": { "sum": { "field": "ingest_bytes" } },
             },
             }.encode_json(),
             }).do_request(),
@@ -972,38 +1022,30 @@ inputs:
             : ((has(hb_t.timed_out) && bool(hb_t.timed_out)) || (has(hb_t._shards) && hb_t._shards != null && has(hb_t._shards.failed) && hb_t._shards.failed != null && int(hb_t._shards.failed) > 0)) ?
             { "ok": false, "retryable": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({ "error": { "code": "partial_shard_attribution", "id": tid, "message": "POST " + hub_url + "/chargeback_lookup.cluster_sub_attribution/_search: timed_out or failed shards reported by Elasticsearch" } }) }
             :
-            ((has(hb_t.aggregations) && has(hb_t.aggregations.by_day) && has(hb_t.aggregations.by_day.buckets) && hb_t.aggregations.by_day.buckets != null) ? hb_t.aggregations.by_day.buckets : []).map(db,
-            string(db.key).as(d_ck,
-            ((has(db.head) && has(db.head.win) && has(db.head.win.buckets) && db.head.win.buckets != null && size(db.head.win.buckets) > 0) ? string(db.head.win.buckets[0].key) : "").as(d_win,
-            ((d_win != "" && has(db.rows) && has(db.rows.by_col) && has(db.rows.by_col.buckets) && db.rows.by_col.buckets != null) ? db.rows.by_col.buckets.filter(cb, string(cb.key) == d_win) : []).as(m_cols,
-            {
-            "ck_ds": d_ck,
-            "win_col": d_win,
-            "docs": d_win != "" ? (size(m_cols) > 0 && has(m_cols[0].p_docs) && m_cols[0].p_docs.value != null ? int(m_cols[0].p_docs.value) : 0) : (has(db.rows) && has(db.rows.all_docs) && db.rows.all_docs.value != null ? int(db.rows.all_docs.value) : 0),
-            "bytes": d_win != "" ? (size(m_cols) > 0 && has(m_cols[0].p_bytes) && m_cols[0].p_bytes.value != null ? double(m_cols[0].p_bytes.value) : 0.0) : (has(db.rows) && has(db.rows.all_bytes) && db.rows.all_bytes.value != null ? double(db.rows.all_bytes.value) : 0.0),
-            }
-            )))).as(day_sums,
-            (size(day_sums) > 0 ? day_sums.map(x, int(x.docs)).sum() : 0).as(sum_p_docs,
-            (size(day_sums) > 0 ? day_sums.map(x, double(x.bytes)).sum() : 0.0).as(sum_p_bytes,
-            day_sums.map(x, string(x.win_col) != "" ? dyn({ "bool": { "filter": [{ "term": { "composite_datastream_key": string(x.ck_ds) } }, { "term": { "winning_collection_id": string(x.win_col) } }] } }) : dyn({ "term": { "composite_datastream_key": string(x.ck_ds) } })).as(day_win_filters,
-            (size(day_win_filters) > 0 && (sum_p_docs > 0 || sum_p_bytes > 0.0)) ?
+            ((has(hb_t.aggregations) && has(hb_t.aggregations.prior_docs) && hb_t.aggregations.prior_docs.value != null) ? int(hb_t.aggregations.prior_docs.value) : 0).as(sum_p_docs,
+            ((has(hb_t.aggregations) && has(hb_t.aggregations.prior_bytes) && hb_t.aggregations.prior_bytes.value != null) ? double(hb_t.aggregations.prior_bytes.value) : 0.0).as(sum_p_bytes,
+            (sum_p_docs > 0 || sum_p_bytes > 0.0) ?
             {
             "ok": true,
+            "retryable": false,
             "has_prior": true,
             "prior_docs": sum_p_docs,
             "prior_bytes": sum_p_bytes,
             "win_filters": day_win_filters,
             "err": dyn({}),
             }
-            : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({}) }
-            ))))
+            : { "ok": true, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({}) }
+            ))
             )
             )
-            : { "ok": true, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({}) }
+            )
+            )
+            )
+            : { "ok": true, "retryable": false, "has_prior": false, "prior_docs": 0, "prior_bytes": 0.0, "win_filters": [], "err": dyn({}) }
             ).as(prior_info,
             (!prior_info.ok) ?
             {
-            "events": [prior_info.err],
+            "events": [((bool(prior_info.?retryable.orValue(false)) && item_retries < 3) ? dyn({ "error": { "code": "retrying", "id": string(prior_info.err.error.id), "message": string(prior_info.err.error.message) } }) : prior_info.err)],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": ((bool(prior_info.?retryable.orValue(false)) && item_retries < 3) ? (retry_q + [item.with({ "retry_count": item_retries + 1 })]) : retry_q), "stream_state": dyn({}), "good_key_idx": prev_good_idx },
             "want_more": true,
             }
@@ -1134,7 +1176,7 @@ inputs:
             ).as(srch_res,
             (!srch_res.ok && srch_res.retryable && item_retries < 3) ?
             {
-            "events": [srch_res.err],
+            "events": [dyn({ "error": { "code": "retrying", "id": string(srch_res.err.error.id), "message": string(srch_res.err.error.message) } })],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item.with({ "retry_count": item_retries + 1 })], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
             "want_more": true,
             }
@@ -1833,7 +1875,7 @@ inputs:
             ).as(hp_res,
             (!hp_res.ok && hp_res.retryable && item_retries < 3) ?
             {
-            "events": [hp_res.err],
+            "events": [dyn({ "error": { "code": "retrying", "id": string(hp_res.err.error.id), "message": string(hp_res.err.error.message) } })],
             "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item.with({ "retry_count": item_retries + 1 })], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
             "want_more": true,
             }
