@@ -1,0 +1,31 @@
+{
+    "id": "chargeback_serverless-alert-attribution-errors",
+    "type": "alerting_rule_template",
+    "attributes": {
+        "name": "[Chargeback Serverless] Attribution collector errors",
+        "tags": [
+            "Chargeback Serverless",
+            "Attribution"
+        ],
+        "ruleTypeId": ".es-query",
+        "schedule": {
+            "interval": "1h"
+        },
+        "params": {
+            "searchType": "esqlQuery",
+            "groupBy": "row",
+            "timeWindowSize": 36,
+            "timeWindowUnit": "h",
+            "esqlQuery": {
+                "esql": "FROM metrics-chargeback_serverless.attribution-*\n| WHERE @timestamp >= NOW() - 36 hours AND error.message IS NOT NULL\n| STATS occurrences = COUNT(*), last_seen = MAX(@timestamp), sample_message = MAX(error.message) BY error.code, error.id\n| RENAME error.code AS error_code, error.id AS target_scope\n| EVAL result = CONCAT(\"Attribution collector emitted \", TO_STRING(occurrences), \" error(s) for `\", COALESCE(target_scope, \"unknown\"), \"` (code: `\", COALESCE(error_code, \"unknown\"), \"`, last seen: \", TO_STRING(last_seen), \"): \", COALESCE(sample_message, \"\"))\n| SORT last_seen DESC\n| LIMIT 100\n| KEEP result, error_code, target_scope, occurrences, last_seen"
+            },
+            "size": 100,
+            "threshold": [
+                0
+            ],
+            "thresholdComparator": ">",
+            "timeField": "@timestamp",
+            "excludeHitsFromPreviousRun": true
+        }
+    }
+}

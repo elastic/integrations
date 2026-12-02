@@ -316,6 +316,7 @@ The opt-in `metrics-chargeback_serverless.attribution` data stream collects dail
 | input.type | Type of Filebeat input. | keyword |
 | is_fallback_bucket | Whether this row represents an explicit unattributed or overflow conservation bucket. | boolean |
 | pass_complete | Whether the paginated driver pass completed without shard failures or timeouts. | boolean |
+| period_obs_ts | UTC timestamp when the attribution collector observed this period. | date |
 | project_id | Serverless project identifier (matches billing project_id). | keyword |
 | project_name | Human-readable Serverless project name. | keyword |
 | project_type | Serverless project type (elasticsearch, observability, security, vectordb, search). | keyword |
