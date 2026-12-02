@@ -1796,6 +1796,7 @@ for df in "${DATA_STREAM_ROOT}/../../kibana/dashboard"/*.json; do
     fi
   done
 done
+curl -sS --cacert "${CA_CERT}" -u "${ES_USER}:${ES_PASS}" -X PUT "${ES_HOST}/_data_stream/metrics-chargeback_serverless.attribution-default" >/dev/null || true
 for af in "${DATA_STREAM_ROOT}/../../kibana/alerting_rule_template"/*.json; do
   es_total=$((es_total + 1))
   raw_q="$(jq -r '.attributes.params.esqlQuery.esql' "${af}")"
