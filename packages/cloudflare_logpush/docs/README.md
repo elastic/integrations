@@ -5730,6 +5730,7 @@ An example event for `turnstile_events` looks as following:
         "dataset": "cloudflare_logpush.turnstile_events",
         "ingested": "2026-10-14T13:27:01Z",
         "kind": "event",
+        "outcome": "failure",
         "original": "{\"ASN\":64498,\"Action\":\"checkout\",\"BrowserMajor\":128,\"BrowserName\":\"Firefox\",\"ClientIP\":\"2001:db8::1a2b\",\"CountryCode\":\"IN\",\"EventType\":\"challenge_siteverify_failed_invalid_token\",\"Hostname\":\"www.example.org\",\"OSMajor\":6,\"OSName\":\"Linux\",\"Sitekey\":\"0x4AAAAAAAExampleSitekey02\",\"Timestamp\":1789380000,\"UserAgent\":\"Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0\"}",
         "type": [
             "info"
@@ -5745,6 +5746,9 @@ An example event for `turnstile_events` looks as following:
         "offset": 846
     },
     "related": {
+        "hosts": [
+            "www.example.org"
+        ],
         "ip": [
             "2001:db8::1a2b"
         ]

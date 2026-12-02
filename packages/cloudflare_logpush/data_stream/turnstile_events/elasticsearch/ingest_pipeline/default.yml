@@ -105,12 +105,44 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
 
+  # event.outcome
+  # Solved challenges are successes, and siteverify failures and rate-limited
+  # siteverify calls are failures. challenge_issued has no outcome yet, and
+  # unknown event types leave event.outcome unset.
+  - script:
+      lang: painless
+      tag: script_set_event_outcome_from_event_action
+      description: Maps the Turnstile event type to event.outcome.
+      if: ctx.event?.action instanceof String
+      params:
+        outcome:
+          challenge_non_interactive_solved: success
+          challenge_interactive_solved: success
+          challenge_non_interactive_siteverify_solved: success
+          challenge_interactive_siteverify_solved: success
+          challenge_clearance_siteverify_solved: success
+          challenge_siteverify_failed_double_redemption: failure
+          challenge_siteverify_failed_invalid_token: failure
+          challenge_siteverify_failed_other: failure
+          challenge_siteverify_ratelimited: failure
+      source: |
+        def outcome = params.outcome.get(ctx.event.action);
+        if (outcome != null) {
+          ctx.event.outcome = outcome;
+        }
+      on_failure:
+        - append:
+            tag: append_error_message_event_outcome_script
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
   # source.* (the visitor)
   - convert:
       tag: convert_json_ClientIP_to_source_ip
       field: json.ClientIP
       target_field: source.ip
       type: ip
+      ignore_missing: true
       if: ctx.json?.ClientIP != null && ctx.json.ClientIP != ''
       on_failure:
         - remove:
@@ -122,11 +154,11 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
-      tag: convert_json_ASN_to_source_as_number
+      tag: convert_json_ASN_to_long
       field: json.ASN
-      target_field: source.as.number
       type: long
       ignore_missing: true
+      if: ctx.json?.ASN != ''
       on_failure:
         - remove:
             tag: remove_json_ASN
@@ -136,6 +168,13 @@ processors:
             tag: append_error_message_json_ASN
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  # An ASN of 0 is not a valid AS number, so it is treated as absent.
+  - rename:
+      tag: rename_json_ASN_to_source_as_number
+      field: json.ASN
+      target_field: source.as.number
+      ignore_missing: true
+      if: ctx.json?.ASN instanceof Number && ctx.json.ASN != 0
   - uppercase:
       tag: uppercase_json_CountryCode_to_source_geo_country_iso_code
       field: json.CountryCode
@@ -214,6 +253,12 @@ processors:
       field: related.ip
       value: '{{{source.ip}}}'
       if: ctx.source?.ip != null
+      allow_duplicates: false
+  - append:
+      tag: append_url_domain_into_related_hosts
+      field: related.hosts
+      value: '{{{url.domain}}}'
+      if: ctx.url?.domain != null && ctx.url.domain != ''
       allow_duplicates: false
   - remove:
       tag: remove_json_conf
