@@ -24,45 +24,124 @@ auth.oauth2:
 state:
   initial_interval: {{initial_interval}}
   batch_size: {{batch_size}}
+  report_ids:
+{{#each report_ids as |report_id|}}
+    - {{report_id}}
+{{/each}}
 redact:
   fields: ~
-program: |
-  request("GET",
-    state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports?" + {
-      "since": [state.?cursor.last_timestamp.orValue(string(now - duration(state.initial_interval)))],
-      "limit": [string(state.batch_size)],
-    }.format_query()
-  ).do_request().as(resp, resp.StatusCode == 200 ?
-    resp.Body.decode_json().as(body, {
-      "events": body.data.map(e, {
-        "message": e.encode_json(),
-      }),
-      "want_more": has(body.data) && size(body.data) == state.batch_size,
-      "batch_size": state.batch_size,
-      "cursor": {
-        ?"last_timestamp": (has(body.data) && size(body.data) > 0) ?
-          optional.of(body.data[size(body.data)-1].risingValue)
+program: |-
+  (
+    // Each configured report is collected in turn. cursor.since holds the
+    // greatest risingValue seen for each report and is the inclusive lower bound
+    // of its next query. cursor.run holds the pass in progress: the reports still
+    // to collect, the page offset within the current report and the greatest
+    // risingValue seen so far in that report.
+    (size(state.?cursor.run.queue.orValue([])) != 0) ?
+      state
+    :
+      state.with(
+        {
+          "cursor": {
+            "since": state.?cursor.since.orValue({}).with(
+              zip(
+                state.report_ids,
+                state.report_ids.map(id,
+                  state.?cursor.since[?id].orValue(string(now - duration(state.initial_interval)))
+                )
+              )
+            ),
+            "run": {
+              "queue": state.report_ids,
+              "offset": 0,
+            },
+          },
+        }
+      )
+  ).as(state,
+    state.cursor.run.queue[0].as(id,
+      {
+        "id": id,
+        "since": timestamp(state.cursor.since[id]),
+        "max": timestamp(state.cursor.run.?max.orValue(state.cursor.since[id])),
+        "offset": int(state.cursor.run.offset),
+        "next": (size(state.cursor.run.queue) > 1) ?
+          optional.of(
+            {
+              "queue": tail(state.cursor.run.queue),
+              "offset": 0,
+            }
+          )
         :
-          state.?cursor.last_timestamp
-      },
-    })
-  :
-    {
-      "events": {
-        "error": {
-          "code": string(resp.StatusCode),
-          "id": string(resp.Status),
-          "message": "GET "+state.url.trim_right("/")+"/v2/apis/report;realm=observeit/reports:"+(
-            size(resp.Body) != 0 ?
-              string(resp.Body)
-            :
-              string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
-          ),
-        },
-      },
-      "want_more": false,
-      "batch_size": state.batch_size,
-    }
+          optional.none(),
+      }
+    ).as(page,
+      state.with(
+        request(
+          "GET",
+          state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports/" + page.id + "/data?" + {
+            "rql": [
+              "and(ge(risingValue,epoch:" + string(int(page.since) * 1000 + page.since.getMilliseconds()) + ")," + "limit(" + string(int(state.batch_size)) + "," + string(page.offset) + "))",
+            ],
+          }.format_query()
+        ).do_request().as(resp,
+          (resp.StatusCode == 200) ?
+            resp.Body.decode_json().?data.orValue([]).as(data,
+              ([page.max] + data.map(e, has(e.risingValue), timestamp(e.risingValue))).max().as(max,
+                (size(data) == int(state.batch_size)) ?
+                  {
+                    "events": data.map(e, {"message": e.with({"reportId": page.id}).encode_json()}),
+                    "cursor": state.cursor.with(
+                      {
+                        "run": state.cursor.run.with(
+                          {
+                            "offset": page.offset + size(data),
+                            "max": string(max),
+                          }
+                        ),
+                      }
+                    ),
+                    "want_more": true,
+                  }
+                :
+                  {
+                    "events": (size(data) != 0) ?
+                      data.map(e, {"message": e.with({"reportId": page.id}).encode_json()})
+                    :
+                      [{"message": "retry"}],
+                    "cursor": {
+                      "since": state.cursor.since.with({page.id: string(max)}),
+                      ?"run": page.next,
+                    },
+                    "want_more": page.next.hasValue(),
+                  }
+              )
+            )
+          :
+            {
+              "events": [
+                {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET " + state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports/" + page.id + "/data: " + (
+                      (size(resp.Body) != 0) ?
+                        string(resp.Body)
+                      :
+                        string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                    ),
+                  },
+                },
+              ],
+              "cursor": {
+                "since": state.cursor.since,
+                ?"run": page.next,
+              },
+              "want_more": page.next.hasValue(),
+            }
+        )
+      )
+    )
   )
 tags:
 {{#if preserve_original_event}}
@@ -77,7 +156,8 @@ tags:
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true
 {{/contains}}
-{{#if processors}}
 processors:
+- drop_event.when.equals.message: retry
+{{#if processors}}
 {{processors}}
 {{/if}}

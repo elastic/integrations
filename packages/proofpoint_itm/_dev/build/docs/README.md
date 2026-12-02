@@ -6,20 +6,24 @@ Use this integration to collect and parse data from your Proofpoint ITM instance
 
 ## Compatibility
 
-This module has been tested against the Proofpoint ITM API version **v2**.
+This module has been tested against the Proofpoint ITM On-Prem (ObserveIT) Report API version **v2**.
 
 ## Data streams
 
 This integration collects the following logs:
 
-- **Reports** - This data stream enables users to retrieve reports from Proofpoint ITM, including the following log types:
+- **Reports** - This data stream collects the data of the ITM On-Prem (ObserveIT) reports that are set in the **Report IDs** option. Each report is collected from the `/v2/apis/report;realm=observeit/reports/{reportId}/data` API endpoint, and has its own collection cursor. By default, the integration collects these reports:
 
-- User activity
-- DBA activity
-- System events
-- Alerts activity
-- Audit activity
-- In-App elements
+| Report ID | Content |
+|-----------|---------|
+| `alert_v0` | Alert events from all agents |
+| `audit_configuration_v0` | Configuration audit activity |
+| `audit_logins_v0` | Login audit activity |
+| `system_events_v0` | System events |
+| `user_dba_activity_v0` | Database (DBA) activity |
+| `user_interface_activity_v0` | User interface activity on Windows and Mac agents |
+
+To find the report IDs that your server supports, send a request to the `/v2/apis/report;realm=observeit/reports` API endpoint. The ID of the report that an event comes from is stored in the `proofpoint_itm.report.report_id` field.
 
 ## Requirements
 
