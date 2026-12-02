@@ -13,9 +13,11 @@
 use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
 install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
 
-# The token URL is built from identity_id, so the OAuth mock uses the host name
-# elastic-audit-test.id.cyberark.cloud over HTTPS. The policy trusts its
-# self-signed certificate through the ssl var.
+# docker_up puts each mock on the agent network with the alias svc-<service>,
+# so the audit URL is http://svc-audit-mock:8090. The token URL is built from
+# identity_id, so the OAuth mock cannot use that alias. The agent finds it by
+# the compose hostname, elastic-audit-test.id.cyberark.cloud, over HTTPS. The
+# policy trusts its self-signed certificate through the ssl var.
 docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} audit-oauth
 docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} audit-mock
 
@@ -47,7 +49,7 @@ docker_down audit-oauth
 -- test_config.yaml --
 input: cel
 vars:
-  url: http://audit-mock:8090
+  url: http://svc-audit-mock:8090
   api_key: wrong-api-key
   identity_id: elastic-audit-test
   identity_application_id: elastic_audit_app
