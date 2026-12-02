@@ -1,0 +1,156 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies the first time, within a lookback window, an identity launches an EC2 instance that includes user data via the \"RunInstances\" API. Adversaries supply user data to execute code automatically on instance boot (cloud-init), enabling command execution, persistence, or credential theft from a newly created, attacker-controlled instance. This is a New Terms rule detecting a rare occurrence of the \"cloud.account.id\", \"user.name\", and \"source.as.organization.name\" tuple for instance launches carrying user data.",
+        "false_positives": [
+            "Infrastructure-as-code pipelines, auto scaling, and launch-template-driven deployments routinely launch instances with user data. Terraform and service-invoked (Auto Scaling, CloudFormation) launches are excluded, but other automation or administrators bootstrapping instances may generate first-seen matches that warrant review."
+        ],
+        "from": "now-6m",
+        "history_window_start": "now-7d",
+        "index": [
+            "logs-aws.cloudtrail-*"
+        ],
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "user.name",
+                "user_agent.original",
+                "source.ip",
+                "source.as.organization.name",
+                "aws.cloudtrail.user_identity.arn",
+                "aws.cloudtrail.user_identity.type",
+                "aws.cloudtrail.user_identity.access_key_id",
+                "event.action",
+                "event.outcome",
+                "event.provider",
+                "cloud.account.id",
+                "cloud.region",
+                "aws.cloudtrail.request_parameters"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "AWS EC2 Instance Launched With User Data by Rare User",
+        "new_terms_fields": [
+            "cloud.account.id",
+            "user.name",
+            "source.as.organization.name"
+        ],
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating AWS EC2 Instance Launched With User Data by Rare User\n\nEC2 user data is a script or directive block executed by cloud-init on first boot. Adversaries with `ec2:RunInstances` embed user data to run commands as root on a freshly launched instance, which can be used for execution, persistence, mining, or to abuse the instance role credentials via IMDS.\n\nThis rule uses [New Terms](https://www.elastic.co/guide/en/security/current/rules-ui-create.html#create-new-terms-rule) to detect when an identity launches a user-data-bearing instance from an account, principal, and network-origin combination not seen in the configured history window. CloudTrail redacts the user data value but preserves the `userData` request parameter key.\n\n### Possible investigation steps\n\n- Confirm who `user.name` and `aws.cloudtrail.user_identity.arn` represent and whether launching instances with bootstrap user data is expected for that principal.\n- Review `source.ip`, `source.as.organization.name`, and geolocation, and whether the call aligns with normal egress for that principal.\n- Inspect `aws.cloudtrail.request_parameters` for the `imageId`, instance profile (`iamInstanceProfile`), and networking; retrieve and review the instance user data from the EC2 console or `DescribeInstanceAttribute`.\n- Correlate with the launched instance's subsequent endpoint telemetry, IMDS credential use, and any follow-on API activity from the instance role.\n\n### False positive analysis\n\n- Documented deployment or platform roles launching instances with bootstrap user data; add exceptions by ARN or user agent if needed.\n- Golden-image or bake pipelines not covered by the Terraform/service exclusions; confirm the pipeline and operator.\n\n### Response and remediation\n\n- If unexpected, terminate or isolate the instance, capture the user data and instance role activity, rotate credentials for the implicated principal and the instance role, and tighten least privilege on `ec2:RunInstances` and `iam:PassRole`.\n\n### Additional information\n\n- **[AWS IR Playbooks](https://github.com/aws-samples/aws-incident-response-playbooks)**\n",
+        "query": "data_stream.dataset: \"aws.cloudtrail\"\n    and event.provider: \"ec2.amazonaws.com\"\n    and event.action: \"RunInstances\"\n    and event.outcome: \"success\"\n    and source.ip: *\n    and cloud.account.id: *\n    and user.name: *\n    and aws.cloudtrail.request_parameters: *userData*\n    and source.as.organization.name: (\n        * and not (\n            \"Google LLC\" or \"Amazon.com, Inc.\" or \"Microsoft Corporation\" or \"GOOGLE-CLOUD-PLATFORM\"\n            or \"MICROSOFT-CORP-MSN-AS-BLOCK\" or \"AMAZON-AES\" or \"AMAZON-02\"\n        )\n    )\n    and not aws.cloudtrail.user_identity.invoked_by: (\"autoscaling.amazonaws.com\" or \"cloudformation.amazonaws.com\")\n    and not user_agent.original: (*Terraform*)\n",
+        "references": [
+            "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html",
+            "https://hackingthe.cloud/aws/post_exploitation/run_shell_commands_on_ec2/",
+            "https://www.atomicredteam.io/docs/atomics/T1578.002"
+        ],
+        "related_integrations": [
+            {
+                "integration": "cloudtrail",
+                "package": "aws",
+                "version": ">=7.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.request_parameters",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.invoked_by",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "cloud.account.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.provider",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user_agent.original",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "0b27bce3-363a-47cb-9684-1e35512cdb20",
+        "severity": "medium",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: AWS",
+            "Data Source: Amazon Web Services",
+            "Platform: AWS",
+            "Data Source: AWS CloudTrail",
+            "Service: AWS EC2",
+            "Rule Type: New Terms",
+            "Resources: Investigation Guide",
+            "Tactic: Defense Impairment"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0112",
+                    "name": "Defense Impairment",
+                    "reference": "https://attack.mitre.org/tactics/TA0112/"
+                },
+                "technique": [
+                    {
+                        "id": "T1578",
+                        "name": "Modify Cloud Compute Infrastructure",
+                        "reference": "https://attack.mitre.org/techniques/T1578/",
+                        "subtechnique": [
+                            {
+                                "id": "T1578.002",
+                                "name": "Create Cloud Instance",
+                                "reference": "https://attack.mitre.org/techniques/T1578/002/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 2
+    },
+    "id": "0b27bce3-363a-47cb-9684-1e35512cdb20_2",
+    "type": "security-rule"
+}
