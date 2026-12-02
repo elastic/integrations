@@ -34,7 +34,17 @@ This integration collects a single data stream:
 
 ## How do I deploy this integration?
 
-This integration is deployed using the Elastic Agent. See the general [Observability getting started guide](https://www.elastic.co/guide/en/observability/current/observability-get-started.html) for an end-to-end overview of installing the Agent and adding integrations.
+This integration supports both Elastic Managed and Agent-based installations.
+
+### Elastic Managed enabled integration
+
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
+
+### Agent-based installation
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md). You can install only one Elastic Agent per host.
 
 ### Onboard and configure
 
@@ -42,7 +52,7 @@ This integration is deployed using the Elastic Agent. See the general [Observabi
 2. Click **Add Speculus Threat Intelligence**.
 3. Configure the following settings:
    - **Speculus TAXII Base URL**: Default `https://feed.speculus.co`. Change only if Speculus provides a different host.
-   - **Collection ID**: Default is the `speculus-ioc-feed` collection. Change only if Speculus provides a different collection.
+   - **Collection ID**: The UUID of the Speculus TAXII collection to poll. Defaults to `f3a1c2d4-5b6e-4a7f-8c9d-0e1f2a3b4c5d`, the `speculus-ioc-feed` collection. Change only if Speculus provides a different collection.
    - **API Key**: Your Speculus API key, sent as a Bearer token. Stored as a policy secret and masked in the UI.
    - **Interval**: Time between polling cycles (default `15m`, matching the Speculus feed refresh cadence).
    - **Initial Interval**: How far back to look on first start (default `720h`, i.e. 30 days).
@@ -50,7 +60,7 @@ This integration is deployed using the Elastic Agent. See the general [Observabi
    - **Limit**: Max STIX objects per TAXII request (default `1000`). The agent paginates using the TAXII `next` cursor.
    - **Proxy URL** (optional): If you need to connect through a proxy.
    - **SSL Configuration** (optional): Custom SSL settings if needed.
-4. Both Fleet-managed and agentless deployment modes are supported.
+4. Both Elastic Managed and Agent-based deployment modes are supported.
 5. Click **Save and continue** to deploy the integration.
 
 ### Validation
@@ -131,13 +141,34 @@ STIX `confidence` (0-100, the Speculus risk score) is mapped to ECS `threat.indi
 | 50-100 | High |
 | absent | Low |
 
-### IOC expiration
+### IOC expiration and the latest destination index
 
-By default, indicators expire 90 days after their last seen timestamp. The behavior is controlled by **IOC Expiration Duration**:
+Every polling cycle re-ingests the indicators the feed still reports, so the `logs-ti_speculus_taxii.indicator-*` data stream holds repeated copies of the same indicator and keeps expired ones until its backing indices are deleted.
+
+An [Elastic Transform](https://www.elastic.co/docs/explore-analyze/transforms) keeps the active, deduplicated view. It writes to the destination index `logs-ti_speculus_taxii_latest.indicator-1`, which has the alias `logs-ti_speculus_taxii_latest.indicator`, and retains one current entry per indicator, keyed on `ti_speculus_taxii.stix.id`. The transform's retention policy drops each indicator once `ti_speculus_taxii.stix.ioc_expiration_date` has passed.
+
+**When querying for active indicators or setting up indicator match rules, use the `logs-ti_speculus_taxii_latest.indicator` alias**, not the source data stream. Querying the source data stream produces false positives from expired and superseded copies of indicators. Documents in the source data stream are labelled `labels.is_ioc_transform_source: "true"`, which is how Elastic's built-in Threat Intel Indicator Match rules exclude them; documents in the destination are labelled `"false"`.
+
+The expiration date is set as follows, and the rule that applied is recorded in `ti_speculus_taxii.stix.ioc_expiration_reason`:
 
 - If `valid_until` is present in the STIX object, it is used as the expiration date.
-- Otherwise the expiration is calculated as `modified + ioc_expiration_duration`.
-- The reason is recorded in `ti_speculus_taxii.stix.ioc_expiration_reason`.
+- Otherwise, if the object is `revoked`, it expires immediately at its `modified` timestamp.
+- Otherwise the expiration is calculated as `modified + ioc_expiration_duration`, which defaults to 90 days (**IOC Expiration Duration**).
+
+### Data retention
+
+The source data stream is a staging area for the transform, so the package bounds its growth. Retention is defined twice, because each deployment type uses a different mechanism:
+
+| Data stream | Self-managed and Elastic Cloud Hosted (ILM policy) | Serverless (data stream lifecycle) |
+|---|---|---|
+| `logs-ti_speculus_taxii.indicator-*` | `logs-ti_speculus_taxii.indicator-default_policy`: roll over after 1d, delete 5d after rollover | delete 5d after rollover |
+
+On self-managed and Elastic Cloud Hosted deployments the ILM policy applies and the data stream lifecycle shipped with the package is not used. ILM counts the delete age from the rollover of a backing index, so a document can remain for up to the rollover age plus the delete age. On Serverless, ILM is not available and the [data stream lifecycle](https://www.elastic.co/docs/manage-data/lifecycle/data-stream#data-streams-lifecycle-how-it-works) applies instead; it also works per backing index, so a document stays for the retention plus up to one rollover interval. The transform's destination indices are not affected by either — they are governed by the transform's own retention policy described above.
+
+To keep source data for a different period:
+
+- Self-managed and Elastic Cloud Hosted: edit the ILM policy in Kibana under **Stack Management → Index Lifecycle Policies**, or with `PUT _ilm/policy/logs-ti_speculus_taxii.indicator-default_policy`. A package upgrade reinstalls the package's ILM policies, so check your change after upgrading. Alternatively set `index.lifecycle.name` in the `logs-ti_speculus_taxii.indicator@custom` [component template](https://www.elastic.co/docs/reference/fleet/data-streams), which Fleet preserves across upgrades. Either applies from the next rollover.
+- Serverless: set the retention on the data stream, for example `PUT _data_stream/logs-ti_speculus_taxii.indicator-default/_lifecycle` with the body `{"data_retention": "30d"}`. Replace `default` with your namespace.
 
 ### External references
 
