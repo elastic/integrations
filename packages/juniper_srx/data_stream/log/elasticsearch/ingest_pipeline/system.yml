@@ -10,7 +10,7 @@ processors:
     patterns:
     # 1. BSD-style login and sshd authentication messages, e.g.
     #    "login[15758]: LOGIN_INFORMATION: User root logged in from host [unknown] on device ttyu0"
-    #    "sshd[43845]: Accepted publickey for jdoe from 10.0.1.50 port 18631 ssh2: ..."
+    #    "sshd[43845]: Accepted publickey for alice.johnson from 198.51.100.50 port 18631 ssh2: ..."
     #    Limited to these programs and message shapes so other BSD-style lines keep matching
     #    the catch-all pattern below.
     - '^%{JUNOS_LOGIN_PROG:syslog_program}\[%{POSINT:syslog_pid}\]:\s(?:%{JUNOS_LOGIN_TAG:_temp_.tag_brief}:\s)?%{JUNOS_LOGIN_MSG:_temp_.unparsed.bsd_login_message}$'
@@ -40,9 +40,9 @@ processors:
     field: _temp_.unparsed.bsd_login_message
     if: ctx._temp_?.unparsed?.bsd_login_message != null
     patterns:
-    - '^User %{USERNAME:juniper.srx.username} logged in (?:as %{USERNAME} )?from host %{NOTSPACE:_temp_.login_host} on device %{NOTSPACE}$'
-    - '^Login attempt for user %{USERNAME:juniper.srx.username} from host %{NOTSPACE:_temp_.login_host}$'
-    - '^Accepted %{NOTSPACE} for %{USERNAME:juniper.srx.username} from %{IP:juniper.srx.source_address} port %{POSINT:juniper.srx.source_port}(?:\s.*)?$'
+    - '^User %{NOTSPACE:juniper.srx.username} logged in (?:as %{NOTSPACE} )?from host %{NOTSPACE:_temp_.login_host} on device %{NOTSPACE}\s*$'
+    - '^Login attempt for user %{NOTSPACE:juniper.srx.username} from host %{NOTSPACE:_temp_.login_host}\s*$'
+    - '^Accepted %{NOTSPACE} for %{NOTSPACE:juniper.srx.username} from %{IP:juniper.srx.source_address} port %{POSINT:juniper.srx.source_port}(?:\s.*)?$'
     ignore_failure: true
 # The login host is "[unknown]" for console logins, an IP address, or a host name.
 - convert:
