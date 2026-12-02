@@ -36,6 +36,8 @@ Notes:
 * The Condition view reads the `Ready`, `MemoryPressure`, `DiskPressure` and `PIDPressure` node conditions. Only the conditions that the `k8s_cluster` receiver is configured to report (`node_conditions_to_report`) can influence the color.
 * The CPU and Memory limit views need the `k8s.pod.cpu_limit_utilization` and `k8s.pod.memory_limit_utilization` metrics to be enabled on the `kubeletstats` receiver.
 * Restarts (1h) is counted over the hour before the end of the selected time range, regardless of the time range width.
+* Each hexagon is one node or pod of one cluster, so the same name in two clusters (or the same pod name in two namespaces) shows as separate hexagons. This relies on the `k8s.cluster.name` resource attribute being set on the metrics, and the details and Discover links filter on it.
+* Hover sparklines are loaded for at most 10,000 rows (about 250 entities at 40 points each). With more nodes or pods than that, hexagons beyond the limit show "Sparkline unavailable" instead of a chart. The hexagon colors and values are not affected.
 
 ### Alert rule templates
 
