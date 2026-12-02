@@ -1,5 +1,10 @@
 - source_dataset: sentinel_one_cloud_funnel.event
   rules:
+    - target_dataset: sentinel_one_cloud_funnel.alert
+      if: ctx.sentinel_one_cloud_funnel?.event?.category == 'alert' && ctx.sentinel_one_cloud_funnel?.event?.rerouted == true
+      namespace:
+        - '{{data_stream.namespace}}'
+        - default
     - target_dataset: sentinel_one_cloud_funnel.command_script
       if: ctx.sentinel_one_cloud_funnel?.event?.category == 'command_script' && ctx.sentinel_one_cloud_funnel?.event?.rerouted == true
       namespace:

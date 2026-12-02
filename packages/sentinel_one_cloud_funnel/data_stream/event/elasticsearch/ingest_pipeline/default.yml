@@ -2393,6 +2393,16 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
+      name: '{{ IngestPipeline "pipeline-alert" }}'
+      tag: pipeline-alert_4a7c2e91
+      description: SentinelOne alerts are OCSF records of class 99602001.
+      if: ctx.json?.class_uid != null && String.valueOf(ctx.json.class_uid) == '99602001'
+      on_failure:
+        - append:
+            tag: append_error_message_b3d81f5c
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - pipeline:
       name: '{{ IngestPipeline "pipeline-command-script" }}'
       tag: pipeline-command-script_f3b0f030
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('command')

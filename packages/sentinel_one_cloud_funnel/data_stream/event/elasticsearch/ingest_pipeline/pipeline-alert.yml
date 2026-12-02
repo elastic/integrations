@@ -1,0 +1,650 @@
+---
+description: Pipeline for processing SentinelOne alert records (OCSF class 99602001).
+processors:
+  - set:
+      tag: set_sentinel_one_cloud_funnel_event_category_alert_5b0f1c2e
+      field: sentinel_one_cloud_funnel.event.category
+      value: alert
+  - convert:
+      tag: convert_site_id_to_string_8e2a4c61
+      description: Keeps large IDs exact in _source.
+      field: sentinel_one_cloud_funnel.event.site.id
+      type: string
+      ignore_missing: true
+  - convert:
+      tag: convert_account_id_to_string_3f7b9d02
+      field: sentinel_one_cloud_funnel.event.account_id
+      type: string
+      ignore_missing: true
+  - convert:
+      tag: convert_mgmt_id_to_string_6c1e5a93
+      field: sentinel_one_cloud_funnel.event.mgmt.id
+      type: string
+      ignore_missing: true
+  - rename:
+      tag: rename_json_data_source_vendor_2d6f8b14
+      field: json.dataSource.vendor
+      target_field: sentinel_one_cloud_funnel.event.data_source.vendor
+      ignore_missing: true
+  - remove:
+      tag: remove_duplicate_account_name_9a3c5e70
+      description: The data lake adds account.name, which repeats s1_detection_metadata.account_name.
+      field: json.account.name
+      if: ctx.json?.account?.name != null && ctx.json.account.name == ctx.json.s1_detection_metadata?.account_name
+  - script:
+      tag: script_move_alert_fields_1d4e8a37
+      description: >-
+        Moves the alert record from json to sentinel_one_cloud_funnel.alert.
+        JSON-encoded strings are parsed, identifiers are kept as strings and
+        times are converted from epoch milliseconds. Only the fields listed in
+        params.fields are kept as mapped fields. The containers listed in
+        params.containers are kept whole in flattened fields, and any other
+        key goes into the flattened additional_fields field, so the mapping
+        does not grow with the content of the alert.
+      lang: painless
+      params:
+        # Field types: k = keyword (numbers are converted to strings),
+        # n = number, d = date in epoch milliseconds, l = list of keywords.
+        fields:
+          activity_id: n
+          activity_name: k
+          attack_surface_ids: n
+          category_name: k
+          category_uid: n
+          class_name: k
+          class_uid: n
+          confidence: k
+          confidence_id: n
+          count: n
+          duration: n
+          end_time: d
+          impact: k
+          impact_id: n
+          message: k
+          risk_level: k
+          risk_level_id: n
+          risk_score: n
+          s1_classification_id: n
+          severity: k
+          severity_id: n
+          start_time: d
+          status: k
+          status_code: k
+          status_detail: k
+          status_id: n
+          time: d
+          type_name: k
+          type_uid: n
+          verdict: k
+          verdict_detail_id: n
+          verdict_fidelity_id: n
+          verdict_id: n
+          s1_detection_metadata.account_id: k
+          s1_detection_metadata.account_name: k
+          s1_detection_metadata.group_id: k
+          s1_detection_metadata.group_name: k
+          s1_detection_metadata.mgmt_id: k
+          s1_detection_metadata.scope_id: k
+          s1_detection_metadata.scope_level: k
+          s1_detection_metadata.site_id: k
+          s1_detection_metadata.site_name: k
+          finding_info.analytic.category: k
+          finding_info.analytic.desc: k
+          finding_info.analytic.name: k
+          finding_info.analytic.secondary_uid: k
+          finding_info.analytic.type: k
+          finding_info.analytic.type_id: n
+          finding_info.analytic.uid: k
+          finding_info.analytic.version: k
+          finding_info.created_time: d
+          finding_info.data_sources: l
+          finding_info.desc: k
+          finding_info.first_seen_time: d
+          finding_info.internal_uid: k
+          finding_info.last_seen_time: d
+          finding_info.modified_time: d
+          finding_info.src_url: k
+          finding_info.title: k
+          finding_info.types: l
+          finding_info.uid: k
+          finding_info.uid_alt: k
+          metadata.correlation_uid: k
+          metadata.extension.name: k
+          metadata.extension.uid: k
+          metadata.extension.version: k
+          metadata.logged_time: d
+          metadata.modified_time: d
+          metadata.original_time: k
+          metadata.processed_time: d
+          metadata.product.feature.name: k
+          metadata.product.name: k
+          metadata.product.uid: k
+          metadata.product.vendor_name: k
+          metadata.product.version: k
+          metadata.profiles: l
+          metadata.uid: k
+          metadata.version: k
+          device.agent.name: k
+          device.agent.type: k
+          device.agent.uid: k
+          device.agent.uuid: k
+          device.agent.version: k
+          device.device_function: k
+          device.hostname: k
+          device.ip: k
+          device.name: k
+          device.os.name: k
+          device.os.type: k
+          device.os.type_id: n
+          device.os.version: k
+          device.type: k
+          device.type_id: n
+          device.uid: k
+          remediation.desc: k
+          remediation.result: k
+          remediation.result_id: n
+        containers:
+          - device.agent.policies
+          - enrichments
+          - evidences
+          - finding_info.attacks
+          - finding_info.kill_chain
+          - finding_info.related_analytics
+          - finding_info.related_events
+          - metadata.extensions
+          - observables
+          - resources
+          - unmapped
+      source: |
+        Object decode(Object v, String type) {
+          if (!(v instanceof String)) {
+            return v;
+          }
+          String s = ((String) v).trim();
+          if (!(s.startsWith('[') || s.startsWith('{'))) {
+            return v;
+          }
+          try {
+            return Processors.json(s);
+          } catch (Exception e) {
+            // Lists written without quotes, such as [agent,osint].
+            if (type == 'l' && s.startsWith('[') && s.endsWith(']')) {
+              List out = new ArrayList();
+              for (String p : s.substring(1, s.length() - 1).splitOnToken(',')) {
+                if (p.trim() != '') {
+                  out.add(p.trim());
+                }
+              }
+              return out;
+            }
+            return v;
+          }
+        }
+
+        Object exact(Object v) {
+          if (v instanceof Map) {
+            for (def e : ((Map) v).entrySet()) {
+              e.setValue(exact(e.getValue()));
+            }
+          } else if (v instanceof List) {
+            List l = (List) v;
+            for (int i = 0; i < l.size(); i++) {
+              l.set(i, exact(l.get(i)));
+            }
+          } else if (v instanceof Long) {
+            // Values above 2^53 lose precision as JSON numbers in many clients.
+            long n = ((Long) v).longValue();
+            if (n > 9007199254740992L || n < -9007199254740992L) {
+              return v.toString();
+            }
+          } else if (v instanceof Number && !(v instanceof Integer || v instanceof Double || v instanceof Float)) {
+            return v.toString();
+          }
+          return v;
+        }
+
+        boolean digits(String s, boolean signed) {
+          if (s.length() == 0 || s.length() > 18) {
+            return false;
+          }
+          for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!(Character.isDigit(c) || (signed && i == 0 && c == (char) '-' && s.length() > 1))) {
+              return false;
+            }
+          }
+          return true;
+        }
+
+        boolean scalars(Object v) {
+          if (v instanceof Map) {
+            return false;
+          }
+          if (v instanceof List) {
+            for (def x : (List) v) {
+              if (x instanceof Map || x instanceof List) {
+                return false;
+              }
+            }
+          }
+          return true;
+        }
+
+        Object convert(Object v, String type) {
+          if (type == 'k' && v instanceof Number) {
+            return v.toString();
+          }
+          if (type == 'd') {
+            if (v instanceof String && digits((String) v, false)) {
+              return Instant.ofEpochMilli(Long.parseLong((String) v)).toString();
+            }
+            if (v instanceof Number) {
+              return Instant.ofEpochMilli(((Number) v).longValue()).toString();
+            }
+          }
+          if (type == 'n' && v instanceof String && digits((String) v, true)) {
+            def n = Long.parseLong((String) v);
+            return n;
+          }
+          if (type == 'l' && !(v instanceof List)) {
+            return [v];
+          }
+          return v;
+        }
+
+        void put(Map root, String path, Object v) {
+          Map m = root;
+          String[] parts = path.splitOnToken('.');
+          for (int i = 0; i < parts.length - 1; i++) {
+            def child = m.get(parts[i]);
+            if (!(child instanceof Map)) {
+              child = new HashMap();
+              m.put(parts[i], child);
+            }
+            m = (Map) child;
+          }
+          m.put(parts[parts.length - 1], v);
+        }
+
+        // Walks the parsed record. Known fields and containers are copied to
+        // alert, everything else to other, keyed by its dotted path.
+        void walk(Map src, String prefix, Map alert, Map other, Map fields, Set containers) {
+          for (def e : src.entrySet()) {
+            String path = prefix == null ? e.getKey() : prefix + '.' + e.getKey();
+            def v = e.getValue();
+            String type = fields.get(path);
+            if (containers.contains(path)) {
+              put(alert, path, exact(decode(v, 'c')));
+            } else if (type != null) {
+              def value = exact(convert(decode(v, type), type));
+              if (scalars(value)) {
+                put(alert, path, value);
+              } else {
+                other.put(path, value);
+              }
+            } else if (v instanceof Map) {
+              walk((Map) v, path, alert, other, fields, containers);
+            } else {
+              other.put(path, exact(decode(v, 'c')));
+            }
+          }
+        }
+
+        Map src = ctx.json;
+        // Keys handled by the default pipeline.
+        src.remove('timestamp');
+        src.keySet().removeIf(k -> k.contains(':'));
+
+        Map alert = new HashMap();
+        Map other = new HashMap();
+        walk(src, null, alert, other, params.fields, new HashSet(params.containers));
+        if (!other.isEmpty()) {
+          alert.put('additional_fields', other);
+        }
+        if (ctx.sentinel_one_cloud_funnel == null) {
+          ctx.sentinel_one_cloud_funnel = new HashMap();
+        }
+        ctx.sentinel_one_cloud_funnel.alert = alert;
+        ctx.json = new HashMap();
+  - set:
+      tag: set_event_kind_alert_0c1d2e3f
+      field: event.kind
+      value: alert
+  - set:
+      tag: set_event_category_9a8b7c6d
+      field: event.category
+      value: [intrusion_detection]
+  - set:
+      tag: set_event_type_4e5f6a7b
+      field: event.type
+      value: [info]
+  - set:
+      tag: set_event_action_2b3c4d5e
+      field: event.action
+      copy_from: sentinel_one_cloud_funnel.alert.activity_name
+      ignore_empty_value: true
+  - lowercase:
+      tag: lowercase_event_action_6f7a8b9c
+      field: event.action
+      ignore_missing: true
+  - set:
+      tag: set_event_id_1a2b3c4d
+      field: event.id
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.uid
+      ignore_empty_value: true
+  - set:
+      tag: set_event_severity_5e6f7a8b
+      field: event.severity
+      copy_from: sentinel_one_cloud_funnel.alert.severity_id
+      ignore_empty_value: true
+  - set:
+      tag: set_timestamp_from_alert_time_9c0d1e2f
+      field: '@timestamp'
+      copy_from: sentinel_one_cloud_funnel.alert.time
+      ignore_empty_value: true
+  - set:
+      tag: set_event_start_3a4b5c6d
+      field: event.start
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.first_seen_time
+      ignore_empty_value: true
+  - set:
+      tag: set_event_end_7e8f9a0b
+      field: event.end
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.last_seen_time
+      ignore_empty_value: true
+  - set:
+      tag: set_message_1c2d3e4f
+      field: message
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.title
+      ignore_empty_value: true
+  - set:
+      tag: set_rule_id_5a6b7c8d
+      field: rule.id
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.analytic.uid
+      ignore_empty_value: true
+  - set:
+      tag: set_rule_name_9e0f1a2b
+      field: rule.name
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.analytic.name
+      ignore_empty_value: true
+  - set:
+      tag: set_rule_name_from_title_3c4d5e6f
+      description: Rule-based alerts are titled with the rule name.
+      field: rule.name
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.title
+      ignore_empty_value: true
+      if: ctx.rule?.name == null && ctx.sentinel_one_cloud_funnel.alert.finding_info?.analytic?.type == 'Rule'
+  - set:
+      tag: set_rule_category_7a8b9c0d
+      field: rule.category
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.analytic.category
+      ignore_empty_value: true
+  - set:
+      tag: set_rule_description_1e2f3a4b
+      field: rule.description
+      copy_from: sentinel_one_cloud_funnel.alert.finding_info.desc
+      ignore_empty_value: true
+      if: ctx.sentinel_one_cloud_funnel.alert.finding_info?.desc != 'Not available'
+  - set:
+      tag: set_observer_vendor_5c6d7e8f
+      field: observer.vendor
+      copy_from: sentinel_one_cloud_funnel.alert.metadata.product.vendor_name
+      ignore_empty_value: true
+  - set:
+      tag: set_observer_product_9a0b1c2d
+      field: observer.product
+      copy_from: sentinel_one_cloud_funnel.alert.metadata.product.name
+      ignore_empty_value: true
+  - set:
+      tag: set_host_id_from_agent_uuid_3e4f5a6b
+      field: host.id
+      copy_from: sentinel_one_cloud_funnel.alert.device.agent.uuid
+      ignore_empty_value: true
+  - set:
+      tag: set_host_id_from_device_uid_7c8d9e0f
+      field: host.id
+      copy_from: sentinel_one_cloud_funnel.alert.device.uid
+      ignore_empty_value: true
+      override: false
+  - set:
+      tag: set_host_os_name_1a2b3c4e
+      field: host.os.name
+      copy_from: sentinel_one_cloud_funnel.alert.device.os.name
+      ignore_empty_value: true
+  - set:
+      tag: set_host_os_type_5f6a7b8c
+      field: host.os.type
+      value: '{{{sentinel_one_cloud_funnel.alert.device.os.name}}}'
+      if: >-
+        ['linux', 'windows', 'macos'].contains(ctx.sentinel_one_cloud_funnel.alert.device?.os?.name?.toLowerCase())
+  - lowercase:
+      tag: lowercase_host_os_type_9d0e1f2a
+      field: host.os.type
+      ignore_missing: true
+  - script:
+      tag: script_map_alert_to_ecs_3b4c5d6e
+      description: >-
+        Maps MITRE ATT&CK details to threat, a single evidence process to
+        process, the endpoint resource to host.name, and observables to
+        related fields.
+      lang: painless
+      source: |
+        void addUnique(Map doc, String group, String key, def value) {
+          if (value == null || value == '') {
+            return;
+          }
+          if (doc[group] == null) {
+            doc[group] = new HashMap();
+          }
+          List l = doc[group][key];
+          if (l == null) {
+            l = new ArrayList();
+            doc[group][key] = l;
+          }
+          if (!l.contains(value)) {
+            l.add(value);
+          }
+        }
+
+        void addAttacks(List attacks, Map tactics, Map techniques, Map subtechniques) {
+          if (attacks == null) {
+            return;
+          }
+          for (def a : attacks) {
+            if (!(a instanceof Map)) {
+              continue;
+            }
+            if (a.tactic instanceof Map && a.tactic.uid != null) {
+              tactics.put(a.tactic.uid, a.tactic);
+            }
+            if (a.technique instanceof Map && a.technique.uid != null) {
+              techniques.put(a.technique.uid, a.technique);
+            }
+            if (a.sub_technique instanceof Map && a.sub_technique.uid != null) {
+              subtechniques.put(a.sub_technique.uid, a.sub_technique);
+            }
+          }
+        }
+
+        void setThreat(Map doc, String key, Map items) {
+          if (items.isEmpty()) {
+            return;
+          }
+          List ids = new ArrayList();
+          List names = new ArrayList();
+          List refs = new ArrayList();
+          for (def v : items.values()) {
+            ids.add(v.uid);
+            if (v.name != null) {
+              names.add(v.name);
+            }
+            if (v.src_url != null) {
+              refs.add(v.src_url);
+            }
+          }
+          Map t = new HashMap();
+          t.id = ids;
+          if (!names.isEmpty()) {
+            t.name = names;
+          }
+          if (!refs.isEmpty()) {
+            t.reference = refs;
+          }
+          if (key == 'subtechnique') {
+            if (doc.threat.technique == null) {
+              doc.threat.technique = new HashMap();
+            }
+            doc.threat.technique.subtechnique = t;
+          } else {
+            doc.threat[key] = t;
+          }
+        }
+
+        Map alert = ctx.sentinel_one_cloud_funnel.alert;
+        Map finding = alert.finding_info instanceof Map ? alert.finding_info : new HashMap();
+
+        // ATT&CK details, from the finding and from its related events.
+        Map tactics = new LinkedHashMap();
+        Map techniques = new LinkedHashMap();
+        Map subtechniques = new LinkedHashMap();
+        if (finding.attacks instanceof List) {
+          addAttacks(finding.attacks, tactics, techniques, subtechniques);
+        }
+        List observables = new ArrayList();
+        if (alert.observables instanceof List) {
+          observables.addAll(alert.observables);
+        }
+        if (finding.related_events instanceof List) {
+          for (def ev : finding.related_events) {
+            if (ev instanceof Map) {
+              if (ev.attacks instanceof List) {
+                addAttacks(ev.attacks, tactics, techniques, subtechniques);
+              }
+              if (ev.observables instanceof List) {
+                observables.addAll(ev.observables);
+              }
+            }
+          }
+        }
+        if (!(tactics.isEmpty() && techniques.isEmpty())) {
+          ctx.threat = new HashMap();
+          ctx.threat.framework = 'MITRE ATT&CK';
+          setThreat(ctx, 'tactic', tactics);
+          setThreat(ctx, 'technique', techniques);
+          setThreat(ctx, 'subtechnique', subtechniques);
+        }
+
+        // The process from a single evidence item. Agent alerts give it as
+        // process, rule alerts as actor.process.
+        if (alert.evidences instanceof List && alert.evidences.size() == 1 && alert.evidences[0] instanceof Map) {
+          def ev = alert.evidences[0];
+          def p = ev.process instanceof Map ? ev.process : (ev.actor instanceof Map && ev.actor.process instanceof Map ? ev.actor.process : null);
+          if (p != null) {
+            Map out = new HashMap();
+            if (p.name != null && p.name != '') { out.name = p.name; }
+            if (p.pid instanceof Number) { out.pid = p.pid; }
+            if (p.cmd_line != null && p.cmd_line != '') { out.command_line = p.cmd_line; }
+            if (p.uid != null && p.uid != '') { out.entity_id = p.uid; }
+            if (p.file instanceof Map) {
+              // For file detections the file is the detected file, not the
+              // process image.
+              def f = p.file;
+              Map hashes = new HashMap();
+              if (f.hashes instanceof List) {
+                for (def h : f.hashes) {
+                  if (!(h instanceof Map) || h.value == null || h.value == '') {
+                    continue;
+                  }
+                  String alg = h.algorithm_id == 1 ? 'md5' : h.algorithm_id == 2 ? 'sha1' : h.algorithm_id == 3 ? 'sha256' : h.algorithm_id == 4 ? 'sha512' : null;
+                  if (alg != null) {
+                    hashes[alg] = h.value;
+                    addUnique(ctx, 'related', 'hash', h.value);
+                  }
+                }
+              }
+              if (f.name == null || f.name == '' || f.name == p.name) {
+                if (f.path != null && f.path != '') { out.executable = f.path; }
+                if (!hashes.isEmpty()) { out.hash = hashes; }
+              } else {
+                Map file = new HashMap();
+                file.name = f.name;
+                if (f.path != null && f.path != '') { file.path = f.path; }
+                if (f.size instanceof Number) { file.size = f.size; }
+                if (!hashes.isEmpty()) { file.hash = hashes; }
+                ctx.file = file;
+              }
+            }
+            if (p.user instanceof Map && p.user.name != null && p.user.name != '') {
+              out.user = ['name': p.user.name];
+              addUnique(ctx, 'related', 'user', p.user.name);
+            }
+            def pp = p.parent_process;
+            if (pp instanceof Map) {
+              Map parent = new HashMap();
+              if (pp.name != null && pp.name != '') { parent.name = pp.name; }
+              if (pp.pid instanceof Number) { parent.pid = pp.pid; }
+              if (pp.cmd_line != null && pp.cmd_line != '') { parent.command_line = pp.cmd_line; }
+              if (pp.uid != null && pp.uid != '') { parent.entity_id = pp.uid; }
+              def path = pp.file instanceof Map ? pp.file.path : pp.path;
+              if (path != null && path != '') { parent.executable = path; }
+              if (!parent.isEmpty()) { out.parent = parent; }
+            }
+            if (!out.isEmpty()) {
+              ctx.process = out;
+            }
+          }
+        }
+
+        // The endpoint an endpoint alert was raised on.
+        boolean endpoint = false;
+        if (alert.attack_surface_ids instanceof List) {
+          for (def id : alert.attack_surface_ids) {
+            if (id instanceof Number && ((Number) id).intValue() == 1) {
+              endpoint = true;
+            }
+          }
+        }
+        if (endpoint) {
+          if (alert.resources instanceof List && alert.resources.size() == 1 && alert.resources[0] instanceof Map) {
+            def name = alert.resources[0].name;
+            if (name != null && name != '') {
+              if (ctx.host == null) { ctx.host = new HashMap(); }
+              ctx.host.name = name;
+              addUnique(ctx, 'related', 'hosts', name);
+            }
+          }
+        }
+
+        // OCSF observable types: 1 hostname, 2 IP address, 4 user name, 8 hash.
+        for (def o : observables) {
+          if (!(o instanceof Map) || o.value == null) {
+            continue;
+          }
+          def t = o.type_id;
+          if (t == 1) {
+            addUnique(ctx, 'related', 'hosts', o.value);
+          } else if (t == 2) {
+            addUnique(ctx, 'related', 'ip', o.value);
+          } else if (t == 4) {
+            addUnique(ctx, 'related', 'user', o.value);
+          } else if (t == 8) {
+            addUnique(ctx, 'related', 'hash', o.value);
+          }
+        }
+on_failure:
+  - append:
+      tag: append_error_message_7d8e9f0a
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_1b2c3d4e
+      value: pipeline_error
+  - append:
+      tag: append_tags_5f6a7b8c
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
