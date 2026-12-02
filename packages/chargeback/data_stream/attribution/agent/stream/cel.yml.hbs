@@ -305,7 +305,7 @@ program: |-
   }
   )
   )
-  : { "ok": false, "err": dyn({ "error": { "code": string(dep_resp.StatusCode), "id": string(dep_resp.Status), "message": "POST " + dep_resp.Request.URL + ": " + string(dep_resp.Status) } }), "items": [], "next_from": -1 }
+  : { "ok": false, "err": dyn({ "error": { "code": string(dep_resp.StatusCode), "id": "deployments_search", "message": "POST " + dep_resp.Request.URL + ": " + string(dep_resp.Status) } }), "items": [], "next_from": -1 }
   )
   )
   : { "ok": true, "err": dyn({}), "items": [], "next_from": -1 }).as(dep_page,
@@ -352,7 +352,7 @@ program: |-
   )
   : ((r.StatusCode == 204 || r.StatusCode == 404) ? { "ok": true, "err": dyn({}), "items": [], "next": "" } : {
   "ok": false,
-  "err": dyn({ "error": { "code": string(r.StatusCode), "id": string(r.Status), "message": "GET " + r.Request.URL + ": " + string(r.Status) } }),
+  "err": dyn({ "error": { "code": string(r.StatusCode), "id": "serverless_" + sp.name, "message": "GET " + r.Request.URL + ": " + string(r.Status) } }),
   "items": [],
   "next": "",
   })
@@ -413,7 +413,7 @@ program: |-
   }
   )
   )
-  : { "ok": false, "err": [dyn({ "error": { "code": string(hub_resp.StatusCode), "id": string(hub_resp.Status), "message": "GET " + hub_resp.Request.URL + ": " + string(hub_resp.Status) } })], "targets": cloud_targets }
+  : { "ok": false, "err": [dyn({ "error": { "code": string(hub_resp.StatusCode), "id": "hub_discovery", "message": "GET " + hub_resp.Request.URL + ": " + string(hub_resp.Status) } })], "targets": cloud_targets }
   )
   : { "ok": true, "err": [], "targets": cloud_targets }).as(hub_disc,
   (any_cloud_err || size(hub_disc.err) > 0) ?
@@ -464,6 +464,7 @@ program: |-
   (phase == "discover_streams") ?
   state.cursor.disc_targets.as(targets,
   int(state.?cursor.target_idx.orValue(0)).as(t_idx,
+  int(state.?cursor.disc_attempt.orValue(0)).as(disc_attempt,
   state.?cursor.stream_queue.orValue([]).as(cur_queue,
   (t_idx >= size(targets)) ?
   (
@@ -530,6 +531,7 @@ program: |-
   "phase": "discover_streams",
   "disc_targets": targets,
   "target_idx": t_idx + 1,
+  "disc_attempt": 0,
   "stream_queue": cur_queue,
   "good_key_idx": prev_good_idx,
   },
@@ -590,10 +592,25 @@ program: |-
   { "ok": true, "key_idx": int(att.i), "key": att.key, "rows": raw_rows, "err": dyn({}) }
   )
   )
-  : { "ok": false, "key_idx": -1, "key": "", "rows": [], "err": dyn({ "error": { "code": string(hr.StatusCode), "id": string(hr.Status), "message": "GET " + hr.Request.URL + ": " + string(hr.Status) } }) }
+  : { "ok": false, "key_idx": -1, "key": "", "rows": [], "err": dyn({ "error": { "code": string(hr.StatusCode), "id": tid, "message": "GET " + hr.Request.URL + ": " + string(hr.Status) } }) }
   )
   ).as(idx_disc,
-  (!idx_disc.ok) ?
+  (!idx_disc.ok && disc_attempt < 3) ?
+  {
+  "events": [dyn({ "error": { "code": "retrying", "id": string(idx_disc.err.error.id), "message": string(idx_disc.err.error.message) } })],
+  "cursor": {
+  "last_to": high_water.format(time_layout.RFC3339),
+  "active_day": day_from_str,
+  "phase": "discover_streams",
+  "disc_targets": targets,
+  "target_idx": t_idx,
+  "disc_attempt": disc_attempt + 1,
+  "stream_queue": cur_queue,
+  "good_key_idx": prev_good_idx,
+  },
+  "want_more": false,
+  }
+  : (!idx_disc.ok) ?
   {
   "events": [idx_disc.err],
   "cursor": {
@@ -601,11 +618,12 @@ program: |-
   "active_day": day_from_str,
   "phase": "discover_streams",
   "disc_targets": targets,
-  "target_idx": t_idx,
+  "target_idx": t_idx + 1,
+  "disc_attempt": 0,
   "stream_queue": cur_queue,
   "good_key_idx": prev_good_idx,
   },
-  "want_more": false,
+  "want_more": true,
   }
   :
   prev_good_idx.with(zip([tid], [idx_disc.key_idx])).as(upd_good_idx,
@@ -766,6 +784,7 @@ program: |-
   "phase": "discover_streams",
   "disc_targets": targets,
   "target_idx": t_idx + 1,
+  "disc_attempt": 0,
   "stream_queue": next_queue,
   "good_key_idx": upd_good_idx,
   },
@@ -775,7 +794,7 @@ program: |-
   )))
   )
   )
-  )))))))))))))))
+  ))))))))))))))))
   :
   state.cursor.disc_targets.as(targets,
   state.cursor.stream_queue.as(queue,
@@ -881,13 +900,13 @@ program: |-
   try(get_request(fc_url).with({ "Header": { "Authorization": ["ApiKey " + es_key] } }).do_request(), "req_err").as(fc_resp,
   has(fc_resp.req_err) ?
   {
-  "events": [dyn({ "error": { "code": "transport_error", "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } })],
+  "events": [dyn({ "error": { "code": (item_retries < 3 ? "retrying" : "transport_error"), "id": tid, "message": "GET " + fc_url + ": " + string(fc_resp.req_err) } })],
   "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": (item_retries < 3 ? (retry_q + [item.with({ "retry_count": item_retries + 1 })]) : retry_q), "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
   : (fc_resp.StatusCode != 200) ?
   {
-  "events": [dyn({ "error": { "code": string(fc_resp.StatusCode), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } })],
+  "events": [dyn({ "error": { "code": (((fc_resp.StatusCode == 429 || fc_resp.StatusCode >= 500) && item_retries < 3) ? "retrying" : string(fc_resp.StatusCode)), "id": tid, "message": "GET " + fc_resp.Request.URL + ": " + string(fc_resp.Status) } })],
   "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": (((fc_resp.StatusCode == 429 || fc_resp.StatusCode >= 500) && item_retries < 3) ? (retry_q + [item.with({ "retry_count": item_retries + 1 })]) : retry_q), "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
@@ -1035,7 +1054,7 @@ program: |-
   ).as(prior_info,
   (!prior_info.ok) ?
   {
-  "events": [prior_info.err],
+  "events": [((bool(prior_info.?retryable.orValue(false)) && item_retries < 3) ? dyn({ "error": { "code": "retrying", "id": string(prior_info.err.error.id), "message": string(prior_info.err.error.message) } }) : prior_info.err)],
   "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": ((bool(prior_info.?retryable.orValue(false)) && item_retries < 3) ? (retry_q + [item.with({ "retry_count": item_retries + 1 })]) : retry_q), "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
@@ -1166,7 +1185,7 @@ program: |-
   ).as(srch_res,
   (!srch_res.ok && srch_res.retryable && item_retries < 3) ?
   {
-  "events": [srch_res.err],
+  "events": [dyn({ "error": { "code": "retrying", "id": string(srch_res.err.error.id), "message": string(srch_res.err.error.message) } })],
   "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item.with({ "retry_count": item_retries + 1 })], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }
@@ -1865,7 +1884,7 @@ program: |-
   ).as(hp_res,
   (!hp_res.ok && hp_res.retryable && item_retries < 3) ?
   {
-  "events": [hp_res.err],
+  "events": [dyn({ "error": { "code": "retrying", "id": string(hp_res.err.error.id), "message": string(hp_res.err.error.message) } })],
   "cursor": { "last_to": high_water.format(time_layout.RFC3339), "active_day": day_from_str, "phase": "process_streams", "disc_targets": targets, "stream_queue": queue, "queue_idx": next_q_idx, "retry_queue": retry_q + [item.with({ "retry_count": item_retries + 1 })], "stream_state": dyn({}), "good_key_idx": prev_good_idx },
   "want_more": true,
   }

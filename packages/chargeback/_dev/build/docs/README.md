@@ -295,7 +295,7 @@ The `billing_cluster_cost` transform automatically extracts these tags from the 
 
 ## Observability Alerting
 
-Seven alert rule templates are included and can be installed from the integration page. Alert rule templates require Elastic Stack version 9.2.0 or later.
+Eight alert rule templates are included and can be installed from the integration page. Alert rule templates require Elastic Stack version 9.2.0 or later.
 
 **[Chargeback] Deployment with chargeback group missing usage data:** alerts when a deployment that has a chargeback group assigned is not sending usage data to the monitoring cluster. This prevents silent gaps in cost allocation.
 
@@ -310,6 +310,8 @@ Seven alert rule templates are included and can be installed from the integratio
 **`[Chargeback] Deployment daily spend spike vs. 7-day baseline`:** detects percentage spend anomalies on the latest completed day relative to each deployment's trailing 7-day baseline average within the same currency (`unit`).
 
 **[Chargeback] Data trust & deployment harvest health issue:** alerts on stale billing ingestion, billed deployments missing usage harvests, or high unallocated spend shares (computed per currency denominator).
+
+**[Chargeback] Attribution collector errors:** checks hourly over the last 36 hours for terminal `metrics-chargeback.attribution-*` collector error documents (`error.message IS NOT NULL`, excluding transient in-progress `error.code == "retrying"` attempts), grouped by `error.code` and `error.id` (deployment/project ID or discovery scope).
 
 All four FinOps spend alert templates aggregate strictly per currency (`unit`) without mixing incompatible currencies and support per-currency threshold overrides (`currency_budgets`, `currency_thresholds`, `currency_min_spends`, `currency_unallocated_thresholds`, for example `"EUR:25000,ZAR:450000"`) when Cloud, On-Premises, or historical periods use different currencies.
 
