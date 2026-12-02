@@ -37,7 +37,7 @@ processors:
 
 # Parse different types of system_structured_brief messages
 - grok:
-    if: "ctx._temp_?.brief_without_host == true && ctx._temp_.unparsed.system_structured_brief != ''"
+    if: "ctx._temp_?.brief_without_host == true && ctx._temp_.unparsed?.system_structured_brief != null && ctx._temp_.unparsed.system_structured_brief != ''"
     tag: "grok_system_structured_brief_without_host"
     field: "_temp_.unparsed.system_structured_brief"
     patterns:
@@ -486,7 +486,7 @@ processors:
     tag: grok_sshd_connection_closed
     field: message
     if: >-
-      ctx.juniper?.srx?.process == 'sshd' && ctx.juniper?.srx?.tag == null &&
+      ctx.juniper?.srx?.process == 'sshd' && ctx.juniper.srx.tag == null &&
       ctx.message instanceof String &&
       (ctx.message.startsWith('Connection closed by ') || ctx.message.startsWith('Disconnected from '))
     patterns:
