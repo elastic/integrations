@@ -157,6 +157,8 @@ The **`[Chargeback Serverless] Tenant & Service Attribution`** dashboard allocat
 - **Per-data-stream attribution coverage and audit table**: Detailed table listing `tenant_id`, `project_name`, `datastream`, `attribution_field`, `attribution_source`, per-driver shares (`ingest_share_pct`, `storage_share_pct`, `query_share_pct`), and attributed currency spend reconciling 100% with each attributed data stream's realized Serverless pools.
 - **Attribution scope and pool reconciliation table**: Reconciles total project data-stream pools from `serverless_datastream_contribution_lookup` against `serverless_sub_attribution_run_lookup`, breaking down In-Scope (Attributed) vs. Out-of-Scope (`system` pseudo-stream, `skip: true` rules, or uncollected streams) spend so totals tie directly to **Usage & Cost Allocation**.
 
+![Chargeback Serverless Tenant and Service Attribution dashboard showing daily attributed spend by tenant, attribution source coverage, cost driver breakdown, and pool reconciliation](../img/chargeback-serverless-tenant-attribution.png)
+
 ### Configuration
 
 The **`[Chargeback Serverless] Configuration`** dashboard verifies telemetry pipeline health, Fleet policy settings, and project harvest coverage:
