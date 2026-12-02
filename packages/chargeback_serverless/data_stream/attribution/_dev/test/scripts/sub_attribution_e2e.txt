@@ -82,7 +82,9 @@ cat <<'EOF' > sim_req.json
   ]
 }
 EOF
-curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_ingest/pipeline/metrics-chargeback_serverless.attribution-0.3.0/_simulate" -d @sim_req.json > sim_res.json
+PIPE_ID=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_ingest/pipeline/metrics-chargeback_serverless.attribution-*" | jq -r 'keys[0]')
+[ -n "$PIPE_ID" ] && [ "$PIPE_ID" != "null" ]
+curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_ingest/pipeline/${PIPE_ID}/_simulate" -d @sim_req.json > sim_res.json
 jq -e '(.docs | length == 8) and ([.docs[0,1,2,3,4,5,6].doc._id] | unique | length == 7) and (.docs[0].doc._source.tenant_id == "__unattributed__") and (.docs[7].doc._source.error.message == "Forbidden")' sim_res.json >/dev/null || { cat sim_res.json >&2; exit 1; }
 
 # 2a. Ingest first half of older run R1 (team-alpha=50%) on logs-app-default before R2 arrives
