@@ -1,0 +1,115 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "h",
+                "value": 24
+            },
+            "group_by": [
+                "host.id",
+                "user.name"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects SSH or autossh on macOS establishing a reverse (-R) or dynamic SOCKS (-D) tunnel. Attackers use SSH tunneling from compromised macOS hosts to expose local services to attacker infrastructure, proxy command and control traffic or pivot into internal networks through outbound connections. Reverse and dynamic tunnels are uncommon on most macOS endpoints, so alerts are suppressed per host and user to surface each new tunnel owner for review.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "SSH Reverse or Dynamic Tunnel on macOS",
+        "note": "## Triage and analysis\n\n### Investigating SSH Reverse or Dynamic Tunnel on macOS\n\nSSH reverse (`-R`) and dynamic (`-D`) forwarding let a host expose local services to a remote server, or proxy traffic\nthrough it. Attackers abuse these options to keep remote access to a compromised Mac, for example by forwarding the\nlocal SSH port to attacker infrastructure, often from a persistence loop or LaunchAgent. This rule matches the\nforwarding flag only when it is directly followed by a forwarding specification, so flags passed to a remote command\n(for example `rsync --server -D` or `chown -R`) do not trigger it. Alerts are suppressed per host and user for 24 hours.\n\n### Possible investigation steps\n\n- Review `process.command_line` for the forwarding specification. Reverse forwards of remote access ports such as 22\n  (SSH), 5900 (Screen Sharing), 3283 (Apple Remote Desktop) or 3389 (RDP), and reverse SOCKS proxies (`-R <port>`\n  without a target), are higher risk than forwards of application or development ports.\n- Check for options that indicate unattended use, such as `StrictHostKeyChecking=no`, `UserKnownHostsFile=/dev/null`,\n  `BatchMode=yes`, `ExitOnForwardFailure=yes` or `-N`.\n- Check the private key passed with `-i`. Keys stored in hidden files or temporary directories such as `/var/folders`,\n  `/tmp` or `/Users/Shared` are suspicious.\n- Examine the parent process and `process.Ext.effective_parent`. Shell loops (`while true; do ... ssh ...; done`),\n  LaunchAgents, LaunchDaemons or unsigned binaries starting SSH are suspicious.\n- Investigate the destination host or IP address and its reputation, and whether the connection is expected for the user.\n  Public destinations are more suspicious than hosts on the local network.\n- Look for related persistence (LaunchAgents, shell profile modifications) and changes to `~/.ssh/authorized_keys`\n  around the same time.\n\n### False positive analysis\n\n- Developers and administrators may use reverse (`-R`) or dynamic (`-D`) forwarding to share local development\n  servers, reach lab machines or run SOCKS proxies. These commonly forward application ports to hosts on the local\n  network using keys stored in `~/.ssh`. Validate the activity with the user, and add exceptions for known destination\n  hosts or parent processes.\n- Remote development and container tooling may start SSH tunnels on behalf of the user. Exclude known tooling by\n  parent executable once validated.\n- Persistent tunnels managed by a LaunchAgent with `KeepAlive` restart frequently and alert once per suppression window. Once validated, exclude them by the key path passed with `-i` or the destination host.\n\n### Response and remediation\n\n- If the tunnel is unauthorized, terminate the SSH process and any parent loop or script that restarts it.\n- Remove associated persistence such as LaunchAgents, LaunchDaemons or shell profile entries, and delete the private key\n  used for the tunnel.\n- Block the remote host or IP address at the network perimeter.\n- Review `~/.ssh/authorized_keys` and rotate credentials that may have been exposed through the tunnel.\n",
+        "query": "process where host.os.type == \"macos\" and event.type == \"start\" and event.action == \"exec\" and\n  process.name in (\"ssh\", \"autossh\") and\n  (\n    process.command_line regex \"\"\".* -[A-NP-Za-np-z]*R ?([^ ]+:)?[0-9]{1,5}:(([^ :]+|\\[[^ ]+\\]):[0-9]{1,5}|/[^ ]+)( .*)?\"\"\" or\n    process.command_line regex \"\"\".* -[A-NP-Za-np-z]*R ?(([0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|localhost|\\*|\\[[^ ]+\\]):)?[0-9]{1,5}( .*)?\"\"\" or\n    process.command_line regex \"\"\".* -[A-NP-Za-np-z]*D ?([^ ]+:)?[0-9]{1,5}( .*)?\"\"\" or\n    (process.args == \"-o\" and process.args : (\"RemoteForward*\", \"DynamicForward*\")) or\n    process.args : (\"-oRemoteForward*\", \"-oDynamicForward*\")\n  ) and\n  not process.parent.name == \"autossh\"\n",
+        "references": [
+            "https://man.openbsd.org/ssh"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "85339249-73ac-485a-aaa3-218cca00c1df",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic Agent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required for Elastic Defend.\n- To configure Fleet Server refer to the [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a macOS System:\n- Go to the Kibana home page and click \"Add integrations\".\n- In the query bar, search for \"Elastic Defend\" and select the integration to see more details about it.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select the type of environment you want to protect, for MacOS it is recommended to select \"Traditional Endpoints\".\n- Select a configuration preset. Each preset comes with different default settings for Elastic Agent, you can further customize these later by configuring the Elastic Defend integration policy. [Helper guide](https://www.elastic.co/guide/en/security/current/configure-endpoint-integration-policy.html).\n- We suggest selecting \"Complete EDR (Endpoint Detection and Response)\" as a configuration setting, that provides \"All events; all preventions\"\n- Enter a name for the agent policy in \"New agent policy name\". If other agent policies already exist, you can click the \"Existing hosts\" tab and select an existing policy instead.\nFor more details on Elastic Agent configuration settings, refer to the [helper guide](https://www.elastic.co/guide/en/fleet/current/agent-policy.html).\n- Click \"Save and Continue\".\n- To complete the integration, select \"Add Elastic Agent to your hosts\" and continue to the next section to install the Elastic Agent on your hosts.\nFor more details on Elastic Defend refer to the [helper guide](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Threat: Protocol Tunneling",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1090",
+                        "name": "Proxy",
+                        "reference": "https://attack.mitre.org/techniques/T1090/"
+                    },
+                    {
+                        "id": "T1572",
+                        "name": "Protocol Tunneling",
+                        "reference": "https://attack.mitre.org/techniques/T1572/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "85339249-73ac-485a-aaa3-218cca00c1df_1",
+    "type": "security-rule"
+}

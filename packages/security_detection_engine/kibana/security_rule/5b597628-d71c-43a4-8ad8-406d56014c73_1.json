@@ -1,0 +1,138 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies the first time, within a lookback window, an identity retrieves the AWS account password policy via the IAM \"GetAccountPasswordPolicy\" API. Adversaries with compromised credentials enumerate the password policy to understand credential requirements and plan password spraying, brute force, or new-access-key persistence. This is a New Terms rule detecting a rare occurrence of the \"cloud.account.id\", \"user.name\", and \"source.as.organization.name\" tuple for this action.",
+        "false_positives": [
+            "IAM, security, and compliance administrators, CSPM tooling, and landing-zone automation may read the account password policy legitimately. Interactive or one-off use from unusual principals, networks, or tooling warrants review."
+        ],
+        "from": "now-6m",
+        "history_window_start": "now-7d",
+        "index": [
+            "logs-aws.cloudtrail-*"
+        ],
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "user.name",
+                "user_agent.original",
+                "source.ip",
+                "source.as.organization.name",
+                "aws.cloudtrail.user_identity.arn",
+                "aws.cloudtrail.user_identity.type",
+                "aws.cloudtrail.user_identity.access_key_id",
+                "event.action",
+                "event.outcome",
+                "event.provider",
+                "cloud.account.id",
+                "cloud.region"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "AWS IAM Password Policy Recon by Rare User",
+        "new_terms_fields": [
+            "cloud.account.id",
+            "user.name",
+            "source.as.organization.name"
+        ],
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating AWS IAM Password Policy Recon by Rare User\n\nThe IAM `GetAccountPasswordPolicy` API returns the account-wide password policy (minimum length, complexity, rotation, reuse). Threat actors and tools such as Pacu read this policy after credential access to tailor password spraying and brute force against IAM users, or to validate that newly created credentials will persist.\n\nThis rule uses [New Terms](https://www.elastic.co/guide/en/security/current/rules-ui-create.html#create-new-terms-rule) to detect when an identity reads the password policy from an account, principal, and network-origin combination not seen in the configured history window.\n\n### Possible investigation steps\n\n- Confirm who `user.name` and `aws.cloudtrail.user_identity.arn` represent (human, workload role, automation) and whether policy reads are expected for that principal.\n- Review `source.ip`, `source.as.organization.name`, and geolocation, and whether the call aligns with normal egress for that principal.\n- Inspect `user_agent.original` for AWS CLI, Boto3/Botocore, consoles, or unfamiliar offensive tooling.\n- Correlate with STS (`GetCallerIdentity`, `AssumeRole`), IAM enumeration, and follow-on `CreateAccessKey`, `CreateLoginProfile`, or `ConsoleLogin` activity in the same session.\n\n### False positive analysis\n\n- Documented IAM/security admin or compliance roles reading the policy on a schedule; add exceptions by ARN if needed.\n- CSPM or posture-management platforms that enumerate the password policy during assessments.\n\n### Response and remediation\n\n- If unexpected, rotate credentials for the implicated principal, review CloudTrail for follow-on IAM and authentication activity, and tighten least privilege on IAM read APIs where appropriate.\n\n### Additional information\n\n- **[AWS IR Playbooks](https://github.com/aws-samples/aws-incident-response-playbooks)**\n",
+        "query": "data_stream.dataset: \"aws.cloudtrail\"\n    and event.provider: \"iam.amazonaws.com\"\n    and event.action: \"GetAccountPasswordPolicy\"\n    and event.outcome: \"success\"\n    and source.ip: *\n    and cloud.account.id: *\n    and user.name: *\n    and source.as.organization.name: (\n        * and not (\n            \"Google LLC\" or \"Amazon.com, Inc.\" or \"Microsoft Corporation\" or \"GOOGLE-CLOUD-PLATFORM\"\n            or \"MICROSOFT-CORP-MSN-AS-BLOCK\" or \"AMAZON-AES\" or \"AMAZON-02\"\n        )\n    )\n    and not aws.cloudtrail.user_identity.invoked_by: (\"config.amazonaws.com\" or \"trustedadvisor.amazonaws.com\")\n",
+        "references": [
+            "https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetAccountPasswordPolicy.html",
+            "https://www.atomicredteam.io/docs/atomics/T1201"
+        ],
+        "related_integrations": [
+            {
+                "integration": "cloudtrail",
+                "package": "aws",
+                "version": "^4.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.invoked_by",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "cloud.account.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.provider",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "5b597628-d71c-43a4-8ad8-406d56014c73",
+        "severity": "low",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: AWS",
+            "Data Source: Amazon Web Services",
+            "Domain: Identity",
+            "Platform: AWS",
+            "Data Source: AWS CloudTrail",
+            "Service: AWS IAM",
+            "Tactic: Discovery",
+            "Rule Type: New Terms",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0007",
+                    "name": "Discovery",
+                    "reference": "https://attack.mitre.org/tactics/TA0007/"
+                },
+                "technique": [
+                    {
+                        "id": "T1201",
+                        "name": "Password Policy Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1201/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 1
+    },
+    "id": "5b597628-d71c-43a4-8ad8-406d56014c73_1",
+    "type": "security-rule"
+}
