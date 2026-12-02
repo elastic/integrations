@@ -204,9 +204,9 @@ done
 
 curl -sSf -u elastic:changeme --cacert "$CA" "$KBN/api/saved_objects/dashboard/chargeback-8d4a2e19-6c3b-47f0-9a12-5e8b71c409d3" > dash.json
 jq -r '[((.attributes.panelsJSON | if type == "string" then fromjson else . end)[]?) | select(.embeddableConfig.attributes.state.query.esql != null) | {id: .panelIndex, q: .embeddableConfig.attributes.state.query.esql}] | @json' dash.json > queries.json
-jq -e 'length == 5' queries.json >/dev/null || { echo "Expected 5 ES|QL panels, got:" >&2; cat queries.json >&2; exit 1; }
+jq -e 'length == 6' queries.json >/dev/null || { echo "Expected 6 ES|QL panels, got:" >&2; cat queries.json >&2; exit 1; }
 
-for idx in 0 1 2 3 4; do
+for idx in 0 1 2 3 4 5; do
   PID=$(jq -r ".[$idx].id" queries.json)
   jq -n --arg q "$(jq -r ".[$idx].q" queries.json)" '{"query": $q}' > "q_${idx}.json"
   HTTP_Q=$(curl -sS -o "res_${idx}.json" -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_${idx}.json")
@@ -236,6 +236,15 @@ jq -n --arg q "$(jq -r '.[3].q' queries.json | sed 's/AND tenant_id IS NOT NULL/
 HTTP_QS=$(curl -sS -o res_3_stale.json -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_3_stale.json")
 [ "$HTTP_QS" = "200" ] || { cat res_3_stale.json >&2; exit 1; }
 jq -e '.values | length == 0' res_3_stale.json >/dev/null || { cat res_3_stale.json >&2; exit 1; }
+
+# Assert Panel 5 (Scope & Pool Reconciliation) reconciles 100.00% of total deployment pool cost
+jq -e '([.columns | to_entries[] | select(.value.name == "Pool Cost") | .key][0]) as $ci | ([.values[][$ci]] | add | (. - 100.0 | fabs) < 0.05)' res_5.json >/dev/null || { cat res_5.json >&2; exit 1; }
+
+# Assert Configuration dashboard Attribution Collector Errors panel executes cleanly
+curl -sSf -u elastic:changeme --cacert "$CA" "$KBN/api/saved_objects/dashboard/chargeback-7ec9743a-ccfa-43d2-8311-2f25893dadae" > cfg_dash.json
+jq -n --arg q "$(jq -r '[((.attributes.panelsJSON | if type == "string" then fromjson else . end)[]?) | select(.panelIndex == "cb-cfg-attr-err-0001") | .embeddableConfig.attributes.state.query.esql][0]' cfg_dash.json)" '{"query": $q}' > q_cfg_err.json
+HTTP_CE=$(curl -sS -o res_cfg_err.json -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_cfg_err.json")
+[ "$HTTP_CE" = "200" ] || { cat res_cfg_err.json >&2; exit 1; }
 
 -- test_config.yaml --
 input: cel
