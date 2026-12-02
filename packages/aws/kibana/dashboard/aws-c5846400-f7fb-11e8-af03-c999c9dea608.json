@@ -74,7 +74,7 @@
                                                     "params": {
                                                         "dropPartials": true,
                                                         "includeEmptyRows": true,
-                                                        "interval": "auto"
+                                                        "interval": "5m"
                                                     },
                                                     "scale": "interval",
                                                     "sourceField": "@timestamp"
@@ -84,16 +84,20 @@
                                                     "dataType": "number",
                                                     "filter": "",
                                                     "isBucketed": false,
-                                                    "label": "AWS EC2 DiskIO Write Bytes",
-                                                    "operationType": "max",
+                                                    "label": "AWS EC2 DiskIO Write Bytes per second",
+                                                    "operationType": "sum",
                                                     "params": {
                                                         "emptyAsNull": true,
                                                         "format": {
-                                                            "id": "number"
+                                                            "id": "bytes",
+                                                            "params": {
+                                                                "decimals": 1
+                                                            }
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "host.disk.write.bytes"
+                                                    "sourceField": "host.disk.write.bytes",
+                                                    "timeScale": "s"
                                                 },
                                                 "b6949db6-7a69-4d93-8e78-4db5ab3b142d": {
                                                     "dataType": "string",
@@ -243,17 +247,24 @@
                                                 "ec85ba57-c17c-417d-9d1d-2b84ad163643": {
                                                     "customLabel": true,
                                                     "dataType": "number",
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "aws.ec2.metrics.StatusCheckFailed.avg > 0"
+                                                    },
                                                     "isBucketed": false,
-                                                    "label": "EC2 Status Check Failed",
-                                                    "operationType": "sum",
+                                                    "label": "Instances with failed status checks",
+                                                    "operationType": "unique_count",
                                                     "params": {
-                                                        "emptyAsNull": true,
+                                                        "emptyAsNull": false,
                                                         "format": {
-                                                            "id": "number"
+                                                            "id": "number",
+                                                            "params": {
+                                                                "decimals": 0
+                                                            }
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "aws.ec2.metrics.StatusCheckFailed.avg"
+                                                    "sourceField": "aws.dimensions.InstanceId"
                                                 }
                                             },
                                             "incompleteColumns": {}
@@ -351,7 +362,7 @@
                                                     "params": {
                                                         "dropPartials": true,
                                                         "includeEmptyRows": true,
-                                                        "interval": "auto"
+                                                        "interval": "5m"
                                                     },
                                                     "scale": "interval",
                                                     "sourceField": "@timestamp"
@@ -361,16 +372,20 @@
                                                     "dataType": "number",
                                                     "filter": "",
                                                     "isBucketed": false,
-                                                    "label": "AWS EC2 Network In Bytes",
-                                                    "operationType": "max",
+                                                    "label": "AWS EC2 Network In Bytes per second",
+                                                    "operationType": "sum",
                                                     "params": {
                                                         "emptyAsNull": true,
                                                         "format": {
-                                                            "id": "bytes"
+                                                            "id": "bytes",
+                                                            "params": {
+                                                                "decimals": 1
+                                                            }
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "host.network.ingress.bytes"
+                                                    "sourceField": "host.network.ingress.bytes",
+                                                    "timeScale": "s"
                                                 }
                                             },
                                             "incompleteColumns": {}
@@ -527,7 +542,7 @@
                                                     "params": {
                                                         "dropPartials": true,
                                                         "includeEmptyRows": true,
-                                                        "interval": "auto"
+                                                        "interval": "5m"
                                                     },
                                                     "scale": "interval",
                                                     "sourceField": "@timestamp"
@@ -537,16 +552,20 @@
                                                     "dataType": "number",
                                                     "filter": "",
                                                     "isBucketed": false,
-                                                    "label": "AWS EC2 Network Out Bytes",
-                                                    "operationType": "max",
+                                                    "label": "AWS EC2 Network Out Bytes per second",
+                                                    "operationType": "sum",
                                                     "params": {
                                                         "emptyAsNull": true,
                                                         "format": {
-                                                            "id": "bytes"
+                                                            "id": "bytes",
+                                                            "params": {
+                                                                "decimals": 1
+                                                            }
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "host.network.egress.bytes"
+                                                    "sourceField": "host.network.egress.bytes",
+                                                    "timeScale": "s"
                                                 }
                                             },
                                             "incompleteColumns": {}
@@ -703,7 +722,7 @@
                                                     "params": {
                                                         "dropPartials": true,
                                                         "includeEmptyRows": true,
-                                                        "interval": "auto"
+                                                        "interval": "5m"
                                                     },
                                                     "scale": "interval",
                                                     "sourceField": "@timestamp"
@@ -716,16 +735,20 @@
                                                         "query": ""
                                                     },
                                                     "isBucketed": false,
-                                                    "label": "AWS EC2 DiskIO Read Bytes",
-                                                    "operationType": "max",
+                                                    "label": "AWS EC2 DiskIO Read Bytes per second",
+                                                    "operationType": "sum",
                                                     "params": {
                                                         "emptyAsNull": true,
                                                         "format": {
-                                                            "id": "number"
+                                                            "id": "bytes",
+                                                            "params": {
+                                                                "decimals": 1
+                                                            }
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "host.disk.read.bytes"
+                                                    "sourceField": "host.disk.read.bytes",
+                                                    "timeScale": "s"
                                                 }
                                             },
                                             "incompleteColumns": {}
@@ -1099,6 +1122,7 @@
                         "type": "lens",
                         "visualizationType": "lnsPie"
                     },
+                    "description": "Instance state comes from the AWS EC2 metrics input, which reads it from the EC2 DescribeInstances API. EC2 metrics sent through CloudWatch Metric Streams and Amazon Data Firehose do not include it, so this panel stays empty for them.",
                     "enhancements": {},
                     "hidePanelTitles": false
                 },
