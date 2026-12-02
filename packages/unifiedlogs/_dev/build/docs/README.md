@@ -26,8 +26,13 @@ should be taken into account when using the input.
 ## Ingest Pipeline
 
 This package ships with a default ingest pipeline that parses the raw ndjson
-output from the macOS `log` CLI into structured ECS and custom fields. The
-pipeline is automatically applied when using the default configuration.
+output from the macOS `log` CLI into structured ECS and custom fields.
+
+Fleet does not currently install this pipeline for the data stream that an
+input package writes to, so events are indexed without this parsing (see
+[#21107](https://github.com/elastic/integrations/issues/21107)). To apply it,
+add its processors to the `logs-<dataset>@custom` ingest pipeline of your
+dataset, which the data stream's default pipeline calls.
 
 The pipeline performs the following:
 
