@@ -1,0 +1,110 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Identifies the xattr utility used to delete the com.apple.quarantine extended attribute or to clear all extended attributes of a file on macOS. Removing the quarantine attribute from a downloaded application or script prevents Gatekeeper from assessing it on first launch. This is also done by developers and package managers, so each match produces a building block signal for correlation.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "Quarantine Attribute Removal via Xattr",
+        "query": "event.category:process and host.os.type:macos and event.type:start and event.action:exec and\nprocess.name:xattr and process.args:(-*c* or (\"com.apple.quarantine\" and -*d*)) and\nnot process.parent.executable:(\n  /opt/homebrew/Library/Homebrew/vendor/portable-ruby/*/bin/ruby or\n  /usr/local/Homebrew/Library/Homebrew/vendor/portable-ruby/*/bin/ruby\n) and\nnot process.Ext.effective_parent.executable:(\n  \"/Applications/Cursor.app/Contents/MacOS/Cursor\" or\n  \"/Applications/Claude.app/Contents/MacOS/Claude\" or\n  \"/Applications/Codex.app/Contents/MacOS/Codex\" or\n  \"/Applications/Codex.app/Contents/MacOS/ChatGPT\" or\n  \"/Applications/ChatGPT.app/Contents/MacOS/ChatGPT\" or\n  \"/Applications/OpenCode.app/Contents/MacOS/OpenCode\"\n)\n",
+        "references": [
+            "https://www.sophos.com/blog/why-amos-matters-the-macos-malware-stealing-data-at-scale"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "process.Ext.effective_parent.executable",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "eb14227c-7285-4767-a4e1-df3bd84025fa",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Rule Type: BBR",
+            "Data Source: Elastic Defend",
+            "Rule Type: Custom Query (KQL)",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1553",
+                        "name": "Subvert Trust Controls",
+                        "reference": "https://attack.mitre.org/techniques/T1553/",
+                        "subtechnique": [
+                            {
+                                "id": "T1553.001",
+                                "name": "Gatekeeper Bypass",
+                                "reference": "https://attack.mitre.org/techniques/T1553/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "query",
+        "version": 1
+    },
+    "id": "eb14227c-7285-4767-a4e1-df3bd84025fa_1",
+    "type": "security-rule"
+}

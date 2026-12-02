@@ -1,0 +1,95 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects a Linux process deleting its own executable from a relative, temporary, shared-memory, system, web, or user directory. Adversaries may self-delete payloads after execution to remove artifacts and hinder forensic analysis.",
+        "from": "now-9m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Potential Process Self-Deletion",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Potential Process Self-Deletion\n\nThis rule identifies a file deletion event where the deleted path matches the executable of the process responsible for\nthe deletion. Self-deleting executables are often used by malware to remove payloads after execution and reduce forensic\nevidence.\n\n### Possible investigation steps\n\n- Review the process executable, command line, user, parent process, and ancestor chain to determine how the executable\n  was launched.\n- Examine the deleted file's hash, path, creation time, and any available file metadata, and search for the same artifact\n  on other hosts.\n- Correlate nearby process, file, network, and authentication events to identify payload delivery, persistence,\n  command-and-control, or lateral movement.\n- If the process is still running, preserve volatile evidence such as `/proc/<pid>/exe`, memory, open file descriptors,\n  and active network connections before containment.\n\n### False positive analysis\n\n- Legitimate installers, updaters, deployment tools, and temporary application launchers may remove their own executable\n  after completing. Validate the process lineage, user context, file hash, and change records before adding exceptions.\n- Software running from user-writable or temporary directories can produce this behavior during normal cleanup. Confirm\n  that the executable and its parent are trusted and that no suspicious follow-on activity occurred.\n\n### Response and remediation\n\n- Isolate the host when the executable or process lineage is untrusted, and preserve volatile evidence before terminating\n  the process.\n- Quarantine related artifacts, remove persistence, and block identified hashes, domains, IP addresses, or download\n  sources.\n- Determine the initial access vector, rotate exposed credentials, and hunt for the same executable, hash, or behavior\n  across the environment.\n- Reimage or restore the host from a known-good source if system integrity cannot be established.\n",
+        "query": "FROM logs-endpoint.events.file-* METADATA _id, _index, _version\n| WHERE KQL(\"\"\"host.os.type:linux and event.category:file and event.type:deletion and event.action:deletion\"\"\")\n    AND process.executable IS NOT NULL\n    AND file.path IS NOT NULL\n    // Require an exact, case-sensitive match between the deleting process executable and the deleted file.\n    AND process.executable == file.path\n    AND (\n      process.executable LIKE \"./*\"\n      OR process.executable LIKE \"/tmp/*\"\n      OR process.executable LIKE \"/var/tmp/*\"\n      OR process.executable LIKE \"/dev/shm/*\"\n      OR process.executable LIKE \"/run/*\"\n      OR process.executable LIKE \"/var/run/*\"\n      OR process.executable LIKE \"/boot/*\"\n      OR process.executable LIKE \"/sys/*\"\n      OR process.executable LIKE \"/lost+found/*\"\n      OR process.executable LIKE \"/proc/*\"\n      OR process.executable LIKE \"/var/mail/*\"\n      OR process.executable LIKE \"/var/www/*\"\n      OR process.executable LIKE \"/home/*/*\"\n      OR process.executable LIKE \"/root/*\"\n    )\n| KEEP\n    @timestamp,\n    _id,\n    _index,\n    _version,\n    host.id,\n    host.name,\n    user.id,\n    user.name,\n    file.path,\n    file.name,\n    file.hash.sha256,\n    process.entity_id,\n    process.pid,\n    process.name,\n    process.executable,\n    process.parent.entity_id\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "1338f51a-b929-4595-8c93-c5d8e9f62290",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required for Elastic Defend.\n- To configure Fleet Server, refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux system:\n- Go to the Kibana home page and select \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Select \"Add Elastic Defend\".\n- Configure the integration and select a policy that collects all events, such as \"Complete EDR (Endpoint Detection and\n  Response)\".\n- Save the integration and install Elastic Agent on the Linux hosts to monitor.\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1070",
+                        "name": "Indicator Removal",
+                        "reference": "https://attack.mitre.org/techniques/T1070/",
+                        "subtechnique": [
+                            {
+                                "id": "T1070.004",
+                                "name": "File Deletion",
+                                "reference": "https://attack.mitre.org/techniques/T1070/004/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "1338f51a-b929-4595-8c93-c5d8e9f62290_1",
+    "type": "security-rule"
+}

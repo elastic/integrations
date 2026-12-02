@@ -1,0 +1,158 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a successful NetScaler command that binds a system user to the built-in superuser command policy, followed within 15 minutes on the same appliance, from the same user and source address, by a successful command that disables endpoint analysis or unbinds an authentication or VPN session policy. Attackers with command execution on NetScaler ADC or Gateway, including after CVE-2026-88771, have used this sequence to retain a local administrator and remove login controls that would block that account.",
+        "false_positives": [
+            "Approved break-glass provisioning, appliance deployment, or a maintenance window can bind a system user to superuser and change authentication or VPN policies in the same session."
+        ],
+        "from": "now-30m",
+        "index": [
+            "logs-citrix_adc.log-*"
+        ],
+        "interval": "10m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "observer.hostname",
+                "user.name",
+                "source.ip",
+                "citrix_adc.log.adm_user",
+                "process.command_line",
+                "citrix_adc.log.status",
+                "citrix_adc.log.message",
+                "citrix.name",
+                "citrix.detail",
+                "event.original"
+            ]
+        },
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "NetScaler Superuser Binding Followed by Authentication Control Removal",
+        "note": "## Triage and analysis\n\n### Investigating NetScaler Superuser Binding Followed by Authentication Control Removal\n\nNetScaler does not grant administrative rights with `add system user` alone. The administrative grant is\n`bind system user <name> superuser`. This rule requires that successful grant, then a later successful CLI command from\nthe same user and source address on the same appliance that weakens authentication: setting an endpoint-analysis\naction's default group to `NO_AUTH`, or unbinding an authentication vserver policy, authentication policy label, or VPN\nvserver session policy.\n\nPost-exploitation artifacts observed after CVE-2026-88771 exploitation have created privileged users and weakened EPA\nor authentication policies. This rule detects that behavior when the changes are applied through the NetScaler CLI.\n\n### Possible investigation steps\n\n- Review both sequence events. Confirm `citrix.name` is `CMD_EXECUTED`, then compare `process.command_line`,\n  `citrix_adc.log.status`, `user.name`, `source.ip`, and `citrix_adc.log.adm_user` when present. A status of `Done` or\n  `Success` means the command was applied. `ERROR` means the attempt failed.\n- Identify the bound username and whether it was created moments earlier with `add system user`. Search the same\n  `observer.hostname` for that username's later Gateway or AAA logins.\n- Treat `set authentication epaAction ... -defaultEPAGroup NO_AUTH`,\n  `unbind authentication vserver ... -policy`, `unbind authentication policylabel ... -policyName`, or\n  `unbind vpn vserver ... -policy` as removal of a login control. Record the policy and vserver names from the command\n  so they can be restored.\n- Search back at least 48 hours on the same appliance for Pitboss or packet-engine records that contain shell syntax.\n  CVE-2026-88771 command execution can be delayed up to 24 hours after the poisoned log is written.\n- Review other `CMD_EXECUTED` events from the same user and source for `save ns config`, configuration export, and\n  changes to logging or additional system users.\n- Preserve remote syslog, `event.original`, and a copy of `ns.conf` before rebooting or applying a clean configuration.\n\n```esql\nFROM logs-citrix_adc.log-*\n| WHERE citrix.name == \"CMD_EXECUTED\" AND observer.hostname == \"<appliance>\"\n| EVAL command = TO_LOWER(COALESCE(process.command_line, citrix_adc.log.message, citrix.detail))\n| WHERE command LIKE \"*bind system user*\"\n    OR command LIKE \"*set authentication epaaction*\"\n    OR command LIKE \"*unbind authentication*\"\n    OR command LIKE \"*unbind vpn vserver*\"\n    OR command LIKE \"*add system user*\"\n    OR command LIKE \"*save ns config*\"\n| KEEP @timestamp, observer.hostname, user.name, source.ip, process.command_line, citrix_adc.log.status, citrix.detail\n| SORT @timestamp\n```\n\n### False positive analysis\n\n- A single change window that creates a break-glass superuser and intentionally relaxes endpoint analysis or VPN\n  session policies can match. Confirm the change record, the actor, and the source address.\n- Commands that only add an LDAP, RADIUS, or SAML action, or that bind an authentication policy, do not match. A\n  superuser bind without one of the weakening commands also does not match.\n- Scope any exception to the approved actor, source, and maintenance window. Do not exclude `superuser` or `NO_AUTH`\n  globally.\n\n### Response and remediation\n\n- If the change is unauthorized, disable or remove the system user, terminate its sessions, and restore the\n  authentication and VPN policy bindings from a known-good configuration.\n- Treat the appliance as potentially compromised. Preserve off-box logs, then rebuild from a trusted image if command\n  execution is confirmed. Rotate NetScaler, AAA, and Gateway secrets.\n- Upgrade to a Citrix-fixed build when the surrounding activity matches CVE-2026-88771. Patching does not remove an\n  account or policy change that is already saved.\n",
+        "query": "sequence by observer.hostname, user.name, source.ip with maxspan=15m\n  [any where data_stream.dataset == \"citrix_adc.log\" and\n    citrix.name == \"CMD_EXECUTED\" and\n    citrix_adc.log.status in~ (\"Success\", \"Done\") and\n    (\n      process.command_line regex~ \"\"\"(bind|.*[^a-z0-9_]bind) system user [^ ]+ superuser([ \"].*)?\"\"\" or\n      citrix.detail regex~ \"\"\"(bind|.*[^a-z0-9_]bind) system user [^ ]+ superuser([ \"].*)?\"\"\" or\n      citrix_adc.log.message regex~ \"\"\"(bind|.*[^a-z0-9_]bind) system user [^ ]+ superuser([ \"].*)?\"\"\"\n    )]\n  [any where data_stream.dataset == \"citrix_adc.log\" and\n    citrix.name == \"CMD_EXECUTED\" and\n    citrix_adc.log.status in~ (\"Success\", \"Done\") and\n    (\n      process.command_line regex~ \"\"\"(set|.*[^a-z0-9_]set) authentication epaaction .* -defaultepagroup no_auth([ \"].*)?\"\"\" or\n      citrix.detail regex~ \"\"\"(set|.*[^a-z0-9_]set) authentication epaaction .* -defaultepagroup no_auth([ \"].*)?\"\"\" or\n      citrix_adc.log.message regex~ \"\"\"(set|.*[^a-z0-9_]set) authentication epaaction .* -defaultepagroup no_auth([ \"].*)?\"\"\" or\n      process.command_line like~ (\n        \"unbind authentication vserver * -policy *\",\n        \"unbind authentication policylabel * -policyname *\",\n        \"unbind vpn vserver * -policy *\"\n      ) or\n      citrix.detail like~ (\n        \"*unbind authentication vserver * -policy *\",\n        \"*unbind authentication policylabel * -policyname *\",\n        \"*unbind vpn vserver * -policy *\"\n      ) or\n      citrix_adc.log.message like~ (\n        \"*unbind authentication vserver * -policy *\",\n        \"*unbind authentication policylabel * -policyname *\",\n        \"*unbind vpn vserver * -policy *\"\n      )\n    )]\n",
+        "references": [
+            "https://support.citrix.com/external/article/CTX697096",
+            "https://labs.watchtowr.com/oh-look-the-foot-gun-went-off-again-citrix-netscaler-preauth-command-injection-cve-2026-88771/",
+            "https://www.cisa.gov/news-events/alerts/2026/09/27/critical-zero-day-vulnerabilities-exploited-citrix-netscaler-adc-gateway",
+            "https://www.nextron-systems.com/2026/10/06/update-on-citrix-netscaler-cve-2026-88771-and-cve-2026-88772-expanded-thor-detection-coverage/",
+            "https://thehackernews.com/2026/10/citrix-netscaler-post-exploitation.html",
+            "https://www.elastic.co/docs/reference/integrations/citrix_adc"
+        ],
+        "related_integrations": [
+            {
+                "package": "citrix_adc",
+                "version": "^1.13.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "citrix.detail",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "citrix.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "citrix_adc.log.message",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "citrix_adc.log.status",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "observer.hostname",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "8d99345f-7e67-4d50-9958-eca162251133",
+        "setup": "## Setup\n\nThis rule requires the Elastic Citrix ADC integration and NetScaler audit syslog that includes CLI `CMD_EXECUTED`\nevents. Configure an audit syslog action and policy, and forward those records with the other `citrix_adc.log` events.\nRFC 5424 syslog is recommended where supported.\n\nThe integration stores a successfully parsed CLI command in `process.command_line` and sets `citrix.name` to\n`CMD_EXECUTED`. `observer.hostname` is taken from the appliance hostname in the syslog header. Enable **Preserve\noriginal event** so `event.original` remains available when the command text is only retained there. Local\n`ns.conf` edits that never pass through the CLI are not recorded as `CMD_EXECUTED` and will not match.\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Network",
+            "Domain: Identity",
+            "Platform: Citrix",
+            "Use Case: Network Security Monitoring",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Tactic: Defense Evasion",
+            "Data Source: Citrix ADC",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Profile: Beta"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1098",
+                        "name": "Account Manipulation",
+                        "reference": "https://attack.mitre.org/techniques/T1098/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1556",
+                        "name": "Modify Authentication Process",
+                        "reference": "https://attack.mitre.org/techniques/T1556/",
+                        "subtechnique": [
+                            {
+                                "id": "T1556.004",
+                                "name": "Network Device Authentication",
+                                "reference": "https://attack.mitre.org/techniques/T1556/004/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "8d99345f-7e67-4d50-9958-eca162251133_1",
+    "type": "security-rule"
+}

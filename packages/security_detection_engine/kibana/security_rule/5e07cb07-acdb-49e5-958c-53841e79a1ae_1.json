@@ -1,0 +1,144 @@
+{
+    "attributes": {
+        "author": [
+            "clivoa"
+        ],
+        "description": "Detects a suspicious child process spawned by Homebrew's bundled Ruby interpreter (\"vendor/portable-ruby\") during a \"brew install\", \"reinstall\" or \"upgrade\". Cask \"preflight\" and \"postflight\" blocks run arbitrary Ruby at install time, including shelling out through \"system_command\", so a malicious cask from a third-party tap, or a compromised or typosquatted one, can use them to execute code with the installing user's privileges. The rule looks for what such a hook would plausibly run: network and scripting tools, \"osascript\" prompts or shell-outs, \"launchctl\" persistence, keychain and directory-service credential access, shells running download, decode or persistence commands, binaries executed from temporary or shared directories, and untrusted or unsigned binaries.",
+        "false_positives": [
+            "A cask whose own install step legitimately runs one of the listed tools will match, for example a vendor helper that is unsigned or ad-hoc signed, a `launchctl load` of the vendor's agent, or a vendor script run through `python3`. Verify the cask and its tap, then scope an exception to that cask's executable path.",
+            "Homebrew's own nested `ruby` processes are ad-hoc signed and are excluded by their executable path (`vendor/portable-ruby/<version>/bin/ruby`). A Homebrew release that starts running a different unsigned helper of its own during installs would match. Compare against a clean install on the same Homebrew version before excluding it."
+        ],
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Suspicious Child Process of Homebrew's Bundled Ruby Interpreter",
+        "note": "## Triage and analysis\n\n### Investigating Suspicious Child Process of Homebrew's Bundled Ruby Interpreter\n\nThis rule flags a process spawned by Homebrew's bundled Ruby interpreter\n(`.../Homebrew/vendor/portable-ruby/.../bin/ruby`) during `brew install`, `reinstall` or `upgrade` that matches a list\nof tools and behaviours a malicious cask hook would plausibly use. A match most often means a cask's `preflight` or\n`postflight` Ruby block executed a command. Shells match when they run an inline command, including combined option\nforms such as `-xc` or `-lc`. The list does not cover `uninstall` hooks, hooks that run a script file instead of an\ninline command, or exfiltration with tools outside the list such as `ditto`, `zip`, `scp` or `rsync`.\n\n### Possible investigation steps\n\n- Identify which cask was being installed from the parent's command line (`brew.rb install --cask <tap>/<cask>`) and\n  whether it is a known first-party cask or comes from a third-party or community tap.\n- Review the spawned child's full command line for network activity (`curl`, `wget`, `nc`), a scripting interpreter\n  invocation (`bash -c`, `python3 -c`, `osascript`), or anything writing outside the cask's own Caskroom directory.\n- If the cask is from a third-party tap, check the tap's Git history/commit author for the cask file for recent,\n  suspicious changes.\n- Correlate with any subsequent network connections, persistence (LaunchAgent/LaunchDaemon creation), or credential\n  file access from the same process tree.\n\n### False positive analysis\n\n- A vendor helper run by a legitimate cask's install step can match when it is unsigned or ad-hoc signed, or when\n  the cask runs `launchctl`, `osascript` or an interpreter as part of its setup. Confirm the cask, its tap and the\n  helper's origin, then exclude that cask's executable path rather than the tool name.\n\n### Response and remediation\n\n- Determine the cask and its tap. Treat a hook that spawned a shell, an interpreter, or a network client as\n  execution under the installing user and move to containment while you confirm intent.\n- Capture the full process tree and command lines, and preserve the cask file from the tap and from the cask's\n  `Caskroom/<cask>/.metadata` directory for analysis.\n- Do not run `brew uninstall` or `reinstall` on the suspect cask. Homebrew evaluates the cask's Ruby code\n  again for both commands and runs its uninstall hooks, which gives the malicious code another execution. Remove the\n  installed artifacts, the cask's `Caskroom` directory and the tap directory with ordinary file system tools instead,\n  with the host isolated.\n- If the hook reached the network or wrote outside the Caskroom, treat the host as potentially compromised: hunt\n  for persistence (LaunchAgents/LaunchDaemons), rotate any credentials reachable from the user's session, and\n  review outbound connections from the process tree.\n- Report a malicious first-party cask to Homebrew, and for a third-party tap warn other users of that tap.\n",
+        "query": "process where event.action == \"exec\" and host.os.type == \"macos\" and\n process.parent.executable like~ \"*/Homebrew/vendor/portable-ruby/*\" and\n process.parent.args in (\"install\", \"reinstall\", \"upgrade\") and\n (\n   process.name in (\"nc\", \"ncat\", \"perl\", \"node\", \"sqlite3\") or\n   process.name like~ \"python*\" or\n   (process.name == \"osascript\" and\n    process.command_line like~ (\"*do shell script*\", \"*display dialog*\", \"*hidden answer*\")) or\n   (process.name == \"launchctl\" and process.args in (\"load\", \"bootstrap\", \"submit\", \"enable\")) or\n   (process.name == \"security\" and\n    process.args in (\"find-generic-password\", \"find-internet-password\", \"dump-keychain\", \"export\")) or\n   (process.name == \"dscl\" and process.args == \"-authonly\") or\n   (process.name in (\"bash\", \"sh\", \"zsh\", \"dash\") and process.args regex \"-[a-zA-Z]*c[a-zA-Z]*\" and\n    process.command_line like~ (\"*curl *\", \"*wget *\", \"*osascript*\", \"*base64*\", \"*python -c*\", \"*python3 -c*\",\n                                \"*perl -e*\", \"*eval *\", \"*launchctl load*\", \"*launchctl bootstrap*\", \"*nohup*\",\n                                \"*LaunchAgents*\", \"*LaunchDaemons*\", \"*| sh*\", \"*|sh*\", \"*| bash*\", \"*|bash*\",\n                                \"*| zsh*\", \"*chmod +x*\", \"*com.apple.quarantine*\", \"*dscl*\", \"*security find-*\",\n                                \"*sqlite3*\")) or\n   process.executable like~ (\"/tmp/*\", \"/private/tmp/*\", \"/var/folders/*\", \"/private/var/folders/*\", \"/Users/Shared/*\") or\n   ((process.code_signature.trusted == false or process.code_signature.exists == false) and\n    not process.executable like~ \"*/Homebrew/vendor/portable-ruby/*/bin/ruby\")\n )\n",
+        "references": [
+            "https://docs.brew.sh/Cask-Cookbook#stanza-preflight",
+            "https://docs.brew.sh/Cask-Cookbook#stanza-postflight",
+            "https://www.securityweek.com/homebrew-macos-users-targeted-with-information-stealer-malware/",
+            "https://hunt.io/blog/macos-odyssey-amos-malware-campaign"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.code_signature.exists",
+                "type": "boolean"
+            },
+            {
+                "ecs": true,
+                "name": "process.code_signature.trusted",
+                "type": "boolean"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "5e07cb07-acdb-49e5-958c-53841e79a1ae",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic Agent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required for Elastic Defend.\n- To configure Fleet Server refer to the [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a macOS System:\n- Go to the Kibana home page and click \"Add integrations\".\n- In the query bar, search for \"Elastic Defend\" and select the integration to see more details about it.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select the type of environment you want to protect, for MacOS it is recommended to select \"Traditional Endpoints\".\n- Select a configuration preset. Each preset comes with different default settings for Elastic Agent, you can further customize these later by configuring the Elastic Defend integration policy. [Helper guide](https://www.elastic.co/guide/en/security/current/configure-endpoint-integration-policy.html).\n- We suggest selecting \"Complete EDR (Endpoint Detection and Response)\" as a configuration setting, that provides \"All events; all preventions\"\n- Enter a name for the agent policy in \"New agent policy name\". If other agent policies already exist, you can click the \"Existing hosts\" tab and select an existing policy instead.\nFor more details on Elastic Agent configuration settings, refer to the [helper guide](https://www.elastic.co/guide/en/fleet/current/agent-policy.html).\n- Click \"Save and Continue\".\n- To complete the integration, select \"Add Elastic Agent to your hosts\" and continue to the next section to install the Elastic Agent on your hosts.\nFor more details on Elastic Defend refer to the [helper guide](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Execution",
+            "Tactic: Initial Access",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0001",
+                    "name": "Initial Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0001/"
+                },
+                "technique": [
+                    {
+                        "id": "T1195",
+                        "name": "Supply Chain Compromise",
+                        "reference": "https://attack.mitre.org/techniques/T1195/",
+                        "subtechnique": [
+                            {
+                                "id": "T1195.002",
+                                "name": "Compromise Software Supply Chain",
+                                "reference": "https://attack.mitre.org/techniques/T1195/002/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1059",
+                        "name": "Command and Scripting Interpreter",
+                        "reference": "https://attack.mitre.org/techniques/T1059/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "5e07cb07-acdb-49e5-958c-53841e79a1ae_1",
+    "type": "security-rule"
+}
