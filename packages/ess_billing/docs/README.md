@@ -61,10 +61,12 @@ Costs are in US dollars: `BillingCurrency` is always `USD` in this version.
 
 Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.billing.*` fields with `metrics-ess_billing.cost_and_usage` using FOCUS 1.4 Cost and Usage column names:
 
+* **Upgrade prompt:** Nothing upgrades on its own. In **Integrations → Settings**, acknowledge the breaking change to upgrade; existing policies, including Elastic Managed (agentless) ones, stay on 1.x until then.
+* **Settings to re-apply:** The organization ID and API key carry over. Settings of the billing data stream reset to the `cost_and_usage` defaults (enabled, **Add tags** off, lookbehind `365d`), because Fleet matches data streams by name. If you turned on **Add tags** or changed the lookbehind, set them again after upgrading. If you collected credits only, turn off the cost and usage data stream.
 * **Automatic backfill:** Upgrading creates `metrics-ess_billing.cost_and_usage-*` and collects historical billing data from the Elastic Cloud Billing API for your configured lookbehind period (`365d` by default).
 * **Existing indices:** Old `metrics-ess_billing.billing-*` indices are not deleted automatically. Update custom saved searches, dashboards, alerts, transforms, and exports to read from `metrics-ess_billing.cost_and_usage-*` and the new fields below, then delete `metrics-ess_billing.billing-*` when no longer needed.
 * **Marketplace organizations:** Set **Purchase channel** in the integration policy when upgrading. Rows collected before changing this setting carry the `direct` default (`InvoiceIssuerName: "Elastic"`).
-* **Chargeback integration:** Not affected by this upgrade; it collects billing data itself. Support for the `cost_and_usage` data stream follows in a later Chargeback release (elastic/integrations#22795).
+* **Chargeback integration:** Chargeback and Chargeback Serverless policies that collect billing themselves are not affected. Setups where Chargeback reads `metrics-ess_billing.billing-*` from this integration should switch to Chargeback's own billing collection, or wait for elastic/integrations#22795, before upgrading to `2.0.0`.
 
 | 1.x field | 2.0 field(s) | Notes |
 | --- | --- | --- |
