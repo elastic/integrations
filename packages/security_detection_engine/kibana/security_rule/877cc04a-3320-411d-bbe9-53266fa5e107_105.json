@@ -1,0 +1,137 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "This rule detects kubectl port-forward, proxy or expose commands that expose Kubernetes workloads or the Kubernetes API beyond the local loopback interface, weaken the kubectl proxy request filtering, or are executed from within a container or from a suspicious parent location. Adversaries may abuse these commands to tunnel traffic into the cluster, expose internal services or the API server to the network, or establish unauthorized access paths.",
+        "from": "now-9m",
+        "index": [
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.process*",
+            "logs-sentinel_one_cloud_funnel.*",
+            "logs-cloud_defend.process*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Kubectl Network Configuration Modification",
+        "note": " ## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Kubectl Network Configuration Modification\n\nKubectl is a command-line tool for interacting with Kubernetes clusters, allowing users to manage applications and network settings. Adversaries may exploit kubectl to alter network configurations, potentially establishing unauthorized access or data exfiltration channels. The detection rule identifies suspicious kubectl usage patterns, such as port-forwarding or proxy commands, especially when executed from atypical parent processes or directories, indicating possible malicious intent.\n\n### Possible investigation steps\n\n- Review the process command line to confirm the specific kubectl command and arguments used, focusing on \"port-forward\", \"proxy\", or \"expose\" to understand the intended network configuration change.\n- Examine the parent process details, including the name and executable path, to determine if the kubectl command was initiated from an unusual or suspicious location, such as \"/tmp/*\" or \"/var/tmp/*\".\n- Investigate the user account associated with the kubectl process to verify if the activity aligns with their typical behavior or if it indicates potential compromise.\n- Check for any recent changes or anomalies in the Kubernetes cluster's network settings or configurations that could correlate with the detected kubectl activity.\n- Look for additional related alerts or logs that might indicate a broader pattern of suspicious activity, such as other command and control tactics or protocol tunneling attempts.\n\n### False positive analysis\n\n- Developers or administrators may intentionally bind `kubectl port-forward` or `kubectl proxy` to `0.0.0.0` to share access with other hosts, for example on a jump host or a shared development VM. Validate the user and host, and create exceptions for known jump hosts or user accounts with a documented need.\n- Platform teams may use `kubectl expose --type=NodePort` or `--type=LoadBalancer` during legitimate service provisioning. Prefer exceptions scoped to the specific automation user, host, or command line rather than to the subcommand.\n- Some CI/CD runners and operator containers legitimately run kubectl inside a container. The rule already excludes common runner and workflow entrypoints (GitLab Runner, GitHub Actions runners, Buildkite, Argo Workflows, Tekton, Jenkins agents). For other in-house tooling, exclude by `container.image.name`, `orchestrator.resource.name` or `process.entry_leader.executable` rather than by `container.id`, which changes on every run.\n- Executions from `/tmp`, `/dev/shm` or hidden parents are rarely legitimate; investigate these before considering any exception.\n\n### Response and remediation\n\n- Immediately isolate the affected host to prevent further unauthorized access or data exfiltration. This can be done by removing the host from the network or applying network segmentation rules.\n- Terminate any suspicious kubectl processes identified by the detection rule to halt any ongoing malicious activity.\n- Review and revoke any unauthorized access credentials or tokens that may have been compromised or used in the attack.\n- Conduct a thorough audit of Kubernetes network configurations and access controls to identify and rectify any unauthorized changes or vulnerabilities.\n- Restore any altered network configurations to their original state using backups or configuration management tools.\n- Escalate the incident to the security operations team for further investigation and to determine if additional systems or data have been affected.\n- Implement enhanced monitoring and logging for kubectl activities and network configuration changes to detect and respond to similar threats more effectively in the future.\n",
+        "query": "process where host.os.type in (\"linux\", \"macos\") and event.type == \"start\" and\nevent.action in (\"exec\", \"exec_event\", \"start\", \"ProcessRollup2\") and\nprocess.name == \"kubectl\" and\nprocess.args in (\"port-forward\", \"proxy\", \"expose\") and\n(\n  /* exposure beyond loopback or weakened proxy request filtering */\n  process.args like (\n    \"--address=0.0.0.0\", \"--address=*,0.0.0.0*\", \"0.0.0.0\", \"--address=::\", \"::\",\n    \"--accept-hosts=*\", \"--disable-filter*\", \"--accept-paths=*\",\n    \"--type=NodePort\", \"--type=LoadBalancer\", \"NodePort\", \"LoadBalancer\",\n    \"--external-ip*\"\n  ) or\n\n  /* kubectl tunneling from within a container, excluding common CI/CD runner and workflow entrypoints */\n  (\n    (\n      event.dataset == \"cloud_defend.process\" or\n      ?process.entry_leader.entry_meta.type == \"container\"\n    ) and\n    not process.parent.name in (\n      \"gitlab-runner\", \"gitlab-runner-helper\", \"Runner.Worker\", \"Runner.Listener\", \"buildkite-agent\",\n      \"argoexec\", \"entrypoint\", \"jenkins-agent\", \"helm\", \"skaffold\", \"tilt\", \"make\"\n    ) and\n    not process.parent.executable like (\n      \"/tekton/bin/*\", \"/var/run/argo/*\", \"/home/runner/bin/*\", \"/builds/*\", \"/home/jenkins/agent/*\"\n    )\n  ) or\n\n  /* executed from staging or hidden locations */\n  process.parent.executable like (\n    \"/tmp/*\", \"/private/tmp/*\", \"/var/tmp/*\", \"/private/var/tmp/*\", \"/dev/shm/*\", \"/run/*\", \"/var/run/*\"\n  ) or\n  process.parent.name like \".*\"\n)\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.9.0"
+            },
+            {
+                "package": "cloud_defend",
+                "version": "^1.4.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.dataset",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.entry_leader.entry_meta.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "877cc04a-3320-411d-bbe9-53266fa5e107",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic Agent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required for Elastic Defend.\n- To configure Fleet Server refer to the [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux or macOS system:\n- Go to the Kibana home page and click \"Add integrations\".\n- In the query bar, search for \"Elastic Defend\" and select the integration to see more details about it.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select the type of environment you want to protect, either \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select a configuration preset. Each preset comes with different default settings for Elastic Agent, you can further customize these later by configuring the Elastic Defend integration policy. [Helper guide](https://www.elastic.co/guide/en/security/current/configure-endpoint-integration-policy.html).\n- We suggest selecting \"Complete EDR (Endpoint Detection and Response)\" as a configuration setting, that provides \"All events; all preventions\"\n- Enter a name for the agent policy in \"New agent policy name\". If other agent policies already exist, you can click the \"Existing hosts\" tab and select an existing policy instead.\nFor more details on Elastic Agent configuration settings, refer to the [helper guide](https://www.elastic.co/guide/en/fleet/8.10/agent-policy.html).\n- Click \"Save and Continue\".\n- To complete the integration, select \"Add Elastic Agent to your hosts\" and continue to the next section to install the Elastic Agent on your hosts.\nFor more details on Elastic Defend refer to the [helper guide](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "Domain: Containers",
+            "Domain: Kubernetes",
+            "OS: Linux",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Data Source: Elastic Defend for Containers",
+            "Resources: Investigation Guide",
+            "Profile: Recommended",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux",
+            "Platform: macOS",
+            "Platform: Kubernetes"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1090",
+                        "name": "Proxy",
+                        "reference": "https://attack.mitre.org/techniques/T1090/"
+                    },
+                    {
+                        "id": "T1572",
+                        "name": "Protocol Tunneling",
+                        "reference": "https://attack.mitre.org/techniques/T1572/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 105
+    },
+    "id": "877cc04a-3320-411d-bbe9-53266fa5e107_105",
+    "type": "security-rule"
+}

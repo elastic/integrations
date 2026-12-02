@@ -1,0 +1,122 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies the first time, within a lookback window, a principal creates a snapshot of a Compute Engine persistent disk (\"*.compute.disks.createSnapshot\", \"*.compute.regionDisks.createSnapshot\", or \"*.compute.snapshots.insert\"). Adversaries create disk snapshots to stage data for exfiltration, copying or sharing the snapshot to an attacker-controlled project without reading the source VM directly. This is a New Terms rule keyed on the project and acting principal, excluding known cloud-provider egress networks.",
+        "false_positives": [
+            "Backup, disaster-recovery, and image-automation service accounts create snapshots routinely. Baseline known automation principals by user.email and add exceptions; interactive or first-seen snapshot creation warrants review."
+        ],
+        "from": "now-6m",
+        "history_window_start": "now-10d",
+        "index": [
+            "logs-gcp.audit-*"
+        ],
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "user.email",
+                "source.ip",
+                "source.as.organization.name",
+                "gcp.audit.resource_name",
+                "event.action",
+                "event.outcome",
+                "cloud.project.id"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "GCP Compute Snapshot Created by Rare User",
+        "new_terms_fields": [
+            "cloud.project.id",
+            "user.email"
+        ],
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating GCP Compute Snapshot Created by Rare User\n\nGCP persistent-disk snapshots are point-in-time copies of a zonal or regional disk created via `*.compute.disks.createSnapshot`, `*.compute.regionDisks.createSnapshot`, or `*.compute.snapshots.insert`. Adversaries snapshot a target disk and then copy or share it to an attacker-controlled project, enabling data theft without touching the source instance.\n\n### Possible investigation steps\n\n- Identify the acting principal (`user.email`) and whether snapshot creation (`event.action`) is expected for it.\n- Review the target resource (`gcp.audit.resource_name`) and request parameters to identify the source disk and whether it holds sensitive data.\n- Review `source.ip` and `source.as.organization.name`; confirm the operation aligns with normal egress.\n- Correlate with follow-on snapshot copy/share or image creation in the same project or across projects.\n\n### False positive analysis\n\n- Backup/DR and image-bake automation; baseline those service-account principals and add exceptions by `user.email`.\n\n### Response and remediation\n\n- If unexpected, review any snapshot copy/share, revoke cross-project access, rotate the implicated principal's credentials, and tighten least privilege on `compute.disks.createSnapshot` and `compute.snapshots.create`.\n",
+        "query": "data_stream.dataset: \"gcp.audit\"\n    and event.action: (\n        *.compute.disks.createSnapshot or *.compute.regionDisks.createSnapshot or *.compute.snapshots.insert\n    )\n    and not event.outcome: \"failure\"\n    and cloud.project.id: *\n    and user.email: *\n    and not source.as.organization.name: (\n        \"Google LLC\" or \"Amazon.com, Inc.\" or \"Microsoft Corporation\" or \"GOOGLE-CLOUD-PLATFORM\"\n        or \"MICROSOFT-CORP-MSN-AS-BLOCK\" or \"AMAZON-AES\" or \"AMAZON-02\"\n    )\n",
+        "references": [
+            "https://cloud.google.com/compute/docs/disks/create-snapshots",
+            "https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1578.001/T1578.001.md"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit",
+                "package": "gcp",
+                "version": "^2.41.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "cloud.project.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.email",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "ddf5265a-9b04-4d5c-9d28-12cbfed37136",
+        "severity": "low",
+        "tags": [
+            "Domain: Cloud",
+            "Platform: GCP",
+            "Data Source: GCP",
+            "Data Source: Google Cloud Platform",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Rule Type: New Terms",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1578",
+                        "name": "Modify Cloud Compute Infrastructure",
+                        "reference": "https://attack.mitre.org/techniques/T1578/",
+                        "subtechnique": [
+                            {
+                                "id": "T1578.001",
+                                "name": "Create Snapshot",
+                                "reference": "https://attack.mitre.org/techniques/T1578/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 1
+    },
+    "id": "ddf5265a-9b04-4d5c-9d28-12cbfed37136_1",
+    "type": "security-rule"
+}

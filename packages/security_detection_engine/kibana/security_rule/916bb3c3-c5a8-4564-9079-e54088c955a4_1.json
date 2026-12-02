@@ -1,0 +1,123 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Identifies a file copy, archive, read or delete utility started with a path inside the Apple Mail data store as an argument on macOS. Adversaries copy local mailbox data to collect email, and delete or modify it to remove evidence. Backup and troubleshooting scripts access the same location, so each match produces a building block signal for correlation.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "Apple Mail Data Access via Command-Line Utility",
+        "query": "event.category:process and host.os.type:macos and event.type:start and event.action:exec and\nprocess.name:(cp or mv or rm or ditto or rsync or scp or tar or zip or cat or sqlite3 or find) and\nprocess.args:(\n  /Users/*/Library/Mail or /Users/*/Library/Mail/* or /Users/*/Library/Containers/com.apple.mail or\n  /Users/*/Library/Containers/com.apple.mail/*\n)\n",
+        "references": [
+            "https://www.welivesecurity.com/2022/07/19/i-see-what-you-did-there-look-cloudmensis-macos-spyware/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "916bb3c3-c5a8-4564-9079-e54088c955a4",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Collection",
+            "Tactic: Defense Evasion",
+            "Rule Type: BBR",
+            "Data Source: Elastic Defend",
+            "Rule Type: Custom Query (KQL)",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0009",
+                    "name": "Collection",
+                    "reference": "https://attack.mitre.org/tactics/TA0009/"
+                },
+                "technique": [
+                    {
+                        "id": "T1114",
+                        "name": "Email Collection",
+                        "reference": "https://attack.mitre.org/techniques/T1114/",
+                        "subtechnique": [
+                            {
+                                "id": "T1114.001",
+                                "name": "Local Email Collection",
+                                "reference": "https://attack.mitre.org/techniques/T1114/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1070",
+                        "name": "Indicator Removal",
+                        "reference": "https://attack.mitre.org/techniques/T1070/",
+                        "subtechnique": [
+                            {
+                                "id": "T1070.008",
+                                "name": "Clear Mailbox Data",
+                                "reference": "https://attack.mitre.org/techniques/T1070/008/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "query",
+        "version": 1
+    },
+    "id": "916bb3c3-c5a8-4564-9079-e54088c955a4_1",
+    "type": "security-rule"
+}
