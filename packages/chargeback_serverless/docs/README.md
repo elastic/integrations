@@ -306,6 +306,9 @@ The opt-in `metrics-chargeback_serverless.attribution` data stream collects dail
 | ds_dataset | Dataset segment of the data stream name. | keyword |
 | ds_namespace | Namespace segment of the data stream name. | keyword |
 | ds_type | First segment of the data stream name (for example, logs, metrics, traces, synthetics, profiling, index, system, other). | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
+| error.message | Error message. | match_only_text |
 | event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
 | ingest_bytes | Byte volume attributed to this tenant during the UTC day ingest pass when size_field is active. | double |
 | ingest_doc_count | Document count attributed to this tenant during the UTC day ingest pass. | long |

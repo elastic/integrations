@@ -19,6 +19,16 @@ processors:
       field: event.ingested
       value: "{{{_ingest.timestamp}}}"
       tag: set_event_ingested
+  - set:
+      field: doc_type
+      value: "attribution_error:{{error.code}}"
+      if: "ctx.error?.message != null && ctx.doc_type != 'sub_attribution' && ctx.error?.code != null"
+      tag: tag_attribution_error_doc_type
+  - set:
+      field: doc_type
+      value: "attribution_error:unknown"
+      if: "ctx.error?.message != null && ctx.doc_type != 'sub_attribution' && ctx.error?.code == null"
+      tag: tag_attribution_error_doc_type_default
   - terminate:
       tag: data_collection_error
       if: ctx.error?.message != null && ctx.doc_type != 'sub_attribution'
