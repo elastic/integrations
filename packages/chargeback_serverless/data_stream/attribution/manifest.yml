@@ -24,7 +24,7 @@ streams:
         type: select
         title: Default Attribution Scope
         description: >-
-          Controls which non-system streams receive default document-field attribution when no attribution_rules entry matches: shared_namespaces (default; queries streams in Shared Data Stream Namespaces and standalone indices while dedicated Fleet namespaces pass through at 100% with zero queries), all_streams (queries every non-system data stream and index using Default Tenant / Service Field), or rules_only (only explicit attribution_rules run document-field queries; unmatched dedicated Fleet namespaces pass through and unmatched standalone indices are skipped).
+          Controls which non-system streams receive default document-field attribution when no attribution_rules entry matches: shared_namespaces (default; queries streams in Shared Data Stream Namespaces and standalone indices while dedicated Fleet namespaces pass through at 100% with zero queries), all_streams (queries every non-system data stream and index using Default Tenant / Service Field), or rules_only (only explicit attribution_rules run document-field queries; unmatched data streams in dedicated Fleet namespaces pass through, while unmatched data streams in Shared Data Stream Namespaces and unmatched standalone indices are skipped).
         multi: false
         required: true
         show_user: true
@@ -40,7 +40,7 @@ streams:
         type: text
         title: Shared Data Stream Namespaces
         description: >-
-          Fleet data stream namespaces (ds_namespace) queried via _search composite aggregations when Default Attribution Scope is shared_namespaces. Dedicated namespaces outside this list emit zero-query passthrough rows (tenant_id = ds_namespace, share = 1.0). To query all non-system namespaces, set Default Attribution Scope to all_streams.
+          Fleet data stream namespaces (ds_namespace) that hold multiple tenants. With Default Attribution Scope shared_namespaces, they are queried via _search composite aggregations; with rules_only, their data streams are attributed only by matching attribution_rules and are otherwise skipped. Dedicated namespaces outside this list emit zero-query passthrough rows (tenant_id = ds_namespace, share = 1.0). To query all non-system namespaces, set Default Attribution Scope to all_streams.
         multi: true
         required: false
         show_user: true
