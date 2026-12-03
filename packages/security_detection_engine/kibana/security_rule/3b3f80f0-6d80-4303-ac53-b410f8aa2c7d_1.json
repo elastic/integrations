@@ -1,0 +1,122 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies the first destination IP observed receiving an HTTP POST request whose body is Brotli-compressed and transferred with chunked encoding. This combination can transport opaque application data while avoiding a fixed Content-Length, but it is not inherently malicious. Legitimate APIs, software distribution services, and custom clients may use the same encodings.",
+        "false_positives": [
+            "Legitimate APIs, mobile or desktop applications, backup and synchronization tools, content delivery workflows, and performance-sensitive custom clients may send Brotli-compressed request bodies with chunked transfer encoding. Validate the source application and destination service before escalating."
+        ],
+        "from": "now-9m",
+        "history_window_start": "now-14d",
+        "index": [
+            "logs-network_traffic.http*"
+        ],
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "source.ip",
+                "source.port",
+                "destination.ip",
+                "destination.port",
+                "http.version",
+                "http.request.method",
+                "http.request.headers.content-encoding",
+                "http.request.headers.transfer-encoding",
+                "http.response.status_code",
+                "url.full",
+                "user_agent.original",
+                "network.community_id",
+                "observer.name"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "First-Seen Brotli-Compressed Chunked HTTP POST to Destination",
+        "new_terms_fields": [
+            "destination.ip",
+            "source.ip"
+        ],
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating First-Seen Brotli-Compressed Chunked HTTP POST to Destination\n\n`Content-Encoding: br` indicates that the request representation uses Brotli compression, while\n`Transfer-Encoding: chunked` carries that representation as a sequence of HTTP/1.1 chunks instead of declaring a fixed\nContent-Length. Although valid, this combination is uncommon for many environments and can make an unfamiliar HTTP\nupload harder to inspect without decompression.\n\nThis rule uses a 14-day new-terms history window on `destination.ip`. It alerts when a destination is first observed\nreceiving this request shape during that window. Subsequent matching requests to the same destination do not produce\nanother alert until the destination becomes new again.\n\n### Possible investigation steps\n\n- Review `source.ip`, `destination.ip`, `destination.port`, `url.full`, `user_agent.original`, and\n  `network.community_id` to identify the client, service, and affected transaction.\n- Determine whether the source application is expected to upload compressed data and whether the destination belongs to\n  an approved API, storage provider, software service, or internal application.\n- Review the HTTP response status and surrounding requests. Repeated retries, rotating destinations, uncommon paths, or\n  other unusual headers can increase suspicion.\n- Correlate the source with endpoint telemetry to identify the initiating process, executable path, user, and recent\n  file access. Browsers and known application clients are generally less suspicious than scripts or unknown binaries.\n- Retrieve the request body only when authorized and handle it as potentially sensitive data. The Network Packet Capture\n  HTTP analyzer does not decode Brotli request bodies, so content inspection requires a separate controlled workflow.\n- Check the destination's ownership, reputation, domain history, TLS certificate, and whether other hosts communicate\n  with it using the same request pattern.\n\n### False positive analysis\n\n- Modern applications may use Brotli to reduce upload size, particularly for structured or repetitive payloads.\n- Streaming clients can use chunked transfer encoding when the final compressed body size is not known in advance.\n- Add narrow exceptions for validated source applications and destination services rather than excluding either header\n  globally.\n\n### Response and remediation\n\n- Block the destination or isolate the source when the initiating process or transferred content is malicious.\n- Preserve relevant network and endpoint evidence, including the raw request when collection is authorized.\n- Restrict unapproved applications from making outbound HTTP connections and route egress through monitored proxies.\n- If the activity is legitimate, document the application, expected destinations, and request pattern before creating\n  an exception.\n",
+        "query": "data_stream.dataset: \"network_traffic.http\" and\nhttp.request.method: \"POST\" and\nhttp.request.headers.content-encoding: (\"br\" or \"Br\" or \"bR\" or \"BR\") and\nhttp.request.headers.transfer-encoding: \"chunked\"\n",
+        "references": [
+            "https://www.rfc-editor.org/rfc/rfc7932.html",
+            "https://www.rfc-editor.org/rfc/rfc9110.html#name-content-coding",
+            "https://www.rfc-editor.org/rfc/rfc9112.html#name-transfer-encoding",
+            "https://www.elastic.co/docs/reference/integrations/network_traffic",
+            "https://www.elastic.co/guide/en/beats/packetbeat/current/packetbeat-http-options.html#_send_all_headers"
+        ],
+        "related_integrations": [
+            {
+                "package": "network_traffic",
+                "version": ">=1.33.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": false,
+                "name": "http.request.headers.content-encoding",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "http.request.headers.transfer-encoding",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "http.request.method",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "3b3f80f0-6d80-4303-ac53-b410f8aa2c7d",
+        "setup": "## Setup\n\nThis rule requires the Elastic Network Packet Capture integration with the HTTP protocol analyzer enabled on the ports\nused by the monitored web services. The sensor must observe HTTP after TLS termination or receive decrypted traffic;\nencrypted HTTPS sessions do not expose request headers to the analyzer.\n\nBy default, the integration does not export every HTTP header. Configure the HTTP stream to capture\n`Content-Encoding` and `Transfer-Encoding` with `send_headers`:\n\n```yaml\n- type: http\n  ports: [80, 8080]\n  send_headers:\n    - Content-Encoding\n    - Transfer-Encoding\n```\n\nAdd every relevant plaintext or post-decryption HTTP port to `ports`. Alternatively, set `send_all_headers: true`.\nCapturing only the two required headers is preferred because exporting every header can collect credentials, cookies,\ntokens, and other sensitive data. Confirm that test events populate\n`http.request.headers.content-encoding` and `http.request.headers.transfer-encoding` before enabling the rule.\n\nThe Network Packet Capture HTTP analyzer supports body decoding for gzip and deflate, but not Brotli. This rule therefore\nuses header metadata only and does not require request-body collection.\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Network",
+            "Domain: Application",
+            "Domain: Web",
+            "Use Case: Network Security Monitoring",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Data Source: Network Packet Capture",
+            "Resources: Investigation Guide",
+            "Rule Type: New Terms"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1071",
+                        "name": "Application Layer Protocol",
+                        "reference": "https://attack.mitre.org/techniques/T1071/",
+                        "subtechnique": [
+                            {
+                                "id": "T1071.001",
+                                "name": "Web Protocols",
+                                "reference": "https://attack.mitre.org/techniques/T1071/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 1
+    },
+    "id": "3b3f80f0-6d80-4303-ac53-b410f8aa2c7d_1",
+    "type": "security-rule"
+}

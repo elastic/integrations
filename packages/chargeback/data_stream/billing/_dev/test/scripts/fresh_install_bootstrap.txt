@@ -70,6 +70,7 @@ done
 #!/bin/sh
 set -ex
 CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
 ES="https://localhost:9200"
 
 # 1. Confirm zero Chargeback source indices exist on the fresh stack.
@@ -85,8 +86,8 @@ TID_BILL=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-cha
 [ -n "$TID_CONF" ]
 [ -z "$TID_CUR" ]
 [ -n "$TID_BILL" ]
-PKG_VER="${TID_CONF##*-default-}"
-[ -n "$PKG_VER" ]
+PKG_VER=$(curl -sSf -u elastic:changeme --cacert "$CA" -H "kbn-xsrf: true" "$KBN/api/fleet/epm/packages/chargeback" | jq -r '.item.version')
+[ -n "$PKG_VER" ] && [ "$PKG_VER" != "null" ]
 
 i=0
 boot_ok="0"
