@@ -127,8 +127,9 @@ dashboards:
                   - FROM metrics-evcc.loadpoint-*
                   - WHERE evcc.loadpoint.charge.power IS NOT NULL
                   - STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, ""), " / ", COALESCE(evcc.loadpoint.title, ""))
-                  - SORT timestamp ASC
+                  - SORT timestamp DESC
                   - LIMIT 10000
+                  - SORT timestamp ASC
                 dimension:
                   field: timestamp
                 metrics:
@@ -153,8 +154,9 @@ dashboards:
                   - FROM metrics-evcc.loadpoint-*
                   - WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL
                   - STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name
-                  - SORT timestamp ASC
+                  - SORT timestamp DESC
                   - LIMIT 10000
+                  - SORT timestamp ASC
                 dimension:
                   field: timestamp
                 metrics:

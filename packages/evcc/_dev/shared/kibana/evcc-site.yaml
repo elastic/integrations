@@ -31,11 +31,10 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.pv.power IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.pv.power
+                  - STATS v = LAST(evcc.site.pv.power, @timestamp) BY service.address
+                  - STATS value = SUM(v)
                 primary:
-                  field: evcc.site.pv.power
+                  field: value
                   label: PV power
                   format:
                     type: number
@@ -54,11 +53,10 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.home.power IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.home.power
+                  - STATS v = LAST(evcc.site.home.power, @timestamp) BY service.address
+                  - STATS value = SUM(v)
                 primary:
-                  field: evcc.site.home.power
+                  field: value
                   label: Home power
                   format:
                     type: number
@@ -77,11 +75,10 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.grid.power IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.grid.power
+                  - STATS v = LAST(evcc.site.grid.power, @timestamp) BY service.address
+                  - STATS value = SUM(v)
                 primary:
-                  field: evcc.site.grid.power
+                  field: value
                   label: Grid power (import > 0)
                   format:
                     type: number
@@ -100,11 +97,10 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.battery.power IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.battery.power
+                  - STATS v = LAST(evcc.site.battery.power, @timestamp) BY service.address
+                  - STATS value = SUM(v)
                 primary:
-                  field: evcc.site.battery.power
+                  field: value
                   label: Battery power (discharge > 0)
                   format:
                     type: number
@@ -123,11 +119,10 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.battery.soc IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.battery.soc
+                  - STATS v = LAST(evcc.site.battery.soc, @timestamp) BY service.address
+                  - STATS value = AVG(v)
                 primary:
-                  field: evcc.site.battery.soc
+                  field: value
                   label: Battery state of charge
                   format:
                     type: percent
@@ -137,7 +132,7 @@ dashboards:
           collapsed: false
           panels:
             - title: Power flow
-              description: Average power per interval. Grid power is positive while importing, battery power is positive while discharging.
+              description: Average power per interval, summed over all evcc instances in the filter. Grid power is positive while importing, battery power is positive while discharging.
               size:
                 w: 32
                 h: 14
@@ -149,7 +144,8 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.pv.power IS NOT NULL OR evcc.site.home.power IS NOT NULL
-                  - STATS pv = AVG(evcc.site.pv.power), home = AVG(evcc.site.home.power), grid = AVG(evcc.site.grid.power), battery = AVG(evcc.site.battery.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend)
+                  - STATS pv = AVG(evcc.site.pv.power), home = AVG(evcc.site.home.power), grid = AVG(evcc.site.grid.power), battery = AVG(evcc.site.battery.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), service.address
+                  - STATS pv = SUM(pv), home = SUM(home), grid = SUM(grid), battery = SUM(battery) BY timestamp
                   - SORT timestamp ASC
                 dimension:
                   field: timestamp
@@ -193,7 +189,9 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.battery.soc IS NOT NULL
-                  - STATS soc = AVG(evcc.site.battery.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend)
+                  - STATS soc = AVG(evcc.site.battery.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), site = COALESCE(evcc.site.title, service.address)
+                  - SORT timestamp DESC
+                  - LIMIT 10000
                   - SORT timestamp ASC
                 dimension:
                   field: timestamp
@@ -205,6 +203,8 @@ dashboards:
                       decimals: 1
                 legend:
                   position: bottom
+                breakdown:
+                  field: site
       - title: Charging statistics
         section:
           collapsed: false
@@ -222,11 +222,10 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.statistics.this_year.charged_kwh IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.statistics.this_year.charged_kwh
+                  - STATS v = LAST(evcc.site.statistics.this_year.charged_kwh, @timestamp) BY service.address
+                  - STATS value = SUM(v)
                 primary:
-                  field: evcc.site.statistics.this_year.charged_kwh
+                  field: value
                   label: Charged this year
                   format:
                     type: number
@@ -244,12 +243,11 @@ dashboards:
                 type: metric
                 query:
                   - FROM metrics-evcc.site-*
-                  - WHERE evcc.site.statistics.this_year.solar_percentage IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.statistics.this_year.solar_percentage
+                  - WHERE evcc.site.statistics.this_year.charged_kwh IS NOT NULL
+                  - STATS kwh = LAST(evcc.site.statistics.this_year.charged_kwh, @timestamp), m = LAST(evcc.site.statistics.this_year.solar_percentage, @timestamp), currency = LAST(evcc.site.currency, @timestamp) BY service.address
+                  - STATS value = SUM(kwh * m) / SUM(kwh), currency = MIN(currency)
                 primary:
-                  field: evcc.site.statistics.this_year.solar_percentage
+                  field: value
                   label: Solar share this year
                   format:
                     type: percent
@@ -266,11 +264,10 @@ dashboards:
                 type: metric
                 query:
                   - FROM metrics-evcc.site-*
-                  - WHERE evcc.site.statistics.this_year.avg_price IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - EVAL price = TO_STRING(ROUND(evcc.site.statistics.this_year.avg_price, 3))
-                  - EVAL price = CONCAT(price, " ", COALESCE(evcc.site.currency, ""), "/kWh")
+                  - WHERE evcc.site.statistics.this_year.charged_kwh IS NOT NULL
+                  - STATS kwh = LAST(evcc.site.statistics.this_year.charged_kwh, @timestamp), m = LAST(evcc.site.statistics.this_year.avg_price, @timestamp), currency = LAST(evcc.site.currency, @timestamp) BY service.address
+                  - STATS avg = SUM(kwh * m) / SUM(kwh), currency = MIN(currency)
+                  - EVAL price = CONCAT(TO_STRING(ROUND(avg, 3)), " ", COALESCE(currency, ""), "/kWh")
                   - KEEP price
                 primary:
                   field: price
@@ -288,18 +285,17 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.statistics.total.charged_kwh IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
-                  - KEEP evcc.site.statistics.total.charged_kwh
+                  - STATS v = LAST(evcc.site.statistics.total.charged_kwh, @timestamp) BY service.address
+                  - STATS value = SUM(v)
                 primary:
-                  field: evcc.site.statistics.total.charged_kwh
+                  field: value
                   label: Charged in total
                   format:
                     type: number
                     decimals: 0
                     suffix: ' kWh'
             - title: Charging statistics by period
-              description: Statistics as reported by evcc in its latest state.
+              description: Statistics as reported by evcc in its latest state, summed over all evcc instances in the filter. Solar share and price are weighted by the charged energy.
               size:
                 w: 48
                 h: 10
@@ -311,13 +307,11 @@ dashboards:
                 query:
                   - FROM metrics-evcc.site-*
                   - WHERE evcc.site.statistics.total.charged_kwh IS NOT NULL
-                  - SORT @timestamp DESC
-                  - LIMIT 1
+                  - STATS last_30d_kwh = LAST(evcc.site.statistics.last_30d.charged_kwh, @timestamp), last_30d_solar = LAST(evcc.site.statistics.last_30d.solar_percentage, @timestamp), last_30d_price = LAST(evcc.site.statistics.last_30d.avg_price, @timestamp), last_365d_kwh = LAST(evcc.site.statistics.last_365d.charged_kwh, @timestamp), last_365d_solar = LAST(evcc.site.statistics.last_365d.solar_percentage, @timestamp), last_365d_price = LAST(evcc.site.statistics.last_365d.avg_price, @timestamp), this_year_kwh = LAST(evcc.site.statistics.this_year.charged_kwh, @timestamp), this_year_solar = LAST(evcc.site.statistics.this_year.solar_percentage, @timestamp), this_year_price = LAST(evcc.site.statistics.this_year.avg_price, @timestamp), total_kwh = LAST(evcc.site.statistics.total.charged_kwh, @timestamp), total_solar = LAST(evcc.site.statistics.total.solar_percentage, @timestamp), total_price = LAST(evcc.site.statistics.total.avg_price, @timestamp) BY service.address
+                  - STATS last_30d_kwh = SUM(last_30d_kwh), last_30d_solar = SUM(last_30d_kwh * last_30d_solar), last_30d_price = SUM(last_30d_kwh * last_30d_price), last_365d_kwh = SUM(last_365d_kwh), last_365d_solar = SUM(last_365d_kwh * last_365d_solar), last_365d_price = SUM(last_365d_kwh * last_365d_price), this_year_kwh = SUM(this_year_kwh), this_year_solar = SUM(this_year_kwh * this_year_solar), this_year_price = SUM(this_year_kwh * this_year_price), total_kwh = SUM(total_kwh), total_solar = SUM(total_kwh * total_solar), total_price = SUM(total_kwh * total_price)
                   - EVAL period = MV_APPEND(MV_APPEND(MV_APPEND("Last 30 days", "Last 365 days"), "This year"), "Total")
                   - MV_EXPAND period
-                  - EVAL charged = CASE(period == "Last 30 days", evcc.site.statistics.last_30d.charged_kwh, period == "Last 365 days", evcc.site.statistics.last_365d.charged_kwh, period == "This year", evcc.site.statistics.this_year.charged_kwh, evcc.site.statistics.total.charged_kwh)
-                  - EVAL solar = CASE(period == "Last 30 days", evcc.site.statistics.last_30d.solar_percentage, period == "Last 365 days", evcc.site.statistics.last_365d.solar_percentage, period == "This year", evcc.site.statistics.this_year.solar_percentage, evcc.site.statistics.total.solar_percentage)
-                  - EVAL price = CASE(period == "Last 30 days", evcc.site.statistics.last_30d.avg_price, period == "Last 365 days", evcc.site.statistics.last_365d.avg_price, period == "This year", evcc.site.statistics.this_year.avg_price, evcc.site.statistics.total.avg_price)
+                  - EVAL charged = CASE(period == "Last 30 days", last_30d_kwh, period == "Last 365 days", last_365d_kwh, period == "This year", this_year_kwh, total_kwh), solar = CASE(period == "Last 30 days", last_30d_solar, period == "Last 365 days", last_365d_solar, period == "This year", this_year_solar, total_solar) / CASE(period == "Last 30 days", last_30d_kwh, period == "Last 365 days", last_365d_kwh, period == "This year", this_year_kwh, total_kwh), price = CASE(period == "Last 30 days", last_30d_price, period == "Last 365 days", last_365d_price, period == "This year", this_year_price, total_price) / CASE(period == "Last 30 days", last_30d_kwh, period == "Last 365 days", last_365d_kwh, period == "This year", this_year_kwh, total_kwh)
                   - KEEP period, charged, solar, price
                 breakdowns:
                   - field: period
