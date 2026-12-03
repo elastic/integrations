@@ -39,7 +39,7 @@
                         "id": "",
                         "params": {
                             "fontSize": 12,
-                            "markdown": "#### Azure Billing\n\nThis dashboard reads **deduplicated** cost data from the `azure_billing.usage_fetches` and `azure_billing.forecast_latest` transform aliases, not from the raw `metrics-azure.billing-*` data stream. The time picker and the controls select **usage days**, and the dashboard opens on the current month. Usage days are UTC days, so set the Kibana time zone (`dateFormat:tz`) to UTC to select exact days.\n\nThe Azure billing metricset re-fetches the most recent days on every run, so the raw data stream holds several copies of the same cost row. Elasticsearch transforms shipped with this integration record every fetch and which one is the newest, and the panels count, for every day and subscription, only the rows of the most recent fetch, which matters because Azure keeps revising costs for about 72 hours. The raw data stream is unchanged and remains the system of record.\n\nEvery cost is broken down by __currency__, so amounts in different currencies are never added together. When you collect more than one currency, pick one with the __Currency__ control, so that the donut proportions compare amounts in a single currency. The forecast shows each scope's newest forecast from today on; forecasts of overlapping scopes, such as a department and a subscription inside it, are added together.\n\n> The `logs-azure_billing.usage_fetches-*`, `logs-azure_billing.usage_latest_fetch-*` and `logs-azure_billing.latest_forecast-*` transforms must be running for these panels to show data. Check **Stack Management > Transforms** when a panel stays empty.",
+                            "markdown": "#### Azure Billing\n\nThis dashboard reads **deduplicated** cost data from the `azure_billing.usage_fetches` and `azure_billing.forecast_latest` transform aliases, not from the raw `metrics-azure.billing-*` data stream. The time picker and the controls select **usage days**, and the dashboard opens on the current month. Usage days are UTC days, so set the Kibana time zone (`dateFormat:tz`) to UTC to select exact days.\n\nThe Azure billing metricset re-fetches the most recent days on every run, so the raw data stream holds several copies of the same cost row. Elasticsearch transforms shipped with this integration record every fetch and which one is the newest, and the panels count, for every day and subscription, only the rows of the most recent fetch, which matters because Azure keeps revising costs for about 72 hours. The raw data stream is unchanged and remains the system of record.\n\nEvery cost is broken down by __currency__, so amounts in different currencies are never added together. When you collect more than one currency, pick one with the __Currency__ control, so that the donut proportions compare amounts in a single currency. The forecast shows each scope's newest forecast from today on, so the time range must end in the future to show it; forecasts of overlapping scopes, such as a department and a subscription inside it, are added together.\n\n> The `logs-azure_billing.usage_fetches-*`, `logs-azure_billing.usage_latest_fetch-*` and `logs-azure_billing.latest_forecast-*` transforms must be running for these panels to show data. Check **Stack Management > Transforms** when a panel stays empty.",
                             "openLinksInNewTab": true
                         },
                         "title": "",
@@ -131,7 +131,7 @@
                                             ],
                                             "index": "7ab247f4e07fc4d704dc47b07878bc7b5c206cda541acd3ca74dd0d92210e526",
                                             "query": {
-                                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.subscription_id IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.subscription_id\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.subscription_id != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.subscription_id\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                                             },
                                             "timeField": "azure.billing.usage_date"
                                         }
@@ -141,7 +141,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.subscription_id IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.subscription_id\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.subscription_id != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.subscription_id\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                             },
                             "visualization": {
                                 "layers": [
@@ -171,7 +171,7 @@
                     "enhancements": {},
                     "filters": [],
                     "query": {
-                        "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.subscription_id IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.subscription_id\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                        "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.subscription_id != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.subscription_id\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                     }
                 },
                 "gridData": {
@@ -259,7 +259,7 @@
                                             ],
                                             "index": "7ab247f4e07fc4d704dc47b07878bc7b5c206cda541acd3ca74dd0d92210e526",
                                             "query": {
-                                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.group IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.group\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.group != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.group\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                                             },
                                             "timeField": "azure.billing.usage_date"
                                         }
@@ -269,7 +269,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.group IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.group\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.group != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.group\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                             },
                             "visualization": {
                                 "layers": [
@@ -299,7 +299,7 @@
                     "enhancements": {},
                     "filters": [],
                     "query": {
-                        "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.group IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.group\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                        "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.group != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.group\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                     }
                 },
                 "gridData": {
@@ -387,7 +387,7 @@
                                             ],
                                             "index": "7ab247f4e07fc4d704dc47b07878bc7b5c206cda541acd3ca74dd0d92210e526",
                                             "query": {
-                                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.name IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.name\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.name != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.name\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                                             },
                                             "timeField": "azure.billing.usage_date"
                                         }
@@ -397,7 +397,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.name IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.name\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                                "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.name != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.name\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                             },
                             "visualization": {
                                 "layers": [
@@ -427,7 +427,7 @@
                     "enhancements": {},
                     "filters": [],
                     "query": {
-                        "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.name IS NOT NULL AND azure.billing.currency IS NOT NULL\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.name\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
+                        "esql": "FROM azure_billing.usage_fetches\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE azure.billing.fetch_key == latest.azure.billing.fetch_key\n| WHERE azure.resource.name != \"\" AND azure.billing.currency != \"\"\n| STATS sum_pretax_cost = SUM(azure.billing.pretax_cost) BY azure.billing.currency, azure.resource.name\n| WHERE sum_pretax_cost > 0\n| SORT sum_pretax_cost DESC\n| LIMIT 10\n| RENAME sum_pretax_cost AS `Total costs`"
                     }
                 },
                 "gridData": {
@@ -535,7 +535,7 @@
                                             ],
                                             "index": "b83d908799763e2391d1d2f3e6acca19ec2100bab9d4d4c2f83031d64de49644",
                                             "query": {
-                                                "esql": "FROM azure_billing.usage_fetches, azure_billing.forecast_latest\n| EVAL upcoming_forecast = azure.billing.forecast_cost IS NOT NULL AND azure.billing.usage_date > NOW() - 1 day AND @timestamp > NOW() - 3 days\n| INLINE STATS newest_forecast = MAX(@timestamp) WHERE upcoming_forecast BY azure.billing.scope\n| EVAL current_forecast = upcoming_forecast AND @timestamp == newest_forecast\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE (azure.billing.pretax_cost IS NOT NULL AND azure.billing.fetch_key == latest.azure.billing.fetch_key) OR current_forecast\n| STATS actual_cost = SUM(azure.billing.pretax_cost), forecast_cost = SUM(azure.billing.forecast_cost) BY usage_day = BUCKET(azure.billing.usage_date, 1 day), azure.billing.currency\n| SORT usage_day ASC\n| LIMIT 10000\n| RENAME usage_day AS `Usage date`, actual_cost AS `Actual costs`, forecast_cost AS `Forecast costs`"
+                                                "esql": "FROM azure_billing.usage_fetches, azure_billing.forecast_latest\n| EVAL upcoming_forecast = azure.billing.forecast_cost IS NOT NULL AND azure.billing.usage_date > NOW() - 1 day AND @timestamp > NOW() - 3 days\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE (azure.billing.pretax_cost IS NOT NULL AND azure.billing.fetch_key == latest.azure.billing.fetch_key) OR upcoming_forecast\n| INLINE STATS newest_forecast = MAX(@timestamp) WHERE upcoming_forecast BY azure.billing.scope\n| WHERE azure.billing.pretax_cost IS NOT NULL OR (upcoming_forecast AND @timestamp == newest_forecast)\n| STATS actual_cost = SUM(azure.billing.pretax_cost), forecast_cost = SUM(azure.billing.forecast_cost) BY usage_day = BUCKET(azure.billing.usage_date, 1 day), azure.billing.currency\n| SORT usage_day ASC\n| LIMIT 10000\n| RENAME usage_day AS `Usage date`, actual_cost AS `Actual costs`, forecast_cost AS `Forecast costs`"
                                             },
                                             "timeField": "azure.billing.usage_date"
                                         }
@@ -545,7 +545,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM azure_billing.usage_fetches, azure_billing.forecast_latest\n| EVAL upcoming_forecast = azure.billing.forecast_cost IS NOT NULL AND azure.billing.usage_date > NOW() - 1 day AND @timestamp > NOW() - 3 days\n| INLINE STATS newest_forecast = MAX(@timestamp) WHERE upcoming_forecast BY azure.billing.scope\n| EVAL current_forecast = upcoming_forecast AND @timestamp == newest_forecast\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE (azure.billing.pretax_cost IS NOT NULL AND azure.billing.fetch_key == latest.azure.billing.fetch_key) OR current_forecast\n| STATS actual_cost = SUM(azure.billing.pretax_cost), forecast_cost = SUM(azure.billing.forecast_cost) BY usage_day = BUCKET(azure.billing.usage_date, 1 day), azure.billing.currency\n| SORT usage_day ASC\n| LIMIT 10000\n| RENAME usage_day AS `Usage date`, actual_cost AS `Actual costs`, forecast_cost AS `Forecast costs`"
+                                "esql": "FROM azure_billing.usage_fetches, azure_billing.forecast_latest\n| EVAL upcoming_forecast = azure.billing.forecast_cost IS NOT NULL AND azure.billing.usage_date > NOW() - 1 day AND @timestamp > NOW() - 3 days\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE (azure.billing.pretax_cost IS NOT NULL AND azure.billing.fetch_key == latest.azure.billing.fetch_key) OR upcoming_forecast\n| INLINE STATS newest_forecast = MAX(@timestamp) WHERE upcoming_forecast BY azure.billing.scope\n| WHERE azure.billing.pretax_cost IS NOT NULL OR (upcoming_forecast AND @timestamp == newest_forecast)\n| STATS actual_cost = SUM(azure.billing.pretax_cost), forecast_cost = SUM(azure.billing.forecast_cost) BY usage_day = BUCKET(azure.billing.usage_date, 1 day), azure.billing.currency\n| SORT usage_day ASC\n| LIMIT 10000\n| RENAME usage_day AS `Usage date`, actual_cost AS `Actual costs`, forecast_cost AS `Forecast costs`"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -612,7 +612,7 @@
                     "enhancements": {},
                     "filters": [],
                     "query": {
-                        "esql": "FROM azure_billing.usage_fetches, azure_billing.forecast_latest\n| EVAL upcoming_forecast = azure.billing.forecast_cost IS NOT NULL AND azure.billing.usage_date > NOW() - 1 day AND @timestamp > NOW() - 3 days\n| INLINE STATS newest_forecast = MAX(@timestamp) WHERE upcoming_forecast BY azure.billing.scope\n| EVAL current_forecast = upcoming_forecast AND @timestamp == newest_forecast\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE (azure.billing.pretax_cost IS NOT NULL AND azure.billing.fetch_key == latest.azure.billing.fetch_key) OR current_forecast\n| STATS actual_cost = SUM(azure.billing.pretax_cost), forecast_cost = SUM(azure.billing.forecast_cost) BY usage_day = BUCKET(azure.billing.usage_date, 1 day), azure.billing.currency\n| SORT usage_day ASC\n| LIMIT 10000\n| RENAME usage_day AS `Usage date`, actual_cost AS `Actual costs`, forecast_cost AS `Forecast costs`"
+                        "esql": "FROM azure_billing.usage_fetches, azure_billing.forecast_latest\n| EVAL upcoming_forecast = azure.billing.forecast_cost IS NOT NULL AND azure.billing.usage_date > NOW() - 1 day AND @timestamp > NOW() - 3 days\n| LOOKUP JOIN azure_billing.usage_latest_fetch ON azure.billing.subscription_day\n| WHERE (azure.billing.pretax_cost IS NOT NULL AND azure.billing.fetch_key == latest.azure.billing.fetch_key) OR upcoming_forecast\n| INLINE STATS newest_forecast = MAX(@timestamp) WHERE upcoming_forecast BY azure.billing.scope\n| WHERE azure.billing.pretax_cost IS NOT NULL OR (upcoming_forecast AND @timestamp == newest_forecast)\n| STATS actual_cost = SUM(azure.billing.pretax_cost), forecast_cost = SUM(azure.billing.forecast_cost) BY usage_day = BUCKET(azure.billing.usage_date, 1 day), azure.billing.currency\n| SORT usage_day ASC\n| LIMIT 10000\n| RENAME usage_day AS `Usage date`, actual_cost AS `Actual costs`, forecast_cost AS `Forecast costs`"
                     }
                 },
                 "gridData": {
