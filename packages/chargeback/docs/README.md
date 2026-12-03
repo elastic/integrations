@@ -249,13 +249,19 @@ When several teams share one deployment, assign each team a unique Fleet **names
 
 Tracks dedicated ML node, Inference API, EIS, and Agent Builder billing SKUs (`chargeback_lookup.billing_cluster_cost`) alongside trained ML model and Inference API endpoint compute activity (`chargeback_lookup.cluster_ai_model_contribution`).
 
+![AI and Machine Learning](../img/chargeback-ai-ml.png)
+
 ### [Chargeback] Synthetics
 
 Tracks Elastic Synthetics SKU billing (`chargeback_lookup.billing_cluster_cost`) alongside per-monitor check volume, up/down availability, observer locations, average duration (`chargeback_lookup.cluster_synthetics_monitor_contribution`), and `synthetics-*` data stream footprint (`chargeback_lookup.cluster_datastream_contribution`).
 
+![Synthetics](../img/chargeback-synthetics.png)
+
 ### [Chargeback] Tenant & Service Attribution
 
 Allocates each attributed data stream's weighted indexing, query, and storage cost pools across a unified `tenant_id` contract (`chargeback_lookup.cluster_sub_attribution`) combining shared document-field attribution (`service.name`, `organization.id`, `labels.team`, or custom YAML rules), zero-query dedicated namespace passthrough, and explicit `__unattributed__` and `__overflow__` conservation buckets so tenant costs reconcile 100% with the attributed data streams' blended cost (excluding streams skipped via `skip: true` or days missing realized-pool or usage telemetry). On the **Unified Tenant & Service Bill**, `Ingest Docs (Shared)` and the cost columns are summed over the selected time range, while `Storage Docs` is the average number of documents stored per day (a daily snapshot), so it is not inflated on multi-day ranges.
+
+![Tenant and Service Attribution](../img/chargeback-tenant-attribution.png)
 
 ### [Chargeback] Configuration
 
