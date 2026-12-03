@@ -310,7 +310,6 @@ An example event for `events` looks as following:
 | claude_cowork.events.success | Whether the tool call succeeded ("true" or "false"). | keyword |
 | claude_cowork.events.terminal.type | Terminal type (always "non-interactive" for Cowork). | keyword |
 | claude_cowork.events.tool_input | JSON-encoded tool arguments. Present when otlpContentCapture includes toolDetails. | text |
-| claude_cowork.events.tool_input_flattened | Parsed tool_input. Populated by the ingest pipeline. | flattened |
 | claude_cowork.events.tool_input_size_bytes | Size of tool input in bytes. | long |
 | claude_cowork.events.tool_parameters | JSON-encoded tool parameters, including file paths and URLs. Present when otlpContentCapture includes toolDetails. | text |
 | claude_cowork.events.tool_parameters_flattened | Parsed tool_parameters. Populated by the ingest pipeline. | flattened |
@@ -347,7 +346,7 @@ An example event for `events` looks as following:
 | gen_ai.request.model | Model used for the generative AI request. | keyword |
 | gen_ai.response.id | Identifier for the generative AI response. | keyword |
 | gen_ai.response.model | Model that generated the response. | keyword |
-| gen_ai.tool.call.arguments | Arguments passed to the tool call. Copied from tool_input. | flattened |
+| gen_ai.tool.call.arguments | Arguments passed to the tool call. Parsed from tool_input. | flattened |
 | gen_ai.tool.call.id | Unique identifier for the tool call. | keyword |
 | gen_ai.tool.name | Name of the tool invoked by the model. | keyword |
 | gen_ai.usage.input_tokens | Number of input tokens consumed. | long |

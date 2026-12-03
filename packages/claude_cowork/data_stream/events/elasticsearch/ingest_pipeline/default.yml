@@ -128,22 +128,14 @@ processors:
       tag: parse_tool_parameters
       field: attributes.tool_parameters
       target_field: attributes.tool_parameters_flattened
+      ignore_failure: true
       if: ctx.attributes?.tool_parameters != null && ctx.attributes.tool_parameters != ''
-      on_failure:
-        - append:
-            tag: append_error_tool_parameters
-            field: error.message
-            value: "Failed to parse tool_parameters: {{{_ingest.on_failure_message}}}"
   - json:
       tag: parse_tool_input
       field: attributes.tool_input
       target_field: attributes.tool_input_flattened
+      ignore_failure: true
       if: ctx.attributes?.tool_input != null && ctx.attributes.tool_input != ''
-      on_failure:
-        - append:
-            tag: append_error_tool_input
-            field: error.message
-            value: "Failed to parse tool_input: {{{_ingest.on_failure_message}}}"
   - set:
       tag: extract_file_path
       field: file.path
@@ -385,10 +377,11 @@ processors:
       field: claude_cowork.events.tool_use_id
       target_field: gen_ai.tool.call.id
       ignore_missing: true
-  - set:
-      tag: set_gen_ai_tool_call_args
-      field: gen_ai.tool.call.arguments
-      copy_from: claude_cowork.events.tool_input_flattened
+  - rename:
+      tag: rename_gen_ai_tool_call_args
+      field: claude_cowork.events.tool_input_flattened
+      target_field: gen_ai.tool.call.arguments
+      ignore_missing: true
       if: ctx.claude_cowork?.events?.tool_input_flattened != null
   - script:
       tag: script_gen_ai_messages
