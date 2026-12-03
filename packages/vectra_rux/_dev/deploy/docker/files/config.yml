@@ -158,6 +158,26 @@ rules:
               "remaining_count": 0
           }
           `}}
+  # Follow-up poll after the last page (from=next_checkpoint). See #22567.
+  - path: /api/v3.4/events/audits
+    methods: ['GET']
+    query_params:
+      limit: 2
+      from: 6
+      event_timestamp_gte: "{event_timestamp_gte:.*}"
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        body: |
+          {{ minify_json `
+          {
+              "events": [],
+              "next_checkpoint": 6,
+              "remaining_count": 0
+          }
+          `}}
   - path: /api/v3.4/events/detections
     methods: ['GET']
     query_params:
@@ -361,6 +381,26 @@ rules:
               "remaining_count": 0
           }
           `}}
+  # Follow-up poll after the last page (from=next_checkpoint). See #22567.
+  - path: /api/v3.4/events/detections
+    methods: ['GET']
+    query_params:
+      limit: 2
+      from: 6
+      event_timestamp_gte: "{event_timestamp_gte:.*}"
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        body: |
+          {{ minify_json `
+          {
+              "events": [],
+              "next_checkpoint": 6,
+              "remaining_count": 0
+          }
+          `}}
   - path: /api/v3.4/events/entity_scoring
     methods: ['GET']
     query_params:
@@ -542,6 +582,26 @@ rules:
                       "url": "https://200888808432.uw2.devportal.vectra.ai/accounts/8"
                   }
               ],
+              "next_checkpoint": 6,
+              "remaining_count": 0
+          }
+          `}}
+  # Follow-up poll after the last page (from=next_checkpoint). See #22567.
+  - path: /api/v3.4/events/entity_scoring
+    methods: ['GET']
+    query_params:
+      limit: 2
+      from: 6
+      event_timestamp_gte: "{event_timestamp_gte:.*}"
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        body: |
+          {{ minify_json `
+          {
+              "events": [],
               "next_checkpoint": 6,
               "remaining_count": 0
           }
