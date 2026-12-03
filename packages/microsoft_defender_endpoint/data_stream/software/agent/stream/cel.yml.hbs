@@ -1,0 +1,131 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+# Both inventory endpoints allow 30 calls per minute and 1,000 calls per hour.
+resource.rate_limit.limit: 0.5
+resource.rate_limit.burst: 1
+resource.url: {{url}}
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: {{login_url}}/{{tenant_id}}/oauth2/v2.0/token
+  scopes: {{token_scopes}}
+{{#if oauth_endpoint_params}}
+  endpoint_params: {{oauth_endpoint_params}}
+{{/if}}
+state:
+  page_size: {{page_size}}
+redact:
+  fields: ~
+program: |-
+  // Every run reads the full inventory snapshot from two endpoints, in order:
+  // 1. SoftwareInventoryByMachine (software with a CPE)
+  // 2. SoftwareInventoryNoProductCodeByMachine (software without a CPE)
+  // cursor.endpoint is the endpoint being read; absent means the first one.
+  // cursor.next_link is the @odata.nextLink of the last page; absent means page 1.
+  // cursor.saved is when the cursor was stored.
+  // The cursor is emptied after the last page of the second endpoint, so the
+  // next run starts again at page 1 of the first endpoint. A cursor that is
+  // older than one hour is left over from an interrupted run (a timeout or
+  // connection error ends the run without emptying it); its @odata.nextLink
+  // belongs to an older snapshot, so the run starts again at page 1 too.
+  (
+    state.?cursor.saved.orValue("") != "" &&
+    now - timestamp(state.cursor.saved) < duration("1h")
+  ).as(resume,
+    {
+      "endpoint": resume ? state.?cursor.endpoint.orValue("SoftwareInventoryByMachine") : "SoftwareInventoryByMachine",
+      "next_link": resume ? state.?cursor.next_link.orValue("") : "",
+    }
+  ).as(pos,
+    state.with(
+      request(
+        "GET",
+        (pos.next_link != "") ?
+          pos.next_link
+        :
+          state.url.trim_right("/") + "/api/machines/" + pos.endpoint + "?" + {
+            "pageSize": [string(int(state.page_size))],
+          }.format_query()
+      ).do_request().as(resp,
+        (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            {
+              "rows": body.?value.orValue([]),
+              // A missing, null or empty @odata.nextLink ends the endpoint.
+              "next": (type(body[?"@odata.nextLink"].orValue("")) == string) ? body[?"@odata.nextLink"].orValue("") : "",
+            }
+          ).as(page,
+            {
+              // sourceEndpoint tells the ingest pipeline which endpoint the row came from.
+              // An empty page still publishes a placeholder so the cursor and want_more take effect.
+              "events": (size(page.rows) > 0) ?
+                dyn(
+                  page.rows.map(e,
+                    {
+                      "message": e.with({"sourceEndpoint": pos.endpoint}).encode_json(),
+                    }
+                  )
+                )
+              :
+                dyn([{"retry": true}]),
+              "cursor": (page.next != "") ?
+                // More pages on this endpoint.
+                {"endpoint": pos.endpoint, "next_link": page.next, "saved": now.format(time_layout.RFC3339)}
+              : (pos.endpoint == "SoftwareInventoryByMachine") ?
+                // CPE endpoint done: read the non-CPE endpoint next.
+                {"endpoint": "SoftwareInventoryNoProductCodeByMachine", "saved": now.format(time_layout.RFC3339)}
+              :
+                // Both endpoints done: the next run starts over.
+                {},
+              "want_more": page.next != "" || pos.endpoint == "SoftwareInventoryByMachine",
+            }
+          )
+        :
+          // Any failure ends the run and empties the cursor, so the next run
+          // starts again at page 1 of the first endpoint. A single-object error
+          // would make the input restore the last persisted cursor instead: it
+          // could retry a stored @odata.nextLink that expired with its snapshot,
+          // or skip the CPE endpoint when the second endpoint's first page failed.
+          {
+            "events": [
+              {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /api/machines/" + pos.endpoint + ": " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+                },
+              },
+            ],
+            "cursor": {},
+            "want_more": false,
+          }
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
