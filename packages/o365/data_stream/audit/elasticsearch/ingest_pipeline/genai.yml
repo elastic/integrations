@@ -127,9 +127,8 @@ processors:
       description: >-
         Set gen_ai.provider.name, gen_ai.response.model, gen_ai.response.id
         and gen_ai.tool.name from CopilotEventData. The provider is
-        ModelTransparencyDetails[].ModelProviderName mapped through the
-        providers table, or trimmed and lowercased when it is not in the
-        table. Microsoft reports the model publisher, not the platform that
+        ModelTransparencyDetails[].ModelProviderName, trimmed and lowercased.
+        Microsoft reports the model publisher, not the platform that
         served the request, so the provider names the publisher of the model.
         The response model is ModelName, the response ID is the Id of each
         Messages[] entry whose isPrompt is false, and the tool name is
@@ -140,10 +139,6 @@ processors:
         place of a list and elements that are not objects are handled here.
       lang: painless
       if: ctx._tmp?.genai_record == 'copilot_interaction' && ctx.o365audit?.CopilotEventData instanceof Map
-      params:
-        providers:
-          OpenAI: openai
-          Anthropic: anthropic
       source: |-
         // Return the objects held by value, which may be a list or a
         // single object.
@@ -175,8 +170,7 @@ processors:
         Set models = new LinkedHashSet();
         for (def detail : objects(data.ModelTransparencyDetails)) {
           if (hasText(detail.ModelProviderName)) {
-            String name = detail.ModelProviderName.trim();
-            providers.add(params.providers.getOrDefault(name, name.toLowerCase()));
+            providers.add(detail.ModelProviderName.trim().toLowerCase());
           }
           if (hasText(detail.ModelName)) {
             models.add(detail.ModelName);
@@ -288,6 +282,10 @@ processors:
   # in FailureReason.
   - script:
       tag: script_set_event_outcome_failure_genai
+      description: >-
+        Set event.outcome to failure on Agent 365 and Microsoft Sentinel AI tool
+        records without ResultStatus that report FailureReason, or ErrorType or
+        ErrorMessage at the top level or inside CopilotEventData.
       lang: painless
       if: >-
         ctx.o365audit?.ResultStatus == null

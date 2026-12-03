@@ -500,7 +500,7 @@ An example event for `audit` looks as following:
 | o365.audit.Data.zmfh |  | keyword |
 | o365.audit.Data.zmfn |  | keyword |
 | o365.audit.Data.zu |  | keyword |
-| o365.audit.DataScanned | Data scanned by a Microsoft Sentinel AI tool run, in GB. | long |
+| o365.audit.DataScanned | Data scanned by a Microsoft Sentinel AI tool run, in GB. | double |
 | o365.audit.DataType |  | keyword |
 | o365.audit.DatabaseType |  | keyword |
 | o365.audit.DatabasesRead | Databases read by a Microsoft Sentinel AI tool run. | keyword |
@@ -707,9 +707,9 @@ An example event for `audit` looks as following:
 | o365.audit.ToolId | ID of the tool call of an Agent 365 AIExecuteTool operation. | keyword |
 | o365.audit.ToolName | Name of the tool, on Agent 365 AIExecuteTool and Microsoft Sentinel AI tool records. | keyword |
 | o365.audit.ToolType | Type of the tool run by an Agent 365 AIExecuteTool operation, such as function, extension, datastore, MCP Server or Power Platform Connector. | keyword |
-| o365.audit.TotalCpuHours | CPU hours used by a Microsoft Sentinel AI tool run. | long |
+| o365.audit.TotalCpuHours | CPU hours used by a Microsoft Sentinel AI tool run. | double |
 | o365.audit.TotalRows | Number of rows returned by a Microsoft Sentinel AI tool run. | long |
-| o365.audit.TotalSCUHours | Security Compute Unit (SCU) hours used by a Microsoft Sentinel AI tool run. | long |
+| o365.audit.TotalSCUHours | Security Compute Unit (SCU) hours used by a Microsoft Sentinel AI tool run. | double |
 | o365.audit.TriggerMode | Schedule of a Copilot scheduled prompt, in cron format. | keyword |
 | o365.audit.UniqueSharingId |  | keyword |
 | o365.audit.UserAgent |  | keyword |
