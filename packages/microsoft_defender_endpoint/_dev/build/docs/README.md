@@ -71,7 +71,7 @@ These values are:
 
 ### Latest software transform
 
-The software inventory APIs return the full inventory on every request, so each run of the `software` data stream reads a complete snapshot. Only the first run of each UTC day indexes it; later runs on the same day are deduplicated. The `latest_software` transform keeps the most recently indexed copy of each software product on each device, that is one document per device, software vendor, name, and version, which you can query through the `logs-microsoft_defender_endpoint_latest.software` alias. Software that is not reported for 50 hours, for example because it was removed or updated, is deleted from the transform's destination index. Keep the **Interval** of the software data stream at 24h or less so that installed software is reported within that window.
+The software inventory APIs return the full inventory on every request, so each run of the `software` data stream reads a complete snapshot. Only the first run of each UTC day indexes it; later runs on the same day are deduplicated. The `latest_software` transform keeps the most recently indexed copy of each software product on each device, that is one document per device, software vendor, name, and version, which you can query through the `logs-microsoft_defender_endpoint_latest.software` alias. Software that is not reported for 50 hours, for example because it was removed or updated, is deleted from the transform's destination index. Keep the **Interval** of the software data stream at 24h or less so that installed software is reported within that window. If collection fails for longer, for example after several failed runs or a failed run soon after an agent restart, software drops out of the latest inventory until the next successful run restores it. The daily history in the `software` data stream is not affected.
 
 ### Data retention
 
@@ -157,6 +157,8 @@ The `latest_software` transform deletes software that has not been reported for 
 - the `software` data stream has indexed documents in the last 50 hours,
 - those documents have no `error.message` field, and
 - the **Interval** of the software data stream is 24h or less.
+
+If collection failed for longer than 50 hours, the latest inventory stays incomplete until the next successful run, which restores the missing software.
 
 ## Logs Reference
 

@@ -9,8 +9,12 @@
 # being refreshed and is deleted by the retention policy below.
 #
 # The retention policy and the source time range depend on the collection
-# interval of the software data stream (default 24h). They allow one missed
-# or failed run at a 24h interval. Keep the interval at 24h or less, or
+# interval of the software data stream (default 24h). At a 24h interval, a
+# single failed run normally stays within the 50h window. If collection
+# fails for longer, for example after several failed runs or a failed run
+# soon after an agent restart, software drops out of the destination index
+# until the next successful run restores it. The daily history in the
+# software data stream is not affected. Keep the interval at 24h or less, or
 # raise both values to more than twice the interval.
 source:
   index:
@@ -65,7 +69,8 @@ sync:
 retention_policy:
   time:
     # Deletes software whose most recent copy was collected more than 50h
-    # ago, that is software missing from the last two daily snapshots.
+    # ago. At a 24h interval, this is normally software missing from the
+    # last two daily snapshots.
     field: "@timestamp"
     max_age: 50h
 _meta:
