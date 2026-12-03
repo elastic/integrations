@@ -195,7 +195,7 @@ An example event for `log` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "353e6432-27a9-40a4-98a2-557dbb69496b",
@@ -345,7 +345,7 @@ An example event for `machine` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "d09beef9-81e5-4ec1-b71e-6e744709b60f",
@@ -534,7 +534,7 @@ An example event for `machine_action` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "7a528879-f9cb-4500-8ca9-61cdde8b4c76",
@@ -647,7 +647,7 @@ An example event for `vulnerability` looks as following:
 {
     "@timestamp": "2026-05-20T12:00:00.000Z",
     "ecs": {
-        "version": "8.17.0"
+        "version": "9.5.0"
     },
     "event": {
         "category": [
@@ -822,7 +822,7 @@ An example event for `configuration` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "3a23980c-e8c1-454d-acfc-91dfba80ae0d",
@@ -939,7 +939,7 @@ An example event for `baseline` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "d7a57e16-e520-4dba-99a4-4decc5c74036",
@@ -1060,7 +1060,7 @@ An example event for `information_gathering` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "0b06fe13-6909-42e1-9cff-8789dc326148",
@@ -1197,7 +1197,7 @@ An example event for `software` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "1f5b1132-56fe-49c9-a3f5-02d03e5c7463",
