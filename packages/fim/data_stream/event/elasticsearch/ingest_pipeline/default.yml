@@ -1,9 +1,41 @@
 ---
-description: Pipeline for processing auditd events
+description: Pipeline for processing file integrity events
 processors:
   - set:
       field: ecs.version
       value: '9.3.0'
+  - script:
+      tag: split_selinux_label
+      description: >-
+        Split a raw SELinux label into its parts. Agents from before the
+        file.selinux shape fix send the security.selinux extended attribute as a
+        single string rather than as the object the field is mapped as. The
+        label is split into at most five parts, so anything after the fifth
+        colon stays in the category.
+      if: ctx.file?.selinux instanceof String
+      lang: painless
+      source: |
+        String[] keys = new String[] {'user', 'role', 'domain', 'level', 'category'};
+        String[] parts = ((String)ctx.file.selinux).splitOnToken(':', keys.length);
+        Map selinux = new HashMap();
+        for (int i = 0; i < parts.length; i++) {
+          selinux[keys[i]] = parts[i];
+        }
+        ctx.file.selinux = selinux;
+      on_failure:
+        - set:
+            tag: preserve_unsplit_selinux_label
+            field: file.selinux_label
+            copy_from: file.selinux
+            ignore_empty_value: true
+        - remove:
+            tag: remove_unsplit_selinux_label
+            field: file.selinux
+            ignore_missing: true
+        - append:
+            tag: append_selinux_error_message
+            field: error.message
+            value: '{{{ _ingest.on_failure_message }}}'
 on_failure:
 - set:
     field: event.kind
