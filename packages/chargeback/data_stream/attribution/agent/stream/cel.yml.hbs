@@ -724,7 +724,7 @@ program: |-
   (has_win_rule ? string(win_rules[0].field) : clean_default_field).as(eff_field,
   (has_win_rule ? string(win_rules[0].size_field) : clean_default_size_field).as(eff_size_field,
   (has_win_rule ? string(win_rules[0].storage_mode) : clean_storage_mode).as(eff_storage_mode,
-  (!has_win_rule && clean_default_scope != "all_streams" && ds_meta.is_fleet == "true" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && (clean_default_scope == "rules_only" || (clean_default_scope == "shared_namespaces" && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)))).as(is_passthrough,
+  (!has_win_rule && clean_default_scope != "all_streams" && ds_meta.is_fleet == "true" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && (clean_default_scope == "rules_only" || clean_default_scope == "shared_namespaces") && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)).as(is_passthrough,
   (rule_skipped || (!has_win_rule && clean_default_scope == "rules_only" && !is_passthrough) || (!is_passthrough && eff_field == "")).as(is_skipped,
   is_skipped ?
   { "evt": [], "q": [] }

@@ -246,6 +246,30 @@ jq -n --arg q "$(jq -r '[((.attributes.panelsJSON | if type == "string" then fro
 HTTP_CE=$(curl -sS -o res_cfg_err.json -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_cfg_err.json")
 [ "$HTTP_CE" = "200" ] || { cat res_cfg_err.json >&2; exit 1; }
 
+# 5. Assert the Unified Tenant & Service Bill averages Storage Docs (a daily snapshot) across days instead of summing it:
+#    storage-probe stores 700 docs on each of two extra days (own pools of 30 per day), so Storage Docs = 700 and Attributed Cost = 60
+: > seed_probe.ndjson
+for PD in 2026-11-28 2026-11-29; do
+  PCK="${PD}_dep-e2e-01"
+  PTS="${PD}T00:00:00Z"
+  cat <<EOF >> seed_probe.ndjson
+{"index":{"_index":"chargeback_lookup.dest_billing_realized_pool-2","_id":"bp-probe-${PD}"}}
+{"@timestamp":"${PTS}","composite_key":"${PCK}","deployment_id":"dep-e2e-01","deployment_name":"prod-e2e","deployment_group":"platform","data_tier_capacity_ecu":30.0,"is_onprem":false}
+{"index":{"_index":"chargeback_lookup.dest_cluster_deployment_contribution-2","_id":"dep-probe-${PD}"}}
+{"@timestamp":"${PTS}","composite_key":"${PCK}","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","usage_source":"native","deployment_sum_indexing_time":100,"deployment_sum_query_time":100,"deployment_sum_store_size":100,"deployment_sum_data_set_store_size":100}
+{"index":{"_index":"chargeback_lookup.dest_cluster_datastream_contribution-1","_id":"ds-probe-${PD}"}}
+{"@timestamp":"${PTS}","composite_key":"${PCK}","composite_datastream_key":"${PCK}_logs-nginx.access-storage-probe","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","datastream":"logs-nginx.access-storage-probe","ds_type":"logs","ds_namespace":"storage-probe","usage_source":"native","datastream_sum_indexing_time":100,"datastream_sum_query_time":100,"datastream_sum_store_size":100,"datastream_sum_data_set_store_size":100}
+{"index":{"_index":"chargeback_lookup.dest_cluster_sub_attribution-1","_id":"sub-probe-${PD}","pipeline":"_none"}}
+{"@timestamp":"${PTS}","composite_key":"${PCK}","composite_datastream_key":"${PCK}_logs-nginx.access-storage-probe","cluster_name":"dep-e2e-01","deployment_id":"dep-e2e-01","deployment_name":"prod-e2e","datastream":"logs-nginx.access-storage-probe","tenant_id":"storage-probe","attribution_field":"data_stream.namespace","attribution_source":"ds_namespace_passthrough","weight_metric":"passthrough","ingest_doc_count":0,"storage_doc_count":700,"ingest_share_pct":1.0,"storage_share_pct":1.0,"query_share_pct":1.0,"storage_share_source":"rolling_hub","query_share_source":"blend","is_fallback_bucket":false}
+EOF
+done
+curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/x-ndjson" -X POST "$ES/_bulk?refresh=true" --data-binary @seed_probe.ndjson > seed_probe_res.json
+jq -e '.errors == false and (.items | length == 8) and all(.items[]; .index.result == "created" or .index.result == "updated")' seed_probe_res.json >/dev/null || { cat seed_probe_res.json >&2; exit 1; }
+jq -n --arg q "$(jq -r '.[3].q' queries.json | sed 's/AND tenant_id IS NOT NULL/AND tenant_id == "storage-probe"/')" '{"query": $q}' > q_3_probe.json
+HTTP_QP=$(curl -sS -o res_3_probe.json -w "%{http_code}" -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" -X POST "$ES/_query?format=json" -d "@q_3_probe.json")
+[ "$HTTP_QP" = "200" ] || { cat res_3_probe.json >&2; exit 1; }
+jq -e '(.values | length == 1) and (([.columns | to_entries[] | select(.value.name == "Storage Docs") | .key][0]) as $si | ([.columns | to_entries[] | select(.value.name == "Attributed Cost") | .key][0]) as $ci | (.values[0][$si] == 700) and ((.values[0][$ci] - 60.0 | fabs) < 0.05))' res_3_probe.json >/dev/null || { cat res_3_probe.json >&2; exit 1; }
+
 -- test_config.yaml --
 input: cel
 vars:
