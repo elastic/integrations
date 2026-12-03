@@ -25,7 +25,7 @@ The evcc integration collects metrics and logs of the following types:
 
 ### Supported use cases
 
-This integration enables visualizations and alerts for home energy management, such as tracking how much of your EV charging is solar-powered, monitoring home battery state of charge, being notified when a loadpoint stops charging unexpectedly, or alerting on repeated vehicle API or device read failures surfaced in the logs. The integration ships no Kibana assets of its own; build your own visualizations over the data streams listed below.
+This integration enables visualizations and alerts for home energy management, such as tracking how much of your EV charging is solar-powered, monitoring home battery state of charge, being notified when a loadpoint stops charging unexpectedly, or alerting on repeated vehicle API or device read failures surfaced in the logs. The integration ships three dashboards: **[Metrics evcc] Site overview** (power flow between PV, grid, home and battery, battery state of charge, charging statistics), **[Metrics evcc] Loadpoints** (charging power, charged energy, vehicle state of charge and the current state of each loadpoint), and **[Logs evcc] Overview** (log volume by level and component, notable events, and recent warnings and errors).
 
 Logs and loadpoint metrics share a join key: `evcc.loadpoint.index` on the metrics side and `evcc.log.loadpoint` on the log side both hold the loadpoint's 1-based position in your evcc configuration, which is the number evcc uses in its `lp-<N>` log component prefix. Use it to correlate, for example, a charging session with the vehicle API errors logged for the same charge point. Note that the loadpoint data stream collects at most 32 loadpoints.
 
@@ -52,7 +52,7 @@ For the metrics data streams, Elastic Agent polls the evcc REST API directly ove
 
 ### Validation
 
-After the integration is running, confirm data is arriving by checking the `metrics-evcc.site-*`, `metrics-evcc.loadpoint-*`, and `logs-evcc.log-*` data streams in **Discover**.
+After the integration is running, confirm data is arriving by checking the `metrics-evcc.site-*`, `metrics-evcc.loadpoint-*`, and `logs-evcc.log-*` data streams in **Discover**, or open the **[Metrics evcc] Site overview** dashboard.
 
 ## Troubleshooting
 

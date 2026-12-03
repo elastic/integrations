@@ -1,0 +1,214 @@
+---
+# evcc loadpoints: charging power, session progress, vehicle state of charge.
+dashboards:
+  - id: evcc-loadpoints
+    name: '[Metrics evcc] Loadpoints'
+    minimum_kibana_version: 9.4.0
+    description: Charging power, session energy and vehicle state of charge per evcc loadpoint, with the current state of each loadpoint.
+    controls:
+      - type: options
+        label: Loadpoint
+        data_view: metrics-*
+        field: evcc.loadpoint.title
+      - type: options
+        label: Vehicle
+        data_view: metrics-*
+        field: evcc.loadpoint.vehicle.name
+      - type: options
+        label: Mode
+        data_view: metrics-*
+        field: evcc.loadpoint.mode
+    filters:
+      - field: data_stream.dataset
+        equals: evcc.loadpoint
+    panels:
+      - title: Current values
+        section:
+          collapsed: false
+          panels:
+            - title: Charging power
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 0
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - STATS power = LAST(evcc.loadpoint.charge.power, @timestamp) BY evcc.loadpoint.title
+                  - STATS power = SUM(power)
+                primary:
+                  field: power
+                  label: Charging power
+                  format:
+                    type: number
+                    decimals: 0
+                    suffix: ' W'
+            - title: Charged in session
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 12
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - STATS energy = LAST(evcc.loadpoint.charge.energy, @timestamp) BY evcc.loadpoint.title
+                  - STATS energy = SUM(energy) / 1000
+                primary:
+                  field: energy
+                  label: Charged in current session
+                  format:
+                    type: number
+                    decimals: 1
+                    suffix: ' kWh'
+            - title: Charged in the last 24 hours
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 24
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - STATS energy = LAST(evcc.loadpoint.last_24h_energy, @timestamp) BY evcc.loadpoint.title
+                  - STATS energy = SUM(energy) / 1000
+                primary:
+                  field: energy
+                  label: Charged in the last 24 hours
+                  format:
+                    type: number
+                    decimals: 1
+                    suffix: ' kWh'
+            - title: Charged in the last 7 days
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 36
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - STATS energy = LAST(evcc.loadpoint.last_7d_energy, @timestamp) BY evcc.loadpoint.title
+                  - STATS energy = SUM(energy) / 1000
+                primary:
+                  field: energy
+                  label: Charged in the last 7 days
+                  format:
+                    type: number
+                    decimals: 1
+                    suffix: ' kWh'
+      - title: Trends
+        section:
+          collapsed: false
+          panels:
+            - title: Charging power by loadpoint
+              size:
+                w: 24
+                h: 14
+              position:
+                x: 0
+                y: 0
+              esql:
+                type: line
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - WHERE evcc.loadpoint.charge.power IS NOT NULL
+                  - STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = evcc.loadpoint.title
+                  - SORT timestamp ASC
+                dimension:
+                  field: timestamp
+                metrics:
+                  - field: power
+                    label: Charging power
+                    format:
+                      type: number
+                      decimals: 0
+                      suffix: ' W'
+                breakdown:
+                  field: loadpoint
+            - title: Vehicle state of charge
+              size:
+                w: 24
+                h: 14
+              position:
+                x: 24
+                y: 0
+              esql:
+                type: line
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL
+                  - STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name
+                  - SORT timestamp ASC
+                dimension:
+                  field: timestamp
+                metrics:
+                  - field: soc
+                    label: State of charge
+                    format:
+                      type: percent
+                      decimals: 0
+                breakdown:
+                  field: vehicle
+      - title: Loadpoint state
+        section:
+          collapsed: false
+          panels:
+            - title: Loadpoint state
+              description: Latest values reported for each loadpoint in the selected time range.
+              size:
+                w: 48
+                h: 10
+              position:
+                x: 0
+                y: 0
+              esql:
+                type: datatable
+                query:
+                  - FROM metrics-evcc.loadpoint-*
+                  - STATS last_seen = MAX(@timestamp), mode = LAST(evcc.loadpoint.mode, @timestamp), connected = LAST(evcc.loadpoint.connected, @timestamp), charging = LAST(evcc.loadpoint.charging, @timestamp), status = LAST(evcc.loadpoint.charger_status_reason, @timestamp), vehicle = LAST(evcc.loadpoint.vehicle.name, @timestamp), soc = LAST(evcc.loadpoint.vehicle.soc, @timestamp), limit_soc = LAST(evcc.loadpoint.effective.limit_soc, @timestamp), range = LAST(evcc.loadpoint.vehicle.range, @timestamp) BY loadpoint = evcc.loadpoint.title
+                  - EVAL connected = TO_STRING(connected), charging = TO_STRING(charging)
+                  - SORT loadpoint ASC
+                breakdowns:
+                  - field: loadpoint
+                    label: Loadpoint
+                  - field: mode
+                    label: Mode
+                  - field: connected
+                    label: Connected
+                  - field: charging
+                    label: Charging
+                  - field: status
+                    label: Charger status reason
+                  - field: vehicle
+                    label: Vehicle
+                metrics:
+                  - field: soc
+                    label: Vehicle SoC
+                    format:
+                      type: percent
+                      decimals: 0
+                  - field: limit_soc
+                    label: SoC limit
+                    format:
+                      type: percent
+                      decimals: 0
+                  - field: range
+                    label: Range
+                    format:
+                      type: number
+                      decimals: 0
+                      suffix: ' km'
