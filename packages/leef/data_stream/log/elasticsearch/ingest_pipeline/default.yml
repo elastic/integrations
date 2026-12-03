@@ -42,7 +42,7 @@ processors:
       if: ctx._tmp?.syslog_header != null
       patterns:
         # RFC 5424: <PRI>VERSION TIMESTAMP HOSTNAME [APP-NAME PROCID MSGID [STRUCTURED-DATA]]
-        - '^<%{NONNEGINT:log.syslog.priority:long}>%{NONNEGINT:log.syslog.version} %{TIMESTAMP_ISO8601:_tmp.syslog_timestamp} %{NOTSPACE:log.syslog.hostname}(?: %{NOTSPACE:_tmp.syslog_appname} %{NOTSPACE:_tmp.syslog_procid} %{NOTSPACE:_tmp.syslog_msgid}(?: %{GREEDYDATA:_tmp.syslog_sd})?)?$'
+        - '^<%{NONNEGINT:log.syslog.priority:long}>%{NONNEGINT:log.syslog.version} (?:%{TIMESTAMP_ISO8601:_tmp.syslog_timestamp}|-) %{NOTSPACE:log.syslog.hostname}(?: %{NOTSPACE:_tmp.syslog_appname} %{NOTSPACE:_tmp.syslog_procid} %{NOTSPACE:_tmp.syslog_msgid}(?: %{GREEDYDATA:_tmp.syslog_sd})?)?$'
         # RFC 3164 (or ISO 8601 timestamp): [<PRI>]TIMESTAMP HOSTNAME [TAG[PID]:]
         - '^(?:<%{NONNEGINT:log.syslog.priority:long}>)?(?:%{SYSLOGTIMESTAMP:_tmp.syslog_timestamp}|%{TIMESTAMP_ISO8601:_tmp.syslog_timestamp}) %{SYSLOGHOST:log.syslog.hostname}(?: %{SYSLOG_TAG})?$'
       pattern_definitions:
@@ -100,7 +100,7 @@ processors:
         Splits the LEEF header (5 fields for LEEF 1.x, 6 for LEEF 2.x) on unescaped pipes, decodes the LEEF 2.0
         attribute delimiter (a character, or its hex value with an `x` or `0x` prefix; tab when empty), and splits the
         attributes into key=value pairs. A new pair starts only where a delimiter is followed by `key=`, so values can
-        contain the delimiter. Without any delimiter in the payload, spaces separate the pairs.
+        contain the delimiter. A LEEF 1.0 payload without tabs is split on spaces.
       lang: painless
       source: |-
         String s = ctx._tmp.leef;
@@ -109,6 +109,7 @@ processors:
         int expected = 5;
         int i = 5;
         int n = s.length();
+        int fieldStart = i;
         while (i < n) {
           char c = s.charAt(i);
           if (c == (char) '\\' && i + 1 < n && (s.charAt(i + 1) == (char) '|' || s.charAt(i + 1) == (char) '\\')) {
@@ -126,6 +127,7 @@ processors:
             if (fields.size() == expected) {
               break;
             }
+            fieldStart = i;
             continue;
           }
           cur.append(c);
@@ -135,15 +137,15 @@ processors:
         if (fields.size() < expected && cur.length() > 0) {
           fields.add(cur.toString());
         }
-        if (fields.size() < 4) {
-          throw new IllegalArgumentException('LEEF header has fewer than 4 fields');
+        if (fields.size() < 5) {
+          throw new IllegalArgumentException('incomplete LEEF header');
         }
         Map header = new HashMap();
         header.version = fields.get(0);
         header.vendor = fields.get(1);
         header.product = fields.get(2);
         header.product_version = fields.get(3);
-        if (fields.size() > 4 && fields.get(4) != '') {
+        if (fields.get(4) != '') {
           header.event_id = fields.get(4);
         }
         String tab = String.valueOf((char) 9);
@@ -151,8 +153,9 @@ processors:
         if (expected == 6 && fields.size() > 5) {
           String raw = fields.get(5);
           if (raw.indexOf('=') > 0) {
-            // No delimiter field: the sixth field is already the start of the attributes.
-            payload = raw + (payload == '' ? '' : '|' + payload);
+            // No delimiter field: the attributes start at the sixth field. Take them from the raw record, because
+            // the header loop has already unescaped them.
+            payload = s.substring(fieldStart);
           } else if (raw != '') {
             header.delimiter = raw;
             String hex = null;
@@ -172,14 +175,18 @@ processors:
             }
           }
         }
-        if (payload.indexOf(delimiter) < 0 && payload.indexOf(' ') >= 0) {
+        if (expected == 5 && payload.indexOf(delimiter) < 0 && payload.indexOf(' ') >= 0) {
+          // LEEF 1.0 without tabs: senders commonly separate the attributes with spaces instead.
           delimiter = ' ';
         }
         Map attrs = new HashMap();
         String key = null;
         StringBuilder value = null;
+        int pending = 0;
         for (String token : payload.splitOnToken(delimiter)) {
           if (token == '') {
+            // Keep repeated delimiters inside a value; they are dropped if no value text follows.
+            pending++;
             continue;
           }
           int eq = token.indexOf('=');
@@ -196,8 +203,12 @@ processors:
             key = token.substring(0, eq);
             value = new StringBuilder(token.substring(eq + 1));
           } else if (key != null) {
-            value.append(delimiter).append(token);
+            for (int k = 0; k <= pending; k++) {
+              value.append(delimiter);
+            }
+            value.append(token);
           }
+          pending = 0;
         }
         if (key != null && value.length() > 0 && !attrs.containsKey(key)) {
           attrs.put(key, value.toString());
@@ -416,36 +427,52 @@ processors:
       field: _tmp.attrs.dstPostNAT
       tag: remove_converted_destination_nat_ip
       if: ctx.destination?.nat?.ip != null
-  - rename:
-      field: _tmp.attrs.srcMAC
-      target_field: source.mac
-      tag: rename_source_mac
-      ignore_missing: true
-  - rename:
-      field: _tmp.attrs.dstMAC
-      target_field: destination.mac
-      tag: rename_destination_mac
-      ignore_missing: true
-  - gsub:
-      field: source.mac
-      pattern: '[:.]'
-      replacement: '-'
-      tag: gsub_source_mac
-      ignore_missing: true
-  - uppercase:
-      field: source.mac
-      tag: uppercase_source_mac
-      ignore_missing: true
-  - gsub:
-      field: destination.mac
-      pattern: '[:.]'
-      replacement: '-'
-      tag: gsub_destination_mac
-      ignore_missing: true
-  - uppercase:
-      field: destination.mac
-      tag: uppercase_destination_mac
-      ignore_missing: true
+  - script:
+      tag: script_normalize_mac_addresses
+      description: >-
+        Moves srcMAC and dstMAC to source.mac and destination.mac in the ECS format (upper-case octets separated by
+        hyphens). Colon, hyphen and dotted (Cisco) notations and bare hex strings with 12 or 16 digits are accepted; any
+        other value stays in leef.attributes.
+      lang: painless
+      if: ctx._tmp?.attrs?.srcMAC != null || ctx._tmp?.attrs?.dstMAC != null
+      params:
+        mapping:
+          srcMAC: source
+          dstMAC: destination
+      source: |-
+        Map attrs = ctx._tmp.attrs;
+        for (entry in params.mapping.entrySet()) {
+          def raw = attrs.get(entry.getKey());
+          if (raw == null) {
+            continue;
+          }
+          String hex = raw.trim().replace(':', '').replace('-', '').replace('.', '').toUpperCase();
+          if (hex.length() != 12 && hex.length() != 16) {
+            continue;
+          }
+          boolean valid = true;
+          for (int k = 0; k < hex.length(); k++) {
+            if (Character.digit(hex.charAt(k), 16) < 0) {
+              valid = false;
+            }
+          }
+          if (!valid) {
+            continue;
+          }
+          StringBuilder mac = new StringBuilder();
+          for (int k = 0; k < hex.length(); k += 2) {
+            if (k > 0) {
+              mac.append('-');
+            }
+            mac.append(hex.substring(k, k + 2));
+          }
+          String target = entry.getValue();
+          if (!(ctx.get(target) instanceof Map)) {
+            ctx.put(target, new HashMap());
+          }
+          ctx.get(target).put('mac', mac.toString());
+          attrs.remove(entry.getKey());
+        }
   - rename:
       field: _tmp.attrs.usrName
       target_field: user.name
