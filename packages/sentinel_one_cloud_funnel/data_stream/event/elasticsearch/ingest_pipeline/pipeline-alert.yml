@@ -455,10 +455,26 @@ processors:
               continue;
             }
             if (a.tactic instanceof Map && a.tactic.uid != null) {
-              tactics.put(a.tactic.uid, a.tactic);
+              String u = a.tactic.uid.toString();
+              Map t = new HashMap(a.tactic);
+              // SentinelOne sometimes gives the technique URL for the tactic.
+              if (t.src_url == null || !t.src_url.toString().contains('/tactics/')) {
+                t.src_url = u.startsWith('TA') ? 'https://attack.mitre.org/tactics/' + u + '/' : null;
+              }
+              tactics.put(u, t);
             }
             if (a.technique instanceof Map && a.technique.uid != null) {
-              techniques.put(a.technique.uid, a.technique);
+              String u = a.technique.uid.toString();
+              int dot = u.indexOf('.');
+              if (dot > 0 && u.startsWith('T')) {
+                // A sub-technique given as the technique. Its parent's name
+                // is not available.
+                subtechniques.put(u, a.technique);
+                String parent = u.substring(0, dot);
+                techniques.putIfAbsent(parent, ['uid': parent, 'src_url': 'https://attack.mitre.org/techniques/' + parent + '/']);
+              } else {
+                techniques.put(u, a.technique);
+              }
             }
             if (a.sub_technique instanceof Map && a.sub_technique.uid != null) {
               subtechniques.put(a.sub_technique.uid, a.sub_technique);
