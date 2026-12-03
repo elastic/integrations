@@ -26,12 +26,14 @@ tags:
 
 fields_under_root: true
 
+{{#unless preserve_original_event}}
 parsers:
   - ndjson:
       target: tychon.raw
       overwrite_keys: true
       expand_keys: true
 
+{{/unless}}
 processors:
 - add_locale: ~
 {{#if preserve_original_event}}
@@ -41,6 +43,14 @@ processors:
         to: event.original
     fail_on_error: false
     ignore_missing: true
+- decode_json_fields:
+    fields: [message]
+    target: tychon.raw
+    # Match the NDJSON parser's handling of dotted keys under a non-root target.
+    expand_keys: false
+    when:
+      regexp:
+        message: '^[[:space:]]*\{'
 {{/if}}
 {{#if processors}}
 {{processors}}

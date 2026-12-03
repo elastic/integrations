@@ -9,11 +9,6 @@ inputs:
       - data_stream:
           dataset: tychon_quantum_command.tychon_pqc
         fields_under_root: true
-        parsers:
-          - ndjson:
-              expand_keys: true
-              overwrite_keys: true
-              target: tychon.raw
         paths:
           - 'C:\ProgramData\Tychon # West\*.ndjson'
           - /var/log/tychon-pqc/O'Brien's logs/*.ndjson
@@ -26,6 +21,14 @@ inputs:
                   to: event.original
               fail_on_error: false
               ignore_missing: true
+          - decode_json_fields:
+              expand_keys: false
+              fields:
+                - message
+              target: tychon.raw
+              when:
+                regexp:
+                  message: '^[[:space:]]*\{'
         prospector.scanner.exclude_files:
           - .gz$
         tags:

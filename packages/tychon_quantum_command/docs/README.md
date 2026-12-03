@@ -1006,7 +1006,7 @@ An example event for `tychon_pqc` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.17.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "c00db012-1bb2-41df-b6ad-7bfb7aa92350",
