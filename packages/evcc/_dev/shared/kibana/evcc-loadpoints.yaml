@@ -38,7 +38,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM metrics-evcc.loadpoint-*
-                  - STATS power = LAST(evcc.loadpoint.charge.power, @timestamp) BY evcc.loadpoint.title
+                  - STATS power = LAST(evcc.loadpoint.charge.power, @timestamp) BY service.address, evcc.loadpoint.index
                   - STATS power = SUM(power)
                 primary:
                   field: power
@@ -59,7 +59,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM metrics-evcc.loadpoint-*
-                  - STATS energy = LAST(evcc.loadpoint.charge.energy, @timestamp) BY evcc.loadpoint.title
+                  - STATS energy = LAST(evcc.loadpoint.charge.energy, @timestamp) BY service.address, evcc.loadpoint.index
                   - STATS energy = SUM(energy) / 1000
                 primary:
                   field: energy
@@ -80,7 +80,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM metrics-evcc.loadpoint-*
-                  - STATS energy = LAST(evcc.loadpoint.last_24h_energy, @timestamp) BY evcc.loadpoint.title
+                  - STATS energy = LAST(evcc.loadpoint.last_24h_energy, @timestamp) BY service.address, evcc.loadpoint.index
                   - STATS energy = SUM(energy) / 1000
                 primary:
                   field: energy
@@ -101,7 +101,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM metrics-evcc.loadpoint-*
-                  - STATS energy = LAST(evcc.loadpoint.last_7d_energy, @timestamp) BY evcc.loadpoint.title
+                  - STATS energy = LAST(evcc.loadpoint.last_7d_energy, @timestamp) BY service.address, evcc.loadpoint.index
                   - STATS energy = SUM(energy) / 1000
                 primary:
                   field: energy
@@ -126,7 +126,7 @@ dashboards:
                 query:
                   - FROM metrics-evcc.loadpoint-*
                   - WHERE evcc.loadpoint.charge.power IS NOT NULL
-                  - STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = evcc.loadpoint.title
+                  - STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, ""), " / ", COALESCE(evcc.loadpoint.title, ""))
                   - SORT timestamp ASC
                 dimension:
                   field: timestamp
@@ -179,10 +179,13 @@ dashboards:
                 type: datatable
                 query:
                   - FROM metrics-evcc.loadpoint-*
-                  - STATS last_seen = MAX(@timestamp), mode = LAST(evcc.loadpoint.mode, @timestamp), connected = LAST(evcc.loadpoint.connected, @timestamp), charging = LAST(evcc.loadpoint.charging, @timestamp), status = LAST(evcc.loadpoint.charger_status_reason, @timestamp), vehicle = LAST(evcc.loadpoint.vehicle.name, @timestamp), soc = LAST(evcc.loadpoint.vehicle.soc, @timestamp), limit_soc = LAST(evcc.loadpoint.effective.limit_soc, @timestamp), range = LAST(evcc.loadpoint.vehicle.range, @timestamp) BY loadpoint = evcc.loadpoint.title
+                  - STATS last_seen = MAX(@timestamp), mode = LAST(evcc.loadpoint.mode, @timestamp), connected = LAST(evcc.loadpoint.connected, @timestamp), charging = LAST(evcc.loadpoint.charging, @timestamp), status = LAST(evcc.loadpoint.charger_status_reason, @timestamp), vehicle = LAST(evcc.loadpoint.vehicle.name, @timestamp), soc = LAST(evcc.loadpoint.vehicle.soc, @timestamp), limit_soc = LAST(evcc.loadpoint.effective.limit_soc, @timestamp), range = LAST(evcc.loadpoint.vehicle.range, @timestamp), loadpoint = LAST(evcc.loadpoint.title, @timestamp), site = LAST(evcc.site.title, @timestamp) BY service.address, evcc.loadpoint.index
                   - EVAL connected = TO_STRING(connected), charging = TO_STRING(charging)
-                  - SORT loadpoint ASC
+                  - SORT site ASC, evcc.loadpoint.index ASC
+                  - KEEP site, loadpoint, mode, connected, charging, status, vehicle, soc, limit_soc, range
                 breakdowns:
+                  - field: site
+                    label: Site
                   - field: loadpoint
                     label: Loadpoint
                   - field: mode

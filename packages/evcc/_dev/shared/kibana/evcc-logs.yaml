@@ -57,7 +57,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-evcc.log-*
-                  - STATS events = COUNT(*) WHERE log.level == "warn"
+                  - STATS events = COUNT(*) WHERE log.level == "warning"
                 primary:
                   field: events
                   label: Warnings
@@ -76,7 +76,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-evcc.log-*
-                  - STATS events = COUNT(*) WHERE log.level IN ("error", "fatal")
+                  - STATS events = COUNT(*) WHERE log.level IN ("error", "critical")
                 primary:
                   field: events
                   label: Errors
@@ -192,7 +192,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-evcc.log-*
-                  - WHERE log.level IN ("info", "warn", "error", "fatal")
+                  - WHERE log.level IN ("info", "warning", "error", "critical")
                   - SORT @timestamp DESC
                   - LIMIT 100
                   - KEEP @timestamp, log.level, evcc.log.component, message
