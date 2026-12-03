@@ -373,6 +373,10 @@ rules:
               {
                 "index": ".ds-logs-retry-default-2026.11.27-000001",
                 "docs.count": "50"
+              },
+              {
+                "index": "customer-events",
+                "docs.count": "40"
               }
             ]
           `}}
@@ -524,6 +528,52 @@ rules:
                 "by_tenant": {
                   "buckets": [
                     { "key": { "tenant": "recovered-tenant" }, "doc_count": 50 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/customer-events/_field_caps
+    methods: ['GET']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "fields": {
+                "organization.id": {
+                  "keyword": { "type": "keyword", "searchable": true, "aggregatable": true }
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/customer-events/_search
+    methods: ['POST']
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 40, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "org-acme" }, "doc_count": 25 },
+                    { "key": { "tenant": "org-beta" }, "doc_count": 15 }
                   ]
                 }
               }
