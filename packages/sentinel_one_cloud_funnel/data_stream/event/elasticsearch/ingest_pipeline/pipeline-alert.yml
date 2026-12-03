@@ -640,13 +640,52 @@ processors:
           if (t == 1) {
             addUnique(ctx, 'related', 'hosts', o.value);
           } else if (t == 2) {
-            addUnique(ctx, 'related', 'ip', o.value);
+            // Checked before they are added to related.ip.
+            addUnique(ctx, '_temp', 'related_ip', o.value);
           } else if (t == 4) {
             addUnique(ctx, 'related', 'user', o.value);
           } else if (t == 8) {
             addUnique(ctx, 'related', 'hash', o.value);
           }
         }
+  - foreach:
+      tag: foreach_temp_related_ip_6c2f9e41
+      description: Drops IP address observables that are not valid IP addresses.
+      field: _temp.related_ip
+      ignore_missing: true
+      processor:
+        convert:
+          tag: convert_temp_related_ip_8a1d3b57
+          field: _ingest._value
+          type: ip
+          on_failure:
+            - remove:
+                tag: remove_invalid_related_ip_2e7c4f90
+                field: _ingest._value
+  - script:
+      tag: script_append_related_ip_5b9e0d63
+      description: Adds the valid IP address observables to related.ip.
+      lang: painless
+      if: ctx._temp?.related_ip instanceof List
+      source: |
+        for (def ip : ctx._temp.related_ip) {
+          if (ip == null) {
+            continue;
+          }
+          if (ctx.related == null) {
+            ctx.related = new HashMap();
+          }
+          if (ctx.related.ip == null) {
+            ctx.related.ip = new ArrayList();
+          }
+          if (!ctx.related.ip.contains(ip)) {
+            ctx.related.ip.add(ip);
+          }
+        }
+  - remove:
+      tag: remove_temp_4d8a1c26
+      field: _temp
+      ignore_missing: true
 on_failure:
   - append:
       tag: append_error_message_7d8e9f0a
