@@ -1,0 +1,566 @@
+---
+description: Pipeline for parsing LEEF 1.0 and 2.0 events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.3.0'
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - set:
+      field: event.timezone
+      tag: set_event_timezone
+      value: '{{{_conf.tz_offset}}}'
+      if: ctx._conf?.tz_offset != null && ctx._conf.tz_offset != ''
+
+  # Split the optional syslog header from the LEEF record.
+  - grok:
+      field: event.original
+      tag: grok_split_syslog_header
+      patterns:
+        - '^(?:%{DATA:_tmp.syslog_header} )?%{LEEF_RECORD:_tmp.leef}$'
+      pattern_definitions:
+        LEEF_RECORD: 'LEEF:[0-9][^|]*\|.*'
+  - grok:
+      field: _tmp.syslog_header
+      tag: grok_syslog_header
+      if: ctx._tmp?.syslog_header != null
+      patterns:
+        # RFC 5424: <PRI>VERSION TIMESTAMP HOSTNAME [APP-NAME PROCID MSGID [STRUCTURED-DATA]]
+        - '^<%{NONNEGINT:log.syslog.priority:long}>%{NONNEGINT:log.syslog.version} %{TIMESTAMP_ISO8601:_tmp.syslog_timestamp} %{NOTSPACE:log.syslog.hostname}(?: %{NOTSPACE:_tmp.syslog_appname} %{NOTSPACE:_tmp.syslog_procid} %{NOTSPACE:_tmp.syslog_msgid}(?: %{GREEDYDATA:_tmp.syslog_sd})?)?$'
+        # RFC 3164 (or ISO 8601 timestamp): [<PRI>]TIMESTAMP HOSTNAME [TAG[PID]:]
+        - '^(?:<%{NONNEGINT:log.syslog.priority:long}>)?(?:%{SYSLOGTIMESTAMP:_tmp.syslog_timestamp}|%{TIMESTAMP_ISO8601:_tmp.syslog_timestamp}) %{SYSLOGHOST:log.syslog.hostname}(?: %{SYSLOG_TAG})?$'
+      pattern_definitions:
+        SYSLOG_TAG: '%{DATA:_tmp.syslog_appname}(?:\[%{POSINT:_tmp.syslog_procid}\])?:?'
+      on_failure:
+        - rename:
+            field: _tmp.syslog_header
+            target_field: leef.syslog_header
+            tag: rename_unparsed_syslog_header
+            ignore_missing: true
+  - rename:
+      field: _tmp.syslog_appname
+      target_field: log.syslog.appname
+      tag: rename_syslog_appname
+      ignore_missing: true
+      if: ctx._tmp?.syslog_appname != null && ctx._tmp.syslog_appname != '-' && ctx._tmp.syslog_appname != ''
+  - rename:
+      field: _tmp.syslog_procid
+      target_field: log.syslog.procid
+      tag: rename_syslog_procid
+      ignore_missing: true
+      if: ctx._tmp?.syslog_procid != null && ctx._tmp.syslog_procid != '-'
+  - rename:
+      field: _tmp.syslog_msgid
+      target_field: log.syslog.msgid
+      tag: rename_syslog_msgid
+      ignore_missing: true
+      if: ctx._tmp?.syslog_msgid != null && ctx._tmp.syslog_msgid != '-'
+  - date:
+      field: _tmp.syslog_timestamp
+      tag: date_syslog_timestamp
+      target_field: '@timestamp'
+      timezone: '{{{event.timezone}}}'
+      formats:
+        - ISO8601
+        - MMM  d HH:mm:ss
+        - MMM d HH:mm:ss
+        - MMM dd HH:mm:ss
+      if: ctx._tmp?.syslog_timestamp != null && ctx.event?.timezone != null
+  - date:
+      field: _tmp.syslog_timestamp
+      tag: date_syslog_timestamp_utc
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+        - MMM  d HH:mm:ss
+        - MMM d HH:mm:ss
+        - MMM dd HH:mm:ss
+      if: ctx._tmp?.syslog_timestamp != null && ctx.event?.timezone == null
+
+  # Parse the LEEF header and the event attributes.
+  - script:
+      tag: script_parse_leef
+      description: >-
+        Splits the LEEF header (5 fields for LEEF 1.x, 6 for LEEF 2.x) on unescaped pipes, decodes the LEEF 2.0
+        attribute delimiter (a character, or its hex value with an `x` or `0x` prefix; tab when empty), and splits the
+        attributes into key=value pairs. A new pair starts only where a delimiter is followed by `key=`, so values can
+        contain the delimiter. Without any delimiter in the payload, spaces separate the pairs.
+      lang: painless
+      source: |-
+        String s = ctx._tmp.leef;
+        List fields = new ArrayList();
+        StringBuilder cur = new StringBuilder();
+        int expected = 5;
+        int i = 5;
+        int n = s.length();
+        while (i < n) {
+          char c = s.charAt(i);
+          if (c == (char) '\\' && i + 1 < n && (s.charAt(i + 1) == (char) '|' || s.charAt(i + 1) == (char) '\\')) {
+            cur.append(s.charAt(i + 1));
+            i += 2;
+            continue;
+          }
+          if (c == (char) '|') {
+            fields.add(cur.toString());
+            cur = new StringBuilder();
+            i++;
+            if (fields.size() == 1 && fields.get(0).startsWith('2')) {
+              expected = 6;
+            }
+            if (fields.size() == expected) {
+              break;
+            }
+            continue;
+          }
+          cur.append(c);
+          i++;
+        }
+        String payload = i < n ? s.substring(i) : '';
+        if (fields.size() < expected && cur.length() > 0) {
+          fields.add(cur.toString());
+        }
+        if (fields.size() < 4) {
+          throw new IllegalArgumentException('LEEF header has fewer than 4 fields');
+        }
+        Map header = new HashMap();
+        header.version = fields.get(0);
+        header.vendor = fields.get(1);
+        header.product = fields.get(2);
+        header.product_version = fields.get(3);
+        if (fields.size() > 4 && fields.get(4) != '') {
+          header.event_id = fields.get(4);
+        }
+        String tab = String.valueOf((char) 9);
+        String delimiter = tab;
+        if (expected == 6 && fields.size() > 5) {
+          String raw = fields.get(5);
+          if (raw.indexOf('=') > 0) {
+            // No delimiter field: the sixth field is already the start of the attributes.
+            payload = raw + (payload == '' ? '' : '|' + payload);
+          } else if (raw != '') {
+            header.delimiter = raw;
+            String hex = null;
+            if (raw.length() > 2 && (raw.startsWith('0x') || raw.startsWith('0X'))) {
+              hex = raw.substring(2);
+            } else if (raw.length() > 1 && (raw.startsWith('x') || raw.startsWith('X'))) {
+              hex = raw.substring(1);
+            }
+            if (raw.length() == 1) {
+              delimiter = raw;
+            } else if (raw == '\\t') {
+              delimiter = tab;
+            } else if (hex != null && hex.length() <= 4) {
+              delimiter = String.valueOf((char) Integer.parseInt(hex, 16));
+            } else {
+              throw new IllegalArgumentException('invalid LEEF delimiter [' + raw + ']');
+            }
+          }
+        }
+        if (payload.indexOf(delimiter) < 0 && payload.indexOf(' ') >= 0) {
+          delimiter = ' ';
+        }
+        Map attrs = new HashMap();
+        String key = null;
+        StringBuilder value = null;
+        for (String token : payload.splitOnToken(delimiter)) {
+          if (token == '') {
+            continue;
+          }
+          int eq = token.indexOf('=');
+          boolean isPair = eq > 0;
+          for (int k = 0; isPair && k < eq; k++) {
+            if (Character.isWhitespace(token.charAt(k))) {
+              isPair = false;
+            }
+          }
+          if (isPair) {
+            if (key != null && value.length() > 0 && !attrs.containsKey(key)) {
+              attrs.put(key, value.toString());
+            }
+            key = token.substring(0, eq);
+            value = new StringBuilder(token.substring(eq + 1));
+          } else if (key != null) {
+            value.append(delimiter).append(token);
+          }
+        }
+        if (key != null && value.length() > 0 && !attrs.containsKey(key)) {
+          attrs.put(key, value.toString());
+        }
+        ctx._tmp.header = header;
+        ctx._tmp.attrs = attrs;
+  - rename:
+      field: _tmp.header.version
+      target_field: leef.version
+      tag: rename_leef_version
+  - rename:
+      field: _tmp.header.delimiter
+      target_field: leef.delimiter
+      tag: rename_leef_delimiter
+      ignore_missing: true
+  - rename:
+      field: _tmp.header.vendor
+      target_field: observer.vendor
+      tag: rename_observer_vendor
+      if: ctx._tmp?.header?.vendor != ''
+  - rename:
+      field: _tmp.header.product
+      target_field: observer.product
+      tag: rename_observer_product
+      if: ctx._tmp?.header?.product != ''
+  - rename:
+      field: _tmp.header.product_version
+      target_field: observer.version
+      tag: rename_observer_version
+      if: ctx._tmp?.header?.product_version != ''
+  - rename:
+      field: _tmp.header.event_id
+      target_field: event.code
+      tag: rename_event_code
+      ignore_missing: true
+
+  # Event time: devTime wins over the syslog timestamp.
+  - script:
+      tag: script_parse_devtime
+      description: >-
+        Parses devTime into @timestamp: an epoch of 10 (seconds) or 13 (milliseconds) digits, or the Java date pattern
+        in devTimeFormat. calLanguage and calCountryOrRegion select the locale, event.timezone is used when the value
+        has no zone, and the year of @timestamp when the pattern has no year.
+      lang: painless
+      if: ctx._tmp?.attrs?.devTime != null
+      source: |-
+        Map attrs = ctx._tmp.attrs;
+        String v = attrs.devTime.trim();
+        boolean digits = v.length() > 0;
+        for (int k = 0; k < v.length(); k++) {
+          if (!Character.isDigit(v.charAt(k))) {
+            digits = false;
+          }
+        }
+        ZoneId zone = ZoneOffset.UTC;
+        if (ctx.event?.timezone != null) {
+          try {
+            zone = ZoneId.of(ctx.event.timezone);
+          } catch (Exception e) {
+            zone = ZoneOffset.UTC;
+          }
+        }
+        Instant t = null;
+        try {
+          if (digits && v.length() == 10) {
+            t = Instant.ofEpochSecond(Long.parseLong(v));
+          } else if (digits && v.length() == 13) {
+            t = Instant.ofEpochMilli(Long.parseLong(v));
+          } else if (attrs.devTimeFormat != null) {
+            String pattern = attrs.devTimeFormat;
+            Locale locale = Locale.ENGLISH;
+            if (attrs.calLanguage != null) {
+              String tag = attrs.calCountryOrRegion != null ? attrs.calLanguage + '-' + attrs.calCountryOrRegion : attrs.calLanguage;
+              locale = Locale.forLanguageTag(tag);
+            }
+            DateTimeFormatterBuilder b = new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern);
+            if (pattern.indexOf('y') < 0 && pattern.indexOf('u') < 0) {
+              // No year in the pattern: take it from @timestamp (syslog or receive time).
+              int year = 1970;
+              def ts = ctx['@timestamp'];
+              if (ts instanceof String && ts.length() >= 4) {
+                year = Integer.parseInt(ts.substring(0, 4));
+              } else if (ts instanceof ZonedDateTime) {
+                year = ts.getYear();
+              }
+              b.parseDefaulting(ChronoField.YEAR_OF_ERA, year);
+            }
+            TemporalAccessor ta = b.toFormatter(locale).parse(v);
+            if (ta.query(TemporalQueries.zone()) != null) {
+              t = ZonedDateTime.from(ta).toInstant();
+            } else {
+              t = LocalDateTime.from(ta).atZone(zone).toInstant();
+            }
+          }
+        } catch (Exception e) {
+          if (ctx.error == null) {
+            ctx.error = new HashMap();
+          }
+          if (ctx.error.message == null) {
+            ctx.error.message = new ArrayList();
+          } else if (!(ctx.error.message instanceof List)) {
+            ctx.error.message = [ctx.error.message];
+          }
+          ctx.error.message.add('could not parse devTime [' + v + ']: ' + e.getMessage());
+          return;
+        }
+        if (t != null) {
+          ctx['@timestamp'] = DateTimeFormatter.ISO_INSTANT.format(t);
+          attrs.remove('devTime');
+          attrs.remove('devTimeFormat');
+        }
+
+  # Map the predefined LEEF attributes to ECS.
+  - rename:
+      field: _tmp.attrs.src
+      target_field: source.address
+      tag: rename_src
+      ignore_missing: true
+  - convert:
+      field: source.address
+      target_field: source.ip
+      type: ip
+      tag: convert_source_ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: source.ip
+            tag: remove_invalid_source_ip
+            ignore_missing: true
+  - rename:
+      field: _tmp.attrs.dst
+      target_field: destination.address
+      tag: rename_dst
+      ignore_missing: true
+  - convert:
+      field: destination.address
+      target_field: destination.ip
+      type: ip
+      tag: convert_destination_ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: destination.ip
+            tag: remove_invalid_destination_ip
+            ignore_missing: true
+  - script:
+      tag: script_convert_numeric_attributes
+      description: >-
+        Moves the numeric LEEF attributes to their ECS fields as long values. A value that is not a number stays in
+        leef.attributes, so one bad attribute does not fail the whole event.
+      lang: painless
+      if: ctx._tmp?.attrs != null
+      params:
+        mapping:
+          srcPort: [source, port]
+          dstPort: [destination, port]
+          srcPostNATPort: [source, nat, port]
+          dstPostNATPort: [destination, nat, port]
+          srcBytes: [source, bytes]
+          dstBytes: [destination, bytes]
+          srcPackets: [source, packets]
+          dstPackets: [destination, packets]
+          totalPackets: [network, packets]
+          sev: [event, severity]
+      source: |-
+        Map attrs = ctx._tmp.attrs;
+        for (entry in params.mapping.entrySet()) {
+          def raw = attrs.get(entry.getKey());
+          if (raw == null) {
+            continue;
+          }
+          long value;
+          try {
+            value = Long.parseLong(raw.trim());
+          } catch (NumberFormatException e) {
+            continue;
+          }
+          List path = entry.getValue();
+          Map parent = ctx;
+          for (int k = 0; k < path.size() - 1; k++) {
+            if (!(parent.get(path.get(k)) instanceof Map)) {
+              parent.put(path.get(k), new HashMap());
+            }
+            parent = parent.get(path.get(k));
+          }
+          parent.put(path.get(path.size() - 1), value);
+          attrs.remove(entry.getKey());
+        }
+  - convert:
+      field: _tmp.attrs.srcPostNAT
+      target_field: source.nat.ip
+      type: ip
+      tag: convert_source_nat_ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: source.nat.ip
+            tag: remove_invalid_source_nat_ip
+            ignore_missing: true
+  - remove:
+      field: _tmp.attrs.srcPostNAT
+      tag: remove_converted_source_nat_ip
+      if: ctx.source?.nat?.ip != null
+  - convert:
+      field: _tmp.attrs.dstPostNAT
+      target_field: destination.nat.ip
+      type: ip
+      tag: convert_destination_nat_ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: destination.nat.ip
+            tag: remove_invalid_destination_nat_ip
+            ignore_missing: true
+  - remove:
+      field: _tmp.attrs.dstPostNAT
+      tag: remove_converted_destination_nat_ip
+      if: ctx.destination?.nat?.ip != null
+  - rename:
+      field: _tmp.attrs.srcMAC
+      target_field: source.mac
+      tag: rename_source_mac
+      ignore_missing: true
+  - rename:
+      field: _tmp.attrs.dstMAC
+      target_field: destination.mac
+      tag: rename_destination_mac
+      ignore_missing: true
+  - gsub:
+      field: source.mac
+      pattern: '[:.]'
+      replacement: '-'
+      tag: gsub_source_mac
+      ignore_missing: true
+  - uppercase:
+      field: source.mac
+      tag: uppercase_source_mac
+      ignore_missing: true
+  - gsub:
+      field: destination.mac
+      pattern: '[:.]'
+      replacement: '-'
+      tag: gsub_destination_mac
+      ignore_missing: true
+  - uppercase:
+      field: destination.mac
+      tag: uppercase_destination_mac
+      ignore_missing: true
+  - rename:
+      field: _tmp.attrs.usrName
+      target_field: user.name
+      tag: rename_user_name
+      ignore_missing: true
+  - rename:
+      field: _tmp.attrs.url
+      target_field: url.original
+      tag: rename_url_original
+      ignore_missing: true
+  - rename:
+      field: _tmp.attrs.proto
+      target_field: network.iana_number
+      tag: rename_proto_number
+      if: ctx._tmp?.attrs?.proto instanceof String && ctx._tmp.attrs.proto =~ /^[0-9]+$/
+  - rename:
+      field: _tmp.attrs.proto
+      target_field: network.transport
+      tag: rename_proto_name
+      ignore_missing: true
+  - lowercase:
+      field: network.transport
+      tag: lowercase_network_transport
+      ignore_missing: true
+  - set:
+      field: network.transport
+      tag: set_network_transport_tcp
+      value: tcp
+      if: ctx.network?.iana_number == '6'
+  - set:
+      field: network.transport
+      tag: set_network_transport_udp
+      value: udp
+      if: ctx.network?.iana_number == '17'
+  - set:
+      field: network.transport
+      tag: set_network_transport_icmp
+      value: icmp
+      if: ctx.network?.iana_number == '1'
+  - set:
+      field: network.transport
+      tag: set_network_transport_ipv6_icmp
+      value: ipv6-icmp
+      if: ctx.network?.iana_number == '58'
+
+  # Related fields.
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_ip_to_related
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      field: related.ip
+      tag: append_source_nat_ip_to_related
+      value: '{{{source.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.nat?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_nat_ip_to_related
+      value: '{{{destination.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.nat?.ip != null
+  - append:
+      field: related.user
+      tag: append_user_name_to_related
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+
+  # Remaining attributes without an ECS counterpart.
+  - rename:
+      field: _tmp.attrs
+      target_field: leef.attributes
+      tag: rename_remaining_attributes
+      if: ctx._tmp?.attrs != null && !ctx._tmp.attrs.isEmpty()
+  - remove:
+      field:
+        - _tmp
+        - _conf
+      tag: remove_temporary_fields
+      ignore_missing: true
+  - append:
+      field: tags
+      value: preserve_original_event
+      tag: append_preserve_original_event_on_error
+      allow_duplicates: false
+      if: ctx.error?.message != null
+
+on_failure:
+  - remove:
+      field:
+        - _tmp
+        - _conf
+      tag: remove_temporary_fields_on_failure
+      ignore_missing: true
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
