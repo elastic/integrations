@@ -46,7 +46,7 @@ Follow the [ITM On-Prem (ObserveIT) API Portal](https://prod.docs.oit.proofpoint
 1. In Kibana navigate to **Management** > **Integrations**.
 2. In the search top bar, type **Proofpoint ITM**.
 3. Select the **Proofpoint ITM** integration and add it.
-4. Add all the required integration configuration parameters: URL, Token URL, Client ID, and Client type.
+4. Add all the required integration configuration parameters: URL, Token URL, Client ID, Client Secret, and Report IDs.
 5. Save the integration.
 
 ## Logs reference
