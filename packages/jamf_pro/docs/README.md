@@ -20,6 +20,8 @@ This data stream requires opening a port on the Elastic Agent host.
 
 - **`change_management`** Receives Jamf Pro Log Stream change management logs. These arrive on the `access` input and are rerouted to this data stream by ingest routing rules; no separate input is configured.
 
+- **`mdm_command`** Collects Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from `GET /api/v2/mdm/commands`. Each document records the command type, state, when it was sent, and when the device acknowledged it. When issuer resolution is enabled, computer erase and lock commands also record who sent them.
+
 
 ## Requirements
 
@@ -40,6 +42,14 @@ A port for incoming connections (`9202` by default) will be set during policy co
 Please refer to the Jamf Pro documentation about [Setting up webhooks](https://learn.jamf.com/en-US/bundle/jamf-pro-documentation-current/page/Webhooks.html).  
 **NOTE**: For HTTPS usage, a valid, trusted certificate is essential; Jamf Pro webhooks cannot accept a self-signed certificate. If necessary, the HTTP protocol may serve as a fallback option. Although Jamf Pro webhooks do not require HTTPS, its use is strongly recommended for security reasons.
 
+#### MDM commands
+
+- **Jamf Pro API privilege**  
+The API role needs **View MDM command information in Jamf Pro API**. Without it, `GET /api/v2/mdm/commands` returns HTTP 403. Issuer lookup also uses **Read Computers**. Resolving an API client display name uses **Read API Integrations**.
+
+- **Do not grant send privileges**  
+Do not add any **Send ... Command** privilege to this role. `POST /api/v2/mdm/commands` is the call that locks or erases a device. This data stream only reads commands.
+
 
 ## Setup
 
@@ -50,6 +60,8 @@ To create a connection to Jamf Pro, an [application must be created](https://lea
 **Permissions required by the Jamf Pro application**:  
 - **Read Computer Inventory Collection**: Access to read inventory data from the computer collection.
 - **Read Computers**: Allows the application to access and read data from computers.
+- **View MDM command information in Jamf Pro API**: Required for the `mdm_command` data stream.
+- **Read API Integrations**: Required only when `mdm_command` resolves API client display names. Do not grant any Send command privilege.
 
 **Jamf Pro API Credentials**  
 - **`client_id`** is an app specific ID generated during app creation, and is available in the app settings.
@@ -984,6 +996,172 @@ The following non-ECS fields are used in change management documents:
 | observer.vendor | Vendor name of the observer. | keyword |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
 | tags | List of keywords used to tag each event. | keyword |
+| user.id | Unique identifier of the user. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+
+
+### MDM commands
+
+The mdm_command data stream collects Jamf Pro MDM commands such as Erase Device,
+Device Lock, and Lost Mode from `GET /api/v2/mdm/commands`. Each document records
+the command type, its state, when it was sent, and when the device acknowledged
+it. For computer erase and lock commands, the stream can also record who sent
+the command.
+
+Documents from the mdm_command data stream can be found with the filter
+`event.dataset: "jamf_pro.mdm_command"`.
+
+An example event for `mdm_command` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-15T14:00:00.000Z",
+    "agent": {
+        "ephemeral_id": "03cec26a-2f11-426b-9914-aea2c0ef2142",
+        "id": "9198ead4-5f53-46d5-8192-7bda091913d7",
+        "name": "elastic-agent-92106",
+        "type": "filebeat",
+        "version": "9.3.0"
+    },
+    "data_stream": {
+        "dataset": "jamf_pro.mdm_command",
+        "namespace": "23234",
+        "type": "logs"
+    },
+    "device": {
+        "manufacturer": "Apple",
+        "model": {
+            "name": "Example MacBook"
+        },
+        "serial_number": "SN000000000101"
+    },
+    "ecs": {
+        "version": "9.4.0"
+    },
+    "elastic_agent": {
+        "id": "9198ead4-5f53-46d5-8192-7bda091913d7",
+        "snapshot": false,
+        "version": "9.3.0"
+    },
+    "event": {
+        "action": "erase_device",
+        "agent_id_status": "verified",
+        "category": [
+            "host",
+            "configuration"
+        ],
+        "dataset": "jamf_pro.mdm_command",
+        "end": "2026-11-15T14:05:00.000Z",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "ingested": "2026-11-30T10:48:52Z",
+        "kind": "event",
+        "module": "jamf_pro",
+        "outcome": "success",
+        "start": "2026-11-15T14:00:00.000Z",
+        "type": [
+            "change"
+        ]
+    },
+    "host": {
+        "id": "00000000-0000-4000-8000-000000000101",
+        "mac": [
+            "00-00-5E-00-53-01"
+        ],
+        "name": "Alice Laptop"
+    },
+    "input": {
+        "type": "cel"
+    },
+    "jamf_pro": {
+        "mdm_command": {
+            "client": {
+                "management_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+                "type": "COMPUTER"
+            },
+            "command_state": "ACKNOWLEDGED",
+            "computer": {
+                "id": "101"
+            },
+            "issuer": {
+                "audit_event": "Issued Wipe Computer Command",
+                "resolution": "matched"
+            },
+            "profile_id": 42
+        }
+    },
+    "observer": {
+        "product": "Jamf Pro",
+        "vendor": "Jamf"
+    },
+    "related": {
+        "hosts": [
+            "Alice Laptop"
+        ],
+        "user": [
+            "Example MDM Client"
+        ]
+    },
+    "tags": [
+        "forwarded"
+    ],
+    "user": {
+        "id": "11111111-2222-4333-8444-555555555555",
+        "name": "Example MDM Client"
+    }
+}
+```
+
+The following non-ECS fields are used in MDM command documents:
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| device.manufacturer | The vendor name of the device manufacturer. | keyword |
+| device.model.name | The human readable marketing name of the device model. | keyword |
+| device.serial_number | The unique serial number serves as a distinct identifier for each device, aiding in inventory management and device authentication. | keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.end | `event.end` contains the date when the event ended or when the activity was last observed. | date |
+| event.id | Unique ID to describe the event. | keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.start | `event.start` contains the date when the event started or when the activity was first observed. | date |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| host.id | Unique host id. As hostname is not always unique, use values that are meaningful in your environment. Example: The current usage of `beat.name`. | keyword |
+| host.mac | Host MAC addresses. The notation format from RFC 7042 is suggested: Each octet (that is, 8-bit byte) is represented by two [uppercase] hexadecimal digits giving the value of the octet as an unsigned integer. Successive octets are separated by a hyphen. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| jamf_pro.mdm_command.client.management_id | Jamf management id of the device the command was sent to. | keyword |
+| jamf_pro.mdm_command.client.type | Device class from client.clientType, such as COMPUTER or MOBILE_DEVICE. | keyword |
+| jamf_pro.mdm_command.command_state | MDM command state from commandState. One of PENDING, ACKNOWLEDGED, NOT_NOW, ERROR, or COMMAND_FORMAT_ERROR. | keyword |
+| jamf_pro.mdm_command.computer.id | Classic computer id from the v4 inventory record, used to read computer history. This is not the device UDID. | keyword |
+| jamf_pro.mdm_command.error.code | Command error code from commandError.errorCode. | long |
+| jamf_pro.mdm_command.error.domain | Command error domain from commandError.errorDomain. | keyword |
+| jamf_pro.mdm_command.error.english_description | English command error from commandError.errorEnglishDescription. | keyword |
+| jamf_pro.mdm_command.error.localized_description | Localized command error from commandError.errorLocalizedDescription. | keyword |
+| jamf_pro.mdm_command.issuer.audit_event | Classic computer history audit event that was paired to the command, such as Issued Wipe Computer Command or DeviceLockCommand. | keyword |
+| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when an audit event was paired to dateSent, no_match when history was read and no audit fell within 10 seconds, lookup_failed when inventory or history could not be read. | keyword |
+| jamf_pro.mdm_command.profile_id | Profile id when the command is scoped to a configuration profile. | long |
+| log.offset | Log offset. | long |
+| observer.product | The product name of the observer. | constant_keyword |
+| observer.vendor | Vendor name of the observer. | constant_keyword |
+| related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| tags | List of keywords used to tag each event. | keyword |
+| user.email | User email address. | keyword |
 | user.id | Unique identifier of the user. | keyword |
 | user.name | Short name or login of the user. | keyword |
 | user.name.text | Multi-field of `user.name`. | match_only_text |
