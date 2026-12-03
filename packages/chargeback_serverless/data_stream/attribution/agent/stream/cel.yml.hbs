@@ -23,6 +23,7 @@ state:
   hub_es_api_key: !!str {{escape_string hub_es_api_key}}
   project_keys: !!str {{escape_string project_api_keys}}
   default_tenant_field: !!str {{escape_string default_tenant_field}}
+  default_scope: !!str {{#if default_scope}}{{escape_string default_scope}}{{else}}"shared_namespaces"{{/if}}
   default_size_field: !!str {{escape_string default_size_field}}
   storage_attribution_mode: !!str {{escape_string storage_attribution_mode}}
   storage_rolling_days: !!int {{storage_rolling_days}}
@@ -98,6 +99,8 @@ program: |-
   state.hub_es_url.trim_space().as(trimmed_hub_url,
   (trimmed_hub_url.endsWith("/") ? trimmed_hub_url.substring(0, size(trimmed_hub_url) - 1) : trimmed_hub_url).as(clean_hub_url,
   state.default_tenant_field.trim_space().as(clean_default_field,
+  string(state.?default_scope.orValue("shared_namespaces")).trim_space().as(raw_default_scope,
+  (raw_default_scope == "" ? "shared_namespaces" : raw_default_scope).as(clean_default_scope,
   state.default_size_field.trim_space().as(clean_default_size_field,
   state.storage_attribution_mode.trim_space().as(clean_storage_mode,
   state.query_attribution_fallback.trim_space().as(clean_query_fallback,
@@ -108,7 +111,11 @@ program: |-
   int(state.lookbehind).as(raw_lookbehind,
   int(state.page_size).as(raw_page_size,
   (!has(state.shared_namespaces) || state.shared_namespaces == null ? ["default"] :
-  state.shared_namespaces.map(ns, ns == null ? "" : string(ns).trim_space()).filter(ns, ns != "")
+  state.shared_namespaces.map(ns,
+  (ns == null ? "" : string(ns).trim_space()).as(tns,
+  ((size(tns) >= 2 && ((tns.startsWith("\"") && tns.endsWith("\"")) || (tns.startsWith("'") && tns.endsWith("'")))) ? tns.substring(1, size(tns) - 1).trim_space() : tns)
+  )
+  ).filter(ns, ns != "")
   ).as(clean_shared_ns,
   (!has(state.attribution_rules) || state.attribution_rules == null ? [] : state.attribution_rules).as(raw_rules_val,
   (type(raw_rules_val) == list).as(rules_is_list,
@@ -128,7 +135,8 @@ program: |-
   )
   ).as(rules_valid,
   (
-  clean_default_field != "" &&
+  (clean_default_scope in ["shared_namespaces", "all_streams", "rules_only"]) &&
+  (clean_default_scope == "rules_only" || clean_default_field != "") &&
   (clean_storage_mode in ["rolling_hub", "live_open"]) &&
   (clean_query_fallback in ["ingest", "storage", "blend"]) &&
   clean_unattr_label != "" &&
@@ -146,7 +154,7 @@ program: |-
   "error": {
   "code": "invalid_config",
   "id": "attribution_config",
-  "message": "Invalid chargeback_serverless.attribution configuration: ensure default_tenant_field/labels are non-empty and distinct, storage_attribution_mode is rolling_hub|live_open, query_attribution_fallback is blend|ingest|storage, rolling_days is 1..365, max_buckets is 1..10000, lookbehind is 1..30, and attribution_rules is a valid list of maps (<= 64) with index_pattern.",
+  "message": "Invalid chargeback_serverless.attribution configuration: ensure default_scope is shared_namespaces|all_streams|rules_only, default_tenant_field is non-empty unless default_scope is rules_only, labels are non-empty and distinct, storage_attribution_mode is rolling_hub|live_open, query_attribution_fallback is blend|ingest|storage, rolling_days is 1..365, max_buckets is 1..10000, lookbehind is 1..30, and attribution_rules is a valid list of maps (<= 64) with index_pattern.",
   },
   })],
   "cursor": state.?cursor.orValue({}),
@@ -516,7 +524,9 @@ program: |-
   hb.filter(cr, "index" in cr && cr["index"] != null).map(cr,
   string(cr["index"]).as(rname,
   (rname.contains(":") ? rname.substring(size(rname.split(":")[0]) + 1, size(rname)) : rname).as(iname,
-  { "idx": iname, "frozen": iname.startsWith("partial-") }
+  (("docs.count" in cr && cr["docs.count"] != null && string(cr["docs.count"]).trim_space().matches("^[0-9]+$")) ? int(string(cr["docs.count"]).trim_space()) : 0).as(idocs,
+  { "idx": iname, "frozen": iname.startsWith("partial-"), "docs": idocs }
+  )
   )
   )
   ).as(raw_rows,
@@ -596,7 +606,7 @@ program: |-
   : s1)
   )
   ).as(ds_name,
-  dyn({ "idx": iname, "ds": ds_name, "frozen": bool(row.frozen) })
+  dyn({ "idx": iname, "ds": ds_name, "frozen": bool(row.frozen), "docs": int(row.docs) })
   )
   )
   )
@@ -604,7 +614,9 @@ program: |-
   mapped_rows.map(r, string(r.ds)).as(all_ds_raw,
   (size(all_ds_raw) > 0 ? zip(all_ds_raw, all_ds_raw).keys() : []).as(uniq_ds,
   uniq_ds.map(ds,
-  mapped_rows.filter(r, string(r.ds) == ds).map(r, string(r.idx)).as(all_idxs,
+  mapped_rows.filter(r, string(r.ds) == ds).as(ds_rows,
+  ds_rows.map(r, string(r.idx)).as(all_idxs,
+  (size(ds_rows) > 0 ? ds_rows.map(r, int(r.docs)).sum() : 0).as(ds_docs_total,
   (all_idxs.exists(idx, string(idx).startsWith(".ds-") || string(idx).contains("-.ds-")) ? ds : (size(all_idxs) <= 30 ? all_idxs.map(x, string(x)).join(",") : (ds + "*"))).as(srch_target,
   ds.split("-").as(parts,
   (size(parts) >= 3 && (parts[0] in ["logs", "metrics", "traces", "synthetics", "profiling"])) ?
@@ -632,11 +644,12 @@ program: |-
   )[0].rule]
   : []).as(win_rules,
   (size(win_rules) > 0).as(has_win_rule,
-  (has_win_rule ? bool(win_rules[0].skip) : false).as(is_skipped,
+  (has_win_rule ? bool(win_rules[0].skip) : false).as(rule_skipped,
   (has_win_rule ? string(win_rules[0].field) : clean_default_field).as(eff_field,
   (has_win_rule ? string(win_rules[0].size_field) : clean_default_size_field).as(eff_size_field,
   (has_win_rule ? string(win_rules[0].storage_mode) : clean_storage_mode).as(eff_storage_mode,
-  (!has_win_rule && ds_meta.ds_type != "index" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)).as(is_passthrough,
+  (!has_win_rule && clean_default_scope != "all_streams" && ds_meta.ds_type != "index" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && (clean_default_scope == "rules_only" || (!(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)))).as(is_passthrough,
+  (rule_skipped || (!has_win_rule && clean_default_scope == "rules_only" && !is_passthrough) || (!is_passthrough && eff_field == "")).as(is_skipped,
   is_skipped ?
   { "evt": [], "q": [] }
   : is_passthrough ?
@@ -659,9 +672,9 @@ program: |-
   "weight_metric": "passthrough",
   "ingest_doc_count": 0,
   "ingest_bytes": 0.0,
-  "storage_doc_count": 0,
+  "storage_doc_count": ds_docs_total,
   "storage_bytes": 0.0,
-  "stream_total_docs": 0,
+  "stream_total_docs": ds_docs_total,
   "stream_total_bytes": 0.0,
   "ingest_share_pct": 1.0,
   "storage_share_pct": 1.0,
@@ -694,7 +707,7 @@ program: |-
   "storage_mode": eff_storage_mode,
   }.with(srch_target.endsWith("*") ? { "wildcard_indices": all_idxs } : {}))],
   }
-  ))))))
+  )))))))))
   )
   )
   )
@@ -2305,7 +2318,7 @@ program: |-
   )
   )
   )
-  ))))))))))))))))))))))))))))))))))))))))))))))
+  ))))))))))))))))))))))))))))))))))))))))))))))))
   )
 {{#if tags.length}}
 tags:
