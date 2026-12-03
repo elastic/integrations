@@ -66,7 +66,7 @@ Elastic Agent is required to receive syslog data over TCP or UDP and to read fil
 
 Configure the product to send LEEF events over syslog to the host and port of the Elastic Agent (TCP or UDP port `9514` by default), or to write them to files that the Elastic Agent can read.
 
-- Use TCP when possible. Over TCP, the integration expects octet-counted framing (RFC 6587) by default; for line-delimited messages, set `framing: delimiter` in **Custom TCP Options**.
+- Use TCP when possible. The TCP input uses RFC 6587 framing by default, which accepts both octet-counted and newline-delimited messages.
 - Configure TLS on the TCP input with the **SSL Configuration** option to encrypt the events in transit.
 
 ### Set up steps in Kibana
