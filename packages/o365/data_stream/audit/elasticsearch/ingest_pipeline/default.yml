@@ -2068,8 +2068,8 @@ processors:
       description: >-
         Normalize CopilotEventData in Copilot and AI app interaction records.
         Moves key casing variants in AccessedResources, AISystemPlugin,
-        Contexts and Messages to their canonical names without overwriting a
-        canonical key that is already present, and converts boolean values
+        Contexts and Messages to their canonical names. When both are present,
+        the canonical key keeps its value and the variant is dropped. Converts boolean values
         sent as "true"/"false" strings to booleans. A single object in place
         of a list is handled in place, and elements that are not objects are
         skipped. Sets _tmp.copilot_threat_detected when a message reports a
@@ -2136,8 +2136,11 @@ processors:
           for (def item : objects(data[entry.getKey()])) {
             if (spec.renames != null) {
               for (def rename : spec.renames.entrySet()) {
-                if (item.containsKey(rename.getKey()) && !item.containsKey(rename.getValue())) {
-                  item[rename.getValue()] = item.remove(rename.getKey());
+                if (item.containsKey(rename.getKey())) {
+                  def value = item.remove(rename.getKey());
+                  if (!item.containsKey(rename.getValue())) {
+                    item[rename.getValue()] = value;
+                  }
                 }
               }
             }
