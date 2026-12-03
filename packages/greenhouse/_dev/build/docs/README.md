@@ -109,6 +109,12 @@ If no events are being collected:
 2. Check that there have been events in the last 30 days
 3. Review any filter settings that might be excluding events
 
+### Rejected Page Requests
+
+If you see error documents with the message "Greenhouse rejected the request for the next page", the Greenhouse API refused a request for the next page of results (HTTP 400, for example because the page token expired or was rejected). No events are lost: the integration continues with a new search for the events it has not read yet. For an hour after a rejection it reads further events this way instead of requesting next pages, so you see at most one such document per hour.
+
+If these documents keep appearing, Greenhouse is rejecting every page request. Collection still continues, but each page now needs a new search, and Greenhouse allows only 3 new searches every 30 seconds, so a large backlog takes longer to collect. A shorter **Interval** helps catch up. Contact Greenhouse support with the error message, which includes their response.
+
 ### Rejection Enrichment Errors
 
 If rejection events are tagged with `greenhouse-rejection-enrichment-failed`, check one or more of the following fields for details on what failed:
