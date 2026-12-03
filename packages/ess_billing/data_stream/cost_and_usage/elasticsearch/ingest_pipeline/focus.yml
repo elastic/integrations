@@ -152,6 +152,41 @@ processors:
         String str(def v) {
           return v == null ? null : v.toString();
         }
+        boolean isRegion(String s) {
+          /* aws-us-east-1, gcp-us-central1, azure-eastus; us-east-1, ap-southeast-2 (AWS style); us-central1,
+             europe-west1 (GCP style). Model names such as anthropic-claude-4-6-sonnet or elser-model-2 do not match. */
+          if (s == null || s.length() == 0) {
+            return false;
+          }
+          if (s.startsWith('aws-') || s.startsWith('gcp-') || s.startsWith('azure-')) {
+            return true;
+          }
+          String[] p = s.splitOnToken('-');
+          for (String x : p) {
+            if (x.length() == 0) {
+              return false;
+            }
+            for (int i = 0; i < x.length(); i++) {
+              char c = x.charAt(i);
+              if (!((c >= (char) 'a' && c <= (char) 'z') || (c >= (char) '0' && c <= (char) '9'))) {
+                return false;
+              }
+            }
+          }
+          List directions = ['central', 'east', 'west', 'north', 'south', 'northeast', 'northwest', 'southeast', 'southwest'];
+          if (p.length == 3 && p[0].length() == 2 && directions.contains(p[1]) && isInt(p[2])) {
+            return true;
+          }
+          if (p.length == 2 && !isInt(p[0])) {
+            String t = p[1];
+            int d = 0;
+            while (d < t.length() && !Character.isDigit(t.charAt(d))) {
+              d++;
+            }
+            return d > 0 && d < t.length() && directions.contains(t.substring(0, d)) && isInt(t.substring(d));
+          }
+          return false;
+        }
         boolean isInt(String s) {
           if (s == null || s.length() == 0 || s.length() > 9) {
             return false;
@@ -208,10 +243,27 @@ processors:
         String deploymentType = str(b.deployment_type);
         String cloud = str(ctx.cloud?.provider);
         String region = str(ctx.cloud?.region);
-        /* For Serverless SKUs default.yml takes the text after the first underscore as the region. For AI
-           inference SKUs that text is a model name (anthropic-claude-4-6-sonnet, elser-model-2), not a region. */
-        boolean modelSuffix = 'serverless'.equals(cloud) && region != null
-            && !(region.startsWith('aws-') || region.startsWith('gcp-') || region.startsWith('azure-'));
+        /* Serverless SKUs: <product>.<metric>[_<suffix>]. default.yml takes the text after the FIRST underscore as
+           the region, which is wrong when the metric contains an underscore (aws.observability.logs_ingest_us-east-1)
+           or when the suffix is not a region at all (AI model names such as anthropic-claude-4-6-sonnet). Here the
+           region is the text after the LAST underscore, and only if it looks like a cloud region. */
+        boolean modelSuffix = false;
+        String serverlessRegion = null;
+        if ('serverless'.equals(cloud)) {
+          int lu = sku.lastIndexOf('_');
+          String cand = lu > 0 ? sku.substring(lu + 1) : null;
+          if (cand != null && isRegion(cand)) {
+            serverlessRegion = cand;
+            region = cand;
+            ctx.cloud.region = cand;
+          } else {
+            modelSuffix = cand != null;
+            region = null;
+            if (ctx.cloud instanceof Map) {
+              ctx.cloud.remove('region');
+            }
+          }
+        }
 
         /* Customer settings stamped by the agent. Missing or unknown values: direct, list price. */
         String channel = str(b.purchase_channel);
@@ -264,9 +316,9 @@ processors:
             sb.append(parts[i]);
           }
           base = sb.toString();
-        } else if ('serverless'.equals(cloud) && region != null && rest.endsWith('_' + region) && !rest.startsWith('global.') && !modelSuffix) {
+        } else if (serverlessRegion != null && rest.endsWith('_' + serverlessRegion)) {
           /* Serverless SKU = <product>.<service>_<region>: the region is in RegionId */
-          base = rest.substring(0, rest.length() - region.length() - 1);
+          base = rest.substring(0, rest.length() - serverlessRegion.length() - 1);
         }
         if (ramMb == null && b.ram_per_zone != null) {
           ramMb = ((Number) b.ram_per_zone).longValue();
@@ -337,6 +389,10 @@ processors:
             host = params.host_provider_by_cloud.get(region.substring(0, region.indexOf('-')).toLowerCase());
           }
         }
+        if (host == null && rest.indexOf('.') > 0) {
+          /* Serverless SKU named after its cloud, for example aws.es-ingest-vcu_us-east-1 */
+          host = params.host_provider_by_cloud.get(rest.substring(0, rest.indexOf('.')).toLowerCase());
+        }
         ctx.HostProviderName = host != null ? host : params.service_provider_name;
 
         /* Service taxonomy */
@@ -372,16 +428,18 @@ processors:
         ctx.ChargeDescription = name != null ? name : (type != null ? type : base);
 
         /* Resource: the deployment or Serverless project. The billing API can return an empty name. */
-        if (b.deployment_id != null) {
-          ctx.ResourceId = str(b.deployment_id);
+        /* Organization-level line items can carry empty strings instead of null: treat both as absent. */
+        String resourceId = str(b.deployment_id);
+        if (resourceId != null && resourceId.length() > 0) {
+          ctx.ResourceId = resourceId;
         }
         /* default.yml copies the ID into deployment_name when the API returns no name. FOCUS: ResourceName is
            null without a display name and must not duplicate ResourceId. */
         String resourceName = str(b.deployment_name);
-        if (resourceName != null && resourceName.length() > 0 && !resourceName.equals(str(b.deployment_id))) {
+        if (resourceName != null && resourceName.length() > 0 && !resourceName.equals(resourceId)) {
           ctx.ResourceName = resourceName;
         }
-        if (deploymentType != null) {
+        if (deploymentType != null && deploymentType.length() > 0) {
           ctx.ResourceType = deploymentType;
         }
         if (b.cloud?.service?.type != null) {

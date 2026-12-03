@@ -55,6 +55,8 @@ The `cost_and_usage` stream includes the following settings to populate FOCUS 1.
 
 Costs are in US dollars: `BillingCurrency` is always `USD` in this version.
 
+**FOCUS validators:** `ListCost`, `ContractedCost` and `EffectiveCost` are calculated from the line-item total of the billing API (`total_ecu`, rounded to 4 decimals), so that the cost columns add up to the invoice. A strict FOCUS 1.4 validator can therefore report a small rounding difference (under 0.0001 ECU per row) between `ListCost` and `ListUnitPrice` × `PricingQuantity`, and between `ContractedCost` and `ContractedUnitPrice` × `PricingQuantity`. For example, `0.47151940781623125` GB of `aws.data-transfer-out` at `0.05` gives `ListCost` `0.0236` instead of `0.0235759...`.
+
 **Known issue:** collecting the same period again (for example after the integration policy is re-created, which resets the collection cursor) can store a billing line item twice: when Elastic Cloud revised its ECU after it was first collected, or when the earlier copy is in an older backing index. See [#19549](https://github.com/elastic/integrations/issues/19549). A deduplicated view is planned for a later version.
 
 ## Upgrading from 1.x
@@ -94,7 +96,7 @@ Version `2.0.0` replaces the `metrics-ess_billing.billing` data stream and `ess.
 ### Dashboards
 
 - **[Metrics ESS Billing] Billing dashboard** and **[Metrics ESS Billing] Credits dashboard**: the dashboards of earlier versions, with their queries on the FOCUS columns.
-- **[Metrics ESS Billing] FOCUS cost overview**: effective, billed and list cost, the saving against list price, cost by service category, service, region and deployment or project, unit cost per SKU, and cost allocation by deployment tags. The three dashboards link to each other.
+- **[Metrics ESS Billing] FOCUS cost overview**: effective, billed and list cost, the saving against list price, cost by service category, service, region and deployment or project, unit cost per SKU price, and cost allocation by deployment tags. The three dashboards link to each other.
 
 ![FOCUS cost overview dashboard](../img/ess_billing-focus-overview.png)
 
