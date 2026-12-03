@@ -432,6 +432,92 @@ rules:
               }
             ]
           }
+  # Boundary group (test-boundary-config.yml, batch_size 2, url .../group). Three events share the
+  # millisecond 11:00:00.000, which is more than a page. Greenhouse rejects the first page request
+  # and then accepts the one that follows a resumed search, so a window must not be completed
+  # while a resumed page is full of events from its oldest millisecond. Request sequence:
+  #   window 1, page 1                 -> grp1ID, grp2ID (rule F)
+  #   page 2 (Pit-Id pit-group)        -> 400 (rule B)
+  #   resumed, before 11:00:00.001     -> grp2ID, grp3ID: a full page, nothing older (rule D)
+  #   next page (Pit-Id pit-group-2)   -> grp4ID (same millisecond), grp5ID (older) (rule A)
+  #   resumed, before 10:00:00.001     -> grp5ID only: not a full page, nothing older, so
+  #                                       the window is complete (rule C)
+  #   window 2 (after 12:00:00)        -> empty (rule E)
+  # Rule F, with no matchers, must stay last.
+  # Rule A: the page request that follows the full boundary page.
+  - path: /group/events
+    methods: ["GET"]
+    request_headers:
+      Pit-Id:
+        - "pit-group-2"
+      Search-After:
+        - "sa-group-2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-group-2","search_after":null,"size":"2","next_search_after":"sa-group-3"},"hits":2,"results":[{"request":{"id":"grp4ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"},{"request":{"id":"grp5ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T10:00:00.000Z"}]}
+  # Rule B: reject the page request that follows page 1.
+  - path: /group/events
+    methods: ["GET"]
+    request_headers:
+      Pit-Id:
+        - "pit-group"
+    responses:
+      - status_code: 400
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"code":"invalid_request","error":"The Pit-Id or Search-After header isn't valid. Send the Pit-Id and next_search_after values from the previous response unchanged."}
+  # Rule C: second resumed search, bounded at the older event.
+  - path: /group/events
+    methods: ["GET"]
+    query_params:
+      before_time: "2023-06-03T10:00:00.001Z"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-group-3","search_after":null,"size":"2","next_search_after":"sa-group-4"},"hits":1,"results":[{"request":{"id":"grp5ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T10:00:00.000Z"}]}
+  # Rule D: first resumed search, bounded at the oldest event of page 1 plus 1ms.
+  - path: /group/events
+    methods: ["GET"]
+    query_params:
+      before_time: "2023-06-03T11:00:00.001Z"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-group-2","search_after":null,"size":"2","next_search_after":"sa-group-2"},"hits":2,"results":[{"request":{"id":"grp2ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"},{"request":{"id":"grp3ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"}]}
+  # Rule E: window 2, nothing new.
+  - path: /group/events
+    methods: ["GET"]
+    query_params:
+      after_time: "2023-06-03T12:00:00Z"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-group","search_after":null,"size":"2","next_search_after":null},"hits":0,"results":[]}
+  # Rule F: window 1, page 1.
+  - path: /group/events
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-group","search_after":null,"size":"2","next_search_after":"sa-group-1"},"hits":2,"results":[{"request":{"id":"grp1ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T12:00:00.000Z"},{"request":{"id":"grp2ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"}]}
   # Audit log, page 2. Matched first on the Search-After header that page 1 hands out.
   # Holds the RejectionDetails siblings for the actions on page 1, so correlation must span pages.
   - path: /events

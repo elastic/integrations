@@ -111,9 +111,11 @@ If no events are being collected:
 
 ### Rejected Page Requests
 
-If you see error documents with the message "Greenhouse rejected the request for the next page", the Greenhouse API refused a request for the next page of results (HTTP 400, for example because the page token expired or was rejected). No events are lost: the integration continues with a new search for the events it has not read yet. For an hour after a rejection it reads further events this way instead of requesting next pages, so you see at most one such document per hour.
+If you see error documents with a message that starts with `GET /events: Greenhouse rejected the request for the next page`, the Greenhouse API refused a request for the next page of results (HTTP 400, for example because the page token expired or was rejected). No events are lost: the integration continues with a new search for the events it has not read yet. For an hour after a rejection it reads further events this way instead of requesting next pages, so you see at most one such document per hour.
 
 If these documents keep appearing, Greenhouse is rejecting every page request. Collection still continues, but each page now needs a new search, and Greenhouse allows only 3 new searches every 30 seconds, so a large backlog takes longer to collect. A shorter **Interval** helps catch up. Contact Greenhouse support with the error message, which includes their response.
+
+If the message also says that a full page of events share the same millisecond, more events than one page holds carry the same timestamp, and Greenhouse rejects the request for the next page of them. The integration cannot get past them without that page, so it tries again on every poll and you see this document on every poll until Greenhouse accepts the request. Raising **Batch Size** (up to 500) helps if it is currently lower and the group fits in one page.
 
 ### Rejection Enrichment Errors
 
