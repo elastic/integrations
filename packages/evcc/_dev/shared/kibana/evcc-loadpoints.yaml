@@ -128,6 +128,7 @@ dashboards:
                   - WHERE evcc.loadpoint.charge.power IS NOT NULL
                   - STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, ""), " / ", COALESCE(evcc.loadpoint.title, ""))
                   - SORT timestamp ASC
+                  - LIMIT 10000
                 dimension:
                   field: timestamp
                 metrics:
@@ -153,6 +154,7 @@ dashboards:
                   - WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL
                   - STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name
                   - SORT timestamp ASC
+                  - LIMIT 10000
                 dimension:
                   field: timestamp
                 metrics:
@@ -179,8 +181,9 @@ dashboards:
                 type: datatable
                 query:
                   - FROM metrics-evcc.loadpoint-*
-                  - STATS last_seen = MAX(@timestamp), mode = LAST(evcc.loadpoint.mode, @timestamp), connected = LAST(evcc.loadpoint.connected, @timestamp), charging = LAST(evcc.loadpoint.charging, @timestamp), status = LAST(evcc.loadpoint.charger_status_reason, @timestamp), vehicle = LAST(evcc.loadpoint.vehicle.name, @timestamp), soc = LAST(evcc.loadpoint.vehicle.soc, @timestamp), limit_soc = LAST(evcc.loadpoint.effective.limit_soc, @timestamp), range = LAST(evcc.loadpoint.vehicle.range, @timestamp), loadpoint = LAST(evcc.loadpoint.title, @timestamp), site = LAST(evcc.site.title, @timestamp) BY service.address, evcc.loadpoint.index
-                  - EVAL connected = TO_STRING(connected), charging = TO_STRING(charging)
+                  - EVAL mode = COALESCE(evcc.loadpoint.mode, ""), connected = COALESCE(TO_STRING(evcc.loadpoint.connected), ""), charging = COALESCE(TO_STRING(evcc.loadpoint.charging), ""), status = COALESCE(evcc.loadpoint.charger_status_reason, ""), vehicle = COALESCE(evcc.loadpoint.vehicle.name, ""), soc = COALESCE(TO_DOUBLE(evcc.loadpoint.vehicle.soc), -1.0), limit_soc = COALESCE(TO_DOUBLE(evcc.loadpoint.effective.limit_soc), -1.0), range = COALESCE(TO_DOUBLE(evcc.loadpoint.vehicle.range), -1.0), loadpoint = COALESCE(evcc.loadpoint.title, ""), site = COALESCE(evcc.site.title, "")
+                  - STATS mode = LAST(mode, @timestamp), connected = LAST(connected, @timestamp), charging = LAST(charging, @timestamp), status = LAST(status, @timestamp), vehicle = LAST(vehicle, @timestamp), soc = LAST(soc, @timestamp), limit_soc = LAST(limit_soc, @timestamp), range = LAST(range, @timestamp), loadpoint = LAST(loadpoint, @timestamp), site = LAST(site, @timestamp) BY service.address, evcc.loadpoint.index
+                  - EVAL soc = CASE(soc < 0, null, soc), limit_soc = CASE(limit_soc < 0, null, limit_soc), range = CASE(range < 0, null, range)
                   - SORT site ASC, evcc.loadpoint.index ASC
                   - KEEP site, loadpoint, mode, connected, charging, status, vehicle, soc, limit_soc, range
                 breakdowns:

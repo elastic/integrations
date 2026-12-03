@@ -449,7 +449,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "ca76831b-9079-3e03-194c-7ad1321dd704",
+                                        "layerId": "a4b550b2-9192-3698-3a95-389c841d2fe1",
                                         "accessors": [
                                             "7686229a-b430-d7fc-4efd-e18982985ba4"
                                         ],
@@ -486,15 +486,15 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.charge.power IS NOT NULL\n| STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, \"\"), \" / \", COALESCE(evcc.loadpoint.title, \"\"))\n| SORT timestamp ASC"
+                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.charge.power IS NOT NULL\n| STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, \"\"), \" / \", COALESCE(evcc.loadpoint.title, \"\"))\n| SORT timestamp ASC\n| LIMIT 10000"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "ca76831b-9079-3e03-194c-7ad1321dd704": {
+                                        "a4b550b2-9192-3698-3a95-389c841d2fe1": {
                                             "query": {
-                                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.charge.power IS NOT NULL\n| STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, \"\"), \" / \", COALESCE(evcc.loadpoint.title, \"\"))\n| SORT timestamp ASC"
+                                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.charge.power IS NOT NULL\n| STATS power = AVG(evcc.loadpoint.charge.power) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), loadpoint = CONCAT(COALESCE(evcc.site.title, service.address, \"\"), \" / \", COALESCE(evcc.loadpoint.title, \"\"))\n| SORT timestamp ASC\n| LIMIT 10000"
                                             },
                                             "columns": [
                                                 {
@@ -609,7 +609,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "28dcc21d-6021-39d1-1a27-396a9af123e3",
+                                        "layerId": "b169c96b-a51c-a0e0-7e11-ae7a0eb81c57",
                                         "accessors": [
                                             "37731e9d-4b65-390d-23c2-f5e50b076b37"
                                         ],
@@ -646,15 +646,15 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL\n| STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name\n| SORT timestamp ASC"
+                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL\n| STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name\n| SORT timestamp ASC\n| LIMIT 10000"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "28dcc21d-6021-39d1-1a27-396a9af123e3": {
+                                        "b169c96b-a51c-a0e0-7e11-ae7a0eb81c57": {
                                             "query": {
-                                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL\n| STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name\n| SORT timestamp ASC"
+                                                "esql": "FROM metrics-evcc.loadpoint-*\n| WHERE evcc.loadpoint.vehicle.soc IS NOT NULL AND evcc.loadpoint.vehicle.name IS NOT NULL\n| STATS soc = MAX(evcc.loadpoint.vehicle.soc) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), vehicle = evcc.loadpoint.vehicle.name\n| SORT timestamp ASC\n| LIMIT 10000"
                                             },
                                             "columns": [
                                                 {
@@ -817,19 +817,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "85ba7eb2-b4c7-9f2b-6b49-3f8a61ff5238",
+                                "layerId": "a14adc83-cca5-bc0a-0afa-c6d0d3da8368",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM metrics-evcc.loadpoint-*\n| STATS last_seen = MAX(@timestamp), mode = LAST(evcc.loadpoint.mode, @timestamp), connected = LAST(evcc.loadpoint.connected, @timestamp), charging = LAST(evcc.loadpoint.charging, @timestamp), status = LAST(evcc.loadpoint.charger_status_reason, @timestamp), vehicle = LAST(evcc.loadpoint.vehicle.name, @timestamp), soc = LAST(evcc.loadpoint.vehicle.soc, @timestamp), limit_soc = LAST(evcc.loadpoint.effective.limit_soc, @timestamp), range = LAST(evcc.loadpoint.vehicle.range, @timestamp), loadpoint = LAST(evcc.loadpoint.title, @timestamp), site = LAST(evcc.site.title, @timestamp) BY service.address, evcc.loadpoint.index\n| EVAL connected = TO_STRING(connected), charging = TO_STRING(charging)\n| SORT site ASC, evcc.loadpoint.index ASC\n| KEEP site, loadpoint, mode, connected, charging, status, vehicle, soc, limit_soc, range"
+                                "esql": "FROM metrics-evcc.loadpoint-*\n| EVAL mode = COALESCE(evcc.loadpoint.mode, \"\"), connected = COALESCE(TO_STRING(evcc.loadpoint.connected), \"\"), charging = COALESCE(TO_STRING(evcc.loadpoint.charging), \"\"), status = COALESCE(evcc.loadpoint.charger_status_reason, \"\"), vehicle = COALESCE(evcc.loadpoint.vehicle.name, \"\"), soc = COALESCE(TO_DOUBLE(evcc.loadpoint.vehicle.soc), -1.0), limit_soc = COALESCE(TO_DOUBLE(evcc.loadpoint.effective.limit_soc), -1.0), range = COALESCE(TO_DOUBLE(evcc.loadpoint.vehicle.range), -1.0), loadpoint = COALESCE(evcc.loadpoint.title, \"\"), site = COALESCE(evcc.site.title, \"\")\n| STATS mode = LAST(mode, @timestamp), connected = LAST(connected, @timestamp), charging = LAST(charging, @timestamp), status = LAST(status, @timestamp), vehicle = LAST(vehicle, @timestamp), soc = LAST(soc, @timestamp), limit_soc = LAST(limit_soc, @timestamp), range = LAST(range, @timestamp), loadpoint = LAST(loadpoint, @timestamp), site = LAST(site, @timestamp) BY service.address, evcc.loadpoint.index\n| EVAL soc = CASE(soc < 0, null, soc), limit_soc = CASE(limit_soc < 0, null, limit_soc), range = CASE(range < 0, null, range)\n| SORT site ASC, evcc.loadpoint.index ASC\n| KEEP site, loadpoint, mode, connected, charging, status, vehicle, soc, limit_soc, range"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "85ba7eb2-b4c7-9f2b-6b49-3f8a61ff5238": {
+                                        "a14adc83-cca5-bc0a-0afa-c6d0d3da8368": {
                                             "query": {
-                                                "esql": "FROM metrics-evcc.loadpoint-*\n| STATS last_seen = MAX(@timestamp), mode = LAST(evcc.loadpoint.mode, @timestamp), connected = LAST(evcc.loadpoint.connected, @timestamp), charging = LAST(evcc.loadpoint.charging, @timestamp), status = LAST(evcc.loadpoint.charger_status_reason, @timestamp), vehicle = LAST(evcc.loadpoint.vehicle.name, @timestamp), soc = LAST(evcc.loadpoint.vehicle.soc, @timestamp), limit_soc = LAST(evcc.loadpoint.effective.limit_soc, @timestamp), range = LAST(evcc.loadpoint.vehicle.range, @timestamp), loadpoint = LAST(evcc.loadpoint.title, @timestamp), site = LAST(evcc.site.title, @timestamp) BY service.address, evcc.loadpoint.index\n| EVAL connected = TO_STRING(connected), charging = TO_STRING(charging)\n| SORT site ASC, evcc.loadpoint.index ASC\n| KEEP site, loadpoint, mode, connected, charging, status, vehicle, soc, limit_soc, range"
+                                                "esql": "FROM metrics-evcc.loadpoint-*\n| EVAL mode = COALESCE(evcc.loadpoint.mode, \"\"), connected = COALESCE(TO_STRING(evcc.loadpoint.connected), \"\"), charging = COALESCE(TO_STRING(evcc.loadpoint.charging), \"\"), status = COALESCE(evcc.loadpoint.charger_status_reason, \"\"), vehicle = COALESCE(evcc.loadpoint.vehicle.name, \"\"), soc = COALESCE(TO_DOUBLE(evcc.loadpoint.vehicle.soc), -1.0), limit_soc = COALESCE(TO_DOUBLE(evcc.loadpoint.effective.limit_soc), -1.0), range = COALESCE(TO_DOUBLE(evcc.loadpoint.vehicle.range), -1.0), loadpoint = COALESCE(evcc.loadpoint.title, \"\"), site = COALESCE(evcc.site.title, \"\")\n| STATS mode = LAST(mode, @timestamp), connected = LAST(connected, @timestamp), charging = LAST(charging, @timestamp), status = LAST(status, @timestamp), vehicle = LAST(vehicle, @timestamp), soc = LAST(soc, @timestamp), limit_soc = LAST(limit_soc, @timestamp), range = LAST(range, @timestamp), loadpoint = LAST(loadpoint, @timestamp), site = LAST(site, @timestamp) BY service.address, evcc.loadpoint.index\n| EVAL soc = CASE(soc < 0, null, soc), limit_soc = CASE(limit_soc < 0, null, limit_soc), range = CASE(range < 0, null, range)\n| SORT site ASC, evcc.loadpoint.index ASC\n| KEEP site, loadpoint, mode, connected, charging, status, vehicle, soc, limit_soc, range"
                                             },
                                             "columns": [
                                                 {
