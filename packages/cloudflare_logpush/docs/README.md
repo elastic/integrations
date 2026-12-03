@@ -5682,25 +5682,11 @@ An example event for `turnstile_events` looks as following:
 {
     "@timestamp": "2026-09-14T10:00:00.000Z",
     "agent": {
-        "ephemeral_id": "4fbd2388-1ac9-4a4b-a48d-99fb227b0587",
-        "id": "67a60f05-a064-4c25-8bfd-4cfa1ee132d2",
-        "name": "elastic-agent-69337",
+        "ephemeral_id": "0cd79a01-92a4-43eb-a1d3-b072f5500c03",
+        "id": "be58c390-c0d6-4faf-821d-c687882a3f8e",
+        "name": "elastic-agent-10949",
         "type": "filebeat",
         "version": "8.17.1"
-    },
-    "aws": {
-        "s3": {
-            "bucket": {
-                "arn": "arn:aws:s3:::elastic-package-turnstile-events-bucket-65529",
-                "name": "elastic-package-turnstile-events-bucket-65529"
-            },
-            "object": {
-                "key": "test-turnstile-events.log"
-            }
-        }
-    },
-    "cloud": {
-        "region": "us-east-1"
     },
     "cloudflare_logpush": {
         "turnstile_events": {
@@ -5710,14 +5696,14 @@ An example event for `turnstile_events` looks as following:
     },
     "data_stream": {
         "dataset": "cloudflare_logpush.turnstile_events",
-        "namespace": "28715",
+        "namespace": "47327",
         "type": "logs"
     },
     "ecs": {
         "version": "9.3.0"
     },
     "elastic_agent": {
-        "id": "67a60f05-a064-4c25-8bfd-4cfa1ee132d2",
+        "id": "be58c390-c0d6-4faf-821d-c687882a3f8e",
         "snapshot": false,
         "version": "8.17.1"
     },
@@ -5728,22 +5714,16 @@ An example event for `turnstile_events` looks as following:
             "web"
         ],
         "dataset": "cloudflare_logpush.turnstile_events",
-        "ingested": "2026-10-14T13:27:01Z",
+        "ingested": "2026-12-03T09:54:49Z",
         "kind": "event",
-        "outcome": "failure",
         "original": "{\"ASN\":64498,\"Action\":\"checkout\",\"BrowserMajor\":128,\"BrowserName\":\"Firefox\",\"ClientIP\":\"2001:db8::1a2b\",\"CountryCode\":\"IN\",\"EventType\":\"challenge_siteverify_failed_invalid_token\",\"Hostname\":\"www.example.org\",\"OSMajor\":6,\"OSName\":\"Linux\",\"Sitekey\":\"0x4AAAAAAAExampleSitekey02\",\"Timestamp\":1789380000,\"UserAgent\":\"Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0\"}",
+        "outcome": "failure",
         "type": [
             "info"
         ]
     },
     "input": {
-        "type": "aws-s3"
-    },
-    "log": {
-        "file": {
-            "path": "https://elastic-package-turnstile-events-bucket-65529.s3.us-east-1.amazonaws.com/test-turnstile-events.log"
-        },
-        "offset": 846
+        "type": "http_endpoint"
     },
     "related": {
         "hosts": [
@@ -5763,7 +5743,6 @@ An example event for `turnstile_events` looks as following:
         "ip": "2001:db8::1a2b"
     },
     "tags": [
-        "collect_sqs_logs",
         "preserve_original_event",
         "forwarded",
         "cloudflare_logpush-turnstile_events"
