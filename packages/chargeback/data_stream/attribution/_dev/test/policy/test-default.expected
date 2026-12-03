@@ -66,6 +66,8 @@ inputs:
             state.hub_es_url.trim_space().as(trimmed_hub_url,
             (trimmed_hub_url.endsWith("/") ? trimmed_hub_url.substring(0, size(trimmed_hub_url) - 1) : trimmed_hub_url).as(clean_hub_url,
             state.default_tenant_field.trim_space().as(clean_default_field,
+            string(state.?default_scope.orValue("shared_namespaces")).trim_space().as(raw_default_scope,
+            (raw_default_scope == "" ? "shared_namespaces" : raw_default_scope).as(clean_default_scope,
             state.default_size_field.trim_space().as(clean_default_size_field,
             state.storage_attribution_mode.trim_space().as(clean_storage_mode,
             state.query_attribution_fallback.trim_space().as(clean_query_fallback,
@@ -76,7 +78,11 @@ inputs:
             int(state.lookbehind).as(raw_lookbehind,
             int(state.page_size).as(raw_page_size,
             (!has(state.shared_namespaces) || state.shared_namespaces == null ? ["default"] :
-            state.shared_namespaces.map(ns, ns == null ? "" : string(ns).trim_space()).filter(ns, ns != "")
+            state.shared_namespaces.map(ns,
+            (ns == null ? "" : string(ns).trim_space()).as(tns,
+            ((size(tns) >= 2 && ((tns.startsWith("\"") && tns.endsWith("\"")) || (tns.startsWith("'") && tns.endsWith("'")))) ? tns.substring(1, size(tns) - 1).trim_space() : tns)
+            )
+            ).filter(ns, ns != "")
             ).as(clean_shared_ns,
             (!has(state.attribution_rules) || state.attribution_rules == null ? [] : state.attribution_rules).as(raw_rules_val,
             (type(raw_rules_val) == list).as(rules_is_list,
@@ -96,7 +102,8 @@ inputs:
             )
             ).as(rules_valid,
             (
-            clean_default_field != "" &&
+            (clean_default_scope in ["shared_namespaces", "all_streams", "rules_only"]) &&
+            (clean_default_scope == "rules_only" || clean_default_field != "") &&
             (clean_storage_mode in ["rolling_hub", "live_open"]) &&
             (clean_query_fallback in ["ingest", "storage", "blend"]) &&
             clean_unattr_label != "" &&
@@ -114,7 +121,7 @@ inputs:
             "error": {
             "code": "invalid_config",
             "id": "attribution_config",
-            "message": "Invalid chargeback.attribution configuration: ensure default_tenant_field/labels are non-empty and distinct, storage_attribution_mode is rolling_hub|live_open, query_attribution_fallback is blend|ingest|storage, rolling_days is 1..365, max_buckets is 1..10000, lookbehind is 1..30, and attribution_rules is a valid list of maps (<= 64) with index_pattern.",
+            "message": "Invalid chargeback.attribution configuration: ensure default_scope is shared_namespaces|all_streams|rules_only, default_tenant_field is non-empty unless default_scope is rules_only, labels are non-empty and distinct, storage_attribution_mode is rolling_hub|live_open, query_attribution_fallback is blend|ingest|storage, rolling_days is 1..365, max_buckets is 1..10000, lookbehind is 1..30, and attribution_rules is a valid list of maps (<= 64) with index_pattern.",
             },
             })],
             "cursor": state.?cursor.orValue({}),
@@ -542,7 +549,7 @@ inputs:
             (rname.contains(":") ? rname.substring(size(rname.split(":")[0]) + 1, size(rname)) : rname).as(iname,
             ((hb[raw_idx] != null && has(hb[raw_idx].settings) && hb[raw_idx].settings != null && ("index.routing.allocation.include._tier_preference" in hb[raw_idx].settings) && hb[raw_idx].settings["index.routing.allocation.include._tier_preference"] != null) ? string(hb[raw_idx].settings["index.routing.allocation.include._tier_preference"]).trim_space().to_lower() : "").as(tpref,
             (iname.startsWith("partial-") || tpref.split(",")[0].trim_space() == "data_frozen").as(is_frozen,
-            { "idx": iname, "frozen": is_frozen }
+            { "idx": iname, "frozen": is_frozen, "docs": 0 }
             )
             )
             )
@@ -552,7 +559,9 @@ inputs:
             hb.filter(cr, "index" in cr && cr["index"] != null).map(cr,
             string(cr["index"]).as(rname,
             (rname.contains(":") ? rname.substring(size(rname.split(":")[0]) + 1, size(rname)) : rname).as(iname,
-            { "idx": iname, "frozen": iname.startsWith("partial-") }
+            (("docs.count" in cr && cr["docs.count"] != null && string(cr["docs.count"]).trim_space().matches("^[0-9]+$")) ? int(string(cr["docs.count"]).trim_space()) : 0).as(idocs,
+            { "idx": iname, "frozen": iname.startsWith("partial-"), "docs": idocs }
+            )
             )
             )
             )
@@ -639,15 +648,17 @@ inputs:
             : s2)
             ))
             ).as(ds_name,
-            dyn({ "idx": iname, "ds": ds_name, "frozen": bool(row.frozen) })
+            dyn({ "idx": iname, "ds": ds_name, "frozen": bool(row.frozen), "docs": int(row.docs) })
             )
             )
             ).filter(r, string(r.ds) != "" && !string(r.ds).startsWith(".") && string(r.ds) != "system").as(mapped_rows,
             mapped_rows.map(r, string(r.ds)).as(all_ds_raw,
             (size(all_ds_raw) > 0 ? zip(all_ds_raw, all_ds_raw).keys() : []).as(uniq_ds,
             uniq_ds.map(ds,
-            mapped_rows.filter(r, string(r.ds) == ds).map(r, string(r.idx)).as(all_idxs,
-            mapped_rows.filter(r, string(r.ds) == ds && !bool(r.frozen)).map(r, string(r.idx)).as(nf_idxs,
+            mapped_rows.filter(r, string(r.ds) == ds).as(ds_rows,
+            ds_rows.map(r, string(r.idx)).as(all_idxs,
+            ds_rows.filter(r, !bool(r.frozen)).map(r, string(r.idx)).as(nf_idxs,
+            (size(ds_rows) > 0 ? ds_rows.map(r, int(r.docs)).sum() : 0).as(ds_docs_total,
             ds.split("-").as(parts,
             (size(parts) >= 3 && (parts[0] in ["logs", "metrics", "traces", "synthetics", "profiling"])) ?
             {
@@ -675,11 +686,12 @@ inputs:
             )[0].rule]
             : []).as(win_rules,
             (size(win_rules) > 0).as(has_win_rule,
-            (has_win_rule ? bool(win_rules[0].skip) : false).as(is_skipped,
+            (has_win_rule ? bool(win_rules[0].skip) : false).as(rule_skipped,
             (has_win_rule ? string(win_rules[0].field) : clean_default_field).as(eff_field,
             (has_win_rule ? string(win_rules[0].size_field) : clean_default_size_field).as(eff_size_field,
             (has_win_rule ? string(win_rules[0].storage_mode) : clean_storage_mode).as(eff_storage_mode,
-            (!has_win_rule && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)).as(is_passthrough,
+            (!has_win_rule && clean_default_scope != "all_streams" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && ((clean_default_scope == "rules_only" && (ds_meta.ds_type in ["logs", "metrics", "traces", "synthetics", "profiling"])) || (clean_default_scope == "shared_namespaces" && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)))).as(is_passthrough,
+            (rule_skipped || (!has_win_rule && clean_default_scope == "rules_only" && !is_passthrough) || (!is_passthrough && eff_field == "")).as(is_skipped,
             is_skipped ?
             { "evt": [], "q": [] }
             : is_passthrough ?
@@ -700,9 +712,9 @@ inputs:
             "weight_metric": "passthrough",
             "ingest_doc_count": 0,
             "ingest_bytes": 0.0,
-            "storage_doc_count": 0,
+            "storage_doc_count": ds_docs_total,
             "storage_bytes": 0.0,
-            "stream_total_docs": 0,
+            "stream_total_docs": ds_docs_total,
             "stream_total_bytes": 0.0,
             "ingest_share_pct": 1.0,
             "storage_share_pct": 1.0,
@@ -735,7 +747,7 @@ inputs:
             "storage_mode": eff_storage_mode,
             })],
             }
-            ))))))
+            )))))))))
             )
             )
             )
@@ -2347,7 +2359,7 @@ inputs:
             )
             )
             )
-            )))))))))))))))))))))))))))))))))))))))))
+            )))))))))))))))))))))))))))))))))))))))))))
             )
           publisher_pipeline.disable_host: true
           redact:
@@ -2365,6 +2377,7 @@ inputs:
             api_key: ${SECRET_0}
             attribution_rules: null
             cloud_api_base: https://api.elastic-cloud.com
+            default_scope: shared_namespaces
             default_size_field: ""
             default_tenant_field: organization.id
             deployment_keys: ""
