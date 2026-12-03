@@ -15,7 +15,11 @@ The ESET PROTECT integration collects the following types of logs: Detection, De
 
 **[Detection](https://help.eset.com/protect_cloud/en-US/admin_ct.html?threats.html)** is used to retrieve detections via the [Incident Management - List detections v1](https://help.eset.com/eset_connect/en-US/incident_management_v1_detections_get.html) endpoint.
 
+**[Device](https://help.eset.com/protect_cloud/en-US/computers.html)** is used to retrieve managed devices via the [Device Management - List managed devices](https://help.eset.com/eset_connect/en-US/device_management_v1_devices_get.html) endpoint.
+
 **[Device Task](https://help.eset.com/protect_cloud/en-US/admin_ct.html?admin_ct.html)** is used to retrieve device tasks via the [Automation - List tasks](https://help.eset.com/eset_connect/en-US/automation_v1_device_tasks_get.html) endpoint.
+
+**[Device Vulnerability](https://help.eset.com/protect_cloud/en-US/vulnerabilities.html)** is used to retrieve device vulnerabilities via the [Vulnerability Management - List device vulnerabilities](https://help.eset.com/eset_connect/en-US/vulnerability_management_v1_device-vulnerabilities_get.html) endpoint. The device names are looked up via the [Device Management - List managed devices](https://help.eset.com/eset_connect/en-US/device_management_v1_devices_get.html) endpoint. The `latest_cdr_vuln` transform keeps only the latest finding of each vulnerability on each device in the `security_solution-eset_protect.vulnerability_latest` index alias.
 
 **[Incident](https://help.eset.com/protect_cloud/en-US/incidents.html)** is used to retrieve incidents via the [Incident Management - List incidents v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_get.html) endpoint. The details of each listed incident, including its affected devices, indicators and MITRE ATT&CK techniques, are retrieved via the [Incident Management - Get incident v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_incidentUuid_get.html) endpoint. Each collected version of an incident is stored as a separate document. Several updates between two polls are stored as one document with the latest values. The `latest_incident` transform keeps only the latest version of each incident in the `logs-eset_protect_latest.incident` index alias.
 
@@ -66,6 +70,16 @@ This is the `Detection` dataset.
 
 {{fields "detection"}}
 
+### Device
+
+This is the `Device` dataset.
+
+#### Example
+
+{{event "device"}}
+
+{{fields "device"}}
+
 ### Device Task
 
 This is the `Device Task` dataset.
@@ -75,6 +89,16 @@ This is the `Device Task` dataset.
 {{event "device_task"}}
 
 {{fields "device_task"}}
+
+### Device Vulnerability
+
+This is the `Device Vulnerability` dataset.
+
+#### Example
+
+{{event "device_vulnerability"}}
+
+{{fields "device_vulnerability"}}
 
 ### Event
 

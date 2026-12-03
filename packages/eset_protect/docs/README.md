@@ -15,7 +15,11 @@ The ESET PROTECT integration collects the following types of logs: Detection, De
 
 **[Detection](https://help.eset.com/protect_cloud/en-US/admin_ct.html?threats.html)** is used to retrieve detections via the [Incident Management - List detections v1](https://help.eset.com/eset_connect/en-US/incident_management_v1_detections_get.html) endpoint.
 
+**[Device](https://help.eset.com/protect_cloud/en-US/computers.html)** is used to retrieve managed devices via the [Device Management - List managed devices](https://help.eset.com/eset_connect/en-US/device_management_v1_devices_get.html) endpoint.
+
 **[Device Task](https://help.eset.com/protect_cloud/en-US/admin_ct.html?admin_ct.html)** is used to retrieve device tasks via the [Automation - List tasks](https://help.eset.com/eset_connect/en-US/automation_v1_device_tasks_get.html) endpoint.
+
+**[Device Vulnerability](https://help.eset.com/protect_cloud/en-US/vulnerabilities.html)** is used to retrieve device vulnerabilities via the [Vulnerability Management - List device vulnerabilities](https://help.eset.com/eset_connect/en-US/vulnerability_management_v1_device-vulnerabilities_get.html) endpoint. The device names are looked up via the [Device Management - List managed devices](https://help.eset.com/eset_connect/en-US/device_management_v1_devices_get.html) endpoint. The `latest_cdr_vuln` transform keeps only the latest finding of each vulnerability on each device in the `security_solution-eset_protect.vulnerability_latest` index alias.
 
 **[Incident](https://help.eset.com/protect_cloud/en-US/incidents.html)** is used to retrieve incidents via the [Incident Management - List incidents v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_get.html) endpoint. The details of each listed incident, including its affected devices, indicators and MITRE ATT&CK techniques, are retrieved via the [Incident Management - Get incident v3](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_incidentUuid_get.html) endpoint. Each collected version of an incident is stored as a separate document. Several updates between two polls are stored as one document with the latest values. The `latest_incident` transform keeps only the latest version of each incident in the `logs-eset_protect_latest.incident` index alias.
 
@@ -261,6 +265,210 @@ An example event for `detection` looks as following:
 | related.ip | All of the IPs seen on your event. | ip |
 
 
+### Device
+
+This is the `Device` dataset.
+
+#### Example
+
+An example event for `device` looks as following:
+
+```json
+{
+    "@timestamp": "2024-01-22T09:15:00.000Z",
+    "agent": {
+        "ephemeral_id": "0e35dbd2-3747-4954-843c-fad624eadeac",
+        "id": "feb6bfc0-29f5-4dcd-a009-d934fd9cc894",
+        "name": "elastic-agent-43556",
+        "type": "filebeat",
+        "version": "8.19.2"
+    },
+    "data_stream": {
+        "dataset": "eset_protect.device",
+        "namespace": "21491",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "feb6bfc0-29f5-4dcd-a009-d934fd9cc894",
+        "snapshot": false,
+        "version": "8.19.2"
+    },
+    "eset_protect": {
+        "device": {
+            "active_products": [
+                "SERVER_SECURITY"
+            ],
+            "deployed_components": [
+                {
+                    "display_name": "ESET Server Security",
+                    "version": {
+                        "name": "11.0.5.0"
+                    }
+                }
+            ],
+            "enrollment_status": "DEVICE_ENROLLMENT_STATUS_ENROLLED",
+            "etag": "etag-value-5678",
+            "functionality_problem_count": 2,
+            "functionality_status": "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED",
+            "hardware_profiles": [
+                {
+                    "bios": {
+                        "serial_number": "BIOS-SN-5678"
+                    },
+                    "hard_drives": [
+                        {
+                            "capacity_bytes": 1000000000000,
+                            "display_name": "HDD",
+                            "drive_type": "DRIVE_TYPE_HDD",
+                            "hardware_encryption_supported": false,
+                            "manufacturer_name": "Western Digital",
+                            "serial_number": "HD-SN-5678"
+                        }
+                    ],
+                    "network_adapters": [
+                        {
+                            "mac_address": "11-22-33-44-55-66"
+                        },
+                        {
+                            "mac_address": "AA-BB-CC-DD-EE-01"
+                        }
+                    ],
+                    "processors": [
+                        {
+                            "architecture": "x86_64",
+                            "caption": "Intel Xeon E5-2680",
+                            "id": "CPU0",
+                            "manufacturer": "Intel"
+                        }
+                    ]
+                }
+            ],
+            "is_master": true,
+            "is_mobile": false,
+            "is_muted": true,
+            "last_sync_time": "2024-01-22T09:15:00.000Z",
+            "management_domain": "example.com",
+            "original_display_name": "SERVER01",
+            "parent_group_uuid": "group-uuid-XXXX-5678",
+            "primary_local_ip_address": "10.0.0.50",
+            "type": "DEVICE_TYPE_SERVER"
+        }
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "host"
+        ],
+        "dataset": "eset_protect.device",
+        "ingested": "2026-12-01T18:53:53Z",
+        "kind": "event",
+        "original": "{\"activeProducts\":[\"SERVER_SECURITY\"],\"deployedComponents\":[{\"displayName\":\"ESET Server Security\",\"version\":{\"name\":\"11.0.5.0\"}}],\"deviceType\":\"DEVICE_TYPE_SERVER\",\"displayName\":\"SERVER01\",\"enrollmentStatus\":\"DEVICE_ENROLLMENT_STATUS_ENROLLED\",\"etag\":\"etag-value-5678\",\"functionalityProblemCount\":2,\"functionalityStatus\":\"DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED\",\"hardwareProfiles\":[{\"bios\":{\"serialNumber\":\"BIOS-SN-5678\"},\"hardDrives\":[{\"capacityBytes\":1000000000000,\"displayName\":\"HDD\",\"driveType\":\"DRIVE_TYPE_HDD\",\"hardwareEncryptionSupported\":false,\"manufacturerName\":\"Western Digital\",\"serialNumber\":\"HD-SN-5678\"}],\"networkAdapters\":[{\"macAddress\":\"11-22-33-44-55-66\"},{\"macAddress\":\"AA-BB-CC-DD-EE-01\"}],\"processors\":[{\"architecture\":\"x86_64\",\"caption\":\"Intel Xeon E5-2680\",\"id\":\"CPU0\",\"manufacturer\":\"Intel\"}]}],\"isMaster\":true,\"isMobile\":false,\"isMuted\":true,\"lastSyncTime\":\"2024-01-22T09:15:00Z\",\"managementDomain\":\"example.com\",\"operatingSystem\":{\"displayName\":\"Ubuntu Linux 22.04 LTS\",\"version\":{\"name\":\"22.04\"}},\"originalDisplayName\":\"SERVER01\",\"parentGroupUuid\":\"group-uuid-XXXX-5678\",\"primaryLocalIpAddress\":\"10.0.0.50\",\"uuid\":\"device-uuid-XXXX-5678\"}",
+        "type": [
+            "info"
+        ]
+    },
+    "host": {
+        "id": "device-uuid-XXXX-5678",
+        "ip": [
+            "10.0.0.50"
+        ],
+        "mac": [
+            "11-22-33-44-55-66",
+            "AA-BB-CC-DD-EE-01"
+        ],
+        "name": "SERVER01",
+        "os": {
+            "family": "linux",
+            "full": "Ubuntu Linux 22.04 LTS",
+            "name": "Ubuntu Linux 22.04 LTS",
+            "platform": "linux",
+            "type": "linux",
+            "version": "22.04"
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "related": {
+        "hosts": [
+            "device-uuid-XXXX-5678",
+            "SERVER01"
+        ],
+        "ip": [
+            "10.0.0.50"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "eset_protect-device"
+    ]
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| eset_protect.device.active_products | List of active ESET product identifiers installed on the device. | keyword |
+| eset_protect.device.deployed_components.display_name | Human-friendly name of the deployed ESET component. | keyword |
+| eset_protect.device.deployed_components.version.name | Human-readable version string of the deployed component. | keyword |
+| eset_protect.device.description | Optional description of the device. | keyword |
+| eset_protect.device.display_name | Human-friendly name of the device. | keyword |
+| eset_protect.device.enrollment_status | Enrollment status of the device. Possible values: DEVICE_ENROLLMENT_STATUS_ENROLLED, DEVICE_ENROLLMENT_STATUS_UNENROLLED. | keyword |
+| eset_protect.device.etag | Opaque entity tag used for cache validation and change detection. | keyword |
+| eset_protect.device.functionality_problem_count | Number of active functionality problems on the device. | long |
+| eset_protect.device.functionality_status | Functionality status of the device. Possible values: DEVICE_FUNCTIONALITY_STATUS_OK, DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED, DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED. | keyword |
+| eset_protect.device.hardware_profiles.bios.serial_number | BIOS serial number. | keyword |
+| eset_protect.device.hardware_profiles.hard_drives.capacity_bytes | Total capacity of the drive in bytes. | long |
+| eset_protect.device.hardware_profiles.hard_drives.display_name | Human-friendly name of the hard drive. | keyword |
+| eset_protect.device.hardware_profiles.hard_drives.drive_type | Type of the drive (e.g. DRIVE_TYPE_SSD, DRIVE_TYPE_HDD). | keyword |
+| eset_protect.device.hardware_profiles.hard_drives.hardware_encryption_supported | Whether the drive supports hardware-level encryption. | boolean |
+| eset_protect.device.hardware_profiles.hard_drives.manufacturer_name | Name of the drive manufacturer. | keyword |
+| eset_protect.device.hardware_profiles.hard_drives.serial_number | Serial number of the hard drive. | keyword |
+| eset_protect.device.hardware_profiles.network_adapters.mac_address | MAC address of the network adapter. | keyword |
+| eset_protect.device.hardware_profiles.processors.architecture | Processor architecture (e.g. x86_64, ARM). | keyword |
+| eset_protect.device.hardware_profiles.processors.caption | Human-readable description of the processor. | keyword |
+| eset_protect.device.hardware_profiles.processors.id | Processor identifier as reported by the OS. | keyword |
+| eset_protect.device.hardware_profiles.processors.manufacturer | Name of the processor manufacturer. | keyword |
+| eset_protect.device.is_master | If true, this device acts as an ESET management master agent. | boolean |
+| eset_protect.device.is_mobile | If true, the device is a mobile device. | boolean |
+| eset_protect.device.is_muted | If true, the device is muted and alerts are suppressed. | boolean |
+| eset_protect.device.labels.name | Label tag applied to the device. | keyword |
+| eset_protect.device.last_sync_time | Timestamp of the last successful synchronisation with the ESET PROTECT server. | date |
+| eset_protect.device.management_domain | Management domain the device belongs to. | keyword |
+| eset_protect.device.original_display_name | Original display name of the device before any rename. | keyword |
+| eset_protect.device.owner_uuid | UUID of the user who owns the device. | keyword |
+| eset_protect.device.parent_group_uuid | UUID of the parent device group. | keyword |
+| eset_protect.device.primary_local_ip_address | Primary local (LAN) IP address of the device. | ip |
+| eset_protect.device.public_ip_address | Public (WAN) IP address of the device. | ip |
+| eset_protect.device.type | Device type identifier. Possible values: DEVICE_TYPE_DESKTOP, DEVICE_TYPE_SERVER, DEVICE_TYPE_LAPTOP, DEVICE_TYPE_MOBILE, DEVICE_TYPE_VIRTUAL. | keyword |
+| eset_protect.device.uuid | Unique identifier of the device. | keyword |
+| event.dataset | Event dataset. | constant_keyword |
+| event.module | Event module. | constant_keyword |
+| host.id | Unique host id. As hostname is not always unique, use values that are meaningful in your environment. Example: The current usage of `beat.name`. | keyword |
+| host.ip | Host ip addresses. | ip |
+| host.mac | Host MAC addresses. The notation format from RFC 7042 is suggested: Each octet (that is, 8-bit byte) is represented by two [uppercase] hexadecimal digits giving the value of the octet as an unsigned integer. Successive octets are separated by a hyphen. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| host.os.family | OS family (such as redhat, debian, freebsd, windows). | keyword |
+| host.os.full | Operating system name, including the version or code name. | keyword |
+| host.os.full.text | Multi-field of `host.os.full`. | match_only_text |
+| host.os.name | Operating system name, without the version. | keyword |
+| host.os.name.text | Multi-field of `host.os.name`. | match_only_text |
+| host.os.platform | Operating system platform (such centos, ubuntu, windows). | keyword |
+| host.os.type | Use the `os.type` field to categorize the operating system into one of the broad commercial families. If the OS you're dealing with is not listed as an expected value, the field should not be populated. Please let us know by opening an issue with ECS, to propose its addition. | keyword |
+| host.os.version | Operating system version as a raw string. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| log.offset | Log offset. | long |
+
+
 ### Device Task
 
 This is the `Device Task` dataset.
@@ -392,6 +600,170 @@ An example event for `device_task` looks as following:
 | event.module | Event module. | constant_keyword |
 | input.type | Type of Filebeat input. | keyword |
 | log.offset | Log offset. | long |
+
+
+### Device Vulnerability
+
+This is the `Device Vulnerability` dataset.
+
+#### Example
+
+An example event for `device_vulnerability` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T18:55:30.295Z",
+    "agent": {
+        "ephemeral_id": "c94579c1-f85b-4aeb-ae25-0c42dc55cf34",
+        "id": "fb13a7a4-67c1-4c15-87b9-88142a5ad24a",
+        "name": "elastic-agent-86006",
+        "type": "filebeat",
+        "version": "8.19.2"
+    },
+    "data_stream": {
+        "dataset": "eset_protect.device_vulnerability",
+        "namespace": "29614",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "fb13a7a4-67c1-4c15-87b9-88142a5ad24a",
+        "snapshot": false,
+        "version": "8.19.2"
+    },
+    "eset_protect": {
+        "device_vulnerability": {
+            "application": {
+                "developer_display_name": "Google LLC",
+                "display_name": "Google Chrome",
+                "uuid": "app-uuid-XXXX-1234",
+                "version": {
+                    "id": "0",
+                    "major": 120,
+                    "minor": 0,
+                    "name": "120.0.6099.109",
+                    "patch": 6099
+                }
+            },
+            "cve_number": "CVE-2024-0519",
+            "device_group_uuid": "group-uuid-XXXX-0001",
+            "first_detect_time": "2024-01-15T08:30:00Z",
+            "last_detect_time": "2024-01-20T10:15:00Z",
+            "patch_available": true,
+            "risk_score": 72,
+            "severity": "SEVERITY_LEVEL_HIGH",
+            "type": "application",
+            "vulnerability_id": 98765
+        }
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "vulnerability"
+        ],
+        "dataset": "eset_protect.device_vulnerability",
+        "ingested": "2026-12-01T18:55:33Z",
+        "kind": "event",
+        "original": "{\"applicationVulnerability\":{\"application\":{\"developerDisplayName\":\"Google LLC\",\"displayName\":\"Google Chrome\",\"uuid\":\"app-uuid-XXXX-1234\",\"version\":{\"id\":\"0\",\"major\":120,\"minor\":0,\"name\":\"120.0.6099.109\",\"patch\":6099}},\"cveNumber\":\"CVE-2024-0519\",\"firstDetectTime\":\"2024-01-15T08:30:00Z\",\"lastDetectTime\":\"2024-01-20T10:15:00Z\",\"patchAvailable\":true,\"riskScore\":72,\"severity\":\"SEVERITY_LEVEL_HIGH\",\"vulnerabilityId\":98765},\"availablePatchUuids\":[],\"deviceDisplayName\":\"WORKSTATION01\",\"deviceGroupUuid\":\"group-uuid-XXXX-0001\",\"deviceUuid\":\"device-uuid-XXXX-1234\"}",
+        "type": [
+            "info"
+        ]
+    },
+    "host": {
+        "id": "device-uuid-XXXX-1234",
+        "name": "WORKSTATION01"
+    },
+    "input": {
+        "type": "cel"
+    },
+    "observer": {
+        "product": "ESET PROTECT",
+        "vendor": "ESET"
+    },
+    "package": {
+        "name": "Google Chrome",
+        "vendor": "Google LLC",
+        "version": "120.0.6099.109"
+    },
+    "related": {
+        "hosts": [
+            "WORKSTATION01",
+            "device-uuid-XXXX-1234"
+        ]
+    },
+    "resource": {
+        "id": "device-uuid-XXXX-1234",
+        "name": "WORKSTATION01"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "eset_protect-device_vulnerability"
+    ],
+    "vulnerability": {
+        "enumeration": "CVE",
+        "id": "CVE-2024-0519",
+        "scanner": {
+            "vendor": "ESET"
+        },
+        "severity": "high",
+        "title": "Vulnerability found in Google Chrome 120.0.6099.109 - CVE-2024-0519"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| eset_protect.device_vulnerability.application.developer_display_name | A human-readable name of the application developer. | keyword |
+| eset_protect.device_vulnerability.application.display_name | A human-friendly name of the application. | keyword |
+| eset_protect.device_vulnerability.application.uuid | Unique identifier of the application. | keyword |
+| eset_protect.device_vulnerability.application.version.id | Internal version identifier. | keyword |
+| eset_protect.device_vulnerability.application.version.major | Major version number component. | long |
+| eset_protect.device_vulnerability.application.version.minor | Minor version number component. | long |
+| eset_protect.device_vulnerability.application.version.name | Human-readable version string. | keyword |
+| eset_protect.device_vulnerability.application.version.patch | Patch version number component. | long |
+| eset_protect.device_vulnerability.available_patch_uuids | UUIDs of patches available to remediate this vulnerability. | keyword |
+| eset_protect.device_vulnerability.cve_number | A CVE identifier string. | keyword |
+| eset_protect.device_vulnerability.device_group_uuid | UUID of the device group the vulnerable device belongs to. | keyword |
+| eset_protect.device_vulnerability.device_uuid | Unique identifier of the vulnerable device. Duplicate of host.id. | keyword |
+| eset_protect.device_vulnerability.first_detect_time | When the vulnerability was detected for the first time. | date |
+| eset_protect.device_vulnerability.last_detect_time | When the vulnerability was last observed. | date |
+| eset_protect.device_vulnerability.os_family_id | Operating system family identifier (OS vulnerability only). Known values: 1 (Windows), 2 (Linux), 3 (Mac OS), 7 (Unix). | long |
+| eset_protect.device_vulnerability.package.display_name | A human-friendly name of the package. | keyword |
+| eset_protect.device_vulnerability.package.name | Package name as indexed within the package manager. | keyword |
+| eset_protect.device_vulnerability.package.package_manager_type | Type of package manager (e.g. PACKAGE_MANAGER_TYPE_APT). | keyword |
+| eset_protect.device_vulnerability.package.version_name | Human-readable name of the package version. | keyword |
+| eset_protect.device_vulnerability.patch_available | If true, a patch fixing this vulnerability is available. | boolean |
+| eset_protect.device_vulnerability.risk_score | How risky the vulnerability is, ranging from 0 (no threat) to 100 (threat). | long |
+| eset_protect.device_vulnerability.severity | Severity level of the vulnerability. | keyword |
+| eset_protect.device_vulnerability.type | Vulnerability type: application, os, or package. | keyword |
+| eset_protect.device_vulnerability.vulnerability_id | Vulnerability catalog ID. | long |
+| event.dataset | Event dataset. | constant_keyword |
+| event.module | Event module. | constant_keyword |
+| host.id | Unique host id. As hostname is not always unique, use values that are meaningful in your environment. Example: The current usage of `beat.name`. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| observer.product | The product name of the observer. | keyword |
+| observer.vendor | Vendor name of the observer. | keyword |
+| package.name | Name of the affected software package or application. | keyword |
+| package.vendor | Developer or vendor of the affected software (from application vulnerabilities). | keyword |
+| package.version | Version of the affected software package or application. | keyword |
+| resource.id | Unique identifier of the affected device. Equal to host.id. | keyword |
+| resource.name | Display name of the affected device. | keyword |
+| vulnerability.enumeration | The type of identifier used for this vulnerability. For example (https://cve.mitre.org/about/) | keyword |
+| vulnerability.id | The identification (ID) is the number portion of a vulnerability entry. It includes a unique identification number for the vulnerability. For example (https://cve.mitre.org/about/faqs.html#what_is_cve_id) | keyword |
+| vulnerability.scanner.vendor | The name of the vulnerability scanner vendor. | keyword |
+| vulnerability.severity | The severity of the vulnerability can help with metrics and internal prioritization regarding remediation. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
+| vulnerability.title | Human-readable title for this vulnerability finding. | keyword |
 
 
 ### Event

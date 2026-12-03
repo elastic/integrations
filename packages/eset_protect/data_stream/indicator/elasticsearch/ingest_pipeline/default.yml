@@ -680,6 +680,22 @@ processors:
           return true;
         }
       description: ESET firewall indicators can send a value that is not an IANA protocol number (0 to 255), such as `16640`.
+  - set:
+      field: network.iana_number
+      tag: set_network_iana_number_from_numeric_transport
+      copy_from: network.transport
+      if: |-
+        def value = ctx.network?.transport;
+        if (!(value instanceof String) || ctx.network.iana_number != null) {
+          return false;
+        }
+        try {
+          int number = Integer.parseInt(value.trim());
+          return number >= 0 && number <= 255;
+        } catch (NumberFormatException e) {
+          return false;
+        }
+      description: A numeric transport that is an IANA protocol number is kept in `network.iana_number` before the transport is moved to the vendor field.
   - rename:
       field: network.transport
       target_field: eset_protect.indicator.network.transport
