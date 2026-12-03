@@ -18,14 +18,15 @@ The app registration needs the Monitoring Reader role on the subscriptions being
 
 ## Authentication
 
-Enable one method. The template renders that method into `azure_auth`.
+Select one authentication method under **Setup Access**. The template renders the selected method into `azure_auth`.
 
 | Method | When to use |
 |---|---|
-| Service principal certificate | Elastic Managed, and any collector that is not running on the customer's Azure compute. Upload the public certificate to the Entra app. Set **Client certificate path** to the PEM file on the collector. The PEM contains the certificate and the private key. |
-| Service principal secret | A client secret on the app registration. This stores a long-lived password. |
-| Workload identity | The collector runs on a cluster that projects a service-account token. Set **Federated token file** to that path. |
-| Managed identity | The collector runs on Azure compute that has the identity. Leave **Client ID** empty for the system-assigned identity. |
+| Service principal secret | Elastic Managed or Elastic Agent. Uses a client secret on the Entra app registration. |
+| Service principal certificate | Elastic Agent only. Upload the public certificate to the Entra app and set **Client certificate path** to the PEM file (containing the certificate and private key) on the collector host. |
+| Workload identity | Elastic Agent only. Use when the collector runs on a cluster that projects a service-account token, and set **Federated token file** to that path. |
+| Managed identity (system-assigned) | Elastic Agent only. Use the system-assigned managed identity of the Azure compute running the collector. |
+| Managed identity (user-assigned) | Elastic Agent only. Use a user-assigned managed identity of the Azure compute running the collector by specifying its **Client ID**. |
 
 ## Collection
 
