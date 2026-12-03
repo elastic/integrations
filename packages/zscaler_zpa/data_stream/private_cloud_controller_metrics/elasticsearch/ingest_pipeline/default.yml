@@ -65,59 +65,12 @@ processors:
         - json.sourcetype
       ignore_missing: true
   - script:
-      tag: script_drop_empty_and_snake_case_json_keys
+      tag: script_drop_empty_json_values
       description: >-
-        Drops null, empty string, empty array and empty object values from the top level of the parsed record,
-        and converts the remaining keys to snake_case. The record is flat, so this is the only empty-value
-        handling the pipeline needs. If two keys have the same snake_case name, the first in sorted order
-        is kept and the other is dropped and reported (the parsed record has no key order).
+        Drops null and empty string values from the parsed record. The template sends every value as a string,
+        and an empty string means the value isn't available.
       lang: painless
-      source: |-
-        String snakeCase(String s) {
-          StringBuilder b = new StringBuilder();
-          int n = s.length();
-          for (int i = 0; i < n; i++) {
-            char c = s.charAt(i);
-            if (i > 0 && Character.isUpperCase(c)) {
-              char prev = s.charAt(i - 1);
-              boolean nextLower = i + 1 < n && Character.isLowerCase(s.charAt(i + 1));
-              // An acronym followed by one lowercase letter and a digit stays one word: IPv4 -> ipv4.
-              boolean versionSuffix = nextLower && i + 2 < n && Character.isDigit(s.charAt(i + 2));
-              if (Character.isLowerCase(prev) || Character.isDigit(prev) || (Character.isUpperCase(prev) && nextLower && !versionSuffix)) {
-                b.append('_');
-              }
-            }
-            b.append(Character.toLowerCase(c));
-          }
-          return b.toString();
-        }
-        Map out = new LinkedHashMap();
-        Map from = new HashMap();
-        List msgs = new ArrayList();
-        List keys = new ArrayList(ctx.json.keySet());
-        Collections.sort(keys);
-        for (String k : keys) {
-          def v = ctx.json.get(k);
-          if (v == null || v == '' || (v instanceof List && ((List) v).isEmpty()) || (v instanceof Map && ((Map) v).isEmpty())) {
-            continue;
-          }
-          String sk = snakeCase(k);
-          if (out.containsKey(sk)) {
-            msgs.add("dropped key '" + k + "' because its snake_case name '" + sk + "' is already used by key '" + from.get(sk) + "'");
-            continue;
-          }
-          out.put(sk, v);
-          from.put(sk, k);
-        }
-        ctx.json = out;
-        if (!msgs.isEmpty()) {
-          ctx.error = ctx.error ?: [:];
-          ctx.error.message = ctx.error.message ?: [];
-          if (!(ctx.error.message instanceof List)) {
-            ctx.error.message = new ArrayList([ctx.error.message]);
-          }
-          ctx.error.message.addAll(msgs);
-        }
+      source: ctx.json.values().removeIf(v -> v == null || v == '');
   - date:
       tag: date_json_log_timestamp_to_timestamp
       field: json.log_timestamp
@@ -232,7 +185,7 @@ processors:
       tag: rename_json_to_zscaler_zpa_private_cloud_controller_metrics
       field: json
       target_field: zscaler_zpa.private_cloud_controller_metrics
-      description: Keeps the remaining keys, which all have snake_case names now.
+      description: Keeps the remaining keys as vendored fields.
       if: ctx.json instanceof Map && !ctx.json.isEmpty()
   - remove:
       tag: remove_conf_and_empty_json

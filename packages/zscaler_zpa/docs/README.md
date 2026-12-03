@@ -199,13 +199,15 @@ Vendor documentation: https://help.zscaler.com/zpa/understanding-app-connector-m
 
 Zscaler App Connector Metrics response format (v1):  
 ```
-{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","LogTimestamp":%j{LogTimestamp:time},"Connector":%j{Connector},"CPUUtilization":%j{CPUUtilization},"SystemMemoryUtilization":%j{SystemMemoryUtilization},"ProcessMemoryUtilization":%j{ProcessMemoryUtilization},"AppCount":%j{AppCount},"ServiceCount":%j{ServiceCount},"TargetCount":%j{TargetCount},"AliveTargetCount":%j{AliveTargetCount},"ActiveConnectionsToPublicSE":%j{ActiveConnectionsToPublicSE},"DisconnectedConnectionsToPublicSE":%j{DisconnectedConnectionsToPublicSE},"ActiveConnectionsToPrivateSE":%j{ActiveConnectionsToPrivateSE},"DisconnectedConnectionsToPrivateSE":%j{DisconnectedConnectionsToPrivateSE},"TransmittedBytesToPublicSE":%j{TransmittedBytesToPublicSE},"ReceivedBytesFromPublicSE":%j{ReceivedBytesFromPublicSE},"TransmittedBytesToPrivateSE":%j{TransmittedBytesToPrivateSE},"ReceivedBytesFromPrivateSE":%j{ReceivedBytesFromPrivateSE},"AppConnectionsCreated":%j{AppConnectionsCreated},"AppConnectionsCleared":%j{AppConnectionsCleared},"AppConnectionsActive":%j{AppConnectionsActive},"UsedTCPPortsIPv4":%j{UsedTCPPortsIPv4},"UsedUDPPortsIPv4":%j{UsedUDPPortsIPv4},"UsedTCPPortsIPv6":%j{UsedTCPPortsIPv6},"UsedUDPPortsIPv6":%j{UsedUDPPortsIPv6},"AvailablePorts":%j{AvailablePorts},"SystemMaximumFileDescriptors":%j{SystemMaximumFileDescriptors},"SystemUsedFileDescriptors":%j{SystemUsedFileDescriptors},"ProcessMaximumFileDescriptors":%j{ProcessMaximumFileDescriptors},"ProcessUsedFileDescriptors":%j{ProcessUsedFileDescriptors},"AvailableDiskBytes":%j{AvailableDiskBytes},"MicroTenantID": %j{MicroTenantID}}\n
+{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","log_timestamp":%j{LogTimestamp:time},"connector":%j{Connector},"cpu_utilization":%j{CPUUtilization},"system_memory_utilization":%j{SystemMemoryUtilization},"process_memory_utilization":%j{ProcessMemoryUtilization},"app_count":%j{AppCount},"service_count":%j{ServiceCount},"target_count":%j{TargetCount},"alive_target_count":%j{AliveTargetCount},"active_connections_to_public_se":%j{ActiveConnectionsToPublicSE},"disconnected_connections_to_public_se":%j{DisconnectedConnectionsToPublicSE},"active_connections_to_private_se":%j{ActiveConnectionsToPrivateSE},"disconnected_connections_to_private_se":%j{DisconnectedConnectionsToPrivateSE},"transmitted_bytes_to_public_se":%j{TransmittedBytesToPublicSE},"received_bytes_from_public_se":%j{ReceivedBytesFromPublicSE},"transmitted_bytes_to_private_se":%j{TransmittedBytesToPrivateSE},"received_bytes_from_private_se":%j{ReceivedBytesFromPrivateSE},"app_connections_created":%j{AppConnectionsCreated},"app_connections_cleared":%j{AppConnectionsCleared},"app_connections_active":%j{AppConnectionsActive},"used_tcp_ports_ipv4":%j{UsedTCPPortsIPv4},"used_udp_ports_ipv4":%j{UsedUDPPortsIPv4},"used_tcp_ports_ipv6":%j{UsedTCPPortsIPv6},"used_udp_ports_ipv6":%j{UsedUDPPortsIPv6},"available_ports":%j{AvailablePorts},"system_maximum_file_descriptors":%j{SystemMaximumFileDescriptors},"system_used_file_descriptors":%j{SystemUsedFileDescriptors},"process_maximum_file_descriptors":%j{ProcessMaximumFileDescriptors},"process_used_file_descriptors":%j{ProcessUsedFileDescriptors},"available_disk_bytes":%j{AvailableDiskBytes},"micro_tenant_id": %j{MicroTenantID}}\n
 ```
 
 Sample Response: 
 ```json
-{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","LogTimestamp":"Thu Oct  7 10:40:00 2021","Connector":"Example Connector-1700000000001","CPUUtilization":"1","SystemMemoryUtilization":"9","ProcessMemoryUtilization":"4","AppCount":"129","ServiceCount":"67","TargetCount":"67","AliveTargetCount":"62","ActiveConnectionsToPublicSE":"1","DisconnectedConnectionsToPublicSE":"0","ActiveConnectionsToPrivateSE":"0","DisconnectedConnectionsToPrivateSE":"0","TransmittedBytesToPublicSE":"121350","ReceivedBytesFromPublicSE":"27150","TransmittedBytesToPrivateSE":"0","ReceivedBytesFromPrivateSE":"0","AppConnectionsCreated":"300","AppConnectionsCleared":"300","AppConnectionsActive":"0","UsedTCPPortsIPv4":"11","UsedUDPPortsIPv4":"4","UsedTCPPortsIPv6":"1","UsedUDPPortsIPv6":"5","AvailablePorts":"28232","SystemMaximumFileDescriptors":"960344","SystemUsedFileDescriptors":"1280","ProcessMaximumFileDescriptors":"512000","ProcessUsedFileDescriptors":"152","AvailableDiskBytes":"261886394368","MicroTenantID": "216172782113784200"}
+{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","log_timestamp":"Thu Oct  7 10:40:00 2021","connector":"Example Connector-1700000000001","cpu_utilization":"1","system_memory_utilization":"9","process_memory_utilization":"4","app_count":"129","service_count":"67","target_count":"67","alive_target_count":"62","active_connections_to_public_se":"1","disconnected_connections_to_public_se":"0","active_connections_to_private_se":"0","disconnected_connections_to_private_se":"0","transmitted_bytes_to_public_se":"121350","received_bytes_from_public_se":"27150","transmitted_bytes_to_private_se":"0","received_bytes_from_private_se":"0","app_connections_created":"300","app_connections_cleared":"300","app_connections_active":"0","used_tcp_ports_ipv4":"11","used_udp_ports_ipv4":"4","used_tcp_ports_ipv6":"1","used_udp_ports_ipv6":"5","available_ports":"28232","system_maximum_file_descriptors":"960344","system_used_file_descriptors":"1280","process_maximum_file_descriptors":"512000","process_used_file_descriptors":"152","available_disk_bytes":"261886394368","micro_tenant_id": "216172782113784200"}
 ```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
 
 **Note: This data stream is enabled by default, so upgrading adds a listener on port 9024.**
 
@@ -217,13 +219,15 @@ Vendor documentation: https://help.zscaler.com/zpa/understanding-private-service
 
 Zscaler Private Service Edge Metrics response format (v1):  
 ```
-{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","LogTimestamp":%j{LogTimestamp:time},"PrivateSE":%j{PrivateSE},"CPUUtilization":%j{CPUUtilization},"SystemMemoryUtilization":%j{SystemMemoryUtilization},"ProcessMemoryUtilization":%j{ProcessMemoryUtilization},"UsedTCPPortsIPv4":%j{UsedTCPPortsIPv4},"UsedUDPPortsIPv4":%j{UsedUDPPortsIPv4},"UsedTCPPortsIPv6":%j{UsedTCPPortsIPv6},"UsedUDPPortsIPv6":%j{UsedUDPPortsIPv6},"AvailablePorts":%j{AvailablePorts},"SystemMaximumFileDescriptors":%j{SystemMaximumFileDescriptors},"SystemUsedFileDescriptors":%j{SystemUsedFileDescriptors},"ProcessMaximumFileDescriptors":%j{ProcessMaximumFileDescriptors},"ProcessUsedFileDescriptors":%j{ProcessUsedFileDescriptors},"AvailableDiskBytes":%j{AvailableDiskBytes},"MicroTenantID":%j{MicroTenantID}}\n
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","log_timestamp":%j{LogTimestamp:time},"private_se":%j{PrivateSE},"cpu_utilization":%j{CPUUtilization},"system_memory_utilization":%j{SystemMemoryUtilization},"process_memory_utilization":%j{ProcessMemoryUtilization},"used_tcp_ports_ipv4":%j{UsedTCPPortsIPv4},"used_udp_ports_ipv4":%j{UsedUDPPortsIPv4},"used_tcp_ports_ipv6":%j{UsedTCPPortsIPv6},"used_udp_ports_ipv6":%j{UsedUDPPortsIPv6},"available_ports":%j{AvailablePorts},"system_maximum_file_descriptors":%j{SystemMaximumFileDescriptors},"system_used_file_descriptors":%j{SystemUsedFileDescriptors},"process_maximum_file_descriptors":%j{ProcessMaximumFileDescriptors},"process_used_file_descriptors":%j{ProcessUsedFileDescriptors},"available_disk_bytes":%j{AvailableDiskBytes},"micro_tenant_id":%j{MicroTenantID}}\n
 ```
 
 Sample Response: 
 ```json
-{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","LogTimestamp":"Fri May  6 11:40:00 2022","PrivateSE":"Example PSE-1700000000001","CPUUtilization":"1","SystemMemoryUtilization":"9","ProcessMemoryUtilization":"4","UsedTCPPortsIPv4":"1","UsedUDPPortsIPv4":"4","UsedTCPPortsIPv6":"1","UsedUDPPortsIPv6":"5","AvailablePorts":"28223","SystemMaximumFileDescriptors":"960344","SystemUsedFileDescriptors":"1211","ProcessMaximumFileDescriptors":"421000","ProcessUsedFileDescriptors":"122","AvailableDiskBytes":"261886394368","MicroTenantID":"216172782113784200"}
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","log_timestamp":"Fri May  6 11:40:00 2022","private_se":"Example PSE-1700000000001","cpu_utilization":"1","system_memory_utilization":"9","process_memory_utilization":"4","used_tcp_ports_ipv4":"1","used_udp_ports_ipv4":"4","used_tcp_ports_ipv6":"1","used_udp_ports_ipv6":"5","available_ports":"28223","system_maximum_file_descriptors":"960344","system_used_file_descriptors":"1211","process_maximum_file_descriptors":"421000","process_used_file_descriptors":"122","available_disk_bytes":"261886394368","micro_tenant_id":"216172782113784200"}
 ```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
 
 **Note: Private Service Edge Metrics records are only produced for Private Service Edges deployed in your environment. This data stream is enabled by default, so upgrading adds a listener on port 9025.**
 
@@ -235,13 +239,15 @@ Vendor documentation: https://help.zscaler.com/zpa/understanding-private-cloud-c
 
 Zscaler Private Cloud Controller Metrics response format (v1):  
 ```
-{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","LogTimestamp":%j{LogTimestamp:time},"PrivateCloudController":%j{SiteController},"CPUUtilization":%j{CPUUtilization},"SystemMemoryUtilization":%j{SystemMemoryUtilization},"ProcessMemoryUtilization":%j{ProcessMemoryUtilization},"UsedTCPPortsIPv4":%j{UsedTCPPortsIPv4},"UsedUDPPortsIPv4":%j{UsedUDPPortsIPv4},"UsedTCPPortsIPv6":%j{UsedTCPPortsIPv6},"UsedUDPPortsIPv6":%j{UsedUDPPortsIPv6},"AvailablePorts":%j{AvailablePorts},"SystemMaximumFileDescriptors":%j{SystemMaximumFileDescriptors},"SystemUsedFileDescriptors":%j{SystemUsedFileDescriptors},"ProcessMaximumFileDescriptors":%j{ProcessMaximumFileDescriptors},"ProcessUsedFileDescriptors":%j{ProcessUsedFileDescriptors},"AvailableDiskBytes":%j{AvailableDiskBytes}}\n
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","log_timestamp":%j{LogTimestamp:time},"private_cloud_controller":%j{SiteController},"cpu_utilization":%j{CPUUtilization},"system_memory_utilization":%j{SystemMemoryUtilization},"process_memory_utilization":%j{ProcessMemoryUtilization},"used_tcp_ports_ipv4":%j{UsedTCPPortsIPv4},"used_udp_ports_ipv4":%j{UsedUDPPortsIPv4},"used_tcp_ports_ipv6":%j{UsedTCPPortsIPv6},"used_udp_ports_ipv6":%j{UsedUDPPortsIPv6},"available_ports":%j{AvailablePorts},"system_maximum_file_descriptors":%j{SystemMaximumFileDescriptors},"system_used_file_descriptors":%j{SystemUsedFileDescriptors},"process_maximum_file_descriptors":%j{ProcessMaximumFileDescriptors},"process_used_file_descriptors":%j{ProcessUsedFileDescriptors},"available_disk_bytes":%j{AvailableDiskBytes}}\n
 ```
 
 Sample Response: 
 ```json
-{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","LogTimestamp":"Wed Aug 21 17:25:00 2024","PrivateCloudController":"Example PCC-1","CPUUtilization":"1","SystemMemoryUtilization":"3","ProcessMemoryUtilization":"1","UsedTCPPortsIPv4":"34","UsedUDPPortsIPv4":"4","UsedTCPPortsIPv6":"5","UsedUDPPortsIPv6":"5","AvailablePorts":"28232","SystemMaximumFileDescriptors":"6492083","SystemUsedFileDescriptors":"3008","ProcessMaximumFileDescriptors":"102400","ProcessUsedFileDescriptors":"374","AvailableDiskBytes":"200186118144"}
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","log_timestamp":"Wed Aug 21 17:25:00 2024","private_cloud_controller":"Example PCC-1","cpu_utilization":"1","system_memory_utilization":"3","process_memory_utilization":"1","used_tcp_ports_ipv4":"34","used_udp_ports_ipv4":"4","used_tcp_ports_ipv6":"5","used_udp_ports_ipv6":"5","available_ports":"28232","system_maximum_file_descriptors":"6492083","system_used_file_descriptors":"3008","process_maximum_file_descriptors":"102400","process_used_file_descriptors":"374","available_disk_bytes":"200186118144"}
 ```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
 
 **Note: Private Cloud Controller Metrics records are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9026.**
 
@@ -1933,22 +1939,22 @@ An example event for `app_connector` looks as following:
 {
     "@timestamp": "2021-10-07T10:40:00.000Z",
     "agent": {
-        "ephemeral_id": "e29764aa-9000-4cd3-b7a7-92ef3724e72f",
-        "id": "208b97db-96a7-4208-97e9-a65a1d28be73",
-        "name": "elastic-agent-35192",
+        "ephemeral_id": "4744ee7c-409c-4834-8d2f-7e7d63b503f9",
+        "id": "4b97f016-0c79-439b-b315-30f78375d618",
+        "name": "elastic-agent-98418",
         "type": "filebeat",
         "version": "8.13.0"
     },
     "data_stream": {
         "dataset": "zscaler_zpa.app_connector_metrics",
-        "namespace": "15405",
+        "namespace": "97652",
         "type": "metrics"
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "208b97db-96a7-4208-97e9-a65a1d28be73",
+        "id": "4b97f016-0c79-439b-b315-30f78375d618",
         "snapshot": false,
         "version": "8.13.0"
     },
@@ -1958,9 +1964,9 @@ An example event for `app_connector` looks as following:
             "host"
         ],
         "dataset": "zscaler_zpa.app_connector_metrics",
-        "ingested": "2026-11-30T15:45:11Z",
+        "ingested": "2026-12-03T16:45:03Z",
         "kind": "metric",
-        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.app_connector_metrics\",\"LogTimestamp\":\"Thu Oct  7 10:40:00 2021\",\"Connector\":\"Example Connector-1700000000001\",\"CPUUtilization\":\"1\",\"SystemMemoryUtilization\":\"9\",\"ProcessMemoryUtilization\":\"4\",\"AppCount\":\"129\",\"ServiceCount\":\"67\",\"TargetCount\":\"67\",\"AliveTargetCount\":\"62\",\"ActiveConnectionsToPublicSE\":\"1\",\"DisconnectedConnectionsToPublicSE\":\"0\",\"ActiveConnectionsToPrivateSE\":\"0\",\"DisconnectedConnectionsToPrivateSE\":\"0\",\"TransmittedBytesToPublicSE\":\"121350\",\"ReceivedBytesFromPublicSE\":\"27150\",\"TransmittedBytesToPrivateSE\":\"0\",\"ReceivedBytesFromPrivateSE\":\"0\",\"AppConnectionsCreated\":\"300\",\"AppConnectionsCleared\":\"300\",\"AppConnectionsActive\":\"0\",\"UsedTCPPortsIPv4\":\"11\",\"UsedUDPPortsIPv4\":\"4\",\"UsedTCPPortsIPv6\":\"1\",\"UsedUDPPortsIPv6\":\"5\",\"AvailablePorts\":\"28232\",\"SystemMaximumFileDescriptors\":\"960344\",\"SystemUsedFileDescriptors\":\"1280\",\"ProcessMaximumFileDescriptors\":\"512000\",\"ProcessUsedFileDescriptors\":\"152\",\"AvailableDiskBytes\":\"261886394368\",\"MicroTenantID\": \"216172782113784200\"}",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.app_connector_metrics\",\"log_timestamp\":\"Thu Oct  7 10:40:00 2021\",\"connector\":\"Example Connector-1700000000001\",\"cpu_utilization\":\"1\",\"system_memory_utilization\":\"9\",\"process_memory_utilization\":\"4\",\"app_count\":\"129\",\"service_count\":\"67\",\"target_count\":\"67\",\"alive_target_count\":\"62\",\"active_connections_to_public_se\":\"1\",\"disconnected_connections_to_public_se\":\"0\",\"active_connections_to_private_se\":\"0\",\"disconnected_connections_to_private_se\":\"0\",\"transmitted_bytes_to_public_se\":\"121350\",\"received_bytes_from_public_se\":\"27150\",\"transmitted_bytes_to_private_se\":\"0\",\"received_bytes_from_private_se\":\"0\",\"app_connections_created\":\"300\",\"app_connections_cleared\":\"300\",\"app_connections_active\":\"0\",\"used_tcp_ports_ipv4\":\"11\",\"used_udp_ports_ipv4\":\"4\",\"used_tcp_ports_ipv6\":\"1\",\"used_udp_ports_ipv6\":\"5\",\"available_ports\":\"28232\",\"system_maximum_file_descriptors\":\"960344\",\"system_used_file_descriptors\":\"1280\",\"process_maximum_file_descriptors\":\"512000\",\"process_used_file_descriptors\":\"152\",\"available_disk_bytes\":\"261886394368\",\"micro_tenant_id\": \"216172782113784200\"}",
         "type": [
             "info"
         ]
@@ -1970,7 +1976,7 @@ An example event for `app_connector` looks as following:
     },
     "log": {
         "source": {
-            "address": "172.16.6.3:59260"
+            "address": "172.16.15.3:59748"
         }
     },
     "observer": {
@@ -2056,22 +2062,22 @@ An example event for `private_service_edge` looks as following:
 {
     "@timestamp": "2022-05-06T11:40:00.000Z",
     "agent": {
-        "ephemeral_id": "dc02a079-fd53-405c-9811-e2a05383bb5e",
-        "id": "3ec63729-ce00-4b75-a95e-ed11fca2156c",
-        "name": "elastic-agent-97908",
+        "ephemeral_id": "2b044bee-90c7-4cfe-9f11-9778a6053532",
+        "id": "fd118423-7886-44ac-a5b6-7db4bfc3d367",
+        "name": "elastic-agent-79992",
         "type": "filebeat",
         "version": "8.13.0"
     },
     "data_stream": {
         "dataset": "zscaler_zpa.private_service_edge_metrics",
-        "namespace": "63800",
+        "namespace": "63669",
         "type": "metrics"
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "3ec63729-ce00-4b75-a95e-ed11fca2156c",
+        "id": "fd118423-7886-44ac-a5b6-7db4bfc3d367",
         "snapshot": false,
         "version": "8.13.0"
     },
@@ -2081,9 +2087,9 @@ An example event for `private_service_edge` looks as following:
             "host"
         ],
         "dataset": "zscaler_zpa.private_service_edge_metrics",
-        "ingested": "2026-11-30T15:47:54Z",
+        "ingested": "2026-12-03T16:47:01Z",
         "kind": "metric",
-        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_service_edge_metrics\",\"LogTimestamp\":\"Fri May  6 11:40:00 2022\",\"PrivateSE\":\"Example PSE-1700000000001\",\"CPUUtilization\":\"1\",\"SystemMemoryUtilization\":\"9\",\"ProcessMemoryUtilization\":\"4\",\"UsedTCPPortsIPv4\":\"1\",\"UsedUDPPortsIPv4\":\"4\",\"UsedTCPPortsIPv6\":\"1\",\"UsedUDPPortsIPv6\":\"5\",\"AvailablePorts\":\"28223\",\"SystemMaximumFileDescriptors\":\"960344\",\"SystemUsedFileDescriptors\":\"1211\",\"ProcessMaximumFileDescriptors\":\"421000\",\"ProcessUsedFileDescriptors\":\"122\",\"AvailableDiskBytes\":\"261886394368\",\"MicroTenantID\":\"216172782113784200\"}",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_service_edge_metrics\",\"log_timestamp\":\"Fri May  6 11:40:00 2022\",\"private_se\":\"Example PSE-1700000000001\",\"cpu_utilization\":\"1\",\"system_memory_utilization\":\"9\",\"process_memory_utilization\":\"4\",\"used_tcp_ports_ipv4\":\"1\",\"used_udp_ports_ipv4\":\"4\",\"used_tcp_ports_ipv6\":\"1\",\"used_udp_ports_ipv6\":\"5\",\"available_ports\":\"28223\",\"system_maximum_file_descriptors\":\"960344\",\"system_used_file_descriptors\":\"1211\",\"process_maximum_file_descriptors\":\"421000\",\"process_used_file_descriptors\":\"122\",\"available_disk_bytes\":\"261886394368\",\"micro_tenant_id\":\"216172782113784200\"}",
         "type": [
             "info"
         ]
@@ -2093,7 +2099,7 @@ An example event for `private_service_edge` looks as following:
     },
     "log": {
         "source": {
-            "address": "172.16.6.3:46838"
+            "address": "172.16.15.3:60748"
         }
     },
     "observer": {
@@ -2163,22 +2169,22 @@ An example event for `private_cloud_controller` looks as following:
 {
     "@timestamp": "2024-08-21T17:25:00.000Z",
     "agent": {
-        "ephemeral_id": "1aff3a2f-bf17-43b4-9dee-d67f098b279a",
-        "id": "692b48d7-b263-48f6-b3e2-55eecd7c5778",
-        "name": "elastic-agent-42270",
+        "ephemeral_id": "a99582ac-a784-4df9-982c-31c4bb4e8fa4",
+        "id": "37f6e0d6-121a-4c0a-a13e-7ebed23f540d",
+        "name": "elastic-agent-28315",
         "type": "filebeat",
         "version": "8.13.0"
     },
     "data_stream": {
         "dataset": "zscaler_zpa.private_cloud_controller_metrics",
-        "namespace": "81746",
+        "namespace": "77185",
         "type": "metrics"
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "692b48d7-b263-48f6-b3e2-55eecd7c5778",
+        "id": "37f6e0d6-121a-4c0a-a13e-7ebed23f540d",
         "snapshot": false,
         "version": "8.13.0"
     },
@@ -2188,9 +2194,9 @@ An example event for `private_cloud_controller` looks as following:
             "host"
         ],
         "dataset": "zscaler_zpa.private_cloud_controller_metrics",
-        "ingested": "2026-11-30T15:46:01Z",
+        "ingested": "2026-12-03T16:46:00Z",
         "kind": "metric",
-        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_cloud_controller_metrics\",\"LogTimestamp\":\"Wed Aug 21 17:25:00 2024\",\"PrivateCloudController\":\"Example PCC-1\",\"CPUUtilization\":\"1\",\"SystemMemoryUtilization\":\"3\",\"ProcessMemoryUtilization\":\"1\",\"UsedTCPPortsIPv4\":\"34\",\"UsedUDPPortsIPv4\":\"4\",\"UsedTCPPortsIPv6\":\"5\",\"UsedUDPPortsIPv6\":\"5\",\"AvailablePorts\":\"28232\",\"SystemMaximumFileDescriptors\":\"6492083\",\"SystemUsedFileDescriptors\":\"3008\",\"ProcessMaximumFileDescriptors\":\"102400\",\"ProcessUsedFileDescriptors\":\"374\",\"AvailableDiskBytes\":\"200186118144\"}",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_cloud_controller_metrics\",\"log_timestamp\":\"Wed Aug 21 17:25:00 2024\",\"private_cloud_controller\":\"Example PCC-1\",\"cpu_utilization\":\"1\",\"system_memory_utilization\":\"3\",\"process_memory_utilization\":\"1\",\"used_tcp_ports_ipv4\":\"34\",\"used_udp_ports_ipv4\":\"4\",\"used_tcp_ports_ipv6\":\"5\",\"used_udp_ports_ipv6\":\"5\",\"available_ports\":\"28232\",\"system_maximum_file_descriptors\":\"6492083\",\"system_used_file_descriptors\":\"3008\",\"process_maximum_file_descriptors\":\"102400\",\"process_used_file_descriptors\":\"374\",\"available_disk_bytes\":\"200186118144\"}",
         "type": [
             "info"
         ]
@@ -2200,7 +2206,7 @@ An example event for `private_cloud_controller` looks as following:
     },
     "log": {
         "source": {
-            "address": "172.16.6.3:32934"
+            "address": "172.16.15.3:40866"
         }
     },
     "observer": {
