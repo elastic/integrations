@@ -499,16 +499,18 @@ processors:
       target_field: eset_protect.event.handled
       type: string
       ignore_missing: true
-  - set:
-      field: eset_protect.event.is_handled
-      tag: set_is_handled_to_true_d4e315a5
-      value: true
-      if: ctx.eset_protect?.event?.handled != "1"
-  - set:
-      field: eset_protect.event.is_handled
-      tag: set_is_handled_to_false_10c2d540
-      value: false
-      if: ctx.eset_protect?.event?.handled != "0"
+  - convert:
+      field: eset_protect.event.handled
+      tag: convert_handled_to_is_handled_boolean_42f97503
+      target_field: eset_protect.event.is_handled
+      type: boolean
+      ignore_missing: true
+      if: ctx.eset_protect?.event?.handled != ''
+      on_failure:
+        - append:
+            tag: append_error_message_75d15893
+            field: error.message
+            value: "Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}"
   - rename:
       field: json.hash
       tag: rename_hash_14171d41
