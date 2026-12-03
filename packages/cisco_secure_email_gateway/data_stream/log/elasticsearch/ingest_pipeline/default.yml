@@ -29,12 +29,19 @@ processors:
       patterns:
         - '^(?:<%{NUMBER:log.syslog.priority:long}>)?%{SYSLOGTIMESTAMP:_tmp.timestamp} (?:%{HOSTNAME:cisco_secure_email_gateway.log.host} )?%{NOTSPACE:cisco_secure_email_gateway.log.category.name}: %{WORD:log.level}: %{GREEDYDATA:cisco_secure_email_gateway.log.message}$'
         - '^(?:<%{NUMBER:log.syslog.priority:long}>)?%{SYSLOGTIMESTAMP:_tmp.timestamp} (?:%{HOSTNAME:cisco_secure_email_gateway.log.host} )?%{NOTSPACE:cisco_secure_email_gateway.log.category.name}: %{GREEDYDATA:cisco_secure_email_gateway.log.message}$'
+        - '^(?<_tmp.timestamp>%{DAY} %{MONTH} +%{MONTHDAY} %{TIME} %{YEAR}): %{GREEDYDATA:cisco_secure_email_gateway.log.message}$'
         - '^%{DATA:_tmp.timestamp} %{WORD:log.level}: %{GREEDYDATA:cisco_secure_email_gateway.log.message}$'
         - '^%{GREEDYDATA:cisco_secure_email_gateway.log.message}$'
   - trim:
       tag: trim_cisco_secure_email_gateway_log_message_610465ba
       field: cisco_secure_email_gateway.log.message
       ignore_failure: true
+  # File logs documented by Cisco have no category token. The CEF class id is the signal.
+  - set:
+      tag: set_log_category_name_7c4e9a21
+      field: cisco_secure_email_gateway.log.category.name
+      value: consolidated_event
+      if: ctx.cisco_secure_email_gateway?.log?.category?.name == null && ctx.cisco_secure_email_gateway?.log?.message != null && ctx.cisco_secure_email_gateway.log.message.contains('ESA_CONSOLIDATED_LOG_EVENT')
   - lowercase:
       tag: lowercase_log_level_e59b6b49
       field: log.level
