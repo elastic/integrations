@@ -4,6 +4,10 @@
 - name: gen_ai.usage.cache_read.input_tokens
   type: long
   description: Number of input tokens read from the prompt cache.
+- name: gen_ai.usage.input_tokens
+  external: ecs
+- name: gen_ai.usage.output_tokens
+  external: ecs
 - name: lite_llm
   type: group
   fields:
@@ -139,21 +143,89 @@
             - name: guardrail_information
               type: group
               fields:
+                - name: alert_recipients
+                  type: keyword
+                  description: Email addresses notified by the guardrail.
+                - name: classification
+                  type: flattened
+                  ignore_above: 1024
+                  description: Guardrail classification result. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
+                - name: confidence_score
+                  type: double
+                  description: Confidence score from 0.0 to 1.0 reported by LLM-judge guardrails.
+                - name: detection_method
+                  type: keyword
+                  description: How the guardrail performed detection, such as regex, keyword, llm-judge, or presidio.
+                - name: duration
+                  type: double
+                  description: Guardrail execution duration in seconds.
+                - name: end_time
+                  type: double
+                  description: Time the guardrail finished, in Unix epoch seconds.
+                - name: guardrail_action
+                  type: keyword
+                  description: Top-level action string reported by the guardrail provider, such as GUARDRAIL_INTERVENED or NONE.
+                - name: guardrail_cost
+                  type: double
+                  description: Cost of the guardrail invocation in US dollars.
+                - name: guardrail_cost_by_unit
+                  type: object
+                  object_type: double
+                  description: Guardrail cost in US dollars split by provider usage counter.
+                - name: guardrail_cost_in_spend
+                  type: boolean
+                  description: Whether the guardrail cost is included in the request spend.
+                - name: guardrail_id
+                  type: keyword
+                  description: Identifier of the guardrail configuration.
                 - name: guardrail_mode
                   type: keyword
-                  description: Guardrail execution hook or mode; the observed value is a scalar, while LiteLLM also permits list or object forms.
+                  description: Guardrail execution hook, such as pre_call or post_call, or a list of hooks.
+                - name: guardrail_mode_config
+                  type: flattened
+                  ignore_above: 1024
+                  description: Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM logs the guardrail mode as an object.
+                - name: guardrail_request
+                  type: flattened
+                  ignore_above: 1024
+                  description: Payload sent to the guardrail. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
+                - name: guardrail_provider
+                  type: keyword
+                  description: Guardrail provider, such as bedrock, presidio, or headroom.
                 - name: guardrail_response
-                  type: group
-                  fields:
-                    - name: detected_entities
-                      type: keyword
-                      description: 'Inferred: Entity categories detected by the PII guardrail.'
-                    - name: flagged
-                      type: boolean
-                      description: 'Inferred: Whether the guardrail response flagged the request content.'
+                  type: flattened
+                  ignore_above: 1024
+                  description: Response returned by the guardrail provider; its structure depends on the provider. LiteLLM sends an object, a list of objects, or a string; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
                 - name: guardrail_status
                   type: keyword
                   description: Guardrail execution status; current LiteLLM definitions use success, guardrail_intervened, guardrail_failed_to_respond, or not_run, while this sample also contains blocked.
+                - name: guardrail_usage
+                  type: object
+                  object_type: long
+                  description: Billable usage counters reported by the guardrail provider, keyed by counter name.
+                - name: masked_entity_count
+                  type: object
+                  object_type: long
+                  description: Number of masked entities, keyed by entity type.
+                - name: match_details
+                  type: flattened
+                  ignore_above: 1024
+                  description: Details of the content the guardrail matched. LiteLLM sends a string or a list of objects; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
+                - name: patterns_checked
+                  type: long
+                  description: Number of patterns the guardrail evaluated.
+                - name: policy_template
+                  type: keyword
+                  description: Name of the policy template the guardrail belongs to.
+                - name: risk_score
+                  type: double
+                  description: Risk score from 0 to 10 computed by the guardrail provider; higher is riskier.
+                - name: start_time
+                  type: double
+                  description: Time the guardrail started, in Unix epoch seconds.
+                - name: violation_categories
+                  type: keyword
+                  description: Names of the policy items that intervened on the request, such as topic names, content filter types, or PII entity types.
             - name: litellm_overhead_time_ms
               type: double
               description: LiteLLM processing overhead in milliseconds.
