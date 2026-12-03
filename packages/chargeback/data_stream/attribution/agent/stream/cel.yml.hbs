@@ -697,10 +697,11 @@ program: |-
   {
   "ds_type": parts[0],
   "ds_ns": [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63].filter(i, i < size(parts)).map(i, parts[i]).join("-"),
+  "is_fleet": "true",
   }
   : ((size(parts) >= 2) ?
-  { "ds_type": parts[0], "ds_ns": parts[size(parts) - 1] }
-  : { "ds_type": "other", "ds_ns": "other" })
+  { "ds_type": parts[0], "ds_ns": parts[size(parts) - 1], "is_fleet": "false" }
+  : { "ds_type": "other", "ds_ns": "other", "is_fleet": "false" })
   ).as(ds_meta,
   norm_rules.filter(r,
   ds.matches(string(r.regex)) &&
@@ -723,7 +724,7 @@ program: |-
   (has_win_rule ? string(win_rules[0].field) : clean_default_field).as(eff_field,
   (has_win_rule ? string(win_rules[0].size_field) : clean_default_size_field).as(eff_size_field,
   (has_win_rule ? string(win_rules[0].storage_mode) : clean_storage_mode).as(eff_storage_mode,
-  (!has_win_rule && clean_default_scope != "all_streams" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && ((clean_default_scope == "rules_only" && (ds_meta.ds_type in ["logs", "metrics", "traces", "synthetics", "profiling"])) || (clean_default_scope == "shared_namespaces" && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)))).as(is_passthrough,
+  (!has_win_rule && clean_default_scope != "all_streams" && ds_meta.is_fleet == "true" && ds_meta.ds_ns != "other" && ds_meta.ds_ns != "system" && (clean_default_scope == "rules_only" || (clean_default_scope == "shared_namespaces" && !(ds_meta.ds_ns in clean_shared_ns) && !("*" in clean_shared_ns)))).as(is_passthrough,
   (rule_skipped || (!has_win_rule && clean_default_scope == "rules_only" && !is_passthrough) || (!is_passthrough && eff_field == "")).as(is_skipped,
   is_skipped ?
   { "evt": [], "q": [] }
