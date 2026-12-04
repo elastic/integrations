@@ -36,6 +36,27 @@ processors:
       tag: json_event_original_to_snyk_issues_ef500852
       field: event.original
       target_field: snyk.issues
+  # Fixup mappings that do not match the published API spec.
+  - rename:
+      tag: rename_snyk_issues_relationships_scan_item_data_relationships_importer_links_related_to_snyk_issues_relationships_scan_item_data_relationships_importer_links_related_href_e39b2f7f
+      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.importer?.links?.related instanceof String
+      field: snyk.issues.relationships.scan_item.data.relationships.importer.links.related
+      target_field: snyk.issues.relationships.scan_item.data.relationships.importer.links.related.href
+  - rename:
+      tag: rename_snyk_issues_relationships_scan_item_data_relationships_organization_links_related_to_snyk_issues_relationships_scan_item_data_relationships_organization_links_related_href_805f5ddb
+      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.organization?.links?.related instanceof String
+      field: snyk.issues.relationships.scan_item.data.relationships.organization.links.related
+      target_field: snyk.issues.relationships.scan_item.data.relationships.organization.links.related.href
+  - rename:
+      tag: rename_snyk_issues_relationships_scan_item_data_relationships_owner_links_related_href
+      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.owner?.links?.related instanceof String
+      field: snyk.issues.relationships.scan_item.data.relationships.owner.links.related
+      target_field: snyk.issues.relationships.scan_item.data.relationships.owner.links.related.href
+  - rename:
+      tag: rename_snyk_issues_relationships_scan_item_data_relationships_target_links_related_to_snyk_issues_relationships_scan_item_data_relationships_target_links_related_href_ee537d80
+      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.target?.links?.related instanceof String
+      field: snyk.issues.relationships.scan_item.data.relationships.target.links.related
+      target_field: snyk.issues.relationships.scan_item.data.relationships.target.links.related.href
   - set:
       tag: set_event_type_8bf4a5be
       field: event.type
@@ -49,6 +70,7 @@ processors:
       field: snyk.issues.attributes.updated_at
       target_field: "@timestamp"
       formats:
+        - "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'"
         - "yyyy-MM-dd'T'HH:mm:ss[.SSS][.SS][.S]'Z'"
   - fingerprint:
       tag: fingerprint_to_id_d6318e95
@@ -172,28 +194,6 @@ processors:
       value: '{{{ snyk.issues.relationships.scan_item.data._enrich_error_message }}}'
       if: ctx.snyk.issues.relationships.scan_item.data._enrich_error_message instanceof String
       allow_duplicates: false
-
-  # Fixup mappings that do not match the published API spec.
-  - rename:
-      tag: rename_snyk_issues_relationships_scan_item_data_relationships_importer_links_related_to_snyk_issues_relationships_scan_item_data_relationships_importer_links_related_href_e39b2f7f
-      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.importer?.links?.related instanceof String
-      field: snyk.issues.relationships.scan_item.data.relationships.importer.links.related
-      target_field: snyk.issues.relationships.scan_item.data.relationships.importer.links.related.href
-  - rename:
-      tag: rename_snyk_issues_relationships_scan_item_data_relationships_organization_links_related_to_snyk_issues_relationships_scan_item_data_relationships_organization_links_related_href_805f5ddb
-      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.organization?.links?.related instanceof String
-      field: snyk.issues.relationships.scan_item.data.relationships.organization.links.related
-      target_field: snyk.issues.relationships.scan_item.data.relationships.organization.links.related.href
-  - rename:
-      tag: rename_snyk_issues_relationships_scan_item_data_relationships_owner_links_related_related_to_snyk_issues_relationships_scan_item_data_relationships_owner_links_related_related_href_2873c1bb
-      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.owner?.links?.related?.related instanceof String
-      field: snyk.issues.relationships.scan_item.data.relationships.owner.links.related.related
-      target_field: snyk.issues.relationships.scan_item.data.relationships.owner.links.related.related.href
-  - rename:
-      tag: rename_snyk_issues_relationships_scan_item_data_relationships_target_links_related_to_snyk_issues_relationships_scan_item_data_relationships_target_links_related_href_ee537d80
-      if: ctx.snyk?.issues?.relationships?.scan_item?.data?.relationships?.target?.links?.related instanceof String
-      field: snyk.issues.relationships.scan_item.data.relationships.target.links.related
-      target_field: snyk.issues.relationships.scan_item.data.relationships.target.links.related.href
 
   - remove:
       tag: remove_56d20d3e
