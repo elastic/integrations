@@ -21,12 +21,14 @@ rules:
   # rather than the cursor staying stuck retrying the failed stamus phase forever.
   # req_num 5-10 (round 5 / window 5): sustained 503 responses -- enough to
   # outlast the HTTP client's internal retries on the PRIMARY ("alert") phase.
-  # The next CEL evaluation must re-request this exact same phase/page/from_date/
-  # to_date instead of a fresh `now - initial_interval` window. This mock cannot
-  # assert the from_date/to_date values are byte-identical
-  # (both are captured with permissive `{..:.*}` regexes so any value matches the
-  # same rule). This fixture guards the observable, system-test-visible side effect: the error
-  # produces no alert document, req_num 11 below (the retry) produces exactly the
+  # The next CEL evaluation must re-request the same window (identical
+  # from_date; to_date is recomputed from the current time) instead of a fresh
+  # `now - initial_interval` window. This mock cannot assert the from_date
+  # values are byte-identical (captured with a permissive `{fd:.*}` regex so any
+  # value matches the same rule). This fixture guards the observable,
+  # system-test-visible side effect: the final 503 reaches the CEL program, whose
+  # single-object error event is logged by the input and indexed, req_num 11
+  # below (the retry) produces exactly the
   # one expected recovery document, and overall hit_count stays stable rather than
   # drifting (which it would if the window reset and started re-walking time).
   # req_num 11 (round 5 retry, same window as req_num 5-10): the failure
@@ -280,9 +282,9 @@ rules:
       # req_num 4 on the alert-phase rule above).
       - status_code: 200
         body: '{"count": 0, "next": null, "previous": null, "results": []}'
-      # request 5 (window 5 -- the alert-phase transient-503 regression window):
-      # terminal empty response. This window exercises the transient-error-retains-
-      # cursor fix on the ALERT phase (see req_num 5-11 on the alert-phase rule
+      # request 5 (window 5 -- the alert-phase sustained-503 regression window):
+      # terminal empty response. This window exercises the sustained-503
+      # same-window retry on the ALERT phase (see req_num 5-11 on the alert-phase rule
       # above); the stamus phase for this same window has no data, keeping that
       # scenario isolated to the alert phase.
       - status_code: 200
@@ -292,10 +294,11 @@ rules:
       # retries on the stamus (DoC/DoPV correlation) phase. This window's alert
       # phase has no data (see req_num >=12,
       # the "else" branch, on the alert-phase rule above), so stamus is the first
-      # and only request for this window. The fixed cel.yml.hbs returns this error
-      # as a list with an explicit, unmodified "cursor": cur (same phase/page/
-      # from_date/to_date), so the retry below must land on the SAME window rather
-      # than a fresh one.
+      # and only phase to return data-bearing failures for this window. The fixed
+      # cel.yml.hbs returns this error as a single-object error event; the input
+      # logs it, indexes it, and retains the cursor state prior to the eval (same
+      # phase/page/from_date), so the retry below must land on the SAME window
+      # rather than a fresh one.
       - status_code: 503
         headers:
           Content-Type:

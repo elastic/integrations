@@ -9,11 +9,22 @@ data_stream:
     interval: 2s
     initial_interval: 24h
     page_size: 2
-# One collector error is indexed after the six 503 responses exhaust HTTP-level
-# retries. The mock then verifies that collection retries the identical window,
-# that the stamus phase uses the same window, and that the following alert phase
-# starts at the prior window's to_date. Two recovery/progression alerts bring the
-# stable total to three documents. Any cursor mismatch makes the mock return a
-# persistent 409, causing the document count to exceed this assertion.
+# This stateful mock (files/cursor-mock) verifies cursor-window progression,
+# which the declarative round-robin mock in the default test cannot:
+#   1. The first window succeeds so a cursor is persisted, and its stamus phase
+#      shares the alert phase's from_date.
+#   2. The next alert window starts exactly at the prior to_date, then fails
+#      with 503 responses for the whole failing evaluation, outlasting the HTTP
+#      client's internal retries. The final 503 reaches the CEL program, whose
+#      single-object error event is logged by the input and indexed while the
+#      input retains the cursor state prior to the eval.
+#   3. The retry evaluation must start at the identical from_date of the failed
+#      window (not a freshly computed lookback window) and collects the recovery
+#      alert; its stamus phase shares that window.
+#   4. The following window starts exactly at the retry window's to_date.
+# Any violation makes the mock return a persistent 409, whose error events are
+# indexed on every subsequent poll, so the document count never stabilises at
+# the asserted value. Four documents are expected: the first window's alert,
+# the indexed error, the recovery alert, and the progression alert.
 assert:
-  hit_count: 3
+  hit_count: 4
