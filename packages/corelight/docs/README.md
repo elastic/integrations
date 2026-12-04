@@ -15,6 +15,7 @@ This integration includes only the Corelight dashboards mentioned below:
 - IP Interrogation
 - Log Hunting
 - Name Resolution Insights
+- Network Performance Anomalies
 - Notices
 - RDP Inferences Overview
 - Remote Activity Insights
