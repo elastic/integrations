@@ -120,6 +120,10 @@ processors:
       ignore_missing: true
       ignore_failure: true
       patterns:
+        # sshd logs "Access denied for user <account> by PAM account configuration"
+        # when PAM account checks reject a login. The text after "by" is the
+        # reason, not an acting user, so match it before the generic pattern.
+        - 'for user %{QUOTE}?%{USERNAME:_temp.foruser}%{QUOTE}? by PAM account configuration'
         - 'for user %{QUOTE}?%{DATA:_temp.foruser}%{QUOTE}? by %{QUOTE}?%{DATA:_temp.byuser}%{QUOTE}?(?:\(uid=%{NUMBER:_temp.byuid}\))?$'
         - 'for user %{QUOTE}?%{DATA:_temp.foruser}%{QUOTE}?$'
         - 'by user %{QUOTE}?%{DATA:_temp.byuser}%{QUOTE}?$'
