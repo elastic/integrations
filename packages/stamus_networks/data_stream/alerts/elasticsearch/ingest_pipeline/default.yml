@@ -874,18 +874,26 @@ processors:
           }
           return value;
         }
-        def pruned = new HashMap();
+        // Document metadata (_index, _id, _version, _ingest, and so on) must
+        // not be modified, so only source fields are pruned, in place.
+        def updates = new HashMap();
+        def removals = new ArrayList();
         for (entry in ctx.entrySet()) {
-          if (entry.getKey() == '_ingest') {
+          String key = entry.getKey();
+          if (key.startsWith('_')) {
             continue;
           }
           def v = prune(entry.getValue());
-          if (v != null) {
-            pruned.put(entry.getKey(), v);
+          if (v == null) {
+            removals.add(key);
+          } else {
+            updates.put(key, v);
           }
         }
-        ctx.clear();
-        ctx.putAll(pruned);
+        for (key in removals) {
+          ctx.remove(key);
+        }
+        ctx.putAll(updates);
   - set:
       field: event.kind
       tag: set_handled_error_to_pipeline_error
