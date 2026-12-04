@@ -375,6 +375,10 @@ Refer to the following [document](https://www.elastic.co/guide/en/ecs/current/ec
 | aws.ec2.metrics.DiskWriteBytes.sum | Total bytes written to all instance store volumes available to the instance. | long | gauge |
 | aws.ec2.metrics.DiskWriteOps.rate | Completed write operations per second to all instance store volumes available to the instance in a specified period of time. | long | gauge |
 | aws.ec2.metrics.DiskWriteOps.sum | Total completed write operations to all instance store volumes available to the instance in a specified period of time. | long | gauge |
+| aws.ec2.metrics.EBSReadBytes.sum | Total bytes read from all EBS volumes attached to the instance in a specified period of time. Reported for Nitro-based instances that are not bare metal. | long | gauge |
+| aws.ec2.metrics.EBSReadOps.sum | Total completed read operations from all EBS volumes attached to the instance in a specified period of time. Reported for Nitro-based instances that are not bare metal. | long | gauge |
+| aws.ec2.metrics.EBSWriteBytes.sum | Total bytes written to all EBS volumes attached to the instance in a specified period of time. Reported for Nitro-based instances that are not bare metal. | long | gauge |
+| aws.ec2.metrics.EBSWriteOps.sum | Total completed write operations to all EBS volumes attached to the instance in a specified period of time. Reported for Nitro-based instances that are not bare metal. | long | gauge |
 | aws.ec2.metrics.NetworkIn.rate | The number of bytes per second received on all network interfaces by the instance. | long | gauge |
 | aws.ec2.metrics.NetworkIn.sum | The number of bytes total received on all network interfaces by the instance. | long | gauge |
 | aws.ec2.metrics.NetworkOut.rate | The number of bytes per second sent out on all network interfaces by the instance. | long | gauge |

@@ -57,6 +57,48 @@ processors:
       target_field: host.network.egress.packets
       ignore_missing: true
       ignore_failure: true
+  - script:
+      tag: script_sum_instance_store_and_ebs_bytes_to_host_disk
+      lang: painless
+      description: >-
+        Set host.disk.*.bytes of a per-instance datapoint to its instance store bytes (Disk*)
+        plus its EBS bytes (EBS*), because AWS reports Disk* for instance store volumes only.
+        Reads the source metrics, so it also replaces the Disk-only value the polling input presets.
+        Aggregates without InstanceId keep the Disk-only value.
+      if: >-
+        ctx.aws?.dimensions?.InstanceId != null &&
+        (ctx.aws?.ec2?.metrics?.EBSReadBytes?.sum != null || ctx.aws?.ec2?.metrics?.EBSWriteBytes?.sum != null)
+      params:
+        targets:
+          - direction: read
+            instance_store: DiskReadBytes
+            ebs: EBSReadBytes
+          - direction: write
+            instance_store: DiskWriteBytes
+            ebs: EBSWriteBytes
+      source: |
+        def metrics = ctx.aws.ec2.metrics;
+        for (def target : params.targets) {
+          def ebs = metrics[target.ebs];
+          if (ebs == null || ebs.sum == null) {
+            continue;
+          }
+          long total = ((Number) ebs.sum).longValue();
+          def instanceStore = metrics[target.instance_store];
+          if (instanceStore != null && instanceStore.sum != null) {
+            total += ((Number) instanceStore.sum).longValue();
+          }
+          if (ctx.host == null) {
+            ctx.host = [:];
+          }
+          if (ctx.host.disk == null) {
+            ctx.host.disk = [:];
+          }
+          if (ctx.host.disk[target.direction] == null) {
+            ctx.host.disk[target.direction] = [:];
+          }
+          ctx.host.disk[target.direction].bytes = total;
+        }
   - rename:
       tag: rename_aws_ec2_metrics_DiskReadBytes_sum_to_host_disk_read_bytes_5e316e1c
       field: aws.ec2.metrics.DiskReadBytes.sum
