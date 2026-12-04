@@ -109,6 +109,12 @@ If no resource filter is specified, then all Microsoft Foundry services inside t
 
 The primary aggregation value will be retrieved for all the metrics contained in the namespaces. The aggregation options are `avg`, `sum`, `min`, `max`, `total`, `count`.
 
+#### Limitations
+
+The metrics data stream collects at most 10 combinations of dimension values per metric for each resource (for example, deployment, model and status code). Additional combinations are not collected.
+
+If the agent restarts within a collection period (for example, after running out of memory), its first collection repeats the last period, and those metric documents are indexed again as duplicates.
+
 ### Logs reference
 
 An example event for `logs` looks as following:
