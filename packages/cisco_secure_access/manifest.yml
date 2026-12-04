@@ -1,0 +1,146 @@
+format_version: "3.6.5"
+name: cisco_secure_access
+title: Cisco Secure Access
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: Collect logs from Cisco Secure Access with Elastic Agent.
+type: integration
+categories:
+  - security
+  - dns_security
+conditions:
+  kibana:
+    version: "^9.4.0"
+  elastic:
+    subscription: "basic"
+icons:
+  - src: /img/cisco.svg
+    title: Cisco Secure Access logo
+    size: 216x216
+    type: image/svg+xml
+screenshots:
+  - src: /img/cisco-secure-access-dns-overview.png
+    title: Cisco Secure Access DNS Overview
+    size: 1920x2686
+    type: image/png
+policy_templates:
+  - name: cisco_secure_access
+    title: Cisco Secure Access logs
+    description: Collect logs exported by Cisco Secure Access to Amazon S3.
+    inputs:
+      - type: aws-s3
+        title: Collect Cisco Secure Access logs via AWS S3 or AWS SQS
+        description: Collect Cisco Secure Access logs from a Cisco-managed or customer-owned Amazon S3 bucket.
+        vars:
+          - name: bucket_arn
+            type: text
+            title: Bucket ARN
+            multi: false
+            required: false
+            show_user: true
+            description: >-
+              ARN of the S3 bucket to poll. Required for Cisco-managed S3, for example `arn:aws:s3:::cisco-managed-us-west-1`. Set exactly one of Bucket ARN or Queue URL. If both are set, no source is configured and the input does not start.
+          - name: region
+            type: text
+            title: Bucket Region
+            multi: false
+            required: false
+            show_user: true
+            description: >-
+              AWS region of the S3 bucket. Required for Cisco-managed S3. Use the region from the bucket name, for example `us-west-1` for `cisco-managed-us-west-1`.
+          - name: bucket_list_prefix
+            type: text
+            title: Bucket List Prefix
+            multi: false
+            required: false
+            show_user: true
+            description: >-
+              Root folder to list in the bucket, without a leading or trailing slash. Required for Cisco-managed S3: use only the organization folder part of the Data Path shown under Admin > Log Management, for example `1234567_0123456789abcdef0123456789abcdef01234567`.
+          - name: access_key_id
+            type: password
+            title: Access Key ID
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+            description: >-
+              AWS access key ID. Required for Cisco-managed S3 (shown once under Admin > Log Management and rotated every 90 days). For customer-owned buckets, omit when using an instance profile or Role ARN.
+          - name: secret_access_key
+            type: password
+            title: Secret Access Key
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+            description: AWS secret access key paired with the Access Key ID.
+          - name: session_token
+            type: password
+            title: Session Token
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+            description: Temporary AWS STS session token. Not used with Cisco-managed S3.
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: ARN of the IAM role to assume. Applies to customer-owned buckets only.
+          - name: credential_profile_name
+            type: text
+            title: Credential Profile Name
+            multi: false
+            required: false
+            show_user: false
+            description: Profile name in the shared credentials file. Applies to customer-owned buckets only.
+          - name: shared_credential_file
+            type: text
+            title: Shared Credential File
+            multi: false
+            required: false
+            show_user: false
+            description: Path to the shared credentials file. When empty, the default `~/.aws/credentials` file is used. Applies to customer-owned buckets only.
+          - name: endpoint
+            type: text
+            title: Endpoint
+            multi: false
+            required: false
+            show_user: false
+            description: URL of the entry point for an AWS web service, for example a VPC endpoint. Applies to customer-owned buckets only.
+          - name: default_region
+            type: text
+            title: Default AWS Region
+            multi: false
+            required: false
+            show_user: false
+            description: Default AWS region used when the region cannot be determined from the Queue URL or bucket.
+          - name: fips_enabled
+            type: bool
+            title: Enable FIPS
+            multi: false
+            required: false
+            show_user: false
+            default: false
+            description: Use FIPS service endpoints. Applies to customer-owned buckets only.
+          - name: optional_log_headers_in_s3_export
+            type: bool
+            title: Optional log headers in S3 export (Cisco)
+            multi: false
+            required: false
+            show_user: true
+            default: false
+            description: >-
+              Enable only if you turned on **Include Optional Log Headers in S3 Export** under Admin > Log Management > Manage in Cisco Secure Access. Leave disabled for the Cisco default (headerless CSV). Applies to Cisco-managed and customer-owned buckets.
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            multi: false
+            required: false
+            show_user: false
+            description: URL of the HTTP proxy used to reach Amazon S3 and SQS, for example `http://proxy.example.com:8080`.
+owner:
+  github: elastic/security-service-integrations
+  type: elastic

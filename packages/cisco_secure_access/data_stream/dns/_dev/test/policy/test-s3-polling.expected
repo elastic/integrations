@@ -1,0 +1,61 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cisco_secure_access
+      name: test-s3-polling-cisco_secure_access
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_arn: arn:aws:s3:::cisco-managed-us-west-1
+          bucket_list_interval: 10m
+          bucket_list_prefix: 1234567_0123456789abcdef0123456789abcdef01234567/
+          data_stream:
+            dataset: cisco_secure_access.dns
+          decoding.codec.csv:
+            enabled: true
+            fields_names:
+                - timestamp
+                - most_granular_identity
+                - identities
+                - internal_ip
+                - external_ip
+                - action
+                - query_type
+                - response_code
+                - domain
+                - categories
+                - most_granular_identity_type
+                - identity_types
+                - blocked_categories
+                - rule_id
+                - destination_countries
+                - organization_id
+          file_selectors:
+            - regex: dnslogs/.+
+          number_of_workers: 1
+          publisher_pipeline.disable_host: true
+          region: us-west-1
+          secret_access_key: ${SECRET_1}
+          tags:
+            - cisco-secure-access
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cisco_secure_access.dns-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
