@@ -148,12 +148,13 @@ program: |-
           }.as(err,
             (
               // Skip an unavailable licensed declaration phase. Failures
-              // that do not advance the cursor are handled as in the
-              // transport-error branch: a cold start checkpoints the window
-              // with a list-valued error event, and everything else returns
-              // a single-object error event for the input to log and mark
-              // degraded while it reverts to the prior cursor state.
-              [400, 401, 403, 404, 422].exists(c, c == int(resp.StatusCode)) && cur.phase == "stamus"
+              // that do not advance the cursor, including authentication
+              // failures, are handled as in the transport-error branch: a
+              // cold start checkpoints the window with a list-valued error
+              // event, and everything else returns a single-object error
+              // event for the input to log and mark degraded while it
+              // reverts to the prior cursor state.
+              [400, 403, 404, 422].exists(c, c == int(resp.StatusCode)) && cur.phase == "stamus"
             ) ?
               {
                 "events": [{"error": err}],
