@@ -1,23 +1,23 @@
-interval: {{interval}}
+interval: {{escape_string interval}}
 resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
 {{/if}}
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
-resource.url: {{url}}
+resource.url: {{escape_string url}}
 state:
-  api_token: {{api_token}}
+  api_token: {{escape_string api_token}}
   page_size: {{page_size}}
-  initial_interval: {{initial_interval}}
-  collection_delay: {{collection_delay}}
+  initial_interval: {{escape_string initial_interval}}
+  collection_delay: {{escape_string collection_delay}}
 redact:
   fields:
     - api_token
@@ -56,17 +56,24 @@ program: |-
           }
         ).do_request().as(resp,
           is_error(resp) ?
-            // A single-object error event is logged by the input, which also
-            // marks the input degraded and retains the cursor state prior to
-            // the eval, so the next evaluation retries the same window.
+            // Return the error as a single-element list with the unchanged
+            // cursor checkpointed. The input reverts to the cursor state prior
+            // to the eval when no cursor is returned, but on a cold start that
+            // prior state is empty, and then every retry would recompute the
+            // lookback window from the current time, sliding its start forward
+            // and skipping the beginning of the original window for as long as
+            // the failure lasts.
             {
-              "events": {
-                "error": {
-                  "code": "transport_error",
-                  "id": "transport_error",
-                  "message": "GET /rest/rules/es/events_tail/: transport-level failure (timeout, connection reset, DNS failure, TLS handshake failure, etc.) before an HTTP response was received: " + try(resp, "error").error,
+              "events": [
+                {
+                  "error": {
+                    "code": "transport_error",
+                    "id": "transport_error",
+                    "message": "GET /rest/rules/es/events_tail/: transport-level failure (timeout, connection reset, DNS failure, TLS handshake failure, etc.) before an HTTP response was received: " + try(resp, "error").error,
+                  },
                 },
-              },
+              ],
+              "cursor": cur,
               "want_more": false,
             }
           : (resp.StatusCode == 200) ?
@@ -123,8 +130,9 @@ program: |-
             }.as(err,
               (
                 // Skip an unavailable licensed declaration phase. Failures
-                // that do not advance the cursor are returned as single-object
-                // error events; the input retains the prior cursor for retry.
+                // that do not advance the cursor return list-valued error
+                // events with the unchanged cursor checkpointed, so that a
+                // cold-start retry resumes the original lookback window.
                 [400, 401, 403, 404, 422].exists(c, c == int(resp.StatusCode)) &&
                 cur.phase == "stamus"
               ) ?
@@ -134,11 +142,11 @@ program: |-
                   "want_more": false,
                 }
               :
-                // A single-object error event is logged by the input, which
-                // also marks the input degraded and retains the cursor state
-                // prior to the eval, so the next evaluation retries the same
-                // window.
-                {"events": {"error": err}, "want_more": false}
+                {
+                  "events": [{"error": err}],
+                  "cursor": cur,
+                  "want_more": false,
+                }
             )
         )
       )
