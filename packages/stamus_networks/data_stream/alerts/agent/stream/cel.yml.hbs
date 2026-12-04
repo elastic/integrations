@@ -18,150 +18,160 @@ state:
   page_size: {{page_size}}
   initial_interval: {{escape_string initial_interval}}
   collection_delay: {{escape_string collection_delay}}
+  collect_declarations: {{collect_declarations}}
 redact:
   fields:
     - api_token
 program: |-
-  // Collect each time window in two phases: Suricata alerts, then Stamus
-  // declarations. The cursor retains the phase, page, and window so retries
-  // resume without replaying or skipping successful pages.
-  state.?cursor.from_date.orValue(
-    string(int(now - duration(state.collection_delay) - duration(state.initial_interval)) * 1000)
-  ).as(fromDate,
-    {
-      "phase": state.?cursor.phase.orValue("alert"),
-      "page": int(state.?cursor.page.orValue(1)),
-      "from_date": fromDate,
-      "to_date": state.?cursor.to_date.orValue(
-        string(max(int(fromDate), int(now - duration(state.collection_delay)) * 1000))
-      ),
-    }.as(cur,
-      state.with(
-        request(
-          "GET",
-          state.url.trim_right("/") + "/rest/rules/es/events_tail/?" + {
-            "qfilter": ["event_type:" + cur.phase],
-            "from_date": [cur.from_date],
-            "to_date": [cur.to_date],
-            "page_size": [string(int(state.page_size))],
-            "page": [string(cur.page)],
-            "page_number": [string(cur.page)],
-          }.format_query()
-        ).with(
+  (
+    // Collect each time window in two phases: Suricata alerts, then, when
+    // enabled, Stamus declarations. The cursor retains the phase, page, and
+    // window so retries resume without replaying or skipping successful pages.
+    // A cursor left in the declarations phase after declaration collection
+    // is disabled has already collected that window's alerts, so start the
+    // next window.
+    (state.?cursor.phase.orValue("alert") == "stamus" && !state.collect_declarations) ?
+      {"phase": "alert", "from_date": state.cursor.to_date}
+    :
+      state.?cursor.orValue({})
+  ).as(c,
+    c.?from_date.orValue(
+      string(int(now - duration(state.collection_delay) - duration(state.initial_interval)) * 1000)
+    ).as(fromDate,
+      {
+        "phase": c.?phase.orValue("alert"),
+        "page": int(c.?page.orValue(1)),
+        "from_date": fromDate,
+        "to_date": c.?to_date.orValue(
+          string(max(int(fromDate), int(now - duration(state.collection_delay)) * 1000))
+        ),
+      }
+    )
+  ).as(cur,
+    state.with(
+      request(
+        "GET",
+        state.url.trim_right("/") + "/rest/rules/es/events_tail/?" + {
+          "qfilter": ["event_type:" + cur.phase],
+          "from_date": [cur.from_date],
+          "to_date": [cur.to_date],
+          "page_size": [string(int(state.page_size))],
+          "page": [string(cur.page)],
+          "page_number": [string(cur.page)],
+        }.format_query()
+      ).with(
+        {
+          "Header": {
+            "Authorization": ["Token " + state.api_token],
+            "Content-Type": ["application/json"],
+          },
+        }
+      ).do_request().as(resp,
+        is_error(resp) ?
           {
-            "Header": {
-              "Authorization": ["Token " + state.api_token],
-              "Content-Type": ["application/json"],
-            },
-          }
-        ).do_request().as(resp,
-          is_error(resp) ?
-            {
-              "code": "transport_error",
-              "id": "transport_error",
-              "message": "GET /rest/rules/es/events_tail/: transport-level failure (timeout, connection reset, DNS failure, TLS handshake failure, etc.) before an HTTP response was received: " + try(resp, "error").error,
-            }.as(err,
-              // On a cold start (no persisted cursor yet) checkpoint the window
-              // with a list-valued error event: without it every cold-start
-              // retry would recompute the lookback window from the current
-              // time, sliding its start forward and skipping the beginning of
-              // the original window for as long as the failure lasts.
-              // Otherwise return a single-object error event, which the input
-              // logs and uses to mark the input degraded; the input itself
-              // reverts to the cursor state prior to the eval, preserving the
-              // original retry window.
-              state.?cursor.hasValue() ?
+            "code": "transport_error",
+            "id": "transport_error",
+            "message": "GET /rest/rules/es/events_tail/: transport-level failure (timeout, connection reset, DNS failure, TLS handshake failure, etc.) before an HTTP response was received: " + try(resp, "error").error,
+          }.as(err,
+            // On a cold start (no persisted cursor yet) checkpoint the window
+            // with a list-valued error event: without it every cold-start
+            // retry would recompute the lookback window from the current
+            // time, sliding its start forward and skipping the beginning of
+            // the original window for as long as the failure lasts.
+            // Otherwise return a single-object error event, which the input
+            // logs and uses to mark the input degraded; the input itself
+            // reverts to the cursor state prior to the eval, preserving the
+            // original retry window.
+            state.?cursor.hasValue() ?
+              {
+                "events": {"error": err},
+                "want_more": false,
+              }
+            :
+              {
+                "events": [{"error": err}],
+                "cursor": cur,
+                "want_more": false,
+              }
+          )
+        : (resp.StatusCode == 200) ?
+          // Preserve large numeric identifiers exactly until the ingest
+          // pipeline converts them to keyword fields.
+          resp.Body.decode_json_string_numbers().as(body,
+            body.?results.orValue([]).map(e, {"message": e.encode_json()}).as(mapped,
+              (
+                // Primary signal: DRF-style `next` field, non-null means more pages.
+                // Fallback (if the real envelope omits `next` entirely): a full page
+                // suggests more data may follow; a short/empty page means stop.
+                size(mapped) != 0 && (
+                  body.?next.hasValue() ?
+                    (body.next != null)
+                  :
+                    size(mapped) >= int(state.page_size)
+                )
+              ) ?
+                // More pages remain for the current phase in this window.
                 {
-                  "events": {"error": err},
-                  "want_more": false,
+                  "events": (size(mapped) > 0) ? dyn(mapped) : dyn([{"retry": true}]),
+                  "cursor": cur.with({"page": cur.page + 1}),
+                  "want_more": true,
+                }
+              : (cur.phase == "alert" && state.collect_declarations) ?
+                // alert phase exhausted for this window -- move to stamus phase
+                // immediately (same window), page reset to 1.
+                {
+                  "events": (size(mapped) > 0) ? dyn(mapped) : dyn([{"retry": true}]),
+                  "cursor": {"phase": "stamus", "from_date": cur.from_date, "to_date": cur.to_date, "page": 1},
+                  "want_more": true,
                 }
               :
+                // All enabled phases done for this window. Advance the window
+                // (next from_date is this window's to_date) and wait for the
+                // next poll interval before starting the next window.
                 {
-                  "events": [{"error": err}],
-                  "cursor": cur,
-                  "want_more": false,
-                }
-            )
-          : (resp.StatusCode == 200) ?
-            // Preserve large numeric identifiers exactly until the ingest
-            // pipeline converts them to keyword fields.
-            resp.Body.decode_json_string_numbers().as(body,
-              body.?results.orValue([]).map(e, {"message": e.encode_json()}).as(mapped,
-                (
-                  // Primary signal: DRF-style `next` field, non-null means more pages.
-                  // Fallback (if the real envelope omits `next` entirely): a full page
-                  // suggests more data may follow; a short/empty page means stop.
-                  size(mapped) != 0 && (
-                    body.?next.hasValue() ?
-                      (body.next != null)
-                    :
-                      size(mapped) >= int(state.page_size)
-                  )
-                ) ?
-                  // More pages remain for the current phase in this window.
-                  {
-                    "events": (size(mapped) > 0) ? dyn(mapped) : dyn([{"retry": true}]),
-                    "cursor": cur.with({"page": cur.page + 1}),
-                    "want_more": true,
-                  }
-                : (cur.phase == "alert") ?
-                  // alert phase exhausted for this window -- move to stamus phase
-                  // immediately (same window), page reset to 1.
-                  {
-                    "events": (size(mapped) > 0) ? dyn(mapped) : dyn([{"retry": true}]),
-                    "cursor": {"phase": "stamus", "from_date": cur.from_date, "to_date": cur.to_date, "page": 1},
-                    "want_more": true,
-                  }
-                :
-                  // stamus phase exhausted -- both phases done for this window. Advance
-                  // the window (next from_date is this window's to_date) and wait for
-                  // the next poll interval before starting the next window.
-                  {
-                    "events": (size(mapped) > 0) ? dyn(mapped) : dyn([{"retry": true}]),
-                    "cursor": {"phase": "alert", "from_date": cur.to_date},
-                    "want_more": false,
-                  }
-              )
-            )
-          :
-            {
-              "code": string(resp.StatusCode),
-              "id": resp.Status,
-              "message": "GET /rest/rules/es/events_tail/: " + (
-                (size(resp.Body) != 0) ?
-                  string(resp.Body)
-                :
-                  resp.Status + " (" + string(resp.StatusCode) + ")"
-              ),
-            }.as(err,
-              (
-                // Skip an unavailable licensed declaration phase. Failures
-                // that do not advance the cursor are handled as in the
-                // transport-error branch: a cold start checkpoints the window
-                // with a list-valued error event, and everything else returns
-                // a single-object error event for the input to log and mark
-                // degraded while it reverts to the prior cursor state.
-                [400, 401, 403, 404, 422].exists(c, c == int(resp.StatusCode)) &&
-                cur.phase == "stamus"
-              ) ?
-                {
-                  "events": [{"error": err}],
+                  "events": (size(mapped) > 0) ? dyn(mapped) : dyn([{"retry": true}]),
                   "cursor": {"phase": "alert", "from_date": cur.to_date},
                   "want_more": false,
                 }
-              : state.?cursor.hasValue() ?
-                {
-                  "events": {"error": err},
-                  "want_more": false,
-                }
-              :
-                {
-                  "events": [{"error": err}],
-                  "cursor": cur,
-                  "want_more": false,
-                }
             )
-        )
+          )
+        :
+          {
+            "code": string(resp.StatusCode),
+            "id": resp.Status,
+            "message": "GET /rest/rules/es/events_tail/: " + (
+              (size(resp.Body) != 0) ?
+                string(resp.Body)
+              :
+                resp.Status + " (" + string(resp.StatusCode) + ")"
+            ),
+          }.as(err,
+            (
+              // Skip an unavailable licensed declaration phase. Failures
+              // that do not advance the cursor are handled as in the
+              // transport-error branch: a cold start checkpoints the window
+              // with a list-valued error event, and everything else returns
+              // a single-object error event for the input to log and mark
+              // degraded while it reverts to the prior cursor state.
+              [400, 401, 403, 404, 422].exists(c, c == int(resp.StatusCode)) && cur.phase == "stamus"
+            ) ?
+              {
+                "events": [{"error": err}],
+                "cursor": {"phase": "alert", "from_date": cur.to_date},
+                "want_more": false,
+              }
+            : state.?cursor.hasValue() ?
+              {
+                "events": {"error": err},
+                "want_more": false,
+              }
+            :
+              {
+                "events": [{"error": err}],
+                "cursor": cur,
+                "want_more": false,
+              }
+          )
       )
     )
   )

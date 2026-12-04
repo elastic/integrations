@@ -12,6 +12,10 @@ a plain round-robin response list cannot:
      to_date.
   3. Each new window starts exactly at the prior window's to_date.
 
+With EXPECT_DECLARATIONS=false the mock serves the same scenario to an input
+whose declaration collection is disabled: any stamus-phase request is an
+invariant violation, and each window completes with its alert phase.
+
 The failure scenario serves 503 for the first six requests, which matches the
 HTTP client's five retries plus the initial attempt, so the final 503 reaches
 the CEL program. The seventh request is the input's next evaluation and must
@@ -28,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 SUSTAINED_FAILURE_REQUESTS = 6
+EXPECT_DECLARATIONS = os.environ.get("EXPECT_DECLARATIONS", "true") == "true"
 
 ALERT_RECOVERY = {
     "event_type": "alert",
@@ -139,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             assert STATE.alert_requests == SUSTAINED_FAILURE_REQUESTS + 1, (
                 f"unexpected alert request {STATE.alert_requests} in stage {stage}"
             )
-            STATE.stage = "first_stamus"
+            self.complete_alert_phase(to_date, "first_stamus", "second_alert")
             return 200, envelope(ALERT_RECOVERY)
         if stage == "second_alert":
             assert from_date == STATE.completed_to, (
@@ -148,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
             )
             STATE.window_from = from_date
             STATE.window_to = to_date
-            STATE.stage = "second_stamus"
+            self.complete_alert_phase(to_date, "second_stamus", "steady_alert")
             return 200, envelope(ALERT_PROGRESSION)
         if stage == "steady_alert":
             assert from_date == STATE.completed_to, (
@@ -157,11 +162,21 @@ class Handler(BaseHTTPRequestHandler):
             )
             STATE.window_from = from_date
             STATE.window_to = to_date
-            STATE.stage = "steady_stamus"
+            self.complete_alert_phase(to_date, "steady_stamus", "steady_alert")
             return 200, envelope()
         raise AssertionError(f"unexpected alert request in stage {stage}")
 
+    def complete_alert_phase(self, to_date, stamus_stage, next_window_stage):
+        if EXPECT_DECLARATIONS:
+            STATE.stage = stamus_stage
+            return
+        STATE.completed_to = to_date
+        STATE.window_from = None
+        STATE.window_to = None
+        STATE.stage = next_window_stage
+
     def handle_stamus(self, from_date, to_date):
+        assert EXPECT_DECLARATIONS, "stamus phase requested with declarations disabled"
         stage = STATE.stage
         if stage == "first_stamus":
             assert from_date == STATE.window_from and to_date == STATE.window_to, (

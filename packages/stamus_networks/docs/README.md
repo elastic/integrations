@@ -16,7 +16,8 @@ from the Clear NDR Central Server (CNCS) REST API.
 This integration is tested against a full Stamus Clear NDR server and the CNCS 42.2.0 REST API.
 It relies on a static, per-user API token for authentication (no OAuth2 flow is available).
 Retrieving Declaration of Compromise/Policy Violation records requires a Stamus Tier 3 license.
-The `alerts` data stream otherwise works with the lower Tier 2 license.
+The `alerts` data stream otherwise works with the lower Tier 2 license when **Collect Stamus
+declarations** is disabled.
 
 ### How it works
 
@@ -83,7 +84,8 @@ Add the **Stamus Networks** integration in Fleet and configure:
 * **API Token** — the token generated above.
 
 The `alerts` data stream uses these two settings. It also exposes its own **Interval** (polling
-frequency, default 5m) and **Initial lookback** (default 24h).
+frequency, default 5m), **Initial lookback** (default 24h), and **Collect Stamus declarations**
+(default enabled). Disable **Collect Stamus declarations** on servers without a Tier 3 license.
 
 ### Validation
 
@@ -96,14 +98,15 @@ network, then check **Discover** in Kibana for documents in the
 - No data is being collected: Verify the Central Server URL and API token are correct, and that the host running Elastic Agent can reach the CNCS REST API over HTTPS.
 - 401 Unauthorized errors: The API token might have been regenerated or revoked in the CNCS UI. Regenerate the token in CNCS and update the integration configuration. The Stamus API has no automated token-rotation mechanism.
 - Alert and stamus documents are retrieved from `/rest/rules/es/events_tail/`. This integration is tested against a full Stamus Clear NDR server, where that endpoint returns full alert documents and `event_type: stamus` correlation records. Pagination is a DRF `{count, next, previous, results}` envelope. A full Clear NDR server honors `page`. Community Clear NDR honors `page_number`. The collector sends both parameters set to the same value, and continues while `next` is non-null.
-- Declaration of Compromise / Policy Violation records (`event_type: stamus`) require a Stamus Clear NDR **Tier 3** license and are returned on a full Clear NDR server. If stamus events are missing, confirm the license tier. A non-retryable error on the `stamus` phase advances to the next window; only a persistent error on the `alert` phase retries.
+- Declaration of Compromise / Policy Violation records (`event_type: stamus`) require a Stamus Clear NDR **Tier 3** license and are returned on a full Clear NDR server. If stamus events are missing, confirm the license tier. A non-retryable error on the `stamus` phase is indexed as an error document and collection advances to the next window; only a persistent error on the `alert` phase retries. On servers without a Tier 3 license, disable **Collect Stamus declarations** to skip the `stamus` phase and avoid an error document for every collection window.
 - Beaconing detection fields (`stamus_networks.alerts.beaconing_report.*`, `stamus_networks.alerts.beaconing_statistics.*`) are mapped but have not been observed in any sample data used to build this integration. Treat them as unverified end-to-end even though the fields are vendor-documented.
 
 ## Performance and scaling
 
 The `alerts` data stream polls `events_tail` for both alert and Stamus declaration phases. Each
-completed collection window requires at least two requests, plus one request for every additional
-page returned by either phase. The default interval is 5m and the default initial lookback is 24h.
+completed collection window requires at least two requests, or one when **Collect Stamus
+declarations** is disabled, plus one request for every additional page returned by either phase.
+The default interval is 5m and the default initial lookback is 24h.
 `collection_delay` (default 1m) keeps the cursor behind now so alerts that become searchable
 slightly after their own timestamp are not skipped.
 
