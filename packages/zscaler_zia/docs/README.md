@@ -71,6 +71,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
           - Change SIEM Type to other.
           - Add an API URL.
           - Default ports:
+              - **AI Protect**: 9567
               - **Audit**: 9562
               - **DNS**: 9556
               - **Email DLP**: 9564
@@ -89,6 +90,17 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 **Note**: Make sure to use the latest version of given response formats for NSS and Cloud NSS Feeds.
 
 ## Configuration
+
+### AI Protect Log
+
+- Default port (HTTP Endpoint): _9567_
+
+Zscaler AI Protect agent-hook events record what an AI coding agent does on an endpoint: session start and end, user prompts, tool calls, permission requests, and the policy verdict for each. Events are JSON objects, one per event, and are sent to the HTTP Endpoint input of the Elastic Agent that is running this integration.
+
+Sample Response:
+```
+{"severity":"info","data":{"agent_id":null,"provider_base_url":null,"verdict_agent_message":null,"model_name":null,"identity.email":null,"model":null,"identity.account_id":null,"plan":null,"identity.org_id":null,"provider.project_id":null,"provider.tenant_id":null,"provider.account_id":null,"provider.url":"https://bedrock-runtime.us-west-2.amazonaws.com","tool_input":null,"verdict_rule_id":null,"command_trace_error":null,"command_trace_files":null,"command_trace_match":null,"artifact_attribution":null,"provider.resource":null,"verdict_reason":null,"client":null,"last_assistant_message":null,"channel_sender":null,"verdict_policy_id":null,"provider.principal":null,"command_trace":null,"provider":"bedrock","provider.cloud":"aws","provider.region":"us-west-2","prompt_protection_failed_closed":false,"hostname":"HOST-0015","machine_serial":"SERIAL0015","agent_nickname":"","hook_category":"session","device_id":"dev_bbc6530a2c6a8835c4abd5c6","raw":{"transcript_path":"/Users/user15/.claude/projects/-Users-user15-mobile-app/79cb9e86-830c-71c2-cdcc-69292f45e678.jsonl"},"user_id":"100015","verdict":"allow","access_method":"desktop","permission_mode":"","process_lineage_truncated":false,"peer_identity_attestation":"verified","email":"user15@example.com","tool_name":"","os_username":"user15","session_id":"79cb9e86-830c-71c2-cdcc-69292f45e678","cwd":"/Users/user15/mobile-app","prompt":"","process_lineage":[{"start_time":1796296151,"depth":0,"exe":"zscaler-ai-protect","exe_path":"/usr/local/bin/zscaler-ai-protect","pid":8168,"argv":["/usr/local/bin/zscaler-ai-protect","--source","claude"],"ppid":31267},{"start_time":1796296061,"depth":1,"exe":"claude","exe_path":"/Users/user15/.local/bin/claude","pid":31267,"argv":["/Users/user15/.local/bin/claude","--model","us.anthropic.claude-sonnet-4-5-20250929-v1:0"],"ppid":21883},{"start_time":1796295851,"depth":2,"exe":"zsh","exe_path":"/bin/zsh","pid":21883,"argv":["-zsh"],"ppid":11292},{"start_time":1796295851,"depth":3,"exe":"login","exe_path":"/usr/bin/login","pid":11292,"argv":["login","-pf","user15"],"ppid":7942},{"start_time":1796295850,"depth":4,"exe":"Terminal","exe_path":"/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal","pid":7942,"argv":["/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"],"ppid":1},{"start_time":1796291151,"depth":5,"exe":"launchd","exe_path":"/sbin/launchd","pid":1,"argv":["/sbin/launchd"],"ppid":0}],"host_surface":{"app":"claude","bundled":"claude","embedded":true,"tool_exe_path":"/bin/zsh"},"prompt_protection":[],"prompt_protection_decision":"","prompt_protection_status":"","prompt_protection_evaluation_id":"","prompt_protection_enforced":false,"prompt_protection_timings":{"backend_roundtrip_ms":0,"config_load_ms":0,"device_binding_ms":0,"backend_total_ms":0,"provider_wait_ms":0,"response_parse_ms":0,"backend_headers_ms":0,"endpoint_queue_ms":0,"response_body_ms":0,"endpoint_total_ms":0}},"envelope_id":"01ENV50211670EAE679F02E8D2","pattern_catalog_version":"a4965262465809e0","delivery_class":"realtime","event_epoch_ms":1796296151660,"source":"claude","schema_version":"1","event_type":"SessionStart","ingested_at":"2026-12-03T11:09:17.452722724+00:00","category":"hook","tenant":"example-tenant","timestamp":"2026-12-03T12:09:11.660651+01:00"}
+```
 
 ### Alerts
 
@@ -366,6 +378,396 @@ Caveats:
 - To ensure that URLs are processed correctly, logs which have a `network.protocol` value that is not `http` or `https` will be implicitly converted to `https` for the purposes of URL parsing. The original value of `network.protocol` will be preserved.
 
 ## Logs reference
+
+### ai_protect
+
+This is the `ai_protect` dataset.
+
+#### Example
+
+An example event for `ai_protect` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-03T11:15:27.258Z",
+    "agent": {
+        "ephemeral_id": "230c3638-a479-48fb-a08f-ddff47e62973",
+        "id": "a2e383c2-c4ff-4556-9cdb-4645ce7f0fb9",
+        "name": "elastic-agent-28681",
+        "type": "filebeat",
+        "version": "9.5.5"
+    },
+    "cloud": {
+        "provider": "aws",
+        "region": "us-west-2",
+        "service": {
+            "name": "bedrock"
+        }
+    },
+    "data_stream": {
+        "dataset": "zscaler_zia.ai_protect",
+        "namespace": "95412",
+        "type": "logs"
+    },
+    "device": {
+        "id": "dev_bbc6530a2c6a8835c4abd5c6",
+        "serial_number": "SERIAL0015"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "a2e383c2-c4ff-4556-9cdb-4645ce7f0fb9",
+        "snapshot": false,
+        "version": "9.5.5"
+    },
+    "event": {
+        "action": "SessionStart",
+        "agent_id_status": "verified",
+        "category": [
+            "session"
+        ],
+        "created": "2026-12-03T11:15:33.050Z",
+        "dataset": "zscaler_zia.ai_protect",
+        "id": "01ENV50211670EAE679F02E8D2",
+        "ingested": "2026-12-04T17:10:23Z",
+        "kind": "event",
+        "module": "zscaler_zia",
+        "provider": "claude",
+        "severity": 21,
+        "timezone": "+01:00",
+        "type": [
+            "start"
+        ]
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "aws.bedrock"
+        },
+        "request": {
+            "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+        }
+    },
+    "host": {
+        "hostname": "HOST-0015",
+        "id": "dev_bbc6530a2c6a8835c4abd5c6",
+        "name": "host-0015",
+        "os": {
+            "type": "macos"
+        }
+    },
+    "input": {
+        "type": "http_endpoint"
+    },
+    "log": {
+        "level": "info"
+    },
+    "message": "claude SessionStart verdict=allow (user15@HOST-0015)",
+    "observer": {
+        "product": "AI Protect",
+        "vendor": "Zscaler"
+    },
+    "organization": {
+        "name": "example-tenant"
+    },
+    "process": {
+        "args": [
+            "/usr/local/bin/zscaler-ai-protect",
+            "--source",
+            "claude"
+        ],
+        "args_count": 3,
+        "command_line": "/usr/local/bin/zscaler-ai-protect --source claude",
+        "executable": "/usr/local/bin/zscaler-ai-protect",
+        "name": "zscaler-ai-protect",
+        "parent": {
+            "args": [
+                "/Users/user15/.local/bin/claude",
+                "--model",
+                "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+            ],
+            "args_count": 3,
+            "command_line": "/Users/user15/.local/bin/claude --model us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+            "executable": "/Users/user15/.local/bin/claude",
+            "name": "claude",
+            "pid": 31267,
+            "start": "2026-12-03T11:13:57.000Z"
+        },
+        "pid": 8168,
+        "start": "2026-12-03T11:15:27.000Z",
+        "working_directory": "/Users/user15/mobile-app"
+    },
+    "related": {
+        "hosts": [
+            "host-0015",
+            "bedrock-runtime.us-west-2.amazonaws.com"
+        ],
+        "user": [
+            "user15",
+            "user15@example.com",
+            "100015"
+        ]
+    },
+    "tags": [
+        "forwarded",
+        "zscaler_zia-ai_protect"
+    ],
+    "url": {
+        "domain": "bedrock-runtime.us-west-2.amazonaws.com",
+        "full": "https://bedrock-runtime.us-west-2.amazonaws.com",
+        "original": "https://bedrock-runtime.us-west-2.amazonaws.com",
+        "registered_domain": "amazonaws.com",
+        "scheme": "https",
+        "subdomain": "bedrock-runtime.us-west-2",
+        "top_level_domain": "com"
+    },
+    "user": {
+        "domain": "example.com",
+        "email": "user15@example.com",
+        "id": "100015",
+        "name": "user15"
+    },
+    "zscaler_zia": {
+        "ai_protect": {
+            "category": "hook",
+            "data": {
+                "access_method": "desktop",
+                "hook_category": "session",
+                "host_surface": {
+                    "app": "claude",
+                    "bundled": "claude",
+                    "embedded": true,
+                    "tool_exe_path": "/bin/zsh"
+                },
+                "peer_identity_attestation": "verified",
+                "process_lineage": {
+                    "argv": [
+                        "/usr/local/bin/zscaler-ai-protect",
+                        "--source",
+                        "claude",
+                        "/Users/user15/.local/bin/claude",
+                        "--model",
+                        "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+                        "-zsh",
+                        "login",
+                        "-pf",
+                        "user15",
+                        "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal",
+                        "/sbin/launchd"
+                    ],
+                    "depth": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                    ],
+                    "exe": [
+                        "zscaler-ai-protect",
+                        "claude",
+                        "zsh",
+                        "login",
+                        "Terminal",
+                        "launchd"
+                    ],
+                    "exe_path": [
+                        "/usr/local/bin/zscaler-ai-protect",
+                        "/Users/user15/.local/bin/claude",
+                        "/bin/zsh",
+                        "/usr/bin/login",
+                        "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal",
+                        "/sbin/launchd"
+                    ],
+                    "pid": [
+                        8168,
+                        31267,
+                        21883,
+                        11292,
+                        7942,
+                        1
+                    ],
+                    "ppid": [
+                        31267,
+                        21883,
+                        11292,
+                        7942,
+                        1,
+                        0
+                    ],
+                    "start_time": [
+                        "1796296527",
+                        "1796296437",
+                        "1796296227",
+                        "1796296227",
+                        "1796296226",
+                        "1796291527"
+                    ]
+                },
+                "process_lineage_truncated": false,
+                "prompt_protection_enforced": false,
+                "prompt_protection_failed_closed": false,
+                "prompt_protection_timings": {
+                    "backend_headers_ms": 0,
+                    "backend_roundtrip_ms": 0,
+                    "backend_total_ms": 0,
+                    "config_load_ms": 0,
+                    "device_binding_ms": 0,
+                    "endpoint_queue_ms": 0,
+                    "endpoint_total_ms": 0,
+                    "provider_wait_ms": 0,
+                    "response_body_ms": 0,
+                    "response_parse_ms": 0
+                },
+                "provider": {
+                    "name": "bedrock"
+                },
+                "raw": {
+                    "transcript_path": "/Users/user15/.claude/projects/-Users-user15-mobile-app/79cb9e86-830c-71c2-cdcc-69292f45e678.jsonl"
+                },
+                "session_id": "79cb9e86-830c-71c2-cdcc-69292f45e678",
+                "verdict": "allow"
+            },
+            "delivery_class": "realtime",
+            "pattern_catalog_version": "a4965262465809e0",
+            "schema_version": "1",
+            "severity": "info"
+        }
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| device.serial_number | Serial number of the device. | keyword |
+| event.dataset | Event dataset. | constant_keyword |
+| event.module | Event module. | constant_keyword |
+| gen_ai.operation.name | Name of the operation being performed, for example `execute_tool`. | keyword |
+| gen_ai.provider.name | Generative AI provider, for example `aws.bedrock`. | keyword |
+| gen_ai.request.model | Name of the GenAI model the request is made to. | keyword |
+| gen_ai.tool.call.arguments | Arguments passed to the tool call. | flattened |
+| gen_ai.tool.call.id | Identifier of the tool call. | keyword |
+| gen_ai.tool.call.result | Result returned by the tool call. | flattened |
+| gen_ai.tool.name | Name of the tool used by the agent. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |
+| zscaler_zia.ai_protect.category | Record category set by the sensor, for example `hook`. | keyword |
+| zscaler_zia.ai_protect.data.access_method | How the agent is used, for example `cli` or `desktop`. | keyword |
+| zscaler_zia.ai_protect.data.agent_id |  | keyword |
+| zscaler_zia.ai_protect.data.agent_nickname |  | keyword |
+| zscaler_zia.ai_protect.data.command_trace | Sensor's parse of the shell command: tool chain and file operations. | flattened |
+| zscaler_zia.ai_protect.data.command_trace_error |  | keyword |
+| zscaler_zia.ai_protect.data.cwd |  | keyword |
+| zscaler_zia.ai_protect.data.device_id |  | keyword |
+| zscaler_zia.ai_protect.data.email |  | keyword |
+| zscaler_zia.ai_protect.data.hook_category | Group the hook belongs to: session, prompt, tool or permission. | keyword |
+| zscaler_zia.ai_protect.data.host_surface.app |  | keyword |
+| zscaler_zia.ai_protect.data.host_surface.bundled |  | keyword |
+| zscaler_zia.ai_protect.data.host_surface.embedded |  | boolean |
+| zscaler_zia.ai_protect.data.host_surface.tool_exe_path |  | keyword |
+| zscaler_zia.ai_protect.data.hostname |  | keyword |
+| zscaler_zia.ai_protect.data.identity.account_id |  | keyword |
+| zscaler_zia.ai_protect.data.identity.email |  | keyword |
+| zscaler_zia.ai_protect.data.identity.name |  | keyword |
+| zscaler_zia.ai_protect.data.identity.org_id |  | keyword |
+| zscaler_zia.ai_protect.data.last_assistant_message |  | match_only_text |
+| zscaler_zia.ai_protect.data.machine_serial |  | keyword |
+| zscaler_zia.ai_protect.data.model |  | keyword |
+| zscaler_zia.ai_protect.data.model_name |  | keyword |
+| zscaler_zia.ai_protect.data.os_username |  | keyword |
+| zscaler_zia.ai_protect.data.peer_identity_attestation | Result of verifying the calling agent process. | keyword |
+| zscaler_zia.ai_protect.data.permission_mode | Agent permission mode, for example `acceptEdits`. | keyword |
+| zscaler_zia.ai_protect.data.plan |  | keyword |
+| zscaler_zia.ai_protect.data.process_lineage.argv |  | keyword |
+| zscaler_zia.ai_protect.data.process_lineage.depth |  | long |
+| zscaler_zia.ai_protect.data.process_lineage.exe |  | keyword |
+| zscaler_zia.ai_protect.data.process_lineage.exe_path |  | keyword |
+| zscaler_zia.ai_protect.data.process_lineage.pid |  | long |
+| zscaler_zia.ai_protect.data.process_lineage.ppid |  | long |
+| zscaler_zia.ai_protect.data.process_lineage.start_time |  | date |
+| zscaler_zia.ai_protect.data.process_lineage_truncated |  | boolean |
+| zscaler_zia.ai_protect.data.prompt | Text of the user prompt. | match_only_text |
+| zscaler_zia.ai_protect.data.prompt_protection.categories |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.confidence |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.connection_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection.decision |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.error_code |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.error_detail |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.error_stage |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.latency_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection.policy_fail_mode |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.policy_reason |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.policy_verdict |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.provider_id |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.provider_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection.provider_type |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.reason |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.source_check_id |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.source_policy_id |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.source_policy_name |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection.status_code |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_decision |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection_enforced |  | boolean |
+| zscaler_zia.ai_protect.data.prompt_protection_evaluation_id |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection_failed_closed |  | boolean |
+| zscaler_zia.ai_protect.data.prompt_protection_status |  | keyword |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.backend_headers_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.backend_roundtrip_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.backend_total_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.config_load_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.device_binding_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.endpoint_queue_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.endpoint_total_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.provider_wait_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.response_body_ms |  | long |
+| zscaler_zia.ai_protect.data.prompt_protection_timings.response_parse_ms |  | long |
+| zscaler_zia.ai_protect.data.provider.account_id |  | keyword |
+| zscaler_zia.ai_protect.data.provider.cloud |  | keyword |
+| zscaler_zia.ai_protect.data.provider.name |  | keyword |
+| zscaler_zia.ai_protect.data.provider.principal |  | keyword |
+| zscaler_zia.ai_protect.data.provider.project_id |  | keyword |
+| zscaler_zia.ai_protect.data.provider.region |  | keyword |
+| zscaler_zia.ai_protect.data.provider.resource |  | keyword |
+| zscaler_zia.ai_protect.data.provider.tenant_id |  | keyword |
+| zscaler_zia.ai_protect.data.provider.url |  | keyword |
+| zscaler_zia.ai_protect.data.provider_base_url |  | keyword |
+| zscaler_zia.ai_protect.data.raw | Hook-specific payload as sent by the agent. | flattened |
+| zscaler_zia.ai_protect.data.session_id | Agent session ID. | keyword |
+| zscaler_zia.ai_protect.data.tool_command | Shell command the agent asked to run. Copied from the tool input by the ingest pipeline. | wildcard |
+| zscaler_zia.ai_protect.data.tool_input | Arguments of the tool call. | flattened |
+| zscaler_zia.ai_protect.data.tool_name |  | keyword |
+| zscaler_zia.ai_protect.data.user_id |  | keyword |
+| zscaler_zia.ai_protect.data.verdict | Policy verdict for the event, for example `allow` or `block`. | keyword |
+| zscaler_zia.ai_protect.data.verdict_agent_message |  | match_only_text |
+| zscaler_zia.ai_protect.data.verdict_policy_id |  | keyword |
+| zscaler_zia.ai_protect.data.verdict_reason |  | keyword |
+| zscaler_zia.ai_protect.data.verdict_rule_id |  | keyword |
+| zscaler_zia.ai_protect.delivery_class | How the event was delivered, for example `realtime`. | keyword |
+| zscaler_zia.ai_protect.envelope_id | Unique ID of the event envelope. | keyword |
+| zscaler_zia.ai_protect.event_epoch_ms |  | date |
+| zscaler_zia.ai_protect.event_type | Agent hook that produced the event, for example `PreToolUse`. | keyword |
+| zscaler_zia.ai_protect.ingested_at |  | date |
+| zscaler_zia.ai_protect.iocs.contacted |  | boolean |
+| zscaler_zia.ai_protect.iocs.field |  | keyword |
+| zscaler_zia.ai_protect.iocs.kind |  | keyword |
+| zscaler_zia.ai_protect.iocs.registrable |  | keyword |
+| zscaler_zia.ai_protect.iocs.scope |  | keyword |
+| zscaler_zia.ai_protect.iocs.url |  | keyword |
+| zscaler_zia.ai_protect.iocs.value |  | keyword |
+| zscaler_zia.ai_protect.pattern_catalog_version | Version of the detection pattern catalog on the sensor. | keyword |
+| zscaler_zia.ai_protect.schema_version | Version of the event schema. | keyword |
+| zscaler_zia.ai_protect.severity | Severity assigned by the sensor. | keyword |
+| zscaler_zia.ai_protect.source | AI agent the hook is attached to, for example `claude`. | keyword |
+| zscaler_zia.ai_protect.tenant | Zscaler tenant name. | keyword |
+| zscaler_zia.ai_protect.timestamp |  | date |
+
 
 ### alerts
 
