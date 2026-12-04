@@ -4,20 +4,21 @@ Unlike the declarative elastic/stream config used by the default system test,
 this mock keeps state across requests and asserts cursor-window invariants that
 a plain round-robin response list cannot:
 
-  1. The alert and stamus phases of a window share the same from_date.
-  2. Each new window starts exactly at the prior window's to_date.
-  3. After a failed evaluation, the retry evaluation starts at the identical
-     from_date of the failed window (the input reverts to the cursor state
-     prior to the eval) instead of recomputing a fresh lookback window.
+  1. A failed evaluation is retried with the byte-identical window: the CEL
+     program checkpoints its cursor with list-valued error events, so even a
+     cold-start failure (no persisted cursor yet) resumes the original lookback
+     window instead of recomputing it from the current time.
+  2. The stamus phase of a window reuses the alert phase's from_date and
+     to_date.
+  3. Each new window starts exactly at the prior window's to_date.
 
-The sustained failure serves 503 for every request that repeats the failed
-window's exact from_date/to_date pair, which covers the whole failing
-evaluation regardless of how many HTTP-level retries the client performs. The
-retry evaluation is recognised by its recomputed to_date (the eval interval
-guarantees it drifts by more than the tolerance below) and is answered with the
-recovery event. Any invariant violation is answered with a persistent 409,
-whose error events are indexed on every subsequent poll, so the data stream's
-document count never stabilises and the test's hit_count assertion fails.
+The failure scenario serves 503 for the first six requests, which matches the
+HTTP client's five retries plus the initial attempt, so the final 503 reaches
+the CEL program. The seventh request is the input's next evaluation and must
+repeat the identical window to be answered with the recovery event. Any
+invariant violation is answered with a persistent 409, whose error events are
+indexed on every subsequent poll, so the data stream's document count never
+stabilises and the test's hit_count assertion fails.
 """
 
 import json
@@ -26,46 +27,32 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-TO_DATE_DRIFT_TOLERANCE_MS = 1000
+SUSTAINED_FAILURE_REQUESTS = 6
 
-ALERT_WINDOW_ONE = {
+ALERT_RECOVERY = {
     "event_type": "alert",
     "timestamp": "2024-01-15T17:00:00.000000+0000",
     "src_ip": "198.51.100.30",
     "dest_ip": "203.0.113.30",
     "flow_id": 2019054435055807,
     "alert": {
-        "signature": "SN Cursor Baseline Alert",
+        "signature": "SN Cursor Recovery Alert",
         "severity": 2,
         "signature_id": 1000006,
         "category": "Unknown Traffic",
     },
 }
 
-ALERT_RECOVERY = {
+ALERT_PROGRESSION = {
     "event_type": "alert",
     "timestamp": "2024-01-15T18:00:00.000000+0000",
     "src_ip": "198.51.100.31",
     "dest_ip": "203.0.113.31",
     "flow_id": 2019054435055808,
     "alert": {
-        "signature": "SN Cursor Recovery Alert",
-        "severity": 2,
-        "signature_id": 1000007,
-        "category": "Unknown Traffic",
-    },
-}
-
-ALERT_PROGRESSION = {
-    "event_type": "alert",
-    "timestamp": "2024-01-15T19:00:00.000000+0000",
-    "src_ip": "198.51.100.32",
-    "dest_ip": "203.0.113.32",
-    "flow_id": 2019054435055809,
-    "alert": {
         "signature": "SN Cursor Progression Alert",
         "severity": 2,
-        "signature_id": 1000008,
+        "signature_id": 1000007,
         "category": "Unknown Traffic",
     },
 }
@@ -75,15 +62,11 @@ class CursorState:
     def __init__(self):
         self.lock = threading.Lock()
         self.failed = None
-        self.reset()
-
-    def reset(self):
         self.stage = "first_alert"
         self.window_from = None
+        self.window_to = None
         self.completed_to = None
-        self.failed_from = None
-        self.failed_to = None
-        self.fail_count = 0
+        self.alert_requests = 0
 
 
 STATE = CursorState()
@@ -143,28 +126,29 @@ class Handler(BaseHTTPRequestHandler):
     def handle_alert(self, from_date, to_date):
         stage = STATE.stage
         if stage == "first_alert":
-            STATE.window_from = from_date
+            STATE.alert_requests += 1
+            if STATE.window_from is None:
+                STATE.window_from = from_date
+                STATE.window_to = to_date
+            assert from_date == STATE.window_from and to_date == STATE.window_to, (
+                f"failed cold-start window changed across retries: "
+                f"{STATE.window_from}/{STATE.window_to} -> {from_date}/{to_date}"
+            )
+            if STATE.alert_requests <= SUSTAINED_FAILURE_REQUESTS:
+                return 503, {"detail": "Service temporarily unavailable."}
+            assert STATE.alert_requests == SUSTAINED_FAILURE_REQUESTS + 1, (
+                f"unexpected alert request {STATE.alert_requests} in stage {stage}"
+            )
             STATE.stage = "first_stamus"
-            return 200, envelope(ALERT_WINDOW_ONE)
+            return 200, envelope(ALERT_RECOVERY)
         if stage == "second_alert":
             assert from_date == STATE.completed_to, (
                 f"window 2 did not start at the prior to_date: "
                 f"{STATE.completed_to} -> {from_date}"
             )
-            STATE.failed_from = from_date
-            STATE.failed_to = to_date
-            STATE.fail_count = 0
-            STATE.stage = "failing"
-            return 503, {"detail": "Service temporarily unavailable."}
-        if stage == "failing":
-            return self.handle_failing_alert(from_date, to_date)
-        if stage == "third_alert":
-            assert from_date == STATE.completed_to, (
-                f"window 3 did not start at the prior to_date: "
-                f"{STATE.completed_to} -> {from_date}"
-            )
             STATE.window_from = from_date
-            STATE.stage = "third_stamus"
+            STATE.window_to = to_date
+            STATE.stage = "second_stamus"
             return 200, envelope(ALERT_PROGRESSION)
         if stage == "steady_alert":
             assert from_date == STATE.completed_to, (
@@ -172,65 +156,41 @@ class Handler(BaseHTTPRequestHandler):
                 f"{STATE.completed_to} -> {from_date}"
             )
             STATE.window_from = from_date
+            STATE.window_to = to_date
             STATE.stage = "steady_stamus"
             return 200, envelope()
         raise AssertionError(f"unexpected alert request in stage {stage}")
 
-    def handle_failing_alert(self, from_date, to_date):
-        assert from_date == STATE.failed_from, (
-            f"failed window from_date changed (cursor was not retained): "
-            f"{STATE.failed_from} -> {from_date}"
-        )
-        if abs(int(to_date) - int(STATE.failed_to)) <= TO_DATE_DRIFT_TOLERANCE_MS:
-            # Same evaluation: the HTTP client is re-sending the identical
-            # request after an internal retry.
-            STATE.fail_count += 1
-            assert STATE.fail_count < 100, "sustained failure did not terminate"
-            return 503, {"detail": "Service temporarily unavailable."}
-
-        # New evaluation: the to_date was recomputed from the current time while
-        # the from_date was retained from the persisted cursor. Serve the
-        # recovery event for this window.
-        STATE.window_from = from_date
-        STATE.stage = "retry_stamus"
-        return 200, envelope(ALERT_RECOVERY)
-
     def handle_stamus(self, from_date, to_date):
         stage = STATE.stage
         if stage == "first_stamus":
-            assert from_date == STATE.window_from, (
-                f"stamus phase did not reuse the alert window: "
-                f"{STATE.window_from} -> {from_date}"
+            assert from_date == STATE.window_from and to_date == STATE.window_to, (
+                f"stamus phase did not reuse the recovery window: "
+                f"{STATE.window_from}/{STATE.window_to} -> {from_date}/{to_date}"
             )
             STATE.completed_to = to_date
             STATE.window_from = None
+            STATE.window_to = None
             STATE.stage = "second_alert"
             return 200, envelope()
-        if stage == "retry_stamus":
-            assert from_date == STATE.window_from, (
-                f"stamus phase did not reuse the recovery window: "
-                f"{STATE.window_from} -> {from_date}"
-            )
-            STATE.completed_to = to_date
-            STATE.window_from = None
-            STATE.stage = "third_alert"
-            return 200, envelope()
-        if stage == "third_stamus":
-            assert from_date == STATE.window_from, (
+        if stage == "second_stamus":
+            assert from_date == STATE.window_from and to_date == STATE.window_to, (
                 f"stamus phase did not reuse the progression window: "
-                f"{STATE.window_from} -> {from_date}"
+                f"{STATE.window_from}/{STATE.window_to} -> {from_date}/{to_date}"
             )
             STATE.completed_to = to_date
             STATE.window_from = None
+            STATE.window_to = None
             STATE.stage = "steady_alert"
             return 200, envelope()
         if stage == "steady_stamus":
-            assert from_date == STATE.window_from, (
+            assert from_date == STATE.window_from and to_date == STATE.window_to, (
                 f"stamus phase did not reuse the steady window: "
-                f"{STATE.window_from} -> {from_date}"
+                f"{STATE.window_from}/{STATE.window_to} -> {from_date}/{to_date}"
             )
             STATE.completed_to = to_date
             STATE.window_from = None
+            STATE.window_to = None
             STATE.stage = "steady_alert"
             return 200, envelope()
         raise AssertionError(f"unexpected stamus request in stage {stage}")
