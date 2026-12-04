@@ -1,0 +1,307 @@
+---
+description: Parse Jamf Pro MDM command events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.4.0'
+
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: >-
+        Renames the original `message` field to `event.original` to store a
+        copy of the original message. The `event.original` field is not
+        touched if the document already has one; it may happen when Logstash
+        sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+
+  - date:
+      field: json.dateSent
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+        - yyyy-MM-dd'T'HH:mm:ss.SSSX
+        - yyyy-MM-dd'T'HH:mm:ssX
+      tag: parse_date_sent
+      if: ctx.json?.dateSent != null
+  - set:
+      field: event.start
+      copy_from: '@timestamp'
+      tag: set_event_start
+      if: ctx.json?.dateSent != null
+  - date:
+      field: json.dateCompleted
+      target_field: event.end
+      formats:
+        - ISO8601
+        - yyyy-MM-dd'T'HH:mm:ss.SSSX
+        - yyyy-MM-dd'T'HH:mm:ssX
+      tag: parse_event_end
+      if: ctx.json?.dateCompleted != null && !ctx.json.dateCompleted.startsWith('1970-01-01T00:00:00')
+
+  - lowercase:
+      field: json.commandType
+      ignore_missing: true
+      tag: lowercase_command_type
+  - rename:
+      field: json.uuid
+      target_field: event.id
+      ignore_missing: true
+      tag: rename_uuid_to_event_id
+  - rename:
+      field: json.commandType
+      target_field: event.action
+      ignore_missing: true
+      tag: rename_command_type_to_event_action
+  - rename:
+      field: json.commandState
+      target_field: jamf_pro.mdm_command.command_state
+      ignore_missing: true
+      tag: rename_command_state
+  - rename:
+      field: json.client.managementId
+      target_field: jamf_pro.mdm_command.client.management_id
+      ignore_missing: true
+      tag: rename_management_id
+  - rename:
+      field: json.client.clientType
+      target_field: jamf_pro.mdm_command.client.type
+      ignore_missing: true
+      tag: rename_client_type
+  - rename:
+      field: json.profileId
+      target_field: jamf_pro.mdm_command.profile_id
+      ignore_missing: true
+      tag: rename_profile_id
+  - rename:
+      field: json.commandError.errorCode
+      target_field: jamf_pro.mdm_command.error.code
+      ignore_missing: true
+      tag: rename_error_code
+  - rename:
+      field: json.commandError.errorDomain
+      target_field: jamf_pro.mdm_command.error.domain
+      ignore_missing: true
+      tag: rename_error_domain
+  - rename:
+      field: json.commandError.errorLocalizedDescription
+      target_field: jamf_pro.mdm_command.error.localized_description
+      ignore_missing: true
+      tag: rename_error_localized_description
+  - rename:
+      field: json.commandError.errorEnglishDescription
+      target_field: jamf_pro.mdm_command.error.english_description
+      ignore_missing: true
+      tag: rename_error_english_description
+  - rename:
+      field: json.lookup.issuer.resolution
+      target_field: jamf_pro.mdm_command.issuer.resolution
+      ignore_missing: true
+      tag: rename_issuer_resolution
+  - rename:
+      field: json.lookup.issuer.event
+      target_field: jamf_pro.mdm_command.issuer.audit_event
+      ignore_missing: true
+      tag: rename_issuer_audit_event
+
+  - set:
+      field: jamf_pro.mdm_command.computer.id
+      copy_from: json.lookup.computer.id
+      ignore_empty_value: true
+      tag: set_computer_id
+      if: ctx.json?.lookup?.computer?.id != null && ctx.json.lookup.computer.id != ''
+  - set:
+      field: host.id
+      copy_from: json.lookup.computer.udid
+      ignore_empty_value: true
+      tag: set_host_id
+      if: ctx.json?.lookup?.computer?.udid != null && ctx.json.lookup.computer.udid != ''
+  - set:
+      field: host.name
+      copy_from: json.lookup.computer.name
+      ignore_empty_value: true
+      tag: set_host_name
+      if: ctx.json?.lookup?.computer?.name != null && ctx.json.lookup.computer.name != ''
+  - set:
+      field: _temp.mac
+      copy_from: json.lookup.computer.macAddress
+      ignore_empty_value: true
+      tag: copy_mac_for_normalize
+      if: ctx.json?.lookup?.computer?.macAddress != null && ctx.json.lookup.computer.macAddress != ''
+  - gsub:
+      field: _temp.mac
+      pattern: '[:.]'
+      replacement: '-'
+      ignore_missing: true
+      tag: normalize_mac_separators
+  - uppercase:
+      field: _temp.mac
+      ignore_missing: true
+      tag: uppercase_mac
+  - append:
+      field: host.mac
+      value: '{{{_temp.mac}}}'
+      allow_duplicates: false
+      tag: append_host_mac
+      if: ctx._temp?.mac != null && ctx._temp.mac != ''
+  - set:
+      field: device.serial_number
+      copy_from: json.lookup.computer.serialNumber
+      ignore_empty_value: true
+      tag: set_device_serial_number
+      if: ctx.json?.lookup?.computer?.serialNumber != null && ctx.json.lookup.computer.serialNumber != ''
+  - set:
+      field: device.manufacturer
+      copy_from: json.lookup.computer.make
+      ignore_empty_value: true
+      tag: set_device_manufacturer
+      if: ctx.json?.lookup?.computer?.make != null && ctx.json.lookup.computer.make != ''
+  - set:
+      field: device.model.name
+      copy_from: json.lookup.computer.model
+      ignore_empty_value: true
+      tag: set_device_model_name
+      if: ctx.json?.lookup?.computer?.model != null && ctx.json.lookup.computer.model != ''
+
+  - set:
+      field: user.name
+      copy_from: json.lookup.issuer.displayName
+      ignore_empty_value: true
+      tag: set_user_name_from_display_name
+      if: ctx.jamf_pro?.mdm_command?.issuer?.resolution == 'matched' && ctx.json?.lookup?.issuer?.displayName != null && ctx.json.lookup.issuer.displayName != ''
+  - set:
+      field: user.name
+      copy_from: json.lookup.issuer.username
+      ignore_empty_value: true
+      override: false
+      tag: set_user_name_from_username
+      if: ctx.jamf_pro?.mdm_command?.issuer?.resolution == 'matched' && ctx.json?.lookup?.issuer?.username != null && ctx.json.lookup.issuer.username != ''
+  - set:
+      field: user.id
+      copy_from: json.lookup.issuer.username
+      ignore_empty_value: true
+      tag: set_user_id_from_client_uuid
+      if: 'ctx.jamf_pro?.mdm_command?.issuer?.resolution == "matched" && ctx.json?.lookup?.issuer?.username != null && ctx.json.lookup.issuer.username =~ /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/'
+  - set:
+      field: user.email
+      copy_from: json.lookup.issuer.username
+      ignore_empty_value: true
+      tag: set_user_email
+      if: 'ctx.jamf_pro?.mdm_command?.issuer?.resolution == "matched" && ctx.json?.lookup?.issuer?.username != null && ctx.json.lookup.issuer.username =~ /^[^@\s]+@[^@\s]+\.[^@\s]+$/'
+
+  - append:
+      field: related.user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      tag: append_related_user
+      if: ctx.user?.name != null
+  - append:
+      field: related.hosts
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      tag: append_related_hosts
+      if: ctx.host?.name != null
+
+  - set:
+      field: event.kind
+      value: event
+      tag: set_event_kind
+  - set:
+      field: event.category
+      value:
+        - host
+        - configuration
+      tag: set_event_category
+  - set:
+      field: event.type
+      value:
+        - change
+      tag: set_event_type
+  - set:
+      field: event.outcome
+      value: success
+      tag: set_outcome_success
+      if: ctx.jamf_pro?.mdm_command?.command_state == 'ACKNOWLEDGED'
+  - set:
+      field: event.outcome
+      value: failure
+      tag: set_outcome_failure
+      if: ctx.jamf_pro?.mdm_command?.command_state == 'ERROR' || ctx.jamf_pro?.mdm_command?.command_state == 'COMMAND_FORMAT_ERROR'
+  - set:
+      field: event.outcome
+      value: unknown
+      tag: set_outcome_unknown
+      if: ctx.jamf_pro?.mdm_command?.command_state == 'PENDING' || ctx.jamf_pro?.mdm_command?.command_state == 'NOT_NOW'
+
+  - set:
+      field: observer.vendor
+      value: Jamf
+      tag: set_observer_vendor
+  - set:
+      field: observer.product
+      value: Jamf Pro
+      tag: set_observer_product
+
+  - remove:
+      field:
+        - json
+        - _temp
+      ignore_missing: true
+      tag: remove_temp_fields
+
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      tag: append_preserve_on_collector_error
+      if: ctx.error?.message != null
+
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

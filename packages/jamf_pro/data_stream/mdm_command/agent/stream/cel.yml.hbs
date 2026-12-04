@@ -1,0 +1,402 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{api_host}}
+resource.headers:
+  Accept:
+    - application/json
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: "{{api_host}}/api/v1/oauth/token"
+  endpoint_params:
+    grant_type: "client_credentials"
+{{#if scopes}}
+  scopes:
+    - "{{scopes}}"
+{{/if}}
+state:
+  initial_interval: "{{initial_interval}}"
+  command_types: "{{command_types}}"
+  client_types: "{{client_types}}"
+  resolve_issuer: {{resolve_issuer}}
+  page_size: {{page_size}}
+redact:
+  fields: ~
+program: |-
+  (
+    has(state.?cursor.since) ?
+      string(state.cursor.since)
+    :
+      (now - duration(state.initial_interval)).format("2006-01-02T15:04:05.000Z")
+  ).as(since_str,
+    (
+      has(state.?cursor.page) ?
+        string(state.cursor.until)
+      :
+        (now - duration("1m")).format("2006-01-02T15:04:05.000Z")
+    ).as(until_str,
+      {
+        "since": since_str,
+        "since_ts": since_str.parse_time("2006-01-02T15:04:05.000Z"),
+        "until": until_str,
+        "until_ts": until_str.parse_time("2006-01-02T15:04:05.000Z"),
+        "page": has(state.?cursor.page) ? int(state.cursor.page) : 0,
+        "page_size": int(state.page_size),
+        "client_types": string(state.client_types).split(",").map(part, part.trim_space()).filter(part, part != ""),
+        "rsql": state.command_types.split(",").map(part, part.trim_space()).filter(part, part != "").as(type_list,
+          (size(type_list) == 0) ?
+            ("(dateSent=gt=" + since_str + ",dateCompleted=gt=" + since_str + ")")
+          :
+            "command=in=(" + type_list.join(",") + ");(dateSent=gt=" + since_str + ",dateCompleted=gt=" + since_str + ")"
+        ),
+        "epoch": "1970-01-01T00:00:00Z".parse_time(time_layout.RFC3339),
+        // Shared outcome record. Lookup failures override resolution; the published
+        // {event, username, uuid_user} shape is built once after Audits.
+        "template": {
+          "resolution": "skip",
+          "has_computer": false,
+          "computer": {
+            "id": "",
+            "udid": "",
+            "name": "",
+            "managementId": "",
+            "serialNumber": "",
+            "macAddress": "",
+            "make": "",
+            "model": "",
+          },
+          "username": "",
+          "audit_event": "",
+          "uuid_user": false,
+        },
+      }
+    )
+  ).as(win,
+    state.with(
+      request(
+        "GET",
+        state.url.trim_right("/") + "/api/v2/mdm/commands?" + {
+          "page": [string(win.page)],
+          "page-size": [string(win.page_size)],
+          "sort": ["dateSent:asc,uuid:asc"],
+          "filter": [win.rsql],
+        }.format_query()
+      ).with(
+        {
+          "Header": {"Accept": ["application/json"]},
+        }
+      ).do_request().as(resp,
+        (
+          (resp.StatusCode != 200) ?
+            {
+              "failed": true,
+              "raw": [],
+              "totalCount": null,
+              "want_more": false,
+            }
+          :
+            try(resp.Body.decode_json()).as(body,
+              is_error(body) ?
+                {
+                  "failed": true,
+                  "raw": [],
+                  "totalCount": null,
+                  "want_more": false,
+                }
+              :
+                [body.?results.orValue([])].map(raw,
+                  {
+                    "failed": false,
+                    "raw": raw,
+                    "totalCount": body.?totalCount.orValue(null),
+                    "want_more": size(raw) > 0 && size(raw) >= win.page_size && !(body.?totalCount.orValue(null) != null &&
+                    (win.page + 1) * win.page_size >= int(body.totalCount)),
+                  }
+                )[0]
+            )
+        ).as(page,
+          page.failed ?
+            {
+              "events": [
+                {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /api/v2/mdm/commands: " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+                  },
+                },
+              ],
+              "want_more": false,
+              "cursor": {
+                "since": win.since,
+                "until": win.until,
+                "page": win.page,
+              },
+              "url": state.url,
+            }
+          :
+            page.raw.filter(cmd,
+              (size(win.client_types) == 0 || win.client_types.exists(part, part == string(cmd.?client.clientType.orValue("")))) &&
+              [try(string(cmd.?dateSent.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(sent,
+                // Open window (since, until]. A real completion (not the 1970
+                // epoch) qualifies on its own, so a later completion is kept.
+                !is_error(sent) && sent > win.since_ts && sent <= win.until_ts ||
+                cmd.?dateCompleted.orValue(null) != null && !string(cmd.dateCompleted).has_prefix("1970-01-01T00:00:00") &&
+                [try(string(cmd.dateCompleted).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(done,
+                  !is_error(done) && done > win.since_ts && done <= win.until_ts
+                )[0]
+              )[0]
+            ).map(cmd,
+              (
+                state.resolve_issuer && string(cmd.?client.clientType.orValue("")) == "COMPUTER" &&
+                (string(cmd.?commandType.orValue("")) == "ERASE_DEVICE" || string(cmd.?commandType.orValue("")) == "DEVICE_LOCK")
+              ) ?
+                ([string(cmd.?client.managementId.orValue(""))].map(mgmt,
+                  (mgmt == "") ?
+                    win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
+                  :
+                    request(
+                      "GET",
+                      state.url.trim_right("/") + "/api/v4/computers-inventory?" + {
+                        "filter": ["general.managementId==" + mgmt],
+                        "section": ["GENERAL", "HARDWARE"],
+                        "page-size": ["1"],
+                      }.format_query()
+                    ).with(
+                      {
+                        "Header": {"Accept": ["application/json"]},
+                      }
+                    ).do_request().as(inv,
+                      [try((inv.StatusCode == 200) ? inv.Body.decode_json() : {"results": []})].map(inv_body,
+                        [
+                          (
+                            inv.StatusCode != 200 || is_error(inv_body) || size(inv_body.?results.orValue([])) == 0 ||
+                            string(inv_body.results[0].?general.managementId.orValue("")) != mgmt
+                          ) ?
+                            ""
+                          :
+                            [try(string(int(inv_body.results[0].id)))].map(id_try,
+                              is_error(id_try) ? string(inv_body.results[0].?id.orValue("")) : id_try
+                            )[0],
+                        ].map(comp_id,
+                          (comp_id == "") ?
+                            win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
+                          :
+                            win.template.with(
+                              {
+                                "cmd": cmd,
+                                "resolution": "pending_audit",
+                                "has_computer": true,
+                                "computer": {
+                                  "id": comp_id,
+                                  "udid": string(inv_body.results[0].?udid.orValue("")),
+                                  "name": string(inv_body.results[0].?general.name.orValue("")),
+                                  "managementId": string(inv_body.results[0].?general.managementId.orValue("")),
+                                  "serialNumber": string(inv_body.results[0].?hardware.serialNumber.orValue("")),
+                                  "macAddress": string(inv_body.results[0].?hardware.macAddress.orValue("")),
+                                  "make": string(inv_body.results[0].?hardware.make.orValue("")),
+                                  "model": string(inv_body.results[0].?hardware.model.orValue("")),
+                                },
+                              }
+                            )
+                        )[0]
+                      )[0]
+                    )
+                )[0])
+              :
+                win.template.with({"cmd": cmd})
+            ).map(row,
+              (row.resolution != "pending_audit") ?
+                row
+              :
+                request(
+                  "GET",
+                  state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Audits"
+                ).with(
+                  {
+                    "Header": {"Accept": ["application/json"]},
+                  }
+                ).do_request().as(aud,
+                  [try((aud.StatusCode == 200) ? aud.Body.decode_json() : {})].map(aud_body,
+                    (aud.StatusCode != 200 || is_error(aud_body)) ?
+                      row.with({"resolution": "lookup_failed"})
+                    :
+                      [try(int(string(row.cmd.dateSent).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]) - win.epoch) / 1000000)].map(sent_ms,
+                        is_error(sent_ms) ?
+                          row.with({"resolution": "no_match"})
+                        :
+                          aud_body.?audits.orValue(aud_body.?computer_history.audits.orValue([])).map(item,
+                            {
+                              "item": item,
+                              "delta": [try(int(string(item.?audit.date_time_epoch.orValue(""))))].map(epoch_ms,
+                                (
+                                  is_error(epoch_ms) || string(item.?audit.event.orValue("")) != (
+                                    (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
+                                      "Issued Wipe Computer Command"
+                                    :
+                                      "DeviceLockCommand"
+                                  )
+                                ) ?
+                                  -1
+                                : (epoch_ms > sent_ms) ? (epoch_ms - sent_ms) : (sent_ms - epoch_ms)
+                              )[0],
+                            }
+                          ).filter(s, s.delta >= 0 && s.delta <= 10000).as(scored,
+                            (size(scored) == 0) ?
+                              row.with({"resolution": "no_match"})
+                            :
+                              [scored.map(s, s.delta).min()].map(best,
+                                [scored.filter(s, s.delta == best)[0]].map(hit,
+                                  row.with(
+                                    {
+                                      "resolution": "matched",
+                                      "username": string(hit.item.?audit.username.orValue("")),
+                                      "audit_event": string(hit.item.?audit.event.orValue("")),
+                                      "uuid_user": string(hit.item.?audit.username.orValue("")).matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                                    }
+                                  )
+                                )[0]
+                              )[0]
+                          )
+                      )[0]
+                  )[0]
+                )
+            ).as(rows,
+              (
+                (state.?issuer_clients.orValue(null) != null) ?
+                  {"ok": true, "clients": state.issuer_clients}
+                : rows.exists(row, row.uuid_user) ?
+                  request(
+                    "GET",
+                    state.url.trim_right("/") + "/api/v1/api-integrations?" + {
+                      "page": ["0"],
+                      "page-size": ["200"],
+                    }.format_query()
+                  ).with(
+                    {
+                      "Header": {"Accept": ["application/json"]},
+                    }
+                  ).do_request().as(api,
+                    (api.StatusCode != 200) ?
+                      {"ok": false, "clients": []}
+                    :
+                      [try(api.Body.decode_json())].map(api_body,
+                        is_error(api_body) ?
+                          {"ok": false, "clients": []}
+                        :
+                          {
+                            "ok": true,
+                            "clients": api_body.?results.orValue([]).map(r,
+                              {
+                                "clientId": string(r.?clientId.orValue("")),
+                                "displayName": string(r.?displayName.orValue("")),
+                              }
+                            ),
+                          }
+                      )[0]
+                  )
+                :
+                  {"ok": false, "clients": []}
+              ).as(cat,
+                [
+                  rows.map(row,
+                    (row.resolution == "skip") ?
+                      {"event": row.cmd, "username": "", "uuid_user": false}
+                    :
+                      [
+                        (row.resolution == "matched") ?
+                          {
+                            "resolution": "matched",
+                            "username": row.username,
+                            "event": row.audit_event,
+                          }
+                        :
+                          {"resolution": row.resolution},
+                      ].map(issuer,
+                        {
+                          "event": row.cmd.with(
+                            {
+                              "lookup": row.has_computer ?
+                                {"computer": row.computer, "issuer": issuer}
+                              :
+                                {"issuer": issuer},
+                            }
+                          ),
+                          "username": row.username,
+                          "uuid_user": row.uuid_user,
+                        }
+                      )[0]
+                  ).map(row,
+                    !row.uuid_user ?
+                      row.event
+                    :
+                      [cat.clients.filter(c, c.clientId == row.username)].map(hits,
+                        (size(hits) == 0) ?
+                          row.event
+                        :
+                          row.event.with(
+                            {
+                              "lookup": row.event.lookup.with(
+                                {
+                                  "issuer": row.event.lookup.issuer.with(
+                                    {
+                                      "displayName": string(hits[0].displayName),
+                                    }
+                                  ),
+                                }
+                              ),
+                            }
+                          )
+                      )[0]
+                  ),
+                ].map(objs,
+                  {
+                    "events": (size(objs) > 0) ?
+                      dyn(objs.map(obj, {"message": obj.encode_json()}))
+                    :
+                      dyn([{"retry": true}]),
+                    "want_more": page.want_more,
+                    "cursor": page.want_more ?
+                      {
+                        "since": win.since,
+                        "until": win.until,
+                        "page": win.page + 1,
+                      }
+                    :
+                      {"since": win.until},
+                    "url": state.url,
+                  }.with(cat.ok ? {"issuer_clients": cat.clients} : {})
+                )[0]
+              )
+            )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
