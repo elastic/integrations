@@ -32,13 +32,13 @@ Select one authentication method under **Setup Access**. The template renders th
 
 | Setting | Description |
 |---|---|
-| Subscription IDs | Subscriptions to scrape. |
-| Discover subscriptions | Scrape every subscription the app can see. |
+| Subscription Scope | Choose **Specific subscriptions** (required list of subscription IDs) or **Discover all subscriptions** (scrape every subscription visible to the identity). |
 | Resource groups | Optional filter. |
 | Resource types | Optional filter, for example `Microsoft.Compute/virtualMachines`. Empty collects every resource type the Metrics API exposes. |
 | Collection interval | How often the receiver polls. |
 | Use batch API | Reads values from the metrics data-plane batch API, which has a higher rate-limit ceiling. The collector is still polling. |
-| Azure cloud | `AzureCloud`, `AzureUSGovernment`, or `AzureChinaCloud`. |
+
+Collection targets Azure Public Cloud (`AzureCloud`).
 
 ## Metrics reference
 

@@ -60,30 +60,9 @@ vars:
     type: text
     multi: true
     title: Subscription IDs
-    description: Subscriptions to collect from. Required unless discover subscriptions is enabled.
+    description: Subscriptions to collect metrics from.
     required: false
     show_user: true
-  - name: discover_subscriptions
-    type: bool
-    title: Discover subscriptions
-    description: Collect from every subscription visible to the app in the tenant.
-    default: false
-    required: true
-    show_user: true
-  - name: cloud
-    type: select
-    title: Azure cloud
-    description: Azure cloud to query.
-    default: AzureCloud
-    required: true
-    show_user: false
-    options:
-      - value: AzureCloud
-        text: AzureCloud
-      - value: AzureUSGovernment
-        text: AzureUSGovernment
-      - value: AzureChinaCloud
-        text: AzureChinaCloud
 var_groups:
   - name: credential_type
     required: true
@@ -115,6 +94,20 @@ var_groups:
         description: Use a user-assigned managed identity of the Azure compute running the collector.
         vars: [client_id]
         hide_in_deployment_modes: [agentless]
+  - name: subscription_scope
+    required: true
+    title: Subscription Scope
+    selector_title: Subscriptions
+    description: Choose whether to monitor specific subscriptions or automatically discover all subscriptions visible to the identity.
+    options:
+      - name: specific_subscriptions
+        title: Specific subscriptions
+        description: Collect metrics only from the listed Azure subscription IDs.
+        vars: [subscription_ids]
+      - name: discover_subscriptions
+        title: Discover all subscriptions
+        description: Collect metrics from every subscription visible to the identity in the tenant.
+        vars: []
 policy_templates:
   - name: azure_monitor
     type: metrics

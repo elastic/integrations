@@ -2,23 +2,23 @@ extensions:
   azure_auth:
 {{#if client_certificate_path}}
     service_principal:
-      client_id: {{client_id}}
-      tenant_id: {{tenant_id}}
-      client_certificate_path: {{client_certificate_path}}
+      client_id: {{escape_string client_id}}
+      tenant_id: {{escape_string tenant_id}}
+      client_certificate_path: {{escape_string client_certificate_path}}
 {{else if client_secret}}
     service_principal:
-      client_id: {{client_id}}
-      tenant_id: {{tenant_id}}
-      client_secret: {{client_secret}}
+      client_id: {{escape_string client_id}}
+      tenant_id: {{escape_string tenant_id}}
+      client_secret: {{escape_string client_secret}}
 {{else if federated_token_file}}
     workload_identity:
-      client_id: {{client_id}}
-      tenant_id: {{tenant_id}}
-      federated_token_file: {{federated_token_file}}
+      client_id: {{escape_string client_id}}
+      tenant_id: {{escape_string tenant_id}}
+      federated_token_file: {{escape_string federated_token_file}}
 {{else}}
 {{#if client_id}}
     managed_identity:
-      client_id: {{client_id}}
+      client_id: {{escape_string client_id}}
 {{else}}
     managed_identity: {}
 {{/if}}
@@ -28,27 +28,27 @@ receivers:
   azure_monitor:
     auth:
       authenticator: azure_auth
-{{#if discover_subscriptions}}
-    discover_subscriptions: true
-{{else}}
+{{#if subscription_ids}}
     subscription_ids:
 {{#each subscription_ids}}
-      - "{{this}}"
+      - {{escape_string this}}
 {{/each}}
+{{else}}
+    discover_subscriptions: true
 {{/if}}
     collection_interval: {{collection_interval}}
     use_batch_api: {{use_batch_api}}
-    cloud: {{cloud}}
+    cloud: AzureCloud
 {{#if resource_groups}}
     resource_groups:
 {{#each resource_groups}}
-      - "{{this}}"
+      - {{escape_string this}}
 {{/each}}
 {{/if}}
 {{#if services}}
     services:
 {{#each services}}
-      - "{{this}}"
+      - {{escape_string this}}
 {{/each}}
 {{/if}}
 
