@@ -107,7 +107,7 @@ streams:
         required: false
         show_user: true
         description: >-
-          The dataset to collect from the API. Selecting all or devices requires that the devices API has been activated in Okta. Rate limit information for the user and devices endpoints is available [here](https://developer.okta.com/docs/reference/rl-global-mgmt/). The user data set will be enriched with the users' group memberships via the API's /api/v1/users endpoints, contributing to rate limit budget cost. One request will be made for each user to obtain this enrichment data.
+          The dataset to collect from the API. Selecting all or groups collects a document per group from the org-wide group listing, which also sees groups that have no members. Selecting all or devices requires that the devices API has been activated in Okta. Rate limit information for the user and devices endpoints is available [here](https://developer.okta.com/docs/reference/rl-global-mgmt/). The user data set will be enriched with the users' group memberships via the API's /api/v1/users endpoints, contributing to rate limit budget cost. One request will be made for each user to obtain this enrichment data.
         options:
           - value: all
             text: all
@@ -115,7 +115,26 @@ streams:
             text: users
           - value: devices
             text: devices
+          - value: groups
+            text: groups
         default: users
+      - name: collect_group_app_roles
+        type: bool
+        title: Collect Group Application Roles
+        multi: false
+        required: false
+        show_user: false
+        default: false
+        description: >-
+          Collect the roles an application grants to each group. For a cloud federation application such as AWS Account Federation this is the only record of which groups can assume which cloud roles, because the cloud's own trust policy names the federation provider rather than the group. Requires the Okta Dataset to include groups, and the okta.apps.read scope when using OAuth2.
+      - name: group_app_names
+        type: text
+        title: Group Application Names
+        multi: true
+        required: false
+        show_user: false
+        description: >-
+          Okta application names to read group role assignments from. Defaults to amazon_aws.
       - name: enrich_user_roles
         type: bool
         title: Enrich User Roles
