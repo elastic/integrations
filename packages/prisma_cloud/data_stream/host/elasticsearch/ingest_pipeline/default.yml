@@ -52,6 +52,16 @@ processors:
             tag: append_error_message_a6e0e953
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - fingerprint:
+      fields:
+        - json._id
+        - json.scanTime
+      tag: fingerprint_host_to_id_2b8f9c41
+      target_field: _id
+      ignore_missing: true
+      description: >-
+        Deduplicate hosts across polling cycles using a document _id keyed on the host
+        identity (_id/hostname) and last scan time.
   - rename:
       field: json._id
       tag: rename_id_50b802ac
