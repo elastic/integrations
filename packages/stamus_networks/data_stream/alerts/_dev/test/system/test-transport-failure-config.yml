@@ -18,6 +18,9 @@ data_stream:
 # targeting the original window. The ingest pipeline terminates processing of
 # each error event and it is indexed as an error document; because the failure
 # never clears, documents accumulate one per evaluation, so only a minimum
-# count can be asserted here.
+# count can be asserted here. The error must be published as a top-level
+# error.message for the pipeline to recognise it as an error document.
 assert:
   min_count: 1
+  fields_present:
+    - error.message
