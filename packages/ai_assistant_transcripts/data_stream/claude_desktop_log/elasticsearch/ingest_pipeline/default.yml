@@ -388,6 +388,24 @@ processors:
         return false;
       }
 
+      // keyPlausible() is the check for a value whose key names a credential, such as
+      // "password": "...". The key already says that the value is a secret, so a leading
+      // $ / % or ~ does not make it a variable or a path: only a complete placeholder
+      // ($VAR and %VAR% in upper case, ${...}, <value>, {value}, {{value}}), a mask, a stop word or our own
+      // [REDACTED:...] marker is rejected.
+      boolean keyPlausible(String v, List stop) {
+        if (v == null || v.length() < 4) {
+          return false;
+        }
+        if (stop.contains(v.trim().toLowerCase()) || v.startsWith('[REDACTED')) {
+          return false;
+        }
+        if (v =~ /^(?:\$[A-Z_][A-Z0-9_]*|\$\{[^{}]*\}|<[^<>]*>|\{\{?[^{}]*\}\}?|%[A-Z_][A-Z0-9_]*%|[*xX.]+)$/) {
+          return false;
+        }
+        return true;
+      }
+
       // hit() records one finding. Values are de-duplicated, so the first (most specific)
       // type to claim a value wins. The value itself is kept only in memory, in seen, for
       // the replacement step; the finding records its type and length.
@@ -477,23 +495,6 @@ processors:
         return [sb.toString(), i];
       }
 
-      // unescape() undoes one level of JSON string escaping, for JSON that was itself
-      // written inside a JSON string (\"key\": \"value\").
-      String unescape(String s) {
-        StringBuilder sb = new StringBuilder();
-        int n = s.length();
-        int i = 0;
-        while (i < n) {
-          if (s.charAt(i) == (char) 92 && i + 1 < n) {
-            i = unescapeOne(s, i, sb);
-          } else {
-            sb.append(s.charAt(i));
-            i++;
-          }
-        }
-        return sb.toString();
-      }
-
       // jsonEscape() escapes a value the way JSON.stringify does: quote, backslash and
       // control characters. A value found decoded (in the parsed payload) is written escaped
       // in message, so both forms must be replaced.
@@ -524,6 +525,101 @@ processors:
           }
         }
         return sb.toString();
+      }
+
+      // escapedJsonString() is jsonString() for JSON that is itself written inside a JSON
+      // string (\"key\": \"value\"). It starts at i, just after the opening \", undoes the
+      // outer level of escaping one character at a time and stops at the closing \". It
+      // returns the decoded value and the index in t where the value ends, so that the
+      // caller can also take the value exactly as it is written in the line.
+      List escapedJsonString(String t, int i) {
+        StringBuilder inner = new StringBuilder();
+        StringBuilder one = new StringBuilder();
+        int n = t.length();
+        boolean innerEscape = false;
+        while (i < n) {
+          int next = i + 1;
+          char c = t.charAt(i);
+          if (c == (char) 92 && i + 1 < n) {
+            one.setLength(0);
+            next = unescapeOne(t, i, one);
+            c = one.charAt(0);
+          }
+          if (innerEscape) {
+            innerEscape = false;
+          } else if (c == (char) 92) {
+            innerEscape = true;
+          } else if (c == (char) 34) {
+            break;
+          }
+          inner.append(c);
+          i = next;
+        }
+        return [jsonString(inner.toString(), 0).get(0), i];
+      }
+
+      // valueEnd() returns the index where an unquoted value that starts at i ends: at
+      // whitespace, at one of the delimiter characters, or at the end of the text. The
+      // context patterns use a short window only to find where a value starts; the value
+      // is then read to its real end, however long it is.
+      int valueEnd(String t, int i, String delims) {
+        int n = t.length();
+        while (i < n) {
+          char c = t.charAt(i);
+          if (Character.isWhitespace(c) || delims.indexOf(t.substring(i, i + 1)) >= 0) {
+            break;
+          }
+          i++;
+        }
+        return i;
+      }
+
+      // readValue() reads the value that starts at i and returns [value, raw, quoted].
+      // A value in "double quotes" or \"escaped quotes\" is read to its closing quote,
+      // following escapes; raw is then the value as written in the line. A value in
+      // 'single quotes' is read to the next single quote. A quoted value with no closing
+      // quote runs to the end of the text, so that a line that was cut short does not keep
+      // the rest of a secret. Any other value ends as valueEnd() describes.
+      List readValue(String t, int i, String delims) {
+        int n = t.length();
+        if (i >= n) {
+          return [null, null, false];
+        }
+        char c = t.charAt(i);
+        if (c == (char) 34) {
+          List r = jsonString(t, i + 1);
+          return [r.get(0), t.substring(i + 1, (int) r.get(1)), true];
+        }
+        if (c == (char) 92 && i + 1 < n && t.charAt(i + 1) == (char) 34) {
+          List r = escapedJsonString(t, i + 2);
+          return [r.get(0), t.substring(i + 2, (int) r.get(1)), true];
+        }
+        if (c == (char) 39) {
+          int e = t.indexOf("'", i + 1);
+          if (e < 0) {
+            e = n;
+          }
+          return [t.substring(i + 1, e), null, true];
+        }
+        return [t.substring(i, valueEnd(t, i, delims)), null, false];
+      }
+
+      // contextHit() records a value returned by readValue(). A quoted value is recorded
+      // exactly, together with its written form; an unquoted one goes through hit(), which
+      // trims trailing punctuation.
+      void contextHit(List f, List seen, List stop, String type, List r, int minLen) {
+        String val = (String) r.get(0);
+        if (val == null || val.length() < minLen || !plausible(val, stop, false)) {
+          return;
+        }
+        if ((boolean) r.get(2)) {
+          hitExact(f, seen, type, val);
+          if (r.get(1) != null) {
+            variant(f, seen, type, (String) r.get(1));
+          }
+        } else {
+          hit(f, seen, type, val);
+        }
       }
 
       // findAll() records every match of a fixed-format pattern. Each pattern runs in its own
@@ -572,7 +668,7 @@ processors:
         }
         // The whole value is the secret, whatever its length.
         String s = (String) v;
-        if (!plausible(s, params.stop, false)) {
+        if (!keyPlausible(s, params.stop)) {
           return;
         }
         hitExact(f, seen, keyType(k), s);
@@ -677,10 +773,12 @@ processors:
               val = (String) r.get(0);
               raw = text.substring(vs, (int) r.get(1));
             } else {
-              // Escaped JSON: undo one level of escaping, then read the value.
-              val = (String) jsonString(unescape(text.substring(vs)), 0).get(0);
+              // Escaped JSON: read the value through one level of escaping.
+              List r = escapedJsonString(text, vs);
+              val = (String) r.get(0);
+              raw = text.substring(vs, (int) r.get(1));
             }
-            if (plausible(val, stop, false)) {
+            if (keyPlausible(val, stop)) {
               hitExact(f, seen, keyType(key), val);
               // The value as written in the line, which may use escapes such as A.
               if (raw != null) {
@@ -694,7 +792,8 @@ processors:
 
         // 3a. NAME=value or "NAME": "value", where NAME is an upper-case identifier that
         // contains one of params.env_keywords. The identifier is widened around the
-        // keyword by hand, then an anchored regex reads the value from a 120-character window.
+        // keyword by hand; an anchored regex on a short window then finds where the value
+        // starts, and readValue() reads it to its end, quoted or not.
         try {
           int tl = text.length();
           for (def kwd : params.env_keywords) {
@@ -732,13 +831,13 @@ processors:
               }
               from = e0;
 
-              int we = e0 + 120;
+              int we = e0 + 16;
               if (we > tl) {
                 we = tl;
               }
-              m = /^['"]? ?[=:] ?['"]?([^\s'",}]{4,})/.matcher(text.substring(e0, we));
-              if (m.find() && plausible(m.group(1), stop, false)) {
-                hit(f, seen, 'env_secret', m.group(1));
+              m = /^(?:\\?['"])? ?[=:] ?/.matcher(text.substring(e0, we));
+              if (m.find()) {
+                contextHit(f, seen, stop, 'env_secret', readValue(text, e0 + m.end(), '\'",}'), 4);
               }
             }
           }
@@ -758,6 +857,17 @@ processors:
           errs.add('sudo_password');
         }
         try {
+          m = /echo (?:'([^']{4,})'|"([^"]{4,})") ?\| ?sudo -S/.matcher(text);
+          while (m.find()) {
+            String quoted = m.group(1) != null ? m.group(1) : m.group(2);
+            if (plausible(quoted, stop, false)) {
+              hitExact(f, seen, 'sudo_password', quoted);
+            }
+          }
+        } catch (Exception e) {
+          errs.add('sudo_password_quoted');
+        }
+        try {
           m = /(?<![A-Za-z0-9_])user ?= ?['"]?[^\s:'"]{1,64}:([^\s'"]{4,})/.matcher(text);
           while (m.find()) {
             if (plausible(m.group(1), stop, false)) {
@@ -769,7 +879,8 @@ processors:
         }
 
         // 3c. CLI credentials: -u user:pass, -u user -p pass, --user/--username ... --password ...
-        // The flag must start a word; the regexes read a 200-character window from it.
+        // The flag must start a word. The regexes find where the password starts, in a
+        // 200-character window from the flag; the password is then read to its end.
         try {
           int tl = text.length();
           for (def kwd : params.cli_flags) {
@@ -792,13 +903,25 @@ processors:
                 we = tl;
               }
               String w = text.substring(p, we);
-              m = /^(?:-u|--user|--username)[ =]['"]?[^\s:'"]{1,64}:([^\s'"@]{3,})/.matcher(w);
-              if (m.find() && plausible(m.group(1), stop, false)) {
-                hit(f, seen, 'basic_auth_cli', m.group(1));
+              m = /^(?:-u|--user|--username)[ =](['"]?)[^\s:'"]{1,64}:/.matcher(w);
+              if (m.find()) {
+                int vs = p + m.end();
+                int ve = -1;
+                if (!m.group(1).isEmpty()) {
+                  // -u "name:pass word": the password runs to the closing quote.
+                  ve = text.indexOf(m.group(1), vs);
+                }
+                if (ve < 0) {
+                  ve = valueEnd(text, vs, '\'"@');
+                }
+                String pw = text.substring(vs, ve);
+                if (pw.length() >= 3 && plausible(pw, stop, false)) {
+                  hit(f, seen, 'basic_auth_cli', pw);
+                }
               }
-              m = /^(?:-u|--user|--username)[ =]['"]?[^\s'"]{1,64}['"]? (?:-p ?|--password[ =])['"]?([^\s'"]{4,})/.matcher(w);
-              if (m.find() && plausible(m.group(1), stop, false)) {
-                hit(f, seen, 'cli_password', m.group(1));
+              m = /^(?:-u|--user|--username)[ =]['"]?[^\s'"]{1,64}['"]? (?:-p ?|--password[ =])/.matcher(w);
+              if (m.find()) {
+                contextHit(f, seen, stop, 'cli_password', readValue(text, p + m.end(), '\'"'), 4);
               }
             }
           }
@@ -807,8 +930,8 @@ processors:
         }
 
         // 3d. Plain language: "password is X", "api key: X", "secret key X1!". The keyword
-        // must start a word; the regex reads a 96-character window after it, and the value
-        // must pass the strong plausibility check.
+        // must start a word; the regex finds the value in a 96-character window after it,
+        // the value is read to its end, and it must pass the strong plausibility check.
         try {
           String lower = text.toLowerCase();
           int tl = text.length();
@@ -831,8 +954,12 @@ processors:
               }
               String win = text.substring(p + kl, we);
               m = /^s?(?![A-Za-z0-9_])(?: (?:is|was)(?![A-Za-z0-9])| ?[=:]| (?=\S*[0-9!@#$%^&*]))(?: also(?![A-Za-z0-9]))? ?[:=]? {0,3}['"]?([^\s'",;]{4,})/.matcher(win);
-              if (m.find() && plausible(m.group(1), stop, true)) {
-                hit(f, seen, 'password', m.group(1));
+              if (m.find()) {
+                int vs = p + kl + m.start(1);
+                String pw = text.substring(vs, valueEnd(text, vs, '\'",;'));
+                if (plausible(pw, stop, true)) {
+                  hit(f, seen, 'password', pw);
+                }
               }
             }
           }
@@ -875,8 +1002,8 @@ processors:
         }
       }
 
-      // walkScan() scans every string in a value, and every map entry whose key names a
-      // credential. Nesting is capped at 25 levels.
+      // walkScan() scans every string in a value, every map key, and every map entry whose
+      // key names a credential. Nesting is capped at 25 levels.
       void walkScan(def o, List f, List seen, List errs, def params, int depth) {
         if (o == null || depth > 25) {
           return;
@@ -887,6 +1014,9 @@ processors:
           for (def e : ((Map) o).entrySet()) {
             walkScan(e.getValue(), f, seen, errs, params, depth + 1);
             keyHit(f, seen, e.getKey(), e.getValue(), params);
+            if (e.getKey() instanceof String) {
+              scan((String) e.getKey(), f, seen, errs, params);
+            }
           }
         } else if (o instanceof List) {
           for (def v : (List) o) {
@@ -895,7 +1025,20 @@ processors:
         }
       }
 
-      // walkReplace() replaces every found value with its [REDACTED:<type>] tag, in place.
+      // replaceIn() replaces every found value in one string with its [REDACTED:<type>] tag.
+      String replaceIn(String s, List vals, List tags) {
+        for (int i = 0; i < vals.size(); i++) {
+          String v = (String) vals.get(i);
+          if (s.indexOf(v) >= 0) {
+            s = s.replace(v, (String) tags.get(i));
+          }
+        }
+        return s;
+      }
+
+      // walkReplace() replaces every found value with its [REDACTED:<type>] tag, in place,
+      // in map keys as well as in values. Two keys that become the same after redaction
+      // are kept apart with a #2, #3, ... suffix.
       // Anything nested deeper than walkScan() reads was never scanned, so it is replaced
       // with [TRUNCATED:depth] rather than kept.
       def walkReplace(def o, List vals, List tags, int depth) {
@@ -906,19 +1049,27 @@ processors:
           return '[TRUNCATED:depth]';
         }
         if (o instanceof String) {
-          String s = (String) o;
-          for (int i = 0; i < vals.size(); i++) {
-            String v = (String) vals.get(i);
-            if (s.indexOf(v) >= 0) {
-              s = s.replace(v, (String) tags.get(i));
-            }
-          }
-          return s;
+          return replaceIn((String) o, vals, tags);
         }
         if (o instanceof Map) {
           Map mp = (Map) o;
           for (def k : new ArrayList(mp.keySet())) {
-            mp.put(k, walkReplace(mp.get(k), vals, tags, depth + 1));
+            def v = walkReplace(mp.get(k), vals, tags, depth + 1);
+            if (!(k instanceof String)) {
+              mp.put(k, v);
+              continue;
+            }
+            String nk = replaceIn((String) k, vals, tags);
+            if (nk != k) {
+              mp.remove(k);
+              String base = nk;
+              int dup = 2;
+              while (mp.containsKey(nk)) {
+                nk = base + '#' + dup;
+                dup++;
+              }
+            }
+            mp.put(nk, v);
           }
           return mp;
         }
