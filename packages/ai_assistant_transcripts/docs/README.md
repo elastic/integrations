@@ -1,8 +1,8 @@
-# Claude Code Transcripts Integration for Elastic
+# AI Assistant Transcripts Integration for Elastic
 
 ## Overview
 
-The Claude Code Transcripts integration for Elastic collects the local log files written by [Claude Desktop](https://claude.ai/download), Anthropic's desktop app for Claude, including its Model Context Protocol (MCP) traffic. It maps each line to ECS and the `gen_ai.*` fields, and redacts secrets at ingest, before anything is stored.
+The AI Assistant Transcripts integration for Elastic collects what AI assistants write to disk on the hosts where they run. This release collects the local log files written by [Claude Desktop](https://claude.ai/download), Anthropic's desktop app for Claude, including its Model Context Protocol (MCP) traffic. It maps each line to ECS and the `gen_ai.*` fields, and redacts secrets at ingest, before anything is stored.
 
 Use it to audit which MCP servers and tools Claude Desktop calls on each host, to troubleshoot MCP server and app errors, and to find credentials that were written to the logs.
 
@@ -23,7 +23,7 @@ The ingest pipeline then:
 
 ## What data does this integration collect?
 
-The Claude Code Transcripts integration collects log messages of the following types:
+The AI Assistant Transcripts integration collects log messages of the following types:
 
 - Claude Desktop app logs (`main.log`, `chrome-native-host.log` and other app log files): sign-in, plugin and update activity, and app errors.
 - MCP logs (`mcp.log` and `mcp-server-<name>.log`): MCP server start-up and errors, and each MCP request, response and notification.
@@ -59,7 +59,7 @@ No set-up is needed in Claude Desktop: it writes these logs by default. Its log 
 
 To add the integration in Kibana:
 
-1. In Kibana, go to **Management > Integrations**, search for **Claude Code Transcripts** and select **Add Claude Code Transcripts**.
+1. In Kibana, go to **Management > Integrations**, search for **AI Assistant Transcripts** and select **Add AI Assistant Transcripts**.
 2. Under **Collect Claude Desktop logs**, check the settings:
    - **Paths**: the log files to read. The defaults cover every user's logs on Windows and macOS.
    - **Ignore older** (advanced): skip files that have not changed within this period. Default `720h`.
@@ -70,7 +70,7 @@ To add the integration in Kibana:
 ### Validation
 
 1. Open Claude Desktop on a host with the agent, and use an MCP tool, or restart the app.
-2. In Kibana, go to **Discover** and filter on `data_stream.dataset: "claude_code_transcripts.desktop_log"`.
+2. In Kibana, go to **Discover** and filter on `data_stream.dataset: "claude_desktop.log"`.
 3. Check that events arrive with `service.name: claude-desktop`, that `claude_desktop.log_file` shows the source files, and that MCP messages have an `event.action` such as `mcp-request` or `mcp-response`.
 
 ## Troubleshooting
@@ -127,7 +127,7 @@ To collect logs via Filestream, select **Collect logs via Filestream** and confi
 
 #### Desktop logs
 
-The `desktop_log` data stream provides events from the Claude Desktop log files of the following types: app log lines, and MCP requests, responses and notifications.
+The `claude_desktop_log` data stream provides events from the Claude Desktop log files of the following types: app log lines, and MCP requests, responses and notifications.
 
 - `log.logger` holds the app component (`oauth-v2`, `RemotePluginManager`, ...) or the MCP server name. `claude_desktop.log_file` is the file name without `.log`.
 - `event.action` is `log`, `mcp-request`, `mcp-server-request`, `mcp-response` or `mcp-notification`. `event.outcome` is set on responses.
@@ -168,7 +168,7 @@ The `desktop_log` data stream provides events from the Claude Desktop log files 
 
 ##### Desktop logs sample event
 
-An example event for `desktop_log` looks as following:
+An example event for `claude_desktop_log` looks as following:
 
 ```json
 {
@@ -183,7 +183,7 @@ An example event for `desktop_log` looks as following:
         }
     },
     "data_stream": {
-        "dataset": "claude_code_transcripts.desktop_log",
+        "dataset": "claude_desktop.log",
         "namespace": "default",
         "type": "logs"
     },
