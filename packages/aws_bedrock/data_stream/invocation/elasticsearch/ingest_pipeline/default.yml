@@ -81,6 +81,37 @@ processors:
 
         inv.output.outputBodyJson = chunks;
         ctx.aws_bedrock.invocation = inv;
+  - script:
+      tag: wrap_e_record_list_or_string_body_c3f8a1d6
+      description: >-
+        An S3 data-prefix body object without its invocation log record (no schemaType and no
+        operation) whose input or output is not an object, such as an OpenAI Responses body,
+        would clash with the input and output objects of an invocation record. Move the whole
+        body under input.inputBodyJson or output.outputBodyJson, where an invocation log record
+        keeps it. The _input or _output suffix of the S3 object key gives the direction.
+      if: >-
+        ctx.aws_bedrock?.invocation instanceof Map && ctx.aws_bedrock.invocation.schemaType == null &&
+        ctx.aws_bedrock.invocation.operation == null &&
+        ((ctx.aws_bedrock.invocation.input != null && !(ctx.aws_bedrock.invocation.input instanceof Map)) ||
+        (ctx.aws_bedrock.invocation.output != null && !(ctx.aws_bedrock.invocation.output instanceof Map)))
+      lang: painless
+      source: |
+        def body = ctx.aws_bedrock.invocation;
+        def key = ctx.aws?.s3?.object?.key;
+        String name = key instanceof String ? key.substring(key.lastIndexOf('/') + 1) : '';
+        boolean isOutput;
+        if (name.contains('_output.')) {
+          isOutput = true;
+        } else if (name.contains('_input.')) {
+          isOutput = false;
+        } else {
+          isOutput = body.output != null && !(body.output instanceof Map);
+        }
+        if (isOutput) {
+          ctx.aws_bedrock.invocation = ['output': ['outputBodyJson': body]];
+        } else {
+          ctx.aws_bedrock.invocation = ['input': ['inputBodyJson': body]];
+        }
   - set:
       tag: set_ecs_version_0f7334bb
       field: ecs.version
@@ -110,6 +141,62 @@ processors:
       field: aws_bedrock.invocation.identity.arn
       target_field: user.id
       ignore_missing: true
+  # Parse the caller ARN the way the aws.cloudtrail pipeline does: user.name is the IAM user
+  # name (without its path), the federated user name, or the role name of an assumed role.
+  # The session name of an assumed role is an actor label: it goes to related.user, and to
+  # user.email when it is an email address (with its local part also in related.user).
+  # Root and other principals leave user.name unset. user.id keeps the full ARN.
+  - grok:
+      tag: grok_user_name_from_identity_arn_eb0f5887
+      field: user.id
+      patterns:
+        - '^arn:[^:]+:iam::[^:]*:user/(?:[^/]+/)*%{NOT_SLASH:user.name}$'
+        - '^arn:[^:]+:sts::[^:]*:assumed-role/%{NOT_SLASH:user.name}/%{NOT_SLASH:_temp.user.session_name}$'
+        - '^arn:[^:]+:sts::[^:]*:federated-user/%{NOT_SLASH:user.name}$'
+      pattern_definitions:
+        NOT_SLASH: '[^/]+'
+      if: >-
+        ctx.user?.id instanceof String && ctx.user.id.startsWith('arn:') &&
+        (ctx.user.id.contains(':user/') || ctx.user.id.contains(':assumed-role/') || ctx.user.id.contains(':federated-user/'))
+      ignore_failure: true
+  - dissect:
+      tag: dissect_session_name_email_prefix_9b4326ff
+      field: _temp.user.session_name
+      pattern: '%{_temp.user.session_name_prefix}@%{}'
+      if: ctx._temp?.user?.session_name instanceof String && ctx._temp.user.session_name.contains('@')
+      ignore_failure: true
+  - set:
+      tag: set_user_email_from_session_name_b2030161
+      field: user.email
+      copy_from: _temp.user.session_name
+      if: ctx.user?.email == null && ctx._temp?.user?.session_name_prefix != null
+  - set:
+      tag: set_user_email_from_user_name_d4c792c9
+      field: user.email
+      copy_from: user.name
+      if: ctx.user?.email == null && ctx.user?.name instanceof String && ctx.user.name.indexOf('@') > 0
+  - append:
+      tag: append_related_user_user_name_0997b8d3
+      field: related.user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      tag: append_related_user_session_name_d5ec7bdc
+      field: related.user
+      value: '{{{_temp.user.session_name}}}'
+      allow_duplicates: false
+      if: ctx._temp?.user?.session_name != null
+  - append:
+      tag: append_related_user_session_name_prefix_2830735b
+      field: related.user
+      value: '{{{_temp.user.session_name_prefix}}}'
+      allow_duplicates: false
+      if: ctx._temp?.user?.session_name_prefix != null
+  - remove:
+      tag: remove_temp_user_9a09e4ec
+      field: _temp
+      ignore_missing: true
   - rename:
       tag: rename_aws_bedrock_invocation_accountId_to_cloud_account_id_fa2d7c2d
       field: aws_bedrock.invocation.accountId
@@ -135,41 +222,16 @@ processors:
           }
         }
 
-  ######
-  # Proposed LLM fields
-  ######
-  - set:
-      tag: set_gen_ai_system_9de07bbd
-      field: gen_ai.system
-      value: aws
-  - set:
-      tag: set_gen_ai_response_timestamp_69ae8169
-      field: gen_ai.response.timestamp
-      copy_from: '@timestamp'
-      ignore_failure: true
   # Remarshal the request and response.
-  - set:
-      tag: set_gen_ai_prompt_b562a590
-      description: Prepare destination for request JSON.
-      field: gen_ai.prompt
-      value: ""
-  - set:
-      tag: set_gen_ai_completion_be5134d8
-      description: Prepare destination for response JSON.
-      field: gen_ai.completion
-      value: ""
-  - set:
-      tag: set_gen_ai_performance_request_size_dd06a84c
-      description: Prepare destination for request size.
-      field: gen_ai.performance.request_size
-      value: 0
-  - set:
-      tag: set_gen_ai_performance_response_size_181d8126
-      description: Prepare destination for response size.
-      field: gen_ai.performance.response_size
-      value: 0
   - script:
-      description: Convert bodies back to JSON so that the string fields are valid JSON data.
+      description: >-
+        Store the request and response bodies as received in
+        aws_bedrock.invocation.input.body_text and aws_bedrock.invocation.output.body_text,
+        serialized as JSON with sorted keys (Json.dump of the key-sorted body), so that the
+        text is valid JSON. Runs before the keys are renamed. The text is not truncated: it is
+        mapped as text, which has no length limit. An S3 data-prefix body object whose body is
+        the record itself (record type E, no input.inputBodyJson or output.outputBodyJson) has
+        its text kept in _temp.root_body_text, for the genai pipeline.
       tag: remarshal_bodies_d3252fa8
       lang: painless
       source: |
@@ -196,8 +258,28 @@ processors:
           }
           return Json.dump(sortKeys(val));
         }
-        ctx.gen_ai.prompt = json(ctx.aws_bedrock?.invocation?.input?.inputBodyJson);
-        ctx.gen_ai.completion = json(ctx.aws_bedrock?.invocation?.output?.outputBodyJson);
+        if (ctx.aws_bedrock == null || !(ctx.aws_bedrock.invocation instanceof Map)) {
+          return;
+        }
+        Map inv = ctx.aws_bedrock.invocation;
+        boolean hasIn = inv.input instanceof Map && inv.input.inputBodyJson != null;
+        boolean hasOut = inv.output instanceof Map && inv.output.outputBodyJson != null;
+        if (hasIn) {
+          inv.input.body_text = json(inv.input.inputBodyJson);
+        }
+        if (hasOut) {
+          inv.output.body_text = json(inv.output.outputBodyJson);
+        }
+        // An S3 data-prefix body object without an invocation log record (record type E)
+        // whose body is the record itself: keep its text in _temp.root_body_text. The genai
+        // pipeline writes it to input.body_text or output.body_text when it is a chat body.
+        boolean isE = inv.schemaType == null && (ctx.event == null || ctx.event.action == null);
+        if (isE && !hasIn && !hasOut) {
+          if (!(ctx._temp instanceof Map)) {
+            ctx._temp = new HashMap();
+          }
+          ctx._temp.root_body_text = json(inv);
+        }
 
   # This must come after the JSON remarshal to ensure that the text there is recorded
   # verbatim, mod field ordering.
@@ -256,6 +338,12 @@ processors:
           for (def entry: src.entrySet()) {
             def key = entry.getKey();
             def value = entry.getValue();
+            // Tool definitions hold caller-defined parameter schemas. Renaming a property
+            // there (modelId to model_id) would no longer match its required list.
+            if (key == 'tools' || key == 'toolConfig') {
+              dst[key] = value;
+              continue;
+            }
             if (value instanceof Map) {
               if (keyMap.containsKey(key)) {
                 dst[keyMap[key]] = renameKeys(value, keyMap);
@@ -289,6 +377,16 @@ processors:
 
         ctx.aws_bedrock = renameKeys(ctx.aws_bedrock, params)
 
+  - set:
+      tag: set_temp_root_messages_04373897
+      description: >-
+        Keep a copy of the root messages of an S3 data-prefix request body object (record type
+        E), taken before the next two scripts rewrite aws_bedrock.invocation.messages into
+        {type, text} blocks. The genai pipeline builds gen_ai.input.messages from it and removes
+        _temp. copy_from makes a deep copy.
+      field: _temp.root_messages
+      copy_from: aws_bedrock.invocation.messages
+      if: ctx.aws_bedrock?.invocation?.messages != null
   - script:
       tag: script_promote_system_to_object_70e74401
       if: ctx.aws_bedrock?.invocation?.system instanceof String
@@ -494,27 +592,6 @@ processors:
             }
           }
         }
-  - set:
-      tag: set_gen_ai_request_model_id_c5f06b95
-      if: ctx.aws_bedrock?.invocation?.model_id != null
-      field: gen_ai.request.model.id
-      copy_from: aws_bedrock.invocation.model_id
-      ignore_failure: true
-  - script:
-      tag: get_response_id_type_and_version_ccc01a94
-      if: ctx.aws_bedrock?.invocation?.input?.input_body_json != null && ctx.gen_ai?.request?.model?.id instanceof String && ctx.gen_ai.request.model.id.contains('.')
-      lang: painless
-      source: |
-        def typ = ctx.gen_ai.request.model.id.substring(0, ctx.gen_ai.request.model.id.indexOf('.'));
-        ctx.gen_ai.request.model.type = typ;
-        ctx.gen_ai.request.model.version = ctx.aws_bedrock.invocation.input.input_body_json[typ+'_version'];
-  - convert:
-      tag: convert_aws_bedrock_invocation_input_input_token_count_to_gen_ai_usage_prompt_tokens_7c9b74cc
-      if: ctx.aws_bedrock?.invocation?.input?.input_token_count != null
-      field: aws_bedrock.invocation.input.input_token_count
-      target_field: gen_ai.usage.prompt_tokens
-      type: long
-      ignore_failure: true
   - convert:
       tag: convert_aws_bedrock_invocation_input_input_body_json_top_k_to_gen_ai_request_top_k_0cc13e79
       if: ctx.aws_bedrock?.invocation?.input?.input_body_json?.top_k != null
@@ -556,33 +633,6 @@ processors:
       field: aws_bedrock.invocation.input.input_body_json.max_tokens
       target_field: gen_ai.request.max_tokens
       type: long
-      ignore_failure: true
-  - set:
-      tag: set_gen_ai_input_messages_from_input_body_json_messages_2d9f4c7e
-      if: ctx.aws_bedrock?.invocation?.input?.input_body_json?.messages instanceof List
-      field: gen_ai.input.messages
-      copy_from: aws_bedrock.invocation.input.input_body_json.messages
-      ignore_empty_value: true
-  - script:
-      tag: set_gen_ai_output_messages_from_output_message_8e1b6a3f
-      if: '!(ctx.aws_bedrock?.invocation?.output?.output_body_json instanceof List) && ctx.aws_bedrock?.invocation?.output?.output_body_json?.output?.message != null'
-      lang: painless
-      source: |
-        ctx.gen_ai = ctx.gen_ai ?: [:];
-        ctx.gen_ai.output = ctx.gen_ai.output ?: [:];
-        ctx.gen_ai.output.messages = [ctx.aws_bedrock.invocation.output.output_body_json.output.message];
-  - convert:
-      tag: convert_aws_bedrock_invocation_output_output_token_count_to_gen_ai_usage_completion_tokens_1c488a64
-      if: ctx.aws_bedrock?.invocation?.output?.output_token_count != null
-      field: aws_bedrock.invocation.output.output_token_count
-      target_field: gen_ai.usage.completion_tokens
-      type: long
-      ignore_failure: true
-  - set:
-      tag: set_gen_ai_request_id_5bdc64dc
-      if: ctx.aws_bedrock?.invocation?.request_id != null
-      field: gen_ai.request.id
-      copy_from: aws_bedrock.invocation.request_id
       ignore_failure: true
   - set:
       tag: set_gen_ai_response_id_2ed2bea2
@@ -634,6 +684,7 @@ processors:
         }
   - script:
       tag: get_response_id_and_role_from_list_c8cd8e02
+      description: Set gen_ai.response.id from the message id of the first stream chunk that has one (Anthropic message_start).
       if: ctx.aws_bedrock?.invocation?.output?.output_body_json instanceof List
       lang: painless
       source: |
@@ -641,49 +692,24 @@ processors:
           if (e.message?.id != null) {
             ctx.gen_ai = ctx.gen_ai ?: [:];
             ctx.gen_ai.response = ctx.gen_ai.response ?: [:];
-            ctx.gen_ai.request.model.role = e.message?.role; // Surprisingly this is in the invocation.
             ctx.gen_ai.response.id = e.message?.id;
             break;
           }
         }
-  - set:
-      tag: get_response_role_from_object_85b4884b
-      if: '!(ctx.aws_bedrock?.invocation?.output?.output_body_json instanceof List) && ctx.aws_bedrock?.invocation?.output?.output_body_json?.output?.message?.role != null'
-      field: gen_ai.request.model.role
-      copy_from: aws_bedrock.invocation.output.output_body_json.output.message.role
   - set:
       tag: get_stop_reason_19fbcb43
       if: '!(ctx.aws_bedrock?.invocation?.output?.output_body_json instanceof List) && ctx.aws_bedrock?.invocation?.output?.output_body_json?.stop_reason != null'
       field: gen_ai.response.finish_reasons
       copy_from: aws_bedrock.invocation.output.output_body_json.stop_reason
   - script:
-      tag: get_response_time_62f980da
-      if: ctx.aws_bedrock?.invocation?.output?.output_body_json instanceof List
-      lang: painless
-      source: |
-        for (int i = ctx.aws_bedrock.invocation.output.output_body_json.length-1; i >= 0; i--) {
-          def e = ctx.aws_bedrock.invocation.output.output_body_json[i];
-          if (e.amazon_bedrock_invocation_metrics?.invocation_latency != null) {
-            ctx.gen_ai = ctx.gen_ai ?: [:];
-            ctx.gen_ai.performance = ctx.gen_ai.performance ?: [:];
-            ctx.gen_ai.performance.start_response_time = e.amazon_bedrock_invocation_metrics.first_byte_latency;
-            ctx.gen_ai.performance.response_time = e.amazon_bedrock_invocation_metrics.invocation_latency;
-            break;
-          }
-        }
-  - set:
-      tag: set_gen_ai_user_id_9a2852a2
-      if: ctx.user?.id != null
-      field: gen_ai.user.id
-      copy_from: user.id
-  - set:
-      tag: set_gen_ai_response_error_code_0ab0292b
-      if: ctx.aws_bedrock?.invocation?.error_code != null
-      field: gen_ai.response.error_code
-      copy_from: aws_bedrock.invocation.error_code
-      ignore_failure: true
-  - script:
       tag: get_guardrail_details_831d8861
+      description: >-
+        Collect the guardrail assessments of the response (Converse trace.guardrail
+        inputAssessment and outputAssessments, InvokeModel amazon-bedrock-trace.guardrail input
+        and outputs) into aws_bedrock.invocation.guardrail: the ids of the guardrails that
+        assessed the invocation, and the names, actions, match details, confidence and
+        violation codes of the policies. A violation in a response where the guardrail
+        intervened sets compliance.violation_detected and event.outcome failure.
       if: ctx.aws_bedrock?.invocation?.output?.output_body_json != null
       lang: painless
       source: |
@@ -714,13 +740,12 @@ processors:
           )
           .collect(Collectors.toList());
 
+        Map inv = ctx.aws_bedrock.invocation;
+        Map guardrail = inv.guardrail instanceof Map ? inv.guardrail : new HashMap();
+        Map policy = guardrail.policy instanceof Map ? guardrail.policy : new HashMap();
+        Map compliance = guardrail.compliance instanceof Map ? guardrail.compliance : new HashMap();
 
-        if (ctx.gen_ai == null) ctx.gen_ai = [:];
-        if (ctx.gen_ai.compliance == null) ctx.gen_ai.compliance = [:];
-        if (ctx.gen_ai.policy == null) ctx.gen_ai.policy = [:];
-
-
-        ctx.gen_ai.guardrail_id = allBodies.stream()
+        guardrail.id = allBodies.stream()
           .flatMap(body -> [
             body.trace?.guardrail?.inputAssessment,
             body.amazon_bedrock_trace?.guardrail?.input
@@ -731,49 +756,55 @@ processors:
           .sorted()
           .collect(Collectors.toList());
 
-        ctx.gen_ai.policy.name = nameAndDetailsOfPolicies.stream()
-          .map(policy -> policy.name)
+        policy.name = nameAndDetailsOfPolicies.stream()
+          .map(p -> p.name)
           .distinct()
           .sorted()
           .collect(Collectors.toList());
 
-        ctx.gen_ai.policy.action = nameAndDetailsOfPolicies.stream()
-          .map(policy -> policy.details.action)
+        policy.action = nameAndDetailsOfPolicies.stream()
+          .map(p -> p.details.action)
           .distinct()
           .sorted()
           .collect(Collectors.toList());
 
-        ctx.gen_ai.policy.match_detail = nameAndDetailsOfPolicies.stream()
-          .filter(policy -> policy.details.match != null || policy.name == 'contextual_grounding_policy')
-          .map(policy -> policy.details)
+        // A shallow copy, so that the match details do not share their objects with the
+        // response body.
+        policy.match_detail = nameAndDetailsOfPolicies.stream()
+          .filter(p -> p.details.match != null || p.name == 'contextual_grounding_policy')
+          .map(p -> new HashMap(p.details))
           .distinct()  // no sort because HashMap isn't Comparable
           .collect(Collectors.toList());
 
-        ctx.gen_ai.policy.confidence = nameAndDetailsOfPolicies.stream()
-          .map(policy -> policy.details.confidence)
+        policy.confidence = nameAndDetailsOfPolicies.stream()
+          .map(p -> p.details.confidence)
           .filter(Objects::nonNull)
           .distinct()
           .sorted()
           .collect(Collectors.toList());
 
-        ctx.gen_ai.compliance.violation_code = nameAndDetailsOfPolicies.stream()
-          .map(policy -> policy.details.type)
+        compliance.violation_code = nameAndDetailsOfPolicies.stream()
+          .map(p -> p.details.type)
           .filter(Objects::nonNull)
           .distinct()
           .sorted()
           .collect(Collectors.toList());
 
-        if (ctx.gen_ai.compliance.violation_code.size() > 0 && allBodies.stream().anyMatch(body ->
+        if (compliance.violation_code.size() > 0 && allBodies.stream().anyMatch(body ->
           body.amazon_bedrock_guardrail_action == 'INTERVENED' ||
           body.stop_reason == 'guardrail_intervened'
         )) {
-          ctx.gen_ai.compliance.violation_detected = true;
+          compliance.violation_detected = true;
           ctx.event.outcome = 'failure';
         }
 
+        guardrail.policy = policy;
+        guardrail.compliance = compliance;
+        inv.guardrail = guardrail;
+
   - set:
       tag: set_event_outcome_2b3450d7
-      if: ctx.gen_ai?.response?.error_code != null
+      if: ctx.aws_bedrock?.invocation?.error_code != null
       field: event.outcome
       value: failure
       override: true
@@ -783,26 +814,18 @@ processors:
       field: event.outcome
       value: success
       override: false
-
-  # Remove massive fields only after the fields have been used.
-  - script:
-      tag: script_remove_massive_input_bodies_keep_9c28ef10
-      description: Remove massive input bodies and keep request perf stats.
-      if: ctx.gen_ai?.prompt instanceof String
-      lang: painless
-      source: |
-        ctx.gen_ai.performance.request_size = ctx.gen_ai.prompt.length();
-        // Counts characters, not bytes. Keyword and flattened fields are
-        // protected from the 32766-byte term limit by ignore_above, not by this check.
-        if (ctx.gen_ai.prompt.length() > 32766) {
-          ctx.aws_bedrock.invocation.input.input_body_json_massive_hash = ctx.gen_ai.prompt.sha1();
-          ctx.aws_bedrock.invocation.input.remove("input_body_json");
-          ctx.gen_ai.remove("prompt");
-        }
+  - pipeline:
+      tag: pipeline_genai_8e5a7b73
+      description: >-
+        Map the ECS gen_ai fields and the vendor fields without an ECS equivalent from the
+        request and response bodies, whatever their size.
+      name: '{{ IngestPipeline "genai" }}'
 
   - script:
       tag: script_convert_chat_completion_response_map_c45c8ed2
-      description: Convert chat completion response in map or list format to user friendly format
+      description: >-
+        Convert chat completion response in map or list format to user friendly format. A
+        completion_text cut to 32766 characters is marked with the completion_text_truncated tag.
       lang: painless
       source: |
         try {
@@ -867,6 +890,12 @@ processors:
           // Trim completionText if it exceeds 32766 characters
           if (completionText.length() > 32766) {
             completionText.setLength(32766);
+            if (!(ctx.tags instanceof List)) {
+              ctx.tags = new ArrayList();
+            }
+            if (!ctx.tags.contains('completion_text_truncated')) {
+              ctx.tags.add('completion_text_truncated');
+            }
           }
           ctx.aws_bedrock.invocation.output.completion_text = completionText.toString();
         }
@@ -877,23 +906,15 @@ processors:
         }
 
   - script:
-      tag: script_remove_massive_output_bodies_keep_d7d75f45
-      description: Remove massive output bodies and keep response perf stats.
-      if: ctx.gen_ai?.completion instanceof String
-      lang: painless
-      source: |
-        ctx.gen_ai.performance.response_size = ctx.gen_ai.completion.length();
-        // Counts characters, not bytes. Keyword and flattened fields are
-        // protected from the 32766-byte term limit by ignore_above, not by this check.
-        if (ctx.gen_ai.completion.length() > 32766) {
-          ctx.aws_bedrock.invocation.output.output_body_json_massive_hash = ctx.gen_ai.completion.sha1();
-          ctx.aws_bedrock.invocation.output.remove("output_body_json");
-          ctx.gen_ai.remove("completion");
-        }
-
-  - script:
       tag: script_drops_null_empty_values_recursively_7e38081f
-      description: Drops null/empty values recursively
+      description: >-
+        Drops null/empty values recursively. gen_ai.tool.definitions, gen_ai.input.messages and
+        gen_ai.output.messages are left out: empty and null values in a tool's parameter schema
+        (an enum value, a default, an empty property schema) are part of the tool interface, and
+        the message fields hold the tool arguments and results as the model and the tool sent
+        them, and keep the keys the OTel message schema requires (an empty tool response, an
+        output message without parts). The genai pipeline writes no empty value of its own into
+        them.
       lang: painless
       source: |
         boolean drop(Object o) {
@@ -908,7 +929,107 @@ processors:
           }
           return false;
         }
+        def toolDefs = null;
+        Map messages = new HashMap();
+        if (ctx.gen_ai instanceof Map) {
+          if (ctx.gen_ai.tool instanceof Map && ctx.gen_ai.tool.definitions != null) {
+            toolDefs = ctx.gen_ai.tool.remove('definitions');
+          }
+          for (String f : ['input', 'output']) {
+            if (ctx.gen_ai[f] instanceof Map && ctx.gen_ai[f].messages != null) {
+              messages.put(f, ctx.gen_ai[f].remove('messages'));
+            }
+          }
+        }
         drop(ctx);
+        if (toolDefs != null || !messages.isEmpty()) {
+          if (!(ctx.gen_ai instanceof Map)) {
+            ctx.gen_ai = new HashMap();
+          }
+          if (toolDefs != null) {
+            if (!(ctx.gen_ai.tool instanceof Map)) {
+              ctx.gen_ai.tool = new HashMap();
+            }
+            ctx.gen_ai.tool.definitions = toolDefs;
+          }
+          for (def e : messages.entrySet()) {
+            if (!(ctx.gen_ai[e.getKey()] instanceof Map)) {
+              ctx.gen_ai[e.getKey()] = new HashMap();
+            }
+            ctx.gen_ai[e.getKey()].messages = e.getValue();
+          }
+        }
+  - script:
+      tag: script_cap_flattened_field_depth_5e2b9c47
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep, which a deep tool parameter schema, tool input or tool result can reach.
+        Store any object of gen_ai.input.messages and gen_ai.output.messages, and, when the
+        bodies are kept, of input.input_body_json and output.output_body_json (or of the stream
+        chunks of a list body), that sits deeper than max_depth levels as a JSON string. Values
+        within the limit are not changed.
+      lang: painless
+      params:
+        max_depth: 20
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) {
+              int c = depth(x);
+              if (c > d) {
+                d = c;
+              }
+            }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) {
+              int c = depth(x);
+              if (c > d) {
+                d = c;
+              }
+            }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) {
+              return Json.dump(v);
+            }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) {
+              out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth));
+            }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) {
+              out.add(cap(x, level, maxDepth));
+            }
+            return out;
+          }
+          return v;
+        }
+        int maxDepth = params.max_depth;
+        if (ctx.gen_ai instanceof Map) {
+          for (String f : ['input', 'output']) {
+            if (ctx.gen_ai[f] instanceof Map && depth(ctx.gen_ai[f].messages) > maxDepth) {
+              ctx.gen_ai[f].messages = cap(ctx.gen_ai[f].messages, 1, maxDepth);
+            }
+          }
+        }
+        if (ctx.tags instanceof List && ctx.tags.contains('preserve_duplicate_custom_fields') && ctx.aws_bedrock?.invocation instanceof Map) {
+          Map inv = ctx.aws_bedrock.invocation;
+          if (inv.input instanceof Map && depth(inv.input.input_body_json) > maxDepth) {
+            inv.input.input_body_json = cap(inv.input.input_body_json, 1, maxDepth);
+          }
+          if (inv.output instanceof Map && depth(inv.output.output_body_json) > maxDepth) {
+            inv.output.output_body_json = cap(inv.output.output_body_json, 1, maxDepth);
+          }
+        }
   - remove:
       field:
         - aws_bedrock.invocation.input.input_body_json
@@ -940,3 +1061,7 @@ on_failure:
       field: tags
       value: preserve_original_event
       allow_duplicates: false
+  - remove:
+      tag: remove_temp_on_failure_5770e3a4
+      field: _temp
+      ignore_missing: true
