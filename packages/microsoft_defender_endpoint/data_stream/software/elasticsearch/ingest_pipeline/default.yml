@@ -1,0 +1,387 @@
+---
+description: Pipeline for processing Microsoft Defender for Endpoint software inventory.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: 9.5.0
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+
+  # Parse the inventory row.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+  - fail:
+      tag: fail_json_not_object
+      if: '!(ctx.json instanceof Map)'
+      message: The software inventory record is not a JSON object.
+  - script:
+      tag: script_drop_empty_json_values
+      lang: painless
+      description: Drops null, empty-string and empty-array values from the inventory row, and null or empty-string items from its arrays.
+      source: |-
+        ctx.json.values().removeIf(v -> {
+          if (v instanceof List) {
+            v.removeIf(e -> e == null || (e instanceof String && e.trim().isEmpty()));
+            return v.isEmpty();
+          }
+          if (v instanceof Map) {
+            return v.isEmpty();
+          }
+          return v == null || (v instanceof String && v.trim().isEmpty());
+        });
+  # Every inventory row has a deviceId. Without it the row cannot be tied to a
+  # device, and an unexpected record shape (for example different key casing)
+  # would otherwise be indexed as an empty document without any error.
+  - fail:
+      tag: fail_missing_device_id
+      if: ctx.json.deviceId == null
+      message: The software inventory record has no deviceId.
+
+  # Document ID. Every run reads the full inventory, and the records carry no
+  # snapshot time. The ID combines the record identity with the UTC day of
+  # the collection, so a record that arrives again on the same day (a second
+  # run on that day, or a page sent again after an agent restart) is indexed
+  # once. The first run of each day indexes a new document, so the
+  # latest_software transform keeps refreshing @timestamp. An ID without the
+  # day would reject every later copy in the same backing index, and the
+  # transform would delete software that is still installed.
+  - script:
+      tag: script_set_collection_day
+      lang: painless
+      description: Sets the UTC collection day used only in the document ID.
+      if: ctx['@timestamp'] != null
+      source: |-
+        String ts = ctx['@timestamp'].toString();
+        if (ts.length() >= 10) {
+          if (ctx._tmp == null) {
+            ctx._tmp = new HashMap();
+          }
+          ctx._tmp.collection_day = ts.substring(0, 10);
+        }
+  - fingerprint:
+      tag: fingerprint_software_id_and_collection_day
+      if: ctx._tmp?.collection_day != null
+      fields:
+        - json.deviceId
+        - json.softwareVendor
+        - json.softwareName
+        - json.softwareVersion
+        - json.sourceEndpoint
+        - _tmp.collection_day
+      target_field: _id
+      ignore_missing: true
+
+  # host.* describes the device in the inventory row. The agent (when the
+  # forwarded tag is removed) or user processors may already have set host.*
+  # for the collecting host; drop it so no collector value stays on the device.
+  - remove:
+      field: host
+      tag: remove_collector_host
+      ignore_missing: true
+      description: host.* describes the inventoried device, not the collecting agent.
+  - rename:
+      field: json.deviceId
+      tag: rename_device_id_to_host_id
+      target_field: host.id
+      ignore_missing: true
+  - rename:
+      field: json.deviceName
+      tag: rename_device_name_to_host_name
+      target_field: host.name
+      ignore_missing: true
+  - set:
+      field: host.hostname
+      tag: set_host_hostname_from_host_name
+      copy_from: host.name
+      ignore_empty_value: true
+  - rename:
+      field: json.osPlatform
+      tag: rename_os_platform_to_host_os_platform
+      target_field: host.os.platform
+      ignore_missing: true
+  - script:
+      tag: script_set_host_os_type
+      lang: painless
+      description: Sets host.os.type from the Defender OS platform name.
+      if: ctx.host?.os?.platform instanceof String
+      params:
+        os_type:
+          - linux
+          - macos
+          - unix
+          - windows
+          - ios
+          - android
+      source: |-
+        String platform = ctx.host.os.platform.toLowerCase();
+        for (String os : params.os_type) {
+          if (platform.contains(os)) {
+            ctx.host.os.type = os;
+            return;
+          }
+        }
+        if (platform.contains('centos') || platform.contains('ubuntu')) {
+          ctx.host.os.type = 'linux';
+        }
+
+  # Software name and version, also copied to package.* for ECS.
+  - rename:
+      field: json.softwareName
+      tag: rename_software_name
+      target_field: microsoft_defender_endpoint.software.software_name
+      ignore_missing: true
+  - set:
+      field: package.name
+      tag: set_package_name_from_software_name
+      copy_from: microsoft_defender_endpoint.software.software_name
+      ignore_empty_value: true
+  - rename:
+      field: json.softwareVersion
+      tag: rename_software_version
+      target_field: microsoft_defender_endpoint.software.software_version
+      ignore_missing: true
+  - set:
+      field: package.version
+      tag: set_package_version_from_software_version
+      copy_from: microsoft_defender_endpoint.software.software_version
+      ignore_empty_value: true
+
+  # microsoft_defender_endpoint.software.*
+  - rename:
+      field: json.softwareVendor
+      tag: rename_software_vendor
+      target_field: microsoft_defender_endpoint.software.software_vendor
+      ignore_missing: true
+  - rename:
+      field: json.sourceEndpoint
+      tag: rename_source_endpoint
+      target_field: microsoft_defender_endpoint.software.source_endpoint
+      ignore_missing: true
+  - rename:
+      field: json.rbacGroupId
+      tag: rename_rbac_group_id
+      target_field: microsoft_defender_endpoint.software.rbac_group_id
+      ignore_missing: true
+  # The APIs return rbacGroupId as a number; the field is a keyword.
+  - convert:
+      field: microsoft_defender_endpoint.software.rbac_group_id
+      tag: convert_rbac_group_id_to_string
+      type: string
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.software.rbac_group_id
+            tag: remove_rbac_group_id_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_rbac_group_id
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: json.rbacGroupName
+      tag: rename_rbac_group_name
+      target_field: microsoft_defender_endpoint.software.rbac_group_name
+      ignore_missing: true
+  - rename:
+      field: json.numberOfWeaknesses
+      tag: rename_number_of_weaknesses
+      target_field: microsoft_defender_endpoint.software.number_of_weaknesses
+      ignore_missing: true
+  - rename:
+      field: json.diskPaths
+      tag: rename_disk_paths
+      target_field: microsoft_defender_endpoint.software.disk_paths
+      ignore_missing: true
+  - rename:
+      field: json.registryPaths
+      tag: rename_registry_paths
+      target_field: microsoft_defender_endpoint.software.registry_paths
+      ignore_missing: true
+  - rename:
+      field: json.registryPath
+      tag: rename_registry_path
+      target_field: microsoft_defender_endpoint.software.registry_path
+      ignore_missing: true
+  # softwareTags is returned by the API but not documented.
+  - rename:
+      field: json.softwareTags
+      tag: rename_software_tags
+      target_field: microsoft_defender_endpoint.software.software_tags
+      ignore_missing: true
+  - rename:
+      field: json.endOfSupportStatus
+      tag: rename_end_of_support_status
+      target_field: microsoft_defender_endpoint.software.end_of_support_status
+      ignore_missing: true
+  - rename:
+      field: json.endOfSupportDate
+      tag: rename_end_of_support_date
+      target_field: microsoft_defender_endpoint.software.end_of_support_date
+      ignore_missing: true
+  - rename:
+      field: json.softwareFirstSeenTimestamp
+      tag: rename_software_first_seen_timestamp
+      target_field: microsoft_defender_endpoint.software.software_first_seen_timestamp
+      ignore_missing: true
+  - rename:
+      field: json.softwareLastSeenTimestamp
+      tag: rename_software_last_seen_timestamp
+      target_field: microsoft_defender_endpoint.software.software_last_seen_timestamp
+      ignore_missing: true
+
+  # Dates. The two "seen" timestamps carry no zone and are read as UTC.
+  - date:
+      field: microsoft_defender_endpoint.software.software_first_seen_timestamp
+      tag: date_software_first_seen_timestamp
+      target_field: microsoft_defender_endpoint.software.software_first_seen_timestamp
+      timezone: UTC
+      formats:
+        - yyyy-MM-dd HH:mm:ss
+        - yyyy-MM-dd HH:mm:ss.SSS
+        - yyyy-MM-dd HH:mm:ss.SS
+        - yyyy-MM-dd HH:mm:ss.S
+        - ISO8601
+      if: ctx.microsoft_defender_endpoint?.software?.software_first_seen_timestamp != null
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.software.software_first_seen_timestamp
+            tag: remove_software_first_seen_timestamp_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_software_first_seen_timestamp
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: microsoft_defender_endpoint.software.software_last_seen_timestamp
+      tag: date_software_last_seen_timestamp
+      target_field: microsoft_defender_endpoint.software.software_last_seen_timestamp
+      timezone: UTC
+      formats:
+        - yyyy-MM-dd HH:mm:ss.SSS
+        - yyyy-MM-dd HH:mm:ss.SS
+        - yyyy-MM-dd HH:mm:ss.S
+        - yyyy-MM-dd HH:mm:ss
+        - ISO8601
+      if: ctx.microsoft_defender_endpoint?.software?.software_last_seen_timestamp != null
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.software.software_last_seen_timestamp
+            tag: remove_software_last_seen_timestamp_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_software_last_seen_timestamp
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: microsoft_defender_endpoint.software.end_of_support_date
+      tag: date_end_of_support_date
+      target_field: microsoft_defender_endpoint.software.end_of_support_date
+      timezone: UTC
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.microsoft_defender_endpoint?.software?.end_of_support_date != null
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.software.end_of_support_date
+            tag: remove_end_of_support_date_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_end_of_support_date
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # observer.*
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: Microsoft
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: Microsoft Defender for Endpoint
+
+  # event.*: an inventory snapshot record, one per device and software per UTC day.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: asset
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: package
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value: info
+      allow_duplicates: false
+
+  # related.*
+  - append:
+      field: related.hosts
+      tag: append_related_hosts_from_host_id
+      value: '{{{host.id}}}'
+      allow_duplicates: false
+      if: ctx.host?.id != null
+  - append:
+      field: related.hosts
+      tag: append_related_hosts_from_host_name
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: error.message
+      tag: append_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_on_failure
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event
+      value: preserve_original_event
+      allow_duplicates: false
