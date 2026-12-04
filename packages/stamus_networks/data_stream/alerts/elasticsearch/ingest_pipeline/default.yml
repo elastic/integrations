@@ -96,7 +96,10 @@ processors:
         - append:
             field: error.message
             tag: append_error_parse_json
-            value: '{{{_ingest.on_failure_message}}}'
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
 
   - script:
       tag: relocate_string_host
@@ -125,7 +128,10 @@ processors:
         - append:
             field: error.message
             tag: append_error_parse_timestamp
-            value: '{{{_ingest.on_failure_message}}}'
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
 
   ###
   # Relocate top-level nested objects from `json.*` to their final document paths. These are
@@ -800,22 +806,6 @@ processors:
   ###
   # Cleanup
   ###
-  - remove:
-      field: stamus_networks.alerts.discovery.asset_net
-      tag: remove_null_discovery_asset_net
-      ignore_missing: true
-      if: ctx.stamus_networks?.alerts?.discovery?.asset_net == null
-      description: >-
-        Stamus delivers `asset_net` as explicit JSON `null` (not absent) when not applicable;
-        strip it rather than indexing a null keyword value.
-  - remove:
-      field: stamus_networks.alerts.stamus.extra_info
-      tag: remove_null_stamus_extra_info
-      ignore_missing: true
-      if: ctx.stamus_networks?.alerts?.stamus?.extra_info == null
-      description: >-
-        `stamus_networks.alerts.stamus.extra_info` is confirmed-live to always be explicit JSON `null`; strip it rather
-        than indexing a null keyword value.
   - set:
       field: user_agent.original
       tag: set_user_agent_original_from_http
@@ -846,6 +836,56 @@ processors:
       field: json
       tag: remove_json_temp
       ignore_missing: true
+  - script:
+      lang: painless
+      tag: prune_empty_values
+      description: >-
+        Recursively removes null values, empty strings, and empty maps left
+        behind by optional vendor fields (for example, `rule.category` and
+        `stamus_networks.alerts.stamus.asset_net_info` arrive as empty strings,
+        and `stamus_networks.alerts.discovery.asset_net` and
+        `stamus_networks.alerts.stamus.extra_info` as explicit nulls). Empty
+        lists are preserved: an intentionally empty enrichment list is
+        meaningful, unlike a missing field.
+      source: |-
+        def prune(def value) {
+          if (value instanceof Map) {
+            def pruned = new HashMap();
+            for (entry in value.entrySet()) {
+              def v = prune(entry.getValue());
+              if (v != null) {
+                pruned.put(entry.getKey(), v);
+              }
+            }
+            return pruned.isEmpty() ? null : pruned;
+          }
+          if (value instanceof List) {
+            def pruned = new ArrayList();
+            for (item in value) {
+              def v = prune(item);
+              if (v != null) {
+                pruned.add(v);
+              }
+            }
+            return pruned;
+          }
+          if (value instanceof String && ((String) value).isEmpty()) {
+            return null;
+          }
+          return value;
+        }
+        def pruned = new HashMap();
+        for (entry in ctx.entrySet()) {
+          if (entry.getKey() == '_ingest') {
+            continue;
+          }
+          def v = prune(entry.getValue());
+          if (v != null) {
+            pruned.put(entry.getKey(), v);
+          }
+        }
+        ctx.clear();
+        ctx.putAll(pruned);
   - set:
       field: event.kind
       tag: set_handled_error_to_pipeline_error
