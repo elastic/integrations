@@ -1,0 +1,40 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: leef
+      name: test-filestream-custom-leef
+      streams:
+        - data_stream:
+            dataset: leef.log
+          fields:
+            _conf:
+                tz_offset: UTC
+          fields_under_root: true
+          paths:
+            - /var/log/siem/leef-*.log
+            - /var/log/leef/*.log
+          prospector.scanner.exclude_files:
+            - \.gz$
+            - \.zip$
+          tags:
+            - preserve_original_event
+            - leef-log
+      type: filestream
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-leef.log-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []

@@ -1,0 +1,19 @@
+input: tcp
+data_stream:
+  vars:
+    listen_address: 0.0.0.0
+    listen_port: 6514
+    tcp_options: |
+      max_message_size: 100KiB
+      framing: delimiter
+    ssl: |
+      certificate: /etc/pki/leef.crt
+      key: /etc/pki/leef.key
+    tz_offset: Europe/Berlin
+    preserve_original_event: true
+    tags:
+      - leef-log
+      - custom
+    processors: |
+      - add_tags:
+          tags: [test]
