@@ -9,8 +9,8 @@ cannot see.
 `elastic-package check` (package-spec >= 3.8.0) reports the mappings and index sort
 settings Elasticsearch rejects in `logsdb_columnar`. This script covers the rest, per logs
 data stream: scope and effective readiness (Fleet needs every logs stream ready),
-`doc_values: false` and `store: true` before readiness is declared (the validator reports
-them once it is), `_source` consumers, objects inside `nested` fields, the index sort
+`store: true` and `include_in_parent`/`include_in_root` on `nested` before readiness is
+declared (the validator reports them once it is), `_source` consumers, objects inside `nested` fields, the index sort
 proposal, the detection rules and dashboards to benchmark, and the lookup candidates for
 `index: true`. See references/columnar.md.
 
@@ -106,14 +106,6 @@ ECS_ARRAYS = words(
     "email.bcc.address email.from.address email.reply_to.address email.attachments "
     "container.image.tag threat.tactic.id threat.tactic.name threat.technique.id "
     "threat.technique.name vulnerability.category registry.data.strings rule.author")
-# ECS fields with `doc_values: false`, used when elastic-package's ECS cache is missing.
-ECS_NO_DOC_VALUES = words(
-    "event.original gen_ai.agent.description x509.public_key_exponent "
-    "file.x509.public_key_exponent tls.client.x509.public_key_exponent "
-    "tls.server.x509.public_key_exponent threat.indicator.x509.public_key_exponent "
-    "threat.indicator.file.x509.public_key_exponent "
-    "threat.enrichments.indicator.x509.public_key_exponent "
-    "threat.enrichments.indicator.file.x509.public_key_exponent")
 # ECS types of the sort and lookup candidates (all single-valued, ECS 9.5), used when
 # elastic-package's ECS cache is missing: sort proposals and lookup review need them.
 ECS_FALLBACK_TYPES = {**dict.fromkeys(SORT_CANDIDATES + RECEIVER_SORT_FIELDS + ["host.name"], "keyword"),
@@ -171,12 +163,10 @@ def ecs():
             for flat, fdef in (group.get("fields") or {}).items() if isinstance(group, dict) else []:
                 if isinstance(fdef, dict):
                     _ECS[flat] = {"type": fdef.get("type"),
-                                  "array": "array" in (fdef.get("normalize") or []),
-                                  "doc_values": fdef.get("doc_values", True)}
+                                  "array": "array" in (fdef.get("normalize") or [])}
         _ECS_SOURCE.append(f"ECS cache {versions[-1]}" if _ECS else "no ECS cache: built-in fallback")
-        _ECS.update({} if _ECS else {f: {"type": ECS_FALLBACK_TYPES.get(f), "array": f in ECS_ARRAYS,
-                                         "doc_values": f not in ECS_NO_DOC_VALUES}
-                                     for f in ECS_ARRAYS | ECS_NO_DOC_VALUES | set(ECS_FALLBACK_TYPES)})
+        _ECS.update({} if _ECS else {f: {"type": ECS_FALLBACK_TYPES.get(f), "array": f in ECS_ARRAYS}
+                                     for f in ECS_ARRAYS | set(ECS_FALLBACK_TYPES)})
     return _ECS
 
 
@@ -296,21 +286,20 @@ def object_arrays(ds_dir, pkg_dir, fields):
 
 
 def rejected_mappings(entries, itpl, ds_dir, pkg_dir):
-    """`doc_values: false` and `store: true`, which Elasticsearch rejects in columnar modes:
-    Fleet installs the mappings as they are. package-spec reports them only once the stream
-    declares readiness, and only on the built package for ECS imports and `import_mappings`."""
+    """`store: true`, and `include_in_parent` or `include_in_root` on a `nested` field, which
+    Elasticsearch 9.7 rejects in columnar modes: Fleet installs the mappings as they are.
+    package-spec reports them only once the stream declares readiness. `doc_values: false` is
+    not reported: Elasticsearch 9.7 ignores it in columnar modes."""
     out = []
     for fdef, flat, in_mf, rel, _ in entries:
-        # A multi-field is not rebuilt into `_source`, so it may keep `doc_values: false`.
-        from_ecs = fdef.get("external") == "ecs" and "doc_values" not in fdef \
-            and (ecs().get(flat) or {}).get("doc_values") is False
-        if not in_mf and (is_false(fdef.get("doc_values")) or from_ecs):
-            out.append(finding("doc_values_false", "blocker", f"`{flat}` has `doc_values: false`"
-                               + (" from its ECS definition" if from_ecs else "")
-                               + ": Elasticsearch rejects the mapping in columnar modes.", rel, flat))
         if is_true(fdef.get("store")):
             out.append(finding("store_true", "blocker", f"`{flat}` has `store: true`: Elasticsearch "
                                "rejects the mapping in columnar modes.", rel, flat))
+        if not in_mf and fdef.get("type") == "nested" and \
+                (is_true(fdef.get("include_in_parent")) or is_true(fdef.get("include_in_root"))):
+            out.append(finding("nested_include_in", "blocker", f"`{flat}` is `nested` with `include_in_parent` "
+                               "or `include_in_root`: Elasticsearch 9.7 rejects the mapping in columnar "
+                               "modes.", rel, flat))
     mappings = itpl.get("mappings") if isinstance(itpl.get("mappings"), dict) else {}
     rel = os.path.relpath(os.path.join(ds_dir, "manifest.yml"), pkg_dir)
     for tpl in mappings.get("dynamic_templates") or []:
@@ -318,23 +307,10 @@ def rejected_mappings(entries, itpl, ds_dir, pkg_dir):
             mapping = body.get("mapping") if isinstance(body, dict) else None
             mapping = mapping if isinstance(mapping, dict) else {}
             subs = mapping.get("fields") if isinstance(mapping.get("fields"), dict) else {}
-            if is_false(mapping.get("doc_values")):
-                out.append(finding("doc_values_false", "blocker", f"Dynamic template `{name}` sets "
-                                   "`doc_values: false`: in columnar modes, Elasticsearch rejects "
-                                   "every event with a matching field.", rel, name))
             if any(is_true(m.get("store")) for m in [mapping, *subs.values()] if isinstance(m, dict)):
                 out.append(finding("store_true", "blocker", f"Dynamic template `{name}` sets "
                                    "`store: true`: in columnar modes, Elasticsearch rejects every "
                                    "event with a matching field.", rel, name))
-    build = read_yaml(os.path.join(pkg_dir, "_dev", "build", "build.yml"))
-    deps = build.get("dependencies") if isinstance(build, dict) else None
-    dep = deps.get("ecs") if isinstance(deps, dict) else None
-    if isinstance(dep, dict) and is_true(dep.get("import_mappings")):
-        out.append(finding("import_mappings", "blocker", "`import_mappings: true` adds ECS dynamic "
-                           "templates with `doc_values: false` (`event.original`, "
-                           "`*.x509.public_key_exponent`): in columnar modes, Elasticsearch rejects "
-                           "every event with one of these fields the stream does not map itself.",
-                           os.path.join("_dev", "build", "build.yml")))
     return out
 
 

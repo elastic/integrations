@@ -16,7 +16,7 @@ finding: [`references/columnar.md`](references/columnar.md).
 
 ## Current status
 
-Last reviewed 2026-10-31; update these facts here when they change.
+Last reviewed 2026-12-04; update these facts here when they change.
 
 - **Elasticsearch:** `logsdb_columnar` is tech preview since 9.5, GA targeted for 9.7.
   Keyword doc-value skippers and bloom filters are still to come, so benchmarks move.
@@ -32,12 +32,15 @@ Last reviewed 2026-10-31; update these facts here when they change.
   itself: leave such a package undeclared (rule 4).
 - **elastic-package#4113** (unmerged) adds a `logsdb_columnar: true` system test
   option, which turns the toggle on for the test.
-- **`doc_values: false` and `store: true`** are rejected by Elasticsearch in columnar
-  modes (9.6 and 9.7 snapshots, 2026-10-22), including the `event.original` about 50
-  packages import from ECS. Elasticsearch plans to accept `doc_values: false`; until then
-  an integration with either stays blocked.
-- **Objects inside `nested` fields** are split off their element on columnar (9.5.4, 9.6
-  snapshots up to 2026-10-01): an Elasticsearch bug, re-check on newer builds.
+- **`doc_values: false`** is accepted and ignored in columnar modes from Elasticsearch
+  9.7 (elasticsearch#164157, #165690), with a deprecation warning. This includes the
+  `event.original` about 50 packages import from ECS, so it no longer blocks anything.
+  **`store: true`** is still rejected, and from 9.7 so are `include_in_parent` and
+  `include_in_root` on `nested` fields (#167177).
+- **Objects inside `nested` fields** are split off their element on columnar (9.5.4 up
+  to the 9.7 snapshot of 2026-12-04): an Elasticsearch bug, re-check on newer builds.
+  Since 9.7 (#167322), a document with a dotted key that reaches into a `nested` field
+  from outside it (`{"n.k": …}`) is rejected on columnar; LogsDB indexes it.
 - **Open team decisions** the skill follows a default for: OTel and input packages out
   of scope.
 
@@ -120,13 +123,13 @@ each error and warning it reports; [`references/columnar.md`](references/columna
 says how:
 
 - errors: `copy_to`, a keyword normalizer other than `lowercase`, a mapping-level
-  runtime field, `nested` inside `nested`, `dynamic: false`, `dynamic: runtime`,
-  `enabled: false`, an invalid `index.sort`, `logsdb_columnar` on a non-logs stream or
-  together with `index_mode`. Elasticsearch rejects them in columnar modes: fix the
-  mapping; one you cannot fix leaves the package undeclared;
-- errors on `doc_values: false` and `store: true`, also from ECS imports and the dynamic
-  templates `import_mappings` adds (only the built package has those, so `check` reports
-  them and `lint` does not): the integration stays blocked, so don't declare readiness;
+  runtime field, `nested` inside `nested`, `include_in_parent` or `include_in_root` on
+  `nested`, `dynamic: false`, `dynamic: runtime`, `enabled: false`, an invalid
+  `index.sort`, `logsdb_columnar` on a non-logs stream or together with `index_mode`.
+  Elasticsearch rejects them in columnar modes: fix the mapping; one you cannot fix
+  leaves the package undeclared;
+- error on `store: true`, also in dynamic templates: the integration stays blocked, so
+  don't declare readiness. `doc_values: false` needs no change;
 - warning: a custom `index.sort` without `@timestamp` (`SVR00016`).
 
 Never exclude a columnar finding in `validation.yml`, except `SVR00016` with a comment
@@ -154,9 +157,9 @@ only means this script found nothing), the effective `logsdb_columnar`, and find
 - `stream_not_ready`: an `unsupported` logs stream, or, once readiness is declared, one
   left undeclared or with a fixed `index_mode`. Fleet keeps the whole integration off
   (`BLOCKED`);
-- `doc_values_false`, `store_true`, `import_mappings`: the validator's `doc_values` and
-  `store` errors, found before readiness is declared (`BLOCKED`): the integration stays
-  blocked;
+- `store_true`, `nested_include_in`: the validator's `store` and `include_in_*` errors,
+  found before readiness is declared (`BLOCKED`). `store: true` keeps the integration
+  blocked; fix `include_in_*` as `references/columnar.md` says;
 - `source_consumer_latest_transform`, `source_consumer_transform`,
   `source_consumer_kibana`, `source_consumer_detection_rule`: readers of the rebuilt
   `_source`. Nothing fails; they silently get the flat shape. Review each one;

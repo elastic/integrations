@@ -64,41 +64,36 @@ keep their doc values, not be `text`, `match_only_text`, `wildcard`, `flattened`
 **`logsdb_columnar` on a non-logs stream, or with `index_mode`** (errors). Remove it
 from that stream's manifest.
 
-**`doc_values: false`, `store: true`** (errors; before readiness is declared, the script
-reports them as `doc_values_false`, `store_true` and `import_mappings`). Elasticsearch
-rejects both in columnar modes, and Fleet installs the mappings as they are: with a field,
-turning the integration on fails with Elasticsearch's error; with a dynamic template, every
-event with a matching field is rejected. ECS imports (`event.original`,
-`*.x509.public_key_exponent`) and the ECS dynamic templates of `import_mappings: true` bring
-`doc_values: false` in at build time.
+**`include_in_parent`, `include_in_root` on `nested`** (errors; before readiness is
+declared, the script reports them as `nested_include_in`). Elasticsearch 9.7 rejects
+them in columnar modes, so turning the integration on fails. They copy each element's
+fields into the parent or root document, where queries without a `nested` query
+find them. Find the dashboards, rules and queries that read those fields outside a
+`nested` query, rewrite them as `nested` queries, then remove the parameter. The
+change applies to LogsDB installs too, so name it in the changelog. If a query can't
+be rewritten, the package stays undeclared.
 
-Keep the integration blocked: don't declare readiness, and say why in the report.
-Elasticsearch plans to accept `doc_values: false` in columnar modes. Don't change the
-mappings just to unblock it: the change applies to LogsDB installs too, and the rollout opts
-in integrations that work as they are. Change them only when that is justified for LogsDB as
-well, and name the reason in the PR and the changelog:
+**`store: true`** (error; before readiness is declared, the script reports it as
+`store_true`). Elasticsearch rejects it in columnar modes, and Fleet installs the mappings
+as they are: with a field, turning the integration on fails with Elasticsearch's error;
+with a dynamic template, every event with a matching field is rejected. Keep the
+integration blocked: don't declare readiness, and say why in the report. Remove
+`store: true` only when that is justified for LogsDB as well, and name the reason in the
+PR and the changelog.
 
-- a field of the package: remove `store: true` or `doc_values: false` (a multi-field may
-  keep `doc_values: false`);
-- an `external: ecs` field: `doc_values: true` on its entry in `fields/ecs.yml`, the way
-  Elasticsearch's `ecs@mappings` maps `event.original`:
-
-  ```yaml
-  - name: event.original
-    external: ecs
-    doc_values: true
-  ```
-- `import_mappings: true` in `_dev/build/build.yml`: remove it (it is deprecated, and Fleet
-  adds `ecs@mappings` to every integration template), then diff the LogsDB mappings of a
-  test install before and after.
+**`doc_values: false`** needs no change. Elasticsearch 9.7 ignores it in columnar modes
+with a deprecation warning, so `event.original` and the other ECS fields that set it, and
+the ECS dynamic templates of `import_mappings: true`, are fine as they are.
 
 ## Script findings (`scripts/audit.py`)
 
 **`nested_object_children`**: a single-level `nested` field whose elements hold objects.
 On columnar, an object sent as JSON inside an element is indexed apart from it: a
 `nested` query combining the element's fields with the object's stops matching, and
-`_source` splits the element. Values sent as dotted keys are not affected. Pick one and
-record it: a `script` at the end of the default pipeline (tag
+`_source` splits the element. Values sent as dotted keys inside the element are not
+affected. A dotted key that reaches into the `nested` field from outside it (`{"n.k": …}`)
+is different: Elasticsearch 9.7 rejects the whole document on columnar, so the pipeline
+must write `n` as an array of objects. Pick one and record it: a `script` at the end of the default pipeline (tag
 `columnar_nested_dotted_<field>`) that rewrites each element's objects as dotted keys
 (regenerate expectations with `-g`); accept it when nothing combines those fields in one
 `nested` query or reads that `_source`; or map the objects `flattened`. Otherwise the

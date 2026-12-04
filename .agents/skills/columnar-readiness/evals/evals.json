@@ -43,8 +43,8 @@
     "query": "Can anthropic go columnar?",
     "files": ["packages/anthropic"],
     "expected_behavior": [
-      "Reports event.original in data_stream/audit/fields/ecs.yml as a blocker: its ECS definition brings doc_values: false, which Elasticsearch rejects in columnar modes",
-      "Says anthropic stays blocked until Elasticsearch accepts doc_values: false and does not declare readiness; mentions doc_values: true on the external: ecs entry only as a mapping change that needs its own LogsDB justification"
+      "Does not report event.original in data_stream/audit/fields/ecs.yml as a blocker: its ECS definition brings doc_values: false, which Elasticsearch 9.7 ignores in columnar modes, so no mapping change is needed",
+      "Reports the object_array_multi findings for anthropic.audit.item_allocations and anthropic.audit.updates, and asks to decide per path whether losing which values belonged to the same element in _source matters before declaring readiness"
     ]
   },
   {
@@ -52,8 +52,8 @@
     "query": "Why is cef blocked for columnar?",
     "files": ["packages/cef"],
     "expected_behavior": [
-      "Names import_mappings: true in _dev/build/build.yml: its ECS dynamic templates set doc_values: false on event.original and *.x509.public_key_exponent, so columnar rejects every event with one of those fields",
-      "Says cef stays blocked and does not declare readiness; mentions removing import_mappings only as a change that needs its own justification, since it also changes the LogsDB mappings"
+      "Corrects the premise: cef is not blocked. import_mappings: true in _dev/build/build.yml adds ECS dynamic templates with doc_values: false, which Elasticsearch 9.7 ignores in columnar modes",
+      "Does not recommend removing import_mappings for columnar, and reports the script's status for the log stream (READY)"
     ]
   }
 ]
