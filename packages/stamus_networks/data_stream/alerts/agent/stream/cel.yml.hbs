@@ -56,26 +56,34 @@ program: |-
           }
         ).do_request().as(resp,
           is_error(resp) ?
-            // Return the error as a single-element list with the unchanged
-            // cursor checkpointed. The input reverts to the cursor state prior
-            // to the eval when no cursor is returned, but on a cold start that
-            // prior state is empty, and then every retry would recompute the
-            // lookback window from the current time, sliding its start forward
-            // and skipping the beginning of the original window for as long as
-            // the failure lasts.
             {
-              "events": [
+              "error": {
+                "code": "transport_error",
+                "id": "transport_error",
+                "message": "GET /rest/rules/es/events_tail/: transport-level failure (timeout, connection reset, DNS failure, TLS handshake failure, etc.) before an HTTP response was received: " + try(resp, "error").error,
+              },
+            }.as(err,
+              // On a cold start (no persisted cursor yet) checkpoint the window
+              // with a list-valued error event: without it every cold-start
+              // retry would recompute the lookback window from the current
+              // time, sliding its start forward and skipping the beginning of
+              // the original window for as long as the failure lasts.
+              // Otherwise return a single-object error event, which the input
+              // logs and uses to mark the input degraded; the input itself
+              // reverts to the cursor state prior to the eval, preserving the
+              // original retry window.
+              state.?cursor.hasValue() ?
                 {
-                  "error": {
-                    "code": "transport_error",
-                    "id": "transport_error",
-                    "message": "GET /rest/rules/es/events_tail/: transport-level failure (timeout, connection reset, DNS failure, TLS handshake failure, etc.) before an HTTP response was received: " + try(resp, "error").error,
-                  },
-                },
-              ],
-              "cursor": cur,
-              "want_more": false,
-            }
+                  "events": {"error": err},
+                  "want_more": false,
+                }
+              :
+                {
+                  "events": [{"error": err}],
+                  "cursor": cur,
+                  "want_more": false,
+                }
+            )
           : (resp.StatusCode == 200) ?
             // Preserve large numeric identifiers exactly until the ingest
             // pipeline converts them to keyword fields.
@@ -130,15 +138,22 @@ program: |-
             }.as(err,
               (
                 // Skip an unavailable licensed declaration phase. Failures
-                // that do not advance the cursor return list-valued error
-                // events with the unchanged cursor checkpointed, so that a
-                // cold-start retry resumes the original lookback window.
+                // that do not advance the cursor are handled as in the
+                // transport-error branch: a cold start checkpoints the window
+                // with a list-valued error event, and everything else returns
+                // a single-object error event for the input to log and mark
+                // degraded while it reverts to the prior cursor state.
                 [400, 401, 403, 404, 422].exists(c, c == int(resp.StatusCode)) &&
                 cur.phase == "stamus"
               ) ?
                 {
                   "events": [{"error": err}],
                   "cursor": {"phase": "alert", "from_date": cur.to_date},
+                  "want_more": false,
+                }
+              : state.?cursor.hasValue() ?
+                {
+                  "events": {"error": err},
                   "want_more": false,
                 }
               :
