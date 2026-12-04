@@ -1,0 +1,147 @@
+---
+description: Map a Compliance API activity for POST /v1/messages onto ECS gen_ai fields.
+processors:
+  - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      value: anthropic
+  - set:
+      tag: set_gen_ai_operation_name
+      field: gen_ai.operation.name
+      value: chat
+  - set:
+      tag: set_gen_ai_response_id
+      field: gen_ai.response.id
+      copy_from: http.request.id
+      if: ctx.http?.request?.id != null
+  - json:
+      tag: parse_messages_request_body
+      field: anthropic.audit.request_body
+      target_field: _temp.messages_request
+      ignore_failure: true
+      if: ctx.anthropic?.audit?.request_body instanceof String && ctx.anthropic.audit.request_body != ''
+  - script:
+      tag: script_map_messages_request
+      description: >-
+        Copy model, sampling parameters, system prompt, input messages, and
+        tool definitions from a /v1/messages request body. Text content is
+        kept. Tool calls in the request history are not mapped.
+      lang: painless
+      source: |
+        def body = null;
+        if (ctx._temp != null && ctx._temp.messages_request instanceof Map) {
+          body = ctx._temp.messages_request;
+        } else if (ctx.anthropic != null && ctx.anthropic.audit != null && ctx.anthropic.audit.request_body instanceof Map) {
+          body = ctx.anthropic.audit.request_body;
+        }
+        if (body == null) {
+          return;
+        }
+        if (!(ctx.gen_ai instanceof Map)) {
+          ctx.gen_ai = new HashMap();
+        }
+        if (body.model instanceof String && body.model.length() > 0) {
+          if (!(ctx.gen_ai.request instanceof Map)) {
+            ctx.gen_ai.request = new HashMap();
+          }
+          ctx.gen_ai.request.model = body.model;
+        }
+        if (body.max_tokens instanceof Number) {
+          if (!(ctx.gen_ai.request instanceof Map)) {
+            ctx.gen_ai.request = new HashMap();
+          }
+          ctx.gen_ai.request.max_tokens = ((Number) body.max_tokens).longValue();
+        }
+        if (body.temperature instanceof Number) {
+          if (!(ctx.gen_ai.request instanceof Map)) {
+            ctx.gen_ai.request = new HashMap();
+          }
+          ctx.gen_ai.request.temperature = ((Number) body.temperature).doubleValue();
+        }
+        if (body.stop_sequences instanceof List) {
+          List stops = new ArrayList();
+          for (def item : body.stop_sequences) {
+            if (item instanceof String && item.length() > 0) {
+              stops.add(item);
+            }
+          }
+          if (!stops.isEmpty()) {
+            if (!(ctx.gen_ai.request instanceof Map)) {
+              ctx.gen_ai.request = new HashMap();
+            }
+            ctx.gen_ai.request.stop_sequences = stops;
+          }
+        }
+        if (body.system instanceof String && body.system.length() > 0) {
+          ctx.gen_ai.system_instructions = [['type': 'text', 'content': body.system]];
+        } else if (body.system instanceof List) {
+          List instructions = new ArrayList();
+          for (def block : body.system) {
+            if (block instanceof String && block.length() > 0) {
+              instructions.add(['type': 'text', 'content': block]);
+            } else if (block instanceof Map && block.text instanceof String && block.text.length() > 0) {
+              instructions.add(['type': 'text', 'content': block.text]);
+            }
+          }
+          if (!instructions.isEmpty()) {
+            ctx.gen_ai.system_instructions = instructions;
+          }
+        }
+        if (body.messages instanceof List) {
+          List messages = new ArrayList();
+          for (def message : body.messages) {
+            if (!(message instanceof Map) || !(message.role instanceof String) || message.role.length() == 0) {
+              continue;
+            }
+            List parts = new ArrayList();
+            def content = message.content;
+            if (content instanceof String && content.length() > 0) {
+              parts.add(['type': 'text', 'content': content]);
+            } else if (content instanceof List) {
+              for (def block : content) {
+                if (block instanceof String && block.length() > 0) {
+                  parts.add(['type': 'text', 'content': block]);
+                } else if (block instanceof Map && block.type == 'text' && block.text instanceof String && block.text.length() > 0) {
+                  parts.add(['type': 'text', 'content': block.text]);
+                }
+              }
+            }
+            if (!parts.isEmpty()) {
+              messages.add(['role': message.role, 'parts': parts]);
+            }
+          }
+          if (!messages.isEmpty()) {
+            if (!(ctx.gen_ai.input instanceof Map)) {
+              ctx.gen_ai.input = new HashMap();
+            }
+            ctx.gen_ai.input.messages = messages;
+          }
+        }
+        if (body.tools instanceof List) {
+          List definitions = new ArrayList();
+          for (def tool : body.tools) {
+            if (!(tool instanceof Map) || !(tool.name instanceof String) || tool.name.length() == 0) {
+              continue;
+            }
+            Map definition = new HashMap();
+            definition.type = 'function';
+            definition.name = tool.name;
+            if (tool.description instanceof String && tool.description.length() > 0) {
+              definition.description = tool.description;
+            }
+            if (tool.input_schema instanceof Map && !tool.input_schema.isEmpty()) {
+              definition.parameters = tool.input_schema;
+            }
+            definitions.add(definition);
+          }
+          if (!definitions.isEmpty()) {
+            if (!(ctx.gen_ai.tool instanceof Map)) {
+              ctx.gen_ai.tool = new HashMap();
+            }
+            ctx.gen_ai.tool.definitions = definitions;
+          }
+        }
+  - remove:
+      tag: remove_temp_messages_request
+      field: _temp
+      ignore_missing: true

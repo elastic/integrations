@@ -329,6 +329,16 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | event.reason | Reason why this event happened, according to the source. This describes the why of a particular action or outcome captured in the event. Where `event.action` captures the action from the event, `event.reason` describes why that action was taken. For example, a web proxy with an `event.action` which denied the request may also populate `event.reason` with the reason why (e.g. `blocked site`). | keyword |
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | file.name | Name of the file including the extension, without the directory. | keyword |
+| gen_ai.input.messages | Input messages from the Messages API request. Text content is kept. | flattened |
+| gen_ai.operation.name | Model operation. /v1/messages activities are chat. | keyword |
+| gen_ai.provider.name | Generative AI provider name. | constant_keyword |
+| gen_ai.request.max_tokens | Maximum tokens requested for the Messages API response. | long |
+| gen_ai.request.model | Model named in the Messages API request body. | keyword |
+| gen_ai.request.stop_sequences | Stop sequences named in the Messages API request body. | keyword |
+| gen_ai.request.temperature | Sampling temperature named in the Messages API request body. | float |
+| gen_ai.response.id | Anthropic request id recorded on the /v1/messages compliance activity. | keyword |
+| gen_ai.system_instructions | System prompt from the Messages API request. | flattened |
+| gen_ai.tool.definitions | Tool definitions from the Messages API request. | flattened |
 | http.request.id | A unique identifier for each HTTP request to correlate logs between clients and servers in transactions. The id may be contained in a non-standard HTTP header, such as `X-Request-ID` or `X-Correlation-ID`. | keyword |
 | http.request.method | HTTP request method. The value should retain its casing from the original event. For example, `GET`, `get`, and `GeT` are all considered valid values for this field. | keyword |
 | http.response.status_code | HTTP response status code. | long |
@@ -489,6 +499,8 @@ An example event for `audit` looks as following:
 }
 ```
 
+
+### Data streams using ILM policies
 
 
 
