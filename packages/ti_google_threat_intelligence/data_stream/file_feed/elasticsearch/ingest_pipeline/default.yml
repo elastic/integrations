@@ -557,7 +557,9 @@ processors:
       if: ctx.gti?.file_feed?.attributes?.deb_info?.changelog?.Date != null && ctx.gti.file_feed.attributes.deb_info.changelog.Date != ''
       target_field: gti.file_feed.attributes.deb_info.changelog.Date
       formats:
-        - EEE, dd MMM yyyy HH:mm:ss Z
+        # `d` accepts both one- and two-digit days; the Debian changelog trailer
+        # (RFC 2822 style) may emit either.
+        - EEE, d MMM yyyy HH:mm:ss Z
       on_failure:
         - append:
             field: error.message
@@ -3045,17 +3047,6 @@ processors:
           tag: remove_custom_duplicate_fields_from_attributes_pe_info_sections
           if: ctx._is_indicator == true
           ignore_missing: true
-  - foreach:
-      field: gti.file_feed.attributes.popular_threat_classification.popular_threat_name
-      tag: foreach_attributes_popular_threat_classification_popular_threat_name
-      if: ctx.gti?.file_feed?.attributes?.popular_threat_classification?.popular_threat_name instanceof List
-      processor:
-        remove:
-          field:
-            - _ingest._value.value
-          tag: remove_custom_duplicate_fields_from_attributes_popular_threat_classification_popular_threat_name
-          if: ctx._is_indicator == true
-          ignore_missing: true
   - remove:
       field:
         - gti.file_feed.attributes.elf_info.header.abi_version
@@ -3132,7 +3123,9 @@ processors:
       lang: painless
       description: >-
         Recursively convert gti.file_feed keys to snake_case: split acronym/camelCase
-        boundaries, collapse and trim '_', and lowercase.
+        boundaries, collapse and trim '_', and lowercase. Keys inside `flattened`
+        data-keyed maps (engine, tracker, file-type, DLL, exiftool tag names, etc.)
+        are left untouched so they stay aligned with the API and the other GTI streams.
       if: ctx.gti?.file_feed instanceof Map
       source: |-
         String snake(String k) {
@@ -3158,25 +3151,54 @@ processors:
           while (s.endsWith('_')) { s = s.substring(0, s.length() - 1); }
           return s;
         }
-        void walk(def obj) {
+        void walk(def obj, String path, List skip) {
           if (obj instanceof Map) {
+            // Do not descend into data-keyed flattened maps: their keys are values
+            // (engine, tracker, file-type, DLL, exiftool tag names, ...), not schema.
+            if (skip.contains(path)) { return; }
             Map m = (Map) obj;
             Map renames = [:];
             for (def e : m.entrySet()) {
-              walk(e.getValue());
+              String childPath = path == '' ? e.getKey().toString() : path + '.' + e.getKey().toString();
+              walk(e.getValue(), childPath, skip);
               if (e.getKey() instanceof String) {
                 String nk = snake((String) e.getKey());
-                if (nk.length() > 0 && !nk.equals(e.getKey())) { renames[e.getKey()] = nk; }
+                // Skip the rename when the normalized key already exists, so we never
+                // silently clobber a sibling via m.put(new, m.remove(old)).
+                if (nk.length() > 0 && !nk.equals(e.getKey()) && !m.containsKey(nk)) { renames[e.getKey()] = nk; }
               }
             }
             for (def r : renames.entrySet()) {
               m.put(r.getValue(), m.remove(r.getKey()));
             }
           } else if (obj instanceof List) {
-            for (def item : (List) obj) { walk(item); }
+            for (def item : (List) obj) { walk(item, path, skip); }
           }
         }
-        walk(ctx.gti.file_feed);
+        walk(ctx.gti.file_feed, '', [
+          'attributes.androguard.intent_filters.activities',
+          'attributes.androguard.intent_filters.receivers',
+          'attributes.androguard.intent_filters.services',
+          'attributes.androguard.permission_details',
+          'attributes.androguard.risk_indicator.perm',
+          'attributes.bundle_info.extensions',
+          'attributes.bundle_info.file_types',
+          'attributes.dot_net_assembly.external_assemblies',
+          'attributes.dot_net_assembly.unmanaged_methods',
+          'attributes.exiftool',
+          'attributes.html_info.html_meta',
+          'attributes.html_info.iframes.attributes',
+          'attributes.html_info.scripts.attributes',
+          'attributes.html_info.trackers',
+          'attributes.jar_info.files_by_type',
+          'attributes.last_analysis_results',
+          'attributes.packers',
+          'attributes.pe_info.resource_langs',
+          'attributes.pe_info.resource_types',
+          'attributes.sandbox_verdicts',
+          'attributes.sigma_analysis_results.match_context.values',
+          'attributes.sigma_analysis_summary'
+        ]);
   - script:
       tag: remove_null_values
       lang: painless
