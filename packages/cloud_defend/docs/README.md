@@ -261,10 +261,9 @@ IF (`binDirExeMods` OR `etcFileChanges`) AND NOT `nginx` = RUN ACTIONS `alert` a
 
 The following fields are populated for all events where `event.category: process`
 
-Each `process.args` value is indexed up to 2,048 characters. Longer values remain in `_source` but are not searchable through this field.
-Use `process.command_line` to search captured command lines up to 8,191 characters, including those that contain longer arguments. Longer command lines remain in `_source` and are searchable through `process.command_line.text`, but not through wildcard queries on `process.command_line`. This field requires a cloud-defend binary that populates it.
-The same `args` limit applies to `process.parent.args`, `process.entry_leader.args`, `process.session_leader.args`, `process.group_leader.args`, and `process.previous.args`.
-`process.parent.command_line` is mapped the same way as `process.command_line`, but only `process.command_line` is currently populated.
+Each `process.args` value is indexed up to 2,048 characters. Longer values remain in `_source` but are not searchable through this field. The same limit applies to `process.parent.args`, `process.entry_leader.args`, `process.session_leader.args`, `process.group_leader.args`, and `process.previous.args`.
+
+`process.command_line` and `process.parent.command_line` contain the full command line of the process and its parent. They are indexed up to 8,191 characters, so you can use them to search command lines that contain arguments longer than the `process.args` limit. Longer command lines remain in `_source` and are searchable through the `.text` subfield, but not through wildcard queries. These fields require a cloud-defend version that populates them.
 
 | Field | Examples |
 | --------- | ----------- |
@@ -357,6 +356,7 @@ The same `args` limit applies to `process.parent.args`, `process.entry_leader.ar
 | [process.interactive](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-interactive) | true |
 | [process.name](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-name) | 'ls' |
 | [process.parent.args](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-args) | ['bash'] |
+| [process.parent.command_line](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-command-line) | 'bash' |
 | [process.parent.entity_id](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-entity-id) | 'NzgyOWYyNmQtYzJkMS00ZWFmLWExYWMtY2Q5Y2I5ZTEyZjc1LTE5MTU1MzUtMTY3OTMyODIzOQ==' |
 | [process.parent.executable](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-executable) | '/bin/bash' |
 | [process.parent.group.id](https://www.elastic.co/guide/en/ecs/current/ecs-process.html#field-process-group-id) | '0' |
