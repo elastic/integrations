@@ -65,6 +65,7 @@ resource.tracer:
 state:
   want_more: false
   transport_error_streak: 0
+  listing_error_streak: 0
   base:
     tenant_id: "{{azure_tenant_id}}"
     list_contents_start_time: "{{initial_interval}}"
@@ -96,6 +97,11 @@ redact:
 #                               token acquisition) and reported as a single-object error so
 #                               the input is marked degraded. Held outside the cursor so it
 #                               survives the cursor reset that a single-object error triggers.
+# state.listing_error_streak:  Count of consecutive listing requeues after a 401, 403, 429
+#                               or 5xx response. Reset to zero on a successful listing. At
+#                               state.base.transport_failure_threshold the error is returned
+#                               as a single object, so the input is marked degraded and the
+#                               link stays queued.
 #
 # LOGIC OVERVIEW
 #
@@ -180,12 +186,12 @@ program: |-
               // AF20055; a link queued before a prolonged period without
               // successful fetches (agent downtime, auth failures,
               // credential rotation gaps, etc.) may have aged past that
-              // boundary while parked in the cursor. The listing-error
-              // branch cannot evict it reliably because its map-shaped
-              // error return is treated by the runtime as a freeze signal
-              // that discards cursor mutations. Once pruned, the bottom
-              // branch generates a fresh link clamped to the valid window
-              // on the next iteration.
+              // boundary while parked in the cursor. A link requeued after
+              // 401, 403, 429 or 5xx listing errors also stays until it ages
+              // out here, and while it is the only link queued, no new links
+              // are generated for any content type. Once pruned, the bottom
+              // branch generates a fresh link clamped to the valid window on
+              // the next iteration.
               "todo_links": state.?cursor.todo_links.orValue([]).filter(link,
                 configured_types.exists(ct, link.to_lower().contains("contenttype=" + ct.to_lower()))
                 &&
@@ -522,33 +528,70 @@ program: |-
               ),
               "want_more": true,
               "transport_error_streak": 0,
+              "listing_error_streak": 0,
               "events": [{"retry": true}],
             }
           )
         )
       :
-        // Listing error - Log it, skip this link and continue
-        state.with(
-          {
-            "events": {
-              "error": {
-                "code": string(list_resp.StatusCode),
-                "id": string(list_resp.Status),
-                "message": "GET " + state.cursor.todo_links[0] + ": " + (
-                  (size(list_resp.Body) != 0) ?
-                    string(list_resp.Body)
-                  :
-                    string(list_resp.Status) + " (" + string(list_resp.StatusCode) + ")"
-                ),
-              },
-            },
-            "cursor": state.cursor.with(
-              {
-                "todo_links": tail(state.cursor.todo_links),
-              }
+        // Listing error - Log it. On 401, 403, 429 and 5xx, requeue the link
+        // and stop this cycle, so its window is listed once the cause clears.
+        // Once consecutive requeues reach the failure threshold, return the
+        // error as a single object instead: the runtime then keeps the link at
+        // the head of the queue and marks the input degraded. On other errors,
+        // skip the link and continue. The list form keeps the cursor change.
+        {
+          "error": {
+            "code": string(list_resp.StatusCode),
+            "id": list_resp.Status,
+            "message": "GET " + state.cursor.todo_links[0] + ": " + (
+              (size(list_resp.Body) != 0) ?
+                string(list_resp.Body)
+              :
+                list_resp.Status + " (" + string(list_resp.StatusCode) + ")"
             ),
-            "want_more": true,
-          }
+          },
+        }.as(err,
+          (
+            list_resp.StatusCode == 401 || list_resp.StatusCode == 403 ||
+            list_resp.StatusCode == 429 || list_resp.StatusCode >= 500
+          ) ?
+            (int(state.?listing_error_streak.orValue(0)) + 1).as(streak,
+              (streak >= int(state.base.transport_failure_threshold)) ?
+                state.with(
+                  {
+                    "events": err,
+                    "want_more": false,
+                    "listing_error_streak": streak,
+                  }
+                )
+              :
+                state.with(
+                  {
+                    "events": [err],
+                    "cursor": state.cursor.with(
+                      {
+                        "todo_links": tail(state.cursor.todo_links) + [state.cursor.todo_links[0]],
+                      }
+                    ),
+                    "want_more": false,
+                    "listing_error_streak": streak,
+                  }
+                )
+            )
+          :
+            state.with(
+              {
+                "events": [err],
+                "cursor": state.cursor.with(
+                  {
+                    "todo_links": tail(state.cursor.todo_links),
+                  }
+                ),
+                "want_more": true,
+                "listing_error_streak": 0,
+              }
+            )
         )
       )
     :
