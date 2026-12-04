@@ -1,0 +1,66 @@
+extensions:
+  azure_auth:
+{{#if client_certificate_path}}
+    service_principal:
+      client_id: {{escape_string client_id}}
+      tenant_id: {{escape_string tenant_id}}
+      client_certificate_path: {{escape_string client_certificate_path}}
+{{else if client_secret}}
+    service_principal:
+      client_id: {{escape_string client_id}}
+      tenant_id: {{escape_string tenant_id}}
+      client_secret: {{escape_string client_secret}}
+{{else if federated_token_file}}
+    workload_identity:
+      client_id: {{escape_string client_id}}
+      tenant_id: {{escape_string tenant_id}}
+      federated_token_file: {{escape_string federated_token_file}}
+{{else}}
+{{#if client_id}}
+    managed_identity:
+      client_id: {{escape_string client_id}}
+{{else}}
+    managed_identity: {}
+{{/if}}
+{{/if}}
+
+receivers:
+  azure_monitor:
+    auth:
+      authenticator: azure_auth
+{{#if subscription_ids}}
+    subscription_ids:
+{{#each subscription_ids}}
+      - {{escape_string this}}
+{{/each}}
+{{else}}
+    discover_subscriptions: true
+{{/if}}
+    collection_interval: {{collection_interval}}
+    use_batch_api: {{use_batch_api}}
+    cloud: AzureCloud
+{{#if resource_groups}}
+    resource_groups:
+{{#each resource_groups}}
+      - {{escape_string this}}
+{{/each}}
+{{/if}}
+{{#if services}}
+    services:
+{{#each services}}
+      - {{escape_string this}}
+{{/each}}
+{{/if}}
+
+processors:
+  resourcedetection/system:
+    detectors: ["system"]
+    system:
+      hostname_sources: ["os"]
+
+service:
+  extensions: [azure_auth]
+  pipelines:
+    metrics:
+      receivers: [azure_monitor]
+      processors: [resourcedetection/system]
