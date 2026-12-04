@@ -840,13 +840,13 @@ processors:
       lang: painless
       tag: prune_empty_values
       description: >-
-        Recursively removes null values, empty strings, and empty maps left
-        behind by optional vendor fields (for example, `rule.category` and
-        `stamus_networks.alerts.stamus.asset_net_info` arrive as empty strings,
-        and `stamus_networks.alerts.discovery.asset_net` and
-        `stamus_networks.alerts.stamus.extra_info` as explicit nulls). Empty
-        lists are preserved: an intentionally empty enrichment list is
-        meaningful, unlike a missing field.
+        Recursively removes null values, empty strings, empty maps, and empty
+        lists left behind by optional vendor fields (for example, `rule.category`
+        and `stamus_networks.alerts.stamus.asset_net_info` arrive as empty
+        strings, and `stamus_networks.alerts.discovery.asset_net` and
+        `stamus_networks.alerts.stamus.extra_info` as explicit nulls). This
+        stream has no enrichment list whose empty value represents a successful
+        no-result check, so lists emptied by pruning are removed with them.
       source: |-
         def prune(def value) {
           if (value instanceof Map) {
@@ -867,7 +867,7 @@ processors:
                 pruned.add(v);
               }
             }
-            return pruned;
+            return pruned.isEmpty() ? null : pruned;
           }
           if (value instanceof String && ((String) value).isEmpty()) {
             return null;
