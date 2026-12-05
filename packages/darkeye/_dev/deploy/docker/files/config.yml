@@ -1,0 +1,97 @@
+# Mock of the HaveIBeenRansom metadata API and the Breach House search API.
+# The HaveIBeenRansom domain lookup has two pages, so the CEL program has to
+# follow has_next. The Breach House search returns one record about another
+# domain, which the CEL program must drop.
+rules:
+  - path: /hibr/api/metadata/domain/example.com
+    methods: ["GET"]
+    request_headers:
+      Authorization: "Bearer test-hibr-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "sources": [
+              {
+                "id_source": "1001",
+                "post_title": "Example Corp",
+                "website": "example.com",
+                "group_name": "akira",
+                "country": "US",
+                "discovered": "2026-11-01 10:00:00",
+                "leak_type": "ransomware_leak"
+              },
+              {
+                "id_source": "1002",
+                "name": "Example customer database",
+                "discovered": "2026-10-15 08:30:00",
+                "leak_type": "traditional_breach"
+              }
+            ],
+            "has_next": true
+          }
+  - path: /hibr/api/metadata/domain/example.com/2
+    methods: ["GET"]
+    request_headers:
+      Authorization: "Bearer test-hibr-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "sources": [
+              {
+                "id_source": "1003",
+                "name": "Example combolist",
+                "leak_type": "combolist"
+              }
+            ],
+            "has_next": false
+          }
+  - path: /bh/api/v1/search
+    methods: ["GET"]
+    query_params:
+      q: example.com
+      limit: "25"
+    request_headers:
+      Authorization: "Bearer test-breach-house-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "ransomware": [
+              {
+                "id": "r-2001",
+                "post_title": "Example Corp",
+                "website": "https://www.example.com",
+                "group_name": "lockbit",
+                "discovered": "2026-10-02T00:00:00Z"
+              },
+              {
+                "id": "r-2002",
+                "post_title": "Not Example",
+                "website": "https://notexample.com"
+              }
+            ],
+            "breaches": [],
+            "leads": [],
+            "stealers": {
+              "total": 1,
+              "results": [
+                {
+                  "id": "s-2003",
+                  "name": "Stealer logs",
+                  "website": "https://vpn.example.com/login",
+                  "discovered": "2026-11-20T12:00:00Z"
+                }
+              ]
+            }
+          }
