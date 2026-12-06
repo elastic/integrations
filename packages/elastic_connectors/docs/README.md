@@ -4,4 +4,4 @@ A content crawler is a type of Elastic integration that syncs data from an origi
 
 Content crawlers extract the original files, records, or objects, and transform them into Elasticsearch documents.
 
-Read our documentation to learn more about the available [Elastic content crawlers](https://www.elastic.co/docs/reference/search-connectors).
+Read our documentation to learn more about the available [Elastic content crawlers](https://www.elastic.co/guide/en/elasticsearch/reference/current/es-connectors.html).
