@@ -164,6 +164,28 @@ processors:
       field: entity.sub_type
       tag: set_entity_sub_type
       value: Okta Group
+  # The roles an application grants this group, projected as a relationship so a
+  # graph walk can follow it. The value is written straight to `.entity.id`
+  # rather than to a raw identifier, because a role ARN already is the target
+  # entity's own id and needs no resolution. The app_assignments block above is
+  # kept as well: it carries which application granted the role and how it was
+  # derived, which the relationship alone cannot express.
+  - foreach:
+      field: entityanalytics_okta.group.app_assignments
+      tag: foreach_app_assignments_grants
+      if: ctx.entityanalytics_okta?.group?.app_assignments instanceof List
+      ignore_missing: true
+      processor:
+        foreach:
+          field: _ingest._value.roles
+          tag: foreach_app_assignment_roles
+          ignore_missing: true
+          processor:
+            append:
+              field: entity.relationships.grants.entity.id
+              tag: append_granted_role_into_relationship
+              value: '{{{_ingest._value}}}'
+              allow_duplicates: false
   - remove:
       field: okta
       tag: remove_okta
