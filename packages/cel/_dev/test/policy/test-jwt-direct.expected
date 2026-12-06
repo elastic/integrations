@@ -1,0 +1,55 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cel
+      name: test-jwt-direct-cel
+      streams:
+        - auth.jwt.algorithm: RS256
+          auth.jwt.claims:
+            iss: MYORG-MYACCOUNT.MYUSER.%{public_key_sha256}
+            sub: MYORG-MYACCOUNT.MYUSER
+          auth.jwt.jti: true
+          auth.jwt.key_id: test-key
+          auth.jwt.lifetime: 30m
+          auth.jwt.mode: direct
+          auth.jwt.passphrase: ${SECRET_1}
+          auth.jwt.private_key: ${SECRET_0}
+          data_stream:
+            dataset: cel.cel
+          interval: 1m
+          program: 'get("https://example.com/").Body.as(body, {"events": [{"message": "x"}]})'
+          publisher_pipeline.disable_host: true
+          redact.delete: false
+          regexp: null
+          resource.headers:
+            Accept:
+                - application/json
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://server.example.com:8089/api
+          tags:
+            - forwarded
+          xsd: null
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-*-*
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
