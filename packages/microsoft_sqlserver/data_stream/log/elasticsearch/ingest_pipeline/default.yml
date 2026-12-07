@@ -40,7 +40,11 @@ processors:
     on_failure:
     - append:
         field: error.message
-        value: '{{ _ingest.on_failure_message }}'
+        value: >-
+          Processor '{{{ _ingest.on_failure_processor_type }}}'
+          {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+          {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+          failed with message '{{{ _ingest.on_failure_message }}}'
 - date:
     tag: date_with_timezone
     if: ctx.event?.timezone != null
@@ -51,7 +55,11 @@ processors:
     on_failure:
     - append:
         field: error.message
-        value: '{{ _ingest.on_failure_message }}'
+        value: >-
+          Processor '{{{ _ingest.on_failure_processor_type }}}'
+          {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+          {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+          failed with message '{{{ _ingest.on_failure_message }}}'
 - remove:
     field: date
     ignore_missing: true
@@ -92,4 +100,8 @@ on_failure:
     ignore_missing: true
 - append:
     field: error.message
-    value: '{{ _ingest.on_failure_message }}'
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+      failed with message '{{{ _ingest.on_failure_message }}}'
