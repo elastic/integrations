@@ -1403,7 +1403,7 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "283530a2-fd26-5437-6580-85f0ca5e9282",
+                                "layerId": "b1f4ad01-a6a4-76ba-d769-f6e9a63b3c2e",
                                 "layerType": "data",
                                 "paging": {
                                     "size": 10,
@@ -1411,15 +1411,15 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.account_id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), users = COUNT_DISTINCT(user.id), changes = SUM(CASE(docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\"), 1, 0)) BY docusign.accounts.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 50\n| LOOKUP JOIN logs-docusign_latest.accounts ON docusign.accounts.account.id\n| SORT events DESC\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.account_id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), users = COUNT_DISTINCT(user.id), changes = SUM(CASE(docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\"), 1, 0)) BY data_stream.namespace, docusign.accounts.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 50\n| LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id\n| SORT events DESC\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "283530a2-fd26-5437-6580-85f0ca5e9282": {
+                                        "b1f4ad01-a6a4-76ba-d769-f6e9a63b3c2e": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.account_id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), users = COUNT_DISTINCT(user.id), changes = SUM(CASE(docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\"), 1, 0)) BY docusign.accounts.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 50\n| LOOKUP JOIN logs-docusign_latest.accounts ON docusign.accounts.account.id\n| SORT events DESC\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.account_id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), users = COUNT_DISTINCT(user.id), changes = SUM(CASE(docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\"), 1, 0)) BY data_stream.namespace, docusign.accounts.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 50\n| LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id\n| SORT events DESC\n"
                                             },
                                             "columns": [
                                                 {
@@ -1617,7 +1617,7 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "11c400f2-2d9b-739b-fc04-c3ef742c62d7",
+                                "layerId": "bf9a31c1-fa5d-f3c6-aa8c-8dfa956adc5f",
                                 "layerType": "data",
                                 "paging": {
                                     "size": 10,
@@ -1625,15 +1625,15 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\")\n| EVAL action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action), country = COALESCE(source.geo.country_iso_code, source.geo.country_name)\n| STATS events = COUNT(*), actions = VALUES(action), source_ips = VALUES(source.ip), countries = VALUES(country), last_seen = MAX(@timestamp) BY user.id, docusign.accounts.account.id = docusign.monitor.account_id\n| EVAL actions = MV_CONCAT(actions, \", \"), source_ips = MV_CONCAT(TO_STRING(source_ips), \", \"), countries = MV_CONCAT(countries, \", \")\n| SORT events DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.accounts ON docusign.accounts.account.id\n| SORT events DESC\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\")\n| EVAL action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action), country = COALESCE(source.geo.country_iso_code, source.geo.country_name)\n| STATS events = COUNT(*), actions = VALUES(action), source_ips = VALUES(source.ip), countries = VALUES(country), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.accounts.account.id = docusign.monitor.account_id\n| EVAL actions = MV_CONCAT(actions, \", \"), source_ips = MV_CONCAT(TO_STRING(source_ips), \", \"), countries = MV_CONCAT(countries, \", \")\n| SORT events DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id\n| SORT events DESC\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "11c400f2-2d9b-739b-fc04-c3ef742c62d7": {
+                                        "bf9a31c1-fa5d-f3c6-aa8c-8dfa956adc5f": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\")\n| EVAL action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action), country = COALESCE(source.geo.country_iso_code, source.geo.country_name)\n| STATS events = COUNT(*), actions = VALUES(action), source_ips = VALUES(source.ip), countries = VALUES(country), last_seen = MAX(@timestamp) BY user.id, docusign.accounts.account.id = docusign.monitor.account_id\n| EVAL actions = MV_CONCAT(actions, \", \"), source_ips = MV_CONCAT(TO_STRING(source_ips), \", \"), countries = MV_CONCAT(countries, \", \")\n| SORT events DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.accounts ON docusign.accounts.account.id\n| SORT events DESC\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object IN (\"Account\", \"Organization\", \"Group\")\n| EVAL action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action), country = COALESCE(source.geo.country_iso_code, source.geo.country_name)\n| STATS events = COUNT(*), actions = VALUES(action), source_ips = VALUES(source.ip), countries = VALUES(country), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.accounts.account.id = docusign.monitor.account_id\n| EVAL actions = MV_CONCAT(actions, \", \"), source_ips = MV_CONCAT(TO_STRING(source_ips), \", \"), countries = MV_CONCAT(countries, \", \")\n| SORT events DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id\n| SORT events DESC\n"
                                             },
                                             "columns": [
                                                 {

@@ -375,10 +375,10 @@ rules:
   # Each collection run calls userinfo once and then lists the users of every
   # account: account 1 in two pages (start_position 0 and 2 with count 2) and
   # account 2 in one page, five users in total. The first two runs list the
-  # same five users; later runs see no accounts, so the hit count stays at
-  # ten. A program that called userinfo more than once per run would use up
-  # the two runs early and index fewer users; one that did not start each run
-  # from userinfo with start_position 0 would hit no rule.
+  # same five users; later runs see no accounts. The pipeline gives identical
+  # users collected on the same day the same document ID, so the hit count
+  # stays at five. A program that did not start each run from userinfo with
+  # start_position 0 would hit no rule.
   - path: /oauth/userinfo
     methods: [GET]
     request_headers:
@@ -587,9 +587,10 @@ rules:
   # Each collection run makes this one request and publishes one document per
   # account: three accounts in the first organization and none in the second,
   # which has no accounts. The first two runs see the same three accounts;
-  # later runs see no organizations, so the hit count stays at six. A program
-  # that published anything for the organization with no accounts would add
-  # to the hit count.
+  # later runs see no organizations. The pipeline gives identical accounts
+  # collected on the same day the same document ID, so the hit count stays at
+  # three. A program that published anything for the organization with no
+  # accounts would add to the hit count.
   - path: /admin/Management/v2/organizations
     methods: [GET]
     request_headers:

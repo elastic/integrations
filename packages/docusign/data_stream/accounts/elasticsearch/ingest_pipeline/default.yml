@@ -5,6 +5,17 @@ processors:
       field: ecs.version
       tag: set_ecs_version
       value: '9.5.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
   - terminate:
       tag: data_collection_error
       if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
@@ -195,10 +206,10 @@ processors:
       tag: remove_json_organization_last_modified_on
       if: ctx.docusign?.accounts?.organization?.last_modified_on != null
 
-  # Reserved domains and identity providers. The listed properties of each
-  # object are collected into keyword arrays. The rest of each object, with
-  # its id so that it can be matched to the arrays, is kept with the unmapped
-  # fields.
+  # Reserved domains and identity providers. The listed properties of all the
+  # objects are collected into keyword arrays for searching. The arrays hold
+  # distinct values, so they cannot be matched back to each object; the whole
+  # objects are kept with the unmapped fields for that.
   - script:
       lang: painless
       tag: script_collect_reserved_domains_and_identity_providers
@@ -237,14 +248,7 @@ processors:
               if (!values.contains(value)) {
                 values.add(value);
               }
-              if (key != 'id') {
-                object.remove(key);
-              }
             }
-          }
-          objects.removeIf(object -> object instanceof Map && object.size() == 1 && object.containsKey('id'));
-          if (objects.isEmpty()) {
-            org.remove(list);
           }
           if (dst.isEmpty()) {
             continue;
@@ -329,6 +333,7 @@ processors:
 on_failure:
   - append:
       field: error.message
+      tag: append_pipeline_error_message
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
@@ -344,5 +349,6 @@ on_failure:
       value: pipeline_error
   - append:
       field: tags
+      tag: append_preserve_original_event_on_failure
       value: preserve_original_event
       allow_duplicates: false

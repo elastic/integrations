@@ -1464,7 +1464,7 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "fcfc9f29-38b1-a983-fc04-6cccb90576c6",
+                                "layerId": "0273cddc-e945-af79-a7b8-6fe93f5ddef9",
                                 "layerType": "data",
                                 "paging": {
                                     "size": 10,
@@ -1472,15 +1472,15 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE (event.action == \"user-login\" AND event.outcome == \"failure\") OR event.action == \"user-locked-out\"\n| STATS failed = SUM(CASE(event.action == \"user-login\", 1, 0)), lockouts = SUM(CASE(event.action == \"user-locked-out\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip), last_seen = MAX(@timestamp) BY user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT lockouts DESC, failed DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| SORT lockouts DESC, failed DESC\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE (event.action == \"user-login\" AND event.outcome == \"failure\") OR event.action == \"user-locked-out\"\n| STATS failed = SUM(CASE(event.action == \"user-login\", 1, 0)), lockouts = SUM(CASE(event.action == \"user-locked-out\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT lockouts DESC, failed DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| SORT lockouts DESC, failed DESC\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "fcfc9f29-38b1-a983-fc04-6cccb90576c6": {
+                                        "0273cddc-e945-af79-a7b8-6fe93f5ddef9": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE (event.action == \"user-login\" AND event.outcome == \"failure\") OR event.action == \"user-locked-out\"\n| STATS failed = SUM(CASE(event.action == \"user-login\", 1, 0)), lockouts = SUM(CASE(event.action == \"user-locked-out\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip), last_seen = MAX(@timestamp) BY user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT lockouts DESC, failed DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| SORT lockouts DESC, failed DESC\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE (event.action == \"user-login\" AND event.outcome == \"failure\") OR event.action == \"user-locked-out\"\n| STATS failed = SUM(CASE(event.action == \"user-login\", 1, 0)), lockouts = SUM(CASE(event.action == \"user-locked-out\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT lockouts DESC, failed DESC\n| LIMIT 20\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| SORT lockouts DESC, failed DESC\n"
                                             },
                                             "columns": [
                                                 {
@@ -2135,7 +2135,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "55c6f365-ab43-ba07-bc0c-7dd1798d89de",
+                                        "layerId": "8928f9e9-4b07-a697-81ba-ad8f27ff403a",
                                         "accessors": [
                                             "ff6c6454-644d-31cb-925f-d59a2d0e89ff"
                                         ],
@@ -2172,15 +2172,15 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL event_time = @timestamp, docusign.users.account.id = docusign.monitor.account_id\n| KEEP event_time, user.id, docusign.users.account.id, event.id\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| EVAL role = CASE(docusign.users.is_admin == true, \"Administrator\", docusign.users.is_admin == false, \"User\", \"Unknown\")\n| STATS events = COUNT_DISTINCT(event.id) BY time = BUCKET(event_time, 75, ?_tstart, ?_tend), role\n| SORT time ASC\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL event_time = @timestamp, docusign.users.account.id = docusign.monitor.account_id\n| KEEP data_stream.namespace, event_time, user.id, docusign.users.account.id, event.id\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| EVAL role = CASE(docusign.users.is_admin == true, \"Administrator\", docusign.users.is_admin == false, \"User\", \"Unknown\")\n| STATS events = COUNT_DISTINCT(event.id) BY time = BUCKET(event_time, 75, ?_tstart, ?_tend), role\n| SORT time ASC\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "55c6f365-ab43-ba07-bc0c-7dd1798d89de": {
+                                        "8928f9e9-4b07-a697-81ba-ad8f27ff403a": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL event_time = @timestamp, docusign.users.account.id = docusign.monitor.account_id\n| KEEP event_time, user.id, docusign.users.account.id, event.id\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| EVAL role = CASE(docusign.users.is_admin == true, \"Administrator\", docusign.users.is_admin == false, \"User\", \"Unknown\")\n| STATS events = COUNT_DISTINCT(event.id) BY time = BUCKET(event_time, 75, ?_tstart, ?_tend), role\n| SORT time ASC\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL event_time = @timestamp, docusign.users.account.id = docusign.monitor.account_id\n| KEEP data_stream.namespace, event_time, user.id, docusign.users.account.id, event.id\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| EVAL role = CASE(docusign.users.is_admin == true, \"Administrator\", docusign.users.is_admin == false, \"User\", \"Unknown\")\n| STATS events = COUNT_DISTINCT(event.id) BY time = BUCKET(event_time, 75, ?_tstart, ?_tend), role\n| SORT time ASC\n"
                                             },
                                             "columns": [
                                                 {
@@ -2310,7 +2310,7 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "572cf5cf-c80b-a2b0-4c11-96be7aa91e6a",
+                                "layerId": "22348375-639b-7300-2b0d-6befcd769f82",
                                 "layerType": "data",
                                 "paging": {
                                     "size": 10,
@@ -2318,15 +2318,15 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL docusign.users.account.id = docusign.monitor.account_id, action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action)\n| KEEP user.id, docusign.users.account.id, event.id, action, event.outcome\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| WHERE docusign.users.is_admin == true\n| STATS events = COUNT_DISTINCT(event.id), failures = COUNT_DISTINCT(CASE(event.outcome == \"failure\", event.id)) BY user.name, user.id, docusign.users.account.name, action\n| SORT events DESC\n| LIMIT 20\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL docusign.users.account.id = docusign.monitor.account_id, action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action)\n| KEEP data_stream.namespace, user.id, docusign.users.account.id, event.id, action, event.outcome\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| WHERE docusign.users.is_admin == true\n| STATS events = COUNT_DISTINCT(event.id), failures = COUNT_DISTINCT(CASE(event.outcome == \"failure\", event.id)) BY user.name, user.id, docusign.users.account.name, action\n| SORT events DESC\n| LIMIT 20\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "572cf5cf-c80b-a2b0-4c11-96be7aa91e6a": {
+                                        "22348375-639b-7300-2b0d-6befcd769f82": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL docusign.users.account.id = docusign.monitor.account_id, action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action)\n| KEEP user.id, docusign.users.account.id, event.id, action, event.outcome\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| WHERE docusign.users.is_admin == true\n| STATS events = COUNT_DISTINCT(event.id), failures = COUNT_DISTINCT(CASE(event.outcome == \"failure\", event.id)) BY user.name, user.id, docusign.users.account.name, action\n| SORT events DESC\n| LIMIT 20\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE docusign.monitor.object == \"User\" AND user.id IS NOT NULL\n| EVAL docusign.users.account.id = docusign.monitor.account_id, action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, \" (\", docusign.monitor.property, \")\"), event.action)\n| KEEP data_stream.namespace, user.id, docusign.users.account.id, event.id, action, event.outcome\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| WHERE docusign.users.is_admin == true\n| STATS events = COUNT_DISTINCT(event.id), failures = COUNT_DISTINCT(CASE(event.outcome == \"failure\", event.id)) BY user.name, user.id, docusign.users.account.name, action\n| SORT events DESC\n| LIMIT 20\n"
                                             },
                                             "columns": [
                                                 {

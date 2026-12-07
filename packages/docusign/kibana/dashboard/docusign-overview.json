@@ -1807,19 +1807,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "0ea66167-9aa3-7900-8724-e46089a11f42",
+                                "layerId": "a1666398-ab97-0c45-15c5-48695613581f",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE user.id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), failures = SUM(CASE(event.outcome == \"failure\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip) BY user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 10\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| SORT events DESC\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE user.id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), failures = SUM(CASE(event.outcome == \"failure\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 10\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| SORT events DESC\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "0ea66167-9aa3-7900-8724-e46089a11f42": {
+                                        "a1666398-ab97-0c45-15c5-48695613581f": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE user.id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), failures = SUM(CASE(event.outcome == \"failure\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip) BY user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 10\n| LOOKUP JOIN logs-docusign_latest.users ON docusign.users.account.id, user.id\n| SORT events DESC\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE user.id IS NOT NULL\n| STATS events = SUM(CASE(event.kind == \"event\", 1, 0)), failures = SUM(CASE(event.outcome == \"failure\", 1, 0)), alerts = SUM(CASE(event.kind == \"alert\", 1, 0)), source_ips = COUNT_DISTINCT(source.ip) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id\n| SORT events DESC\n| LIMIT 10\n| LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id\n| SORT events DESC\n"
                                             },
                                             "columns": [
                                                 {
