@@ -426,9 +426,9 @@ processors:
   - script:
       tag: script_map_alert_to_ecs_3b4c5d6e
       description: >-
-        Maps MITRE ATT&CK details to threat, a single evidence process to
-        process, the endpoint resource to host.name, and observables to
-        related fields.
+        Maps MITRE ATT&CK details to threat, the process and file of a single
+        evidence item to process and file, the endpoint resource to host.name,
+        and observables to related fields.
       lang: painless
       source: |
         void addUnique(Map doc, String group, String key, def value) {
@@ -446,6 +446,23 @@ processors:
           if (!l.contains(value)) {
             l.add(value);
           }
+        }
+
+        Map fileHashes(Map doc, Map f) {
+          Map hashes = new HashMap();
+          if (f.hashes instanceof List) {
+            for (def h : f.hashes) {
+              if (!(h instanceof Map) || h.value == null || h.value == '') {
+                continue;
+              }
+              String alg = h.algorithm_id == 1 ? 'md5' : h.algorithm_id == 2 ? 'sha1' : h.algorithm_id == 3 ? 'sha256' : h.algorithm_id == 4 ? 'sha512' : null;
+              if (alg != null) {
+                hashes[alg] = h.value;
+                addUnique(doc, 'related', 'hash', h.value);
+              }
+            }
+          }
+          return hashes;
         }
 
         void addAttacks(List attacks, Map tactics, Map techniques, Map subtechniques) {
@@ -567,19 +584,7 @@ processors:
               // For file detections the file is the detected file, not the
               // process image.
               def f = p.file;
-              Map hashes = new HashMap();
-              if (f.hashes instanceof List) {
-                for (def h : f.hashes) {
-                  if (!(h instanceof Map) || h.value == null || h.value == '') {
-                    continue;
-                  }
-                  String alg = h.algorithm_id == 1 ? 'md5' : h.algorithm_id == 2 ? 'sha1' : h.algorithm_id == 3 ? 'sha256' : h.algorithm_id == 4 ? 'sha512' : null;
-                  if (alg != null) {
-                    hashes[alg] = h.value;
-                    addUnique(ctx, 'related', 'hash', h.value);
-                  }
-                }
-              }
+              Map hashes = fileHashes(ctx, f);
               if (f.name == null || f.name == '' || f.name == p.name) {
                 if (f.path != null && f.path != '') { out.executable = f.path; }
                 if (!hashes.isEmpty()) { out.hash = hashes; }
@@ -609,6 +614,21 @@ processors:
             }
             if (!out.isEmpty()) {
               ctx.process = out;
+            }
+          }
+          // Rule alerts on file changes give the affected file here, and the
+          // process that changed it as actor.process.
+          if (ev.file instanceof Map) {
+            def f = ev.file;
+            Map file = new HashMap();
+            if (f.name != null && f.name != '') { file.name = f.name; }
+            if (f.path != null && f.path != '') { file.path = f.path; }
+            if (f.ext != null && f.ext != '') { file.extension = f.ext; }
+            if (f.size instanceof Number) { file.size = f.size; }
+            Map hashes = fileHashes(ctx, f);
+            if (!hashes.isEmpty()) { file.hash = hashes; }
+            if (!file.isEmpty()) {
+              ctx.file = file;
             }
           }
         }
