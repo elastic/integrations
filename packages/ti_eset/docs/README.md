@@ -16,11 +16,11 @@ It includes the following datasets for retrieving logs:
 |              files | file stix 2.1               |
 |                 ip | ip stix 2.1                 |
 |        phishingurl | phishingurl stix 2.1        |
-| puaadware | puaadware stix 2.1      |
-| puadualapps | puadualapps stix 2.1   |
+|          puaadware | puaadware stix 2.1          |
+|        puadualapps | puadualapps stix 2.1        |
 |         ransomware | ransomware stix 2.1         |
 |            scamurl | scamurl stix 2.1            |
-|  smsthreats | smsthreats stix 2.1        |
+|         smsthreats | smsthreats stix 2.1         |
 |                url | url stix 2.1                |
 
 ## Elastic Managed enabled integration
@@ -48,11 +48,11 @@ Destinations indices are aliased to `logs-ti_eset_latest.<feed name>`.
 | `logs-ti_eset.files-*`              | logs-ti_eset_latest.dest_files-*              | logs-ti_eset_latest.files              |
 | `logs-ti_eset.ip-*`                 | logs-ti_eset_latest.dest_ip-*                 | logs-ti_eset_latest.ip                 |
 | `logs-ti_eset.phishingurl-*`        | logs-ti_eset_latest.dest_phishingurl-*        | logs-ti_eset_latest.phishingurl        |
-| `logs-ti_eset.puaadware-*` | logs-ti_eset_latest.dest_puaadware-* | logs-ti_eset_latest.puaadware |
-| `logs-ti_eset.puadualapps-*` | logs-ti_eset_latest.dest_puadualapps-* | logs-ti_eset_latest.puadualapps |
+| `logs-ti_eset.puaadware-*`          | logs-ti_eset_latest.dest_puaadware-*          | logs-ti_eset_latest.puaadware          |
+| `logs-ti_eset.puadualapps-*`        | logs-ti_eset_latest.dest_puadualapps-*        | logs-ti_eset_latest.puadualapps        |
 | `logs-ti_eset.ransomware-*`         | logs-ti_eset_latest.dest_ransomware-*         | logs-ti_eset_latest.ransomware         |
 | `logs-ti_eset.scamurl-*`            | logs-ti_eset_latest.dest_scamurl-*            | logs-ti_eset_latest.scamurl            |
-| `logs-ti_eset.smsthreats-*` | logs-ti_eset_latest.dest_smsthreats-* | logs-ti_eset_latest.smsthreats |
+| `logs-ti_eset.smsthreats-*`         | logs-ti_eset_latest.dest_smsthreats-*         | logs-ti_eset_latest.smsthreats         |
 | `logs-ti_eset.url-*`                | logs-ti_eset_latest.dest_url-*                | logs-ti_eset_latest.url                |
 
 ### Data retention
