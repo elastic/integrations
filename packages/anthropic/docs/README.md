@@ -330,12 +330,12 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | file.name | Name of the file including the extension, without the directory. | keyword |
 | gen_ai.input.messages | Input messages from the Messages API request. Text content is kept. | flattened |
-| gen_ai.operation.name | Model operation. /v1/messages activities are chat. | keyword |
+| gen_ai.operation.name | The name of the operation being performed. | keyword |
 | gen_ai.provider.name | Generative AI provider name. | keyword |
-| gen_ai.request.max_tokens | Maximum tokens requested for the Messages API response. | long |
-| gen_ai.request.model | Model named in the Messages API request body. | keyword |
+| gen_ai.request.max_tokens | The maximum number of tokens the model generates for a request. | integer |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
 | gen_ai.request.stop_sequences | Stop sequences named in the Messages API request body. | keyword |
-| gen_ai.request.temperature | Sampling temperature named in the Messages API request body. | double |
+| gen_ai.request.temperature | The temperature setting for the GenAI request. | double |
 | gen_ai.system_instructions | System prompt from the Messages API request. | flattened |
 | gen_ai.tool.definitions | Tool definitions from the Messages API request. | flattened |
 | http.request.id | A unique identifier for each HTTP request to correlate logs between clients and servers in transactions. The id may be contained in a non-standard HTTP header, such as `X-Request-ID` or `X-Correlation-ID`. | keyword |

@@ -26,8 +26,6 @@ processors:
         def body = null;
         if (ctx._temp != null && ctx._temp.messages_request instanceof Map) {
           body = ctx._temp.messages_request;
-        } else if (ctx.anthropic != null && ctx.anthropic.audit != null && ctx.anthropic.audit.request_body instanceof Map) {
-          body = ctx.anthropic.audit.request_body;
         }
         if (body == null) {
           return;
@@ -144,3 +142,41 @@ processors:
       tag: remove_temp_messages_request
       field: _temp
       ignore_missing: true
+  - script:
+      tag: cleanup_gen_ai_empty_values
+      description: >-
+        Remove null and empty values added while mapping gen_ai fields.
+        Tool definition schemas are left intact because an empty value can
+        be part of the tool input.
+      lang: painless
+      if: ctx.gen_ai instanceof Map
+      source: |
+        void handleList(List list, Map tool) {
+          for (def item : new ArrayList(list)) {
+            if (item instanceof Map) {
+              handleMap(item, tool);
+            } else if (item instanceof List) {
+              handleList(item, tool);
+            }
+          }
+          list.removeIf(v -> v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0));
+        }
+        void handleMap(Map map, Map tool) {
+          for (def key : new ArrayList(map.keySet())) {
+            if (tool != null && map == tool && key == 'definitions') {
+              continue;
+            }
+            def value = map.get(key);
+            if (value instanceof Map) {
+              handleMap(value, tool);
+            } else if (value instanceof List) {
+              handleList(value, tool);
+            }
+            value = map.get(key);
+            if (value == null || value == '' || (value instanceof Map && value.size() == 0) || (value instanceof List && value.size() == 0)) {
+              map.remove(key);
+            }
+          }
+        }
+        Map tool = ctx.gen_ai.tool instanceof Map ? ctx.gen_ai.tool : null;
+        handleMap(ctx.gen_ai, tool);
