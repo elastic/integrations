@@ -48,7 +48,7 @@ Log files usually appear in the bucket within two hours.
 - [Manage Logging](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp/logging-intro/manage_logging.html)
 - [Log Formats and Versioning](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp/logging-intro/log_formats_and_versioning.html)
 
-### Set up steps in Kibana
+### Configure
 1. In Kibana, go to **Management > Integrations** and search for **Cisco Secure Access**.
 2. Click **Add Cisco Secure Access**.
 3. Choose a collection method for the AWS S3 input. Set exactly one of **Bucket ARN** (S3 bucket list polling) or **Queue URL** on each data stream (SQS). If both are set, the input does not start.
@@ -97,12 +97,16 @@ For more information on architectures that can be used for scaling this integrat
 - [Cisco Secure Access documentation](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp.html)
 - [Log Formats and Versioning](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp/logging-intro/log_formats_and_versioning.html)
 
-### Data streams
-
-#### DNS
+### Dns
 
 The `dns` data stream provides DNS query events from the Cisco Secure Access S3 export for DNS logs.
 
-##### DNS fields
+#### Dns fields
 
-{{ fields "dns" }}
+{{fields "dns"}}
+
+### Example event
+
+#### Dns
+
+{{event "dns"}}

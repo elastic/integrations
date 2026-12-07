@@ -5,6 +5,10 @@ processors:
       field: ecs.version
       tag: set_ecs_version
       value: '9.5.0'
+
+  # The agent decodes each CSV row with the aws-s3 CSV codec and JSON-encodes
+  # the column map in `message`. Parse before renaming so a preset
+  # `event.original` (for example a raw CSV copy) does not block parsing.
   - rename:
       field: message
       tag: rename_message_to_event_original
@@ -18,14 +22,16 @@ processors:
       ignore_missing: true
       description: The `message` field is no longer required if the document has an `event.original` field.
       if: ctx.event?.original != null
-
-  # The agent decodes each CSV row with the aws-s3 CSV codec and sends it as a
-  # JSON object keyed by the column names set in the stream template.
   - json:
       field: event.original
       target_field: json
       tag: parse_json
       if: ctx.event?.original != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_parse_json
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - rename:
       field: json.internal_ip
       tag: rename_internal_ip
@@ -94,20 +100,8 @@ processors:
         - append:
             field: error.message
             tag: append_error_date_timestamp
-            value: >-
-              Processor '{{{ _ingest.on_failure_processor_type }}}'
-              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
-              failed with message '{{{ _ingest.on_failure_message }}}'
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
 
-  - set:
-      field: observer.vendor
-      tag: set_observer_vendor
-      value: Cisco
-  - set:
-      field: observer.product
-      tag: set_observer_product
-      value: Secure Access
   - set:
       field: network.protocol
       tag: set_network_protocol
@@ -127,11 +121,7 @@ processors:
         - append:
             field: error.message
             tag: append_error_convert_source_address
-            value: >-
-              Processor '{{{ _ingest.on_failure_processor_type }}}'
-              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
-              failed with message '{{{ _ingest.on_failure_message }}}'
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.external_ip
       tag: convert_external_ip_to_source_nat_ip
@@ -142,11 +132,7 @@ processors:
         - append:
             field: error.message
             tag: append_error_convert_external_ip
-            value: >-
-              Processor '{{{ _ingest.on_failure_processor_type }}}'
-              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
-              failed with message '{{{ _ingest.on_failure_message }}}'
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
 
   # DNS question
   - gsub:
@@ -161,8 +147,6 @@ processors:
       tag: registered_domain_dns_question_name
       target_field: dns.question
       ignore_missing: true
-      ignore_failure: true
-      if: ctx.dns?.question?.name != null
   - remove:
       field: dns.question.domain
       tag: remove_dns_question_domain
@@ -179,11 +163,7 @@ processors:
         - append:
             field: error.message
             tag: append_error_grok_query_type
-            value: >-
-              Processor '{{{ _ingest.on_failure_processor_type }}}'
-              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
-              failed with message '{{{ _ingest.on_failure_message }}}'
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
 
   # Multi-value columns are comma-separated inside a single CSV value.
   - split:
@@ -215,6 +195,7 @@ processors:
       processor:
         append:
           field: destination.geo.country_iso_code
+          tag: append_destination_country_geo_country_iso_code
           value: '{{{_ingest._value}}}'
           allow_duplicates: false
   - script:
@@ -333,25 +314,41 @@ processors:
       field: event.kind
       tag: set_event_kind
       value: event
-  - set:
+  - append:
       field: event.category
-      tag: set_event_category
-      value: [network]
-  - set:
+      tag: append_event_category_network
+      value: network
+      allow_duplicates: false
+  - append:
       field: event.type
-      tag: set_event_type_allowed
-      value: [protocol, allowed]
+      tag: append_event_type_protocol_allowed
+      value: protocol
+      allow_duplicates: false
       if: ctx.event?.action == 'allowed'
-  - set:
+  - append:
       field: event.type
-      tag: set_event_type_denied
-      value: [protocol, denied]
+      tag: append_event_type_allowed
+      value: allowed
+      allow_duplicates: false
+      if: ctx.event?.action == 'allowed'
+  - append:
+      field: event.type
+      tag: append_event_type_protocol_denied
+      value: protocol
+      allow_duplicates: false
       if: ctx.event?.action == 'blocked'
-  - set:
+  - append:
       field: event.type
-      tag: set_event_type_protocol
-      value: [protocol]
-      if: ctx.event?.type == null
+      tag: append_event_type_denied
+      value: denied
+      allow_duplicates: false
+      if: ctx.event?.action == 'blocked'
+  - append:
+      field: event.type
+      tag: append_event_type_protocol
+      value: protocol
+      allow_duplicates: false
+      if: ctx.event?.type == null || (ctx.event.type instanceof List && ctx.event.type.isEmpty())
 
   # IP geolocation and AS lookup. The internal IP is often private; fall back
   # to the external (NAT) IP so the public egress location is still captured.
@@ -360,13 +357,12 @@ processors:
       tag: geoip_source_ip
       target_field: source.geo
       ignore_missing: true
-      if: ctx.source?.ip != null
   - geoip:
       field: source.nat.ip
       tag: geoip_source_nat_ip
       target_field: source.geo
       ignore_missing: true
-      if: ctx.source?.geo == null && ctx.source?.nat?.ip != null
+      if: ctx.source?.geo == null
   - geoip:
       database_file: GeoLite2-ASN.mmdb
       field: source.ip
@@ -376,7 +372,6 @@ processors:
         - asn
         - organization_name
       ignore_missing: true
-      if: ctx.source?.ip != null
   - geoip:
       database_file: GeoLite2-ASN.mmdb
       field: source.nat.ip
@@ -386,7 +381,7 @@ processors:
         - asn
         - organization_name
       ignore_missing: true
-      if: ctx.source?.as == null && ctx.source?.nat?.ip != null
+      if: ctx.source?.as == null
   - rename:
       field: source.as.asn
       tag: rename_source_as_asn
@@ -468,6 +463,10 @@ processors:
       allow_duplicates: false
       if: ctx.error?.message != null
 on_failure:
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
   - append:
       field: error.message
       tag: append_pipeline_error_message
@@ -476,10 +475,6 @@ on_failure:
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
-  - set:
-      field: event.kind
-      tag: set_pipeline_error_to_event_kind
-      value: pipeline_error
   - append:
       field: tags
       tag: append_preserve_original_event_on_pipeline_error

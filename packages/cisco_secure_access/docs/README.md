@@ -49,7 +49,7 @@ Log files usually appear in the bucket within two hours.
 - [Manage Logging](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp/logging-intro/manage_logging.html)
 - [Log Formats and Versioning](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp/logging-intro/log_formats_and_versioning.html)
 
-### Set up steps in Kibana
+### Configure
 1. In Kibana, go to **Management > Integrations** and search for **Cisco Secure Access**.
 2. Click **Add Cisco Secure Access**.
 3. Choose a collection method for the AWS S3 input. Set exactly one of **Bucket ARN** (S3 bucket list polling) or **Queue URL** on each data stream (SQS). If both are set, the input does not start.
@@ -136,13 +136,11 @@ NOTE: To access SQS and S3, these [specific AWS permissions](https://www.elastic
 - [Cisco Secure Access documentation](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp.html)
 - [Log Formats and Versioning](https://www.cisco.com/c/en/us/td/docs/security/secure-access/secure-access-help/CiscoSecureAccessHelp/logging-intro/log_formats_and_versioning.html)
 
-### Data streams
-
-#### DNS
+### Dns
 
 The `dns` data stream provides DNS query events from the Cisco Secure Access S3 export for DNS logs.
 
-##### DNS fields
+#### Dns fields
 
 **Exported fields**
 
@@ -213,3 +211,129 @@ The `dns` data stream provides DNS query events from the Cisco Secure Access S3 
 | user.name | Short name or login of the user. | keyword |
 | user.name.text | Multi-field of `user.name`. | match_only_text |
 
+
+### Example event
+
+#### Dns
+
+An example event for `dns` looks as following:
+
+```json
+{
+    "@timestamp": "2024-09-11T18:46:00.000Z",
+    "cisco_secure_access": {
+        "dns": {
+            "categories": [
+                "Software/Technology",
+                "Business Services",
+                "Allow List",
+                "Infrastructure and Content Delivery Networks",
+                "SaaS and B2B",
+                "Application"
+            ],
+            "identities": [
+                "Active Directory User (adusername@example.net)",
+                "WIN11-SNG01-Example"
+            ],
+            "identity_types": [
+                "AD Users",
+                "Anyconnect Roaming Client"
+            ],
+            "most_granular_identity": "Active Directory User (adusername@example.net)",
+            "most_granular_identity_type": "AD Users",
+            "query_type_code": "1"
+        }
+    },
+    "data_stream": {
+        "dataset": "cisco_secure_access.dns",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "dns": {
+        "question": {
+            "name": "visited.example.com",
+            "registered_domain": "example.com",
+            "subdomain": "visited",
+            "top_level_domain": "com",
+            "type": "A"
+        },
+        "response_code": "NOERROR",
+        "type": "query"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "event": {
+        "action": "allowed",
+        "category": [
+            "network"
+        ],
+        "dataset": "cisco_secure_access.dns",
+        "kind": "event",
+        "original": "{\"action\":\"Allowed\",\"blocked_categories\":\"\",\"categories\":\"Software/Technology,Business Services,Allow List,Infrastructure and Content Delivery Networks,SaaS and B2B,Application\",\"destination_countries\":\"\",\"domain\":\"visited.example.com.\",\"external_ip\":\"198.51.100.10\",\"identities\":\"Active Directory User (adusername@example.net),WIN11-SNG01-Example\",\"identity_types\":\"AD Users,Anyconnect Roaming Client\",\"internal_ip\":\"10.10.1.100\",\"most_granular_identity\":\"Active Directory User (adusername@example.net)\",\"most_granular_identity_type\":\"AD Users\",\"organization_id\":\"8234970\",\"query_type\":\"1 (A)\",\"response_code\":\"NOERROR\",\"rule_id\":\"506165\",\"timestamp\":\"2024-09-11 18:46:00\"}",
+        "type": [
+            "protocol",
+            "allowed"
+        ]
+    },
+    "host": {
+        "name": "win11-sng01-example"
+    },
+    "network": {
+        "protocol": "dns"
+    },
+    "observer": {
+        "product": "Secure Access",
+        "vendor": "Cisco"
+    },
+    "organization": {
+        "id": "8234970"
+    },
+    "related": {
+        "hosts": [
+            "win11-sng01-example"
+        ],
+        "ip": [
+            "10.10.1.100",
+            "198.51.100.10"
+        ],
+        "user": [
+            "adusername",
+            "adusername@example.net"
+        ]
+    },
+    "rule": {
+        "id": "506165"
+    },
+    "source": {
+        "address": "10.10.1.100",
+        "as": {
+            "number": 64501,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Amsterdam",
+            "continent_name": "Europe",
+            "country_iso_code": "NL",
+            "country_name": "Netherlands",
+            "location": {
+                "lat": 52.37404,
+                "lon": 4.88969
+            },
+            "region_iso_code": "NL-NH",
+            "region_name": "North Holland"
+        },
+        "ip": "10.10.1.100",
+        "nat": {
+            "ip": "198.51.100.10"
+        }
+    },
+    "user": {
+        "email": "adusername@example.net",
+        "full_name": "Active Directory User",
+        "name": "adusername"
+    }
+}
+```
