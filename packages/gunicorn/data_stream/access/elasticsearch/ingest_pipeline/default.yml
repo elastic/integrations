@@ -7,7 +7,7 @@ processors:
   - set:
       tag: set_ecs_version
       field: ecs.version
-      value: '8.17.0'
+      value: '9.5.0'
   - set:
       tag: set_event_ingested
       field: event.ingested
@@ -29,7 +29,7 @@ processors:
         # UvicornWorker: 127.0.0.1:44004 - "GET / HTTP/1.1" 200
         - '^%{DATA:_tmp.client}:%{NUMBER:_tmp.port} - "%{DATA:_tmp.request}" %{NUMBER:_tmp.status}$'
         # TornadoWorker: 404 GET /missing (127.0.0.1) 0.92ms
-        - '^%{NUMBER:_tmp.status} %{WORD:_tmp.tornado_method} %{NOTSPACE:_tmp.tornado_uri} \(%{DATA:_tmp.client}\) %{NUMBER:_tmp.duration_ms}ms$'
+        - '^%{NUMBER:_tmp.status} %{NOTSPACE:_tmp.tornado_method} %{NOTSPACE:_tmp.tornado_uri} \(%{DATA:_tmp.client}\) %{NUMBER:_tmp.duration_ms}ms$'
   - set:
       tag: set_format_extended
       field: gunicorn.access.format
@@ -62,7 +62,7 @@ processors:
       description: Split `"GET /path?q=1 HTTP/1.1"`.
       field: _tmp.request
       patterns:
-        - '^%{WORD:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?$'
+        - '^%{NOTSPACE:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?$'
       if: ctx._tmp?.request != null
       ignore_failure: true
   - set:
@@ -80,8 +80,14 @@ processors:
       description: Split the raw request target without percent-decoding it (uri_parts would decode it).
       field: url.original
       patterns:
-        - '^(?<url.path>[^?#]*)(?:\?(?<url.query>[^#]*))?(?:#(?<url.fragment>.*))?$'
+        - '^(?:(?<url.scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<url.domain>\[[^\]]+\]|[^/?#:]+)(?::(?<url.port>[0-9]+))?)?(?<url.path>[^?#]*)(?:\?(?<url.query>[^#]*))?(?:#(?<url.fragment>.*))?$'
       if: ctx.url?.original != null
+      ignore_failure: true
+  - convert:
+      tag: convert_url_port
+      field: url.port
+      type: long
+      ignore_missing: true
       ignore_failure: true
   - gsub:
       tag: gsub_client_brackets
@@ -113,6 +119,18 @@ processors:
       field: user.name
       copy_from: _tmp.user
       if: ctx._tmp?.user != null && ctx._tmp.user != '-'
+  - append:
+      tag: append_related_user
+      field: related.user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      tag: append_related_ip
+      field: related.ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
   - set:
       tag: set_http_request_referrer
       field: http.request.referrer

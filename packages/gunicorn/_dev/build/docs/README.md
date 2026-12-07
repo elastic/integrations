@@ -73,17 +73,29 @@ For the Tornado worker, only responses with status 400 and above are logged by d
 
 ### Use with the Docker integration
 
-When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunicorn.org/guides/docker/)) and writes to stdout, the Docker integration's `container_logs` data stream already collects the raw lines. Two options let you parse them:
+Gunicorn's own docs cover [running it in Docker](https://gunicorn.org/guides/docker/). In a container, set `accesslog = "-"` (stdout) and `errorlog = "-"` (stderr). Docker records which stream each line came from, which is what lets the two logs be told apart. Choose one of these options:
 
-1. **Read the Docker json-file logs with this integration.** Add the integration with the path `/var/lib/docker/containers/<container-id>/*-json.log` and set **Parsers** to:
+1. **Read the Docker json-file logs with this integration (recommended).** Add the integration and set the **Paths** of both data streams to `/var/lib/docker/containers/<container-id>/*-json.log`. Then give each data stream its own **Parsers** value so that access lines (stdout) and error lines (stderr) are not mixed:
+
+   Access logs data stream:
 
    ```yaml
    - container:
-       stream: all
+       stream: stdout
        format: docker
    ```
 
-2. **Keep the Docker integration and reroute the events.** Create the pipeline below. It sends Gunicorn container logs to the data streams of this integration, whose pipelines then parse them. Adjust the `if` condition to match your containers:
+   Error logs data stream:
+
+   ```yaml
+   - container:
+       stream: stderr
+       format: docker
+   ```
+
+   The error data stream appends its multiline parser after yours, so tracebacks are joined into a single event. This only works when access and error logs use different streams. If you send both to stdout, use option 2 for single-line events.
+
+2. **Keep the Docker integration and reroute the events.** The `container_logs` data stream collects the raw lines. This pipeline sends well-formed Gunicorn lines to the data streams of this integration, whose pipelines then parse them. Adjust the image name check to match your containers. The integration must be installed so the `gunicorn.access` and `gunicorn.error` data streams exist.
 
    ```json
    PUT _ingest/pipeline/logs-docker.container_logs@custom
@@ -92,14 +104,14 @@ When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunic
        {
          "reroute": {
            "tag": "reroute_gunicorn_error",
-           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn') && ctx.message =~ /^\\[\\d{4}-\\d{2}-\\d{2} /",
+           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn') && ctx.message =~ /^\\[\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} [+-]\\d{4}\\] \\[\\d+\\] \\[[A-Z]+\\] /",
            "dataset": "gunicorn.error"
          }
        },
        {
          "reroute": {
            "tag": "reroute_gunicorn_access",
-           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn')",
+           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn') && ctx.message =~ /^(\\S+ \\S+ \\S+ \\[[^\\]]+\\] \\\"|\\S+:\\d+ - \\\"|\\d{3} [A-Z-]+ \\S+ \\()/",
            "dataset": "gunicorn.access"
          }
        }
@@ -107,7 +119,7 @@ When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunic
    }
    ```
 
-   The integration must be installed so the `gunicorn.access` and `gunicorn.error` data streams exist.
+   Limitations: this approach sees each line on its own, so multi-line tracebacks are not assembled. Only the first line of a traceback (the timestamped header) is rerouted, and continuation lines stay in `container_logs`. Use option 1 if you need full tracebacks.
 
 ### Validation
 

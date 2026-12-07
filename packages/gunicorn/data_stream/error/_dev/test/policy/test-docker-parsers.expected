@@ -1,0 +1,44 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: gunicorn
+      name: test-docker-parsers-gunicorn
+      streams:
+        - data_stream:
+            dataset: gunicorn.error
+          parsers:
+            - container:
+                format: docker
+                stream: stderr
+            - multiline:
+                match: after
+                negate: true
+                pattern: '^\[\d{4}-\d{2}-\d{2} '
+                type: pattern
+          paths:
+            - /var/lib/docker/containers/*/*-json.log
+          prospector.scanner.exclude_files:
+            - \.gz$
+          publisher_pipeline.disable_host: true
+          tags:
+            - forwarded
+            - gunicorn-error
+      type: filestream
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-gunicorn.error-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []

@@ -74,17 +74,29 @@ For the Tornado worker, only responses with status 400 and above are logged by d
 
 ### Use with the Docker integration
 
-When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunicorn.org/guides/docker/)) and writes to stdout, the Docker integration's `container_logs` data stream already collects the raw lines. Two options let you parse them:
+Gunicorn's own docs cover [running it in Docker](https://gunicorn.org/guides/docker/). In a container, set `accesslog = "-"` (stdout) and `errorlog = "-"` (stderr). Docker records which stream each line came from, which is what lets the two logs be told apart. Choose one of these options:
 
-1. **Read the Docker json-file logs with this integration.** Add the integration with the path `/var/lib/docker/containers/<container-id>/*-json.log` and set **Parsers** to:
+1. **Read the Docker json-file logs with this integration (recommended).** Add the integration and set the **Paths** of both data streams to `/var/lib/docker/containers/<container-id>/*-json.log`. Then give each data stream its own **Parsers** value so that access lines (stdout) and error lines (stderr) are not mixed:
+
+   Access logs data stream:
 
    ```yaml
    - container:
-       stream: all
+       stream: stdout
        format: docker
    ```
 
-2. **Keep the Docker integration and reroute the events.** Create the pipeline below. It sends Gunicorn container logs to the data streams of this integration, whose pipelines then parse them. Adjust the `if` condition to match your containers:
+   Error logs data stream:
+
+   ```yaml
+   - container:
+       stream: stderr
+       format: docker
+   ```
+
+   The error data stream appends its multiline parser after yours, so tracebacks are joined into a single event. This only works when access and error logs use different streams. If you send both to stdout, use option 2 for single-line events.
+
+2. **Keep the Docker integration and reroute the events.** The `container_logs` data stream collects the raw lines. This pipeline sends well-formed Gunicorn lines to the data streams of this integration, whose pipelines then parse them. Adjust the image name check to match your containers. The integration must be installed so the `gunicorn.access` and `gunicorn.error` data streams exist.
 
    ```json
    PUT _ingest/pipeline/logs-docker.container_logs@custom
@@ -93,14 +105,14 @@ When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunic
        {
          "reroute": {
            "tag": "reroute_gunicorn_error",
-           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn') && ctx.message =~ /^\\[\\d{4}-\\d{2}-\\d{2} /",
+           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn') && ctx.message =~ /^\\[\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} [+-]\\d{4}\\] \\[\\d+\\] \\[[A-Z]+\\] /",
            "dataset": "gunicorn.error"
          }
        },
        {
          "reroute": {
            "tag": "reroute_gunicorn_access",
-           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn')",
+           "if": "ctx.container?.image?.name != null && ctx.container.image.name.contains('gunicorn') && ctx.message =~ /^(\\S+ \\S+ \\S+ \\[[^\\]]+\\] \\\"|\\S+:\\d+ - \\\"|\\d{3} [A-Z-]+ \\S+ \\()/",
            "dataset": "gunicorn.access"
          }
        }
@@ -108,7 +120,7 @@ When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunic
    }
    ```
 
-   The integration must be installed so the `gunicorn.access` and `gunicorn.error` data streams exist.
+   Limitations: this approach sees each line on its own, so multi-line tracebacks are not assembled. Only the first line of a traceback (the timestamped header) is rerouted, and continuation lines stay in `container_logs`. Use option 1 if you need full tracebacks.
 
 ### Validation
 
@@ -166,24 +178,24 @@ An example event for `access` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-07T17:06:25.000Z",
+    "@timestamp": "2026-12-07T17:35:56.000Z",
     "agent": {
-        "ephemeral_id": "132bbd09-f25f-4b63-b3ea-c9224ebe816b",
-        "id": "29d408b0-a5fb-4e40-acbd-f5c474ad0472",
-        "name": "elastic-agent-20693",
+        "ephemeral_id": "9d6ed2e1-fbdb-4797-9f8c-315dc0f28ba6",
+        "id": "7b9dd28a-5e11-440e-96d8-51b086d92c81",
+        "name": "elastic-agent-38299",
         "type": "filebeat",
         "version": "9.5.6"
     },
     "data_stream": {
         "dataset": "gunicorn.access",
-        "namespace": "73344",
+        "namespace": "59703",
         "type": "logs"
     },
     "ecs": {
-        "version": "8.17.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "29d408b0-a5fb-4e40-acbd-f5c474ad0472",
+        "id": "7b9dd28a-5e11-440e-96d8-51b086d92c81",
         "snapshot": false,
         "version": "9.5.6"
     },
@@ -193,7 +205,7 @@ An example event for `access` looks as following:
             "web"
         ],
         "dataset": "gunicorn.access",
-        "ingested": "2026-12-07T17:06:35Z",
+        "ingested": "2026-12-07T17:36:08Z",
         "kind": "event",
         "outcome": "success",
         "type": [
@@ -223,11 +235,16 @@ An example event for `access` looks as following:
     "log": {
         "file": {
             "device_id": "113",
-            "fingerprint": "947c9a67cc535c682345142ea7714ee769f5d6c71022ba092442adf9ee3dfe89",
-            "inode": "14918173766200643",
+            "fingerprint": "f053312cf0ac0de1a833e5fa0d1bd736db583eaff930f291c45943294edc0a38",
+            "inode": "7036874418848409",
             "path": "/tmp/service_logs/access.log"
         },
         "offset": 0
+    },
+    "related": {
+        "ip": [
+            "127.0.0.1"
+        ]
     },
     "source": {
         "address": "127.0.0.1",
@@ -257,7 +274,7 @@ An example event for `access` looks as following:
 
 | Field | Description | Type |
 |---|---|---|
-| @timestamp | Event timestamp. | date |
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
@@ -284,12 +301,14 @@ An example event for `access` looks as following:
 | log.file.idxhi | The high-order part of a 64-bit file index. | keyword |
 | log.file.idxlo | The low-order part of a 64-bit file index. | keyword |
 | log.file.inode | Inode number of the log file. | keyword |
-| log.file.path | Full path to the log file this event came from. | keyword |
+| log.file.path | Full path to the log file this event came from, including the file name. It should include the drive letter, when appropriate. If the event wasn't read from a log file, do not populate this field. | keyword |
 | log.file.vol | The serial number of the volume that contains a file. | keyword |
 | log.flags | Flags for the log file. | keyword |
 | log.offset | Offset of the entry in the log file. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | process.pid | Process id. | long |
+| related.ip | All of the IPs seen on your event. | ip |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
 | source.address | Some event source addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
 | source.ip | IP address of the source (IPv4 or IPv6). | ip |
 | source.port | Port of the source. | long |
@@ -300,7 +319,9 @@ An example event for `access` looks as following:
 | url.original | Unmodified original url as seen in the event source. Note that in network monitoring, the observed URL may be a full URL, whereas in access logs, the URL is often just represented as a path. This field is meant to represent the URL as it was observed, complete or not. | wildcard |
 | url.original.text | Multi-field of `url.original`. | match_only_text |
 | url.path | Path of the request, such as "/search". | wildcard |
-| url.query | The query field describes the query string of the request, such as "q=elasticsearch". The `?` is excluded from the query string. If a URL contains no `?`, there is no query field. If there is a `?` but no query, the query field exists with an empty string. The `exists` query can be used to differentiate between the two cases. | keyword |
+| url.port | Port of the request, such as 443. | long |
+| url.query | The field contains the entire query string, excluding the leading `?` character, such as "q=elasticsearch". If a URL contains no `?`, there is no query field. If there is a `?` but no query, the query field exists with an empty string. The `exists` query can be used to differentiate between the two cases. | keyword |
+| url.scheme | Scheme of the request, such as "https". Note: The `:` is not part of the scheme. | keyword |
 | user.name | Short name or login of the user. | keyword |
 | user.name.text | Multi-field of `user.name`. | match_only_text |
 | user_agent.device.name | Name of the device. | keyword |
@@ -323,24 +344,24 @@ An example event for `error` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-07T17:07:23.000Z",
+    "@timestamp": "2026-12-07T17:36:53.000Z",
     "agent": {
-        "ephemeral_id": "39659d27-cb1d-465d-94a7-bf9266d4bc38",
-        "id": "5bf14685-833d-4aba-a766-07efc083c657",
-        "name": "elastic-agent-62902",
+        "ephemeral_id": "208da2bd-5c6c-46a3-ab49-3be17d4e9d9a",
+        "id": "990b0094-1e0e-4d94-86b2-5818b0af3710",
+        "name": "elastic-agent-59950",
         "type": "filebeat",
         "version": "9.5.6"
     },
     "data_stream": {
         "dataset": "gunicorn.error",
-        "namespace": "24641",
+        "namespace": "48711",
         "type": "logs"
     },
     "ecs": {
-        "version": "8.17.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "5bf14685-833d-4aba-a766-07efc083c657",
+        "id": "990b0094-1e0e-4d94-86b2-5818b0af3710",
         "snapshot": false,
         "version": "9.5.6"
     },
@@ -350,7 +371,7 @@ An example event for `error` looks as following:
             "web"
         ],
         "dataset": "gunicorn.error",
-        "ingested": "2026-12-07T17:07:37Z",
+        "ingested": "2026-12-07T17:37:08Z",
         "kind": "event",
         "type": [
             "info"
@@ -362,7 +383,7 @@ An example event for `error` looks as following:
     "log": {
         "file": {
             "device_id": "113",
-            "inode": "5629499535293837",
+            "inode": "1688849861368843",
             "path": "/tmp/service_logs/error.log"
         },
         "level": "INFO",
@@ -370,7 +391,7 @@ An example event for `error` looks as following:
     },
     "message": "Starting gunicorn 23.0.0",
     "process": {
-        "pid": 8
+        "pid": 9
     },
     "tags": [
         "forwarded",
@@ -385,7 +406,7 @@ An example event for `error` looks as following:
 
 | Field | Description | Type |
 |---|---|---|
-| @timestamp | Event timestamp. | date |
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
@@ -404,7 +425,7 @@ An example event for `error` looks as following:
 | log.file.idxhi | The high-order part of a 64-bit file index. | keyword |
 | log.file.idxlo | The low-order part of a 64-bit file index. | keyword |
 | log.file.inode | Inode number of the log file. | keyword |
-| log.file.path | Full path to the log file this event came from. | keyword |
+| log.file.path | Full path to the log file this event came from, including the file name. It should include the drive letter, when appropriate. If the event wasn't read from a log file, do not populate this field. | keyword |
 | log.file.vol | The serial number of the volume that contains a file. | keyword |
 | log.flags | Flags for the log file. | keyword |
 | log.level | Original log level of the log event. If the source of the event provides a log level or textual severity, this is the one that goes in `log.level`. If your source doesn't specify one, you may put your event transport's severity here (e.g. Syslog severity). Some examples are `warn`, `err`, `i`, `informational`. | keyword |
