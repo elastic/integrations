@@ -276,7 +276,9 @@ processors:
             if (containers.contains(path)) {
               put(alert, path, exact(decode(v, 'c')));
             } else if (type != null) {
-              def value = exact(convert(decode(v, type), type));
+              // Keyword values that look like JSON, such as a title, are kept
+              // as they are.
+              def value = exact(convert(type == 'k' ? v : decode(v, type), type));
               if (scalars(value)) {
                 put(alert, path, value);
               } else {
