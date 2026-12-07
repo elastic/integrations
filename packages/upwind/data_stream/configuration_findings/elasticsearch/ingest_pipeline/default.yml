@@ -202,8 +202,10 @@ processors:
         if (id instanceof String) {
           int userIdx = id.indexOf(':user/');
           if (userIdx >= 0) {
+            def userPart = id.substring(userIdx + 6);
+            int slash = userPart.lastIndexOf('/');
             ctx.user = ctx.user ?: [:];
-            ctx.user.name = id.substring(userIdx + 6);
+            ctx.user.name = slash >= 0 ? userPart.substring(slash + 1) : userPart;
             return;
           }
           if (id.endsWith(':root')) {
