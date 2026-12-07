@@ -1,0 +1,202 @@
+---
+description: >-
+  Pipeline for parsing Gunicorn access logs. Handles the default (combined) format, the
+  extended format with request time and worker pid, and the access lines written by the
+  Uvicorn and Tornado workers.
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '8.17.0'
+  - set:
+      tag: set_event_ingested
+      field: event.ingested
+      value: '{{{_ingest.timestamp}}}'
+  - set:
+      tag: set_event_original
+      field: event.original
+      copy_from: message
+      if: ctx.event?.original == null && ctx.tags != null && ctx.tags.contains('preserve_original_event')
+  - grok:
+      tag: grok_access_line
+      description: One anchored pattern per layout, most specific first.
+      field: message
+      patterns:
+        # extended: combined + %(L)s request time (s) + %(p)s worker pid
+        - '^%{NOTSPACE:_tmp.client} %{NOTSPACE:_tmp.ident} %{NOTSPACE:_tmp.user} \[%{HTTPDATE:_tmp.timestamp}\] "%{DATA:_tmp.request}" %{NUMBER:_tmp.status} (?:%{NUMBER:_tmp.bytes}|-) "%{DATA:_tmp.referrer}" "%{DATA:_tmp.user_agent}" %{NUMBER:_tmp.duration_s} <%{NUMBER:_tmp.pid}>$'
+        # combined: the Gunicorn default
+        - '^%{NOTSPACE:_tmp.client} %{NOTSPACE:_tmp.ident} %{NOTSPACE:_tmp.user} \[%{HTTPDATE:_tmp.timestamp}\] "%{DATA:_tmp.request}" %{NUMBER:_tmp.status} (?:%{NUMBER:_tmp.bytes}|-) "%{DATA:_tmp.referrer}" "%{DATA:_tmp.user_agent}"$'
+        # UvicornWorker: 127.0.0.1:44004 - "GET / HTTP/1.1" 200
+        - '^%{DATA:_tmp.client}:%{NUMBER:_tmp.port} - "%{DATA:_tmp.request}" %{NUMBER:_tmp.status}$'
+        # TornadoWorker: 404 GET /missing (127.0.0.1) 0.92ms
+        - '^%{NUMBER:_tmp.status} %{WORD:_tmp.tornado_method} %{NOTSPACE:_tmp.tornado_uri} \(%{DATA:_tmp.client}\) %{NUMBER:_tmp.duration_ms}ms$'
+  - set:
+      tag: set_format_extended
+      field: gunicorn.access.format
+      value: extended
+      if: ctx._tmp?.pid != null
+  - set:
+      tag: set_format_combined
+      field: gunicorn.access.format
+      value: combined
+      if: ctx._tmp?.timestamp != null && ctx._tmp?.pid == null
+  - set:
+      tag: set_format_uvicorn
+      field: gunicorn.access.format
+      value: uvicorn
+      if: ctx._tmp?.port != null
+  - set:
+      tag: set_format_tornado
+      field: gunicorn.access.format
+      value: tornado
+      if: ctx._tmp?.tornado_method != null
+  - date:
+      tag: date_timestamp
+      field: _tmp.timestamp
+      target_field: '@timestamp'
+      formats:
+        - dd/MMM/yyyy:HH:mm:ss Z
+      if: ctx._tmp?.timestamp != null
+  - grok:
+      tag: grok_request_line
+      description: Split `"GET /path?q=1 HTTP/1.1"`.
+      field: _tmp.request
+      patterns:
+        - '^%{WORD:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?$'
+      if: ctx._tmp?.request != null
+      ignore_failure: true
+  - set:
+      tag: set_http_request_method_tornado
+      field: http.request.method
+      copy_from: _tmp.tornado_method
+      if: ctx._tmp?.tornado_method != null
+  - set:
+      tag: set_url_original_tornado
+      field: url.original
+      copy_from: _tmp.tornado_uri
+      if: ctx._tmp?.tornado_uri != null
+  - grok:
+      tag: grok_url_parts
+      description: Split the raw request target without percent-decoding it (uri_parts would decode it).
+      field: url.original
+      patterns:
+        - '^(?<url.path>[^?#]*)(?:\?(?<url.query>[^#]*))?(?:#(?<url.fragment>.*))?$'
+      if: ctx.url?.original != null
+      ignore_failure: true
+  - gsub:
+      tag: gsub_client_brackets
+      description: Uvicorn prints IPv6 clients as `[::1]`.
+      field: _tmp.client
+      pattern: '^\[(.*)\]$'
+      replacement: '$1'
+      ignore_missing: true
+  - set:
+      tag: set_source_address
+      field: source.address
+      copy_from: _tmp.client
+      if: ctx._tmp?.client != null && ctx._tmp.client != '-'
+  - convert:
+      tag: convert_source_ip
+      field: source.address
+      target_field: source.ip
+      type: ip
+      ignore_missing: true
+      ignore_failure: true
+  - convert:
+      tag: convert_source_port
+      field: _tmp.port
+      target_field: source.port
+      type: long
+      ignore_missing: true
+  - set:
+      tag: set_user_name
+      field: user.name
+      copy_from: _tmp.user
+      if: ctx._tmp?.user != null && ctx._tmp.user != '-'
+  - set:
+      tag: set_http_request_referrer
+      field: http.request.referrer
+      copy_from: _tmp.referrer
+      if: ctx._tmp?.referrer != null && ctx._tmp.referrer != '-'
+  - set:
+      tag: set_user_agent_original
+      field: user_agent.original
+      copy_from: _tmp.user_agent
+      if: ctx._tmp?.user_agent != null && ctx._tmp.user_agent != '-'
+  - user_agent:
+      tag: user_agent_original
+      field: user_agent.original
+      ignore_missing: true
+      ignore_failure: true
+  - convert:
+      tag: convert_status_code
+      field: _tmp.status
+      target_field: http.response.status_code
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_body_bytes
+      field: _tmp.bytes
+      target_field: http.response.body.bytes
+      type: long
+      ignore_missing: true
+  - convert:
+      tag: convert_process_pid
+      field: _tmp.pid
+      target_field: process.pid
+      type: long
+      ignore_missing: true
+  - script:
+      tag: script_event_duration
+      description: Convert the request time (seconds for Gunicorn, ms for Tornado) to nanoseconds.
+      lang: painless
+      source: |-
+        def ns = null;
+        if (ctx._tmp?.duration_s != null) {
+          ns = (long)(Double.parseDouble(ctx._tmp.duration_s) * 1000000000L);
+        } else if (ctx._tmp?.duration_ms != null) {
+          ns = (long)(Double.parseDouble(ctx._tmp.duration_ms) * 1000000L);
+        }
+        if (ns != null) {
+          if (ctx.event == null) { ctx.event = new HashMap(); }
+          ctx.event.duration = ns;
+        }
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: event
+  - append:
+      tag: append_event_category
+      field: event.category
+      value: web
+  - append:
+      tag: append_event_type
+      field: event.type
+      value: access
+  - set:
+      tag: set_event_outcome_success
+      field: event.outcome
+      value: success
+      if: ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+  - set:
+      tag: set_event_outcome_failure
+      field: event.outcome
+      value: failure
+      if: ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+  - remove:
+      tag: remove_tmp
+      field: _tmp
+      ignore_missing: true
+on_failure:
+  - set:
+      field: event.kind
+      value: pipeline_error
+  - append:
+      field: error.message
+      value: >-
+        Processor {{{ _ingest.on_failure_processor_type }}} with tag {{{ _ingest.on_failure_processor_tag }}}
+        in pipeline {{{ _ingest.pipeline }}} failed with message: {{{ _ingest.on_failure_message }}}

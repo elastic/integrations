@@ -1,0 +1,33 @@
+paths:
+{{#each paths as |path|}}
+  - {{path}}
+{{/each}}
+{{#if exclude_files}}
+prospector.scanner.exclude_files:
+{{#each exclude_files as |pattern|}}
+  - {{pattern}}
+{{/each}}
+{{/if}}
+parsers:
+{{#if parsers}}
+{{parsers}}
+{{/if}}
+- multiline:
+    type: pattern
+    pattern: '^\[\d{4}-\d{2}-\d{2} '
+    negate: true
+    match: after
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
