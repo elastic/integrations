@@ -128,12 +128,13 @@ deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 The `performance` data stream collects hourly non-additive metrics from the OpenRouter Analytics
 API: latency, time to first token, generation time, inter-token latency, router overhead and
 throughput (averages and percentiles), plus cache, response-cache and guardrail rates. It also
-collects `request_count`, which is the only additive field.
+collects `request_count`, `tokens_prompt` and `cached_tokens`, which are the additive fields.
 
 **Important:** Latency, throughput and rate metrics are averages, percentiles or ratios computed by
 the API for each row (hour, model and API key). Never use `SUM` on them. To combine rows,
 use a request-weighted average, `SUM(metric * request_count) / SUM(request_count)`, for the
-`avg_*` fields and the rates. For percentiles (`p50_*`, `p90_*`, `p95_*`, `p99_*`) use `MAX`,
+`avg_*` fields, `response_cached_rate` and `guardrail_invoked_rate`. `cache_hit_rate` is a share
+of prompt tokens, not of requests, so combine it as `SUM(cached_tokens) / SUM(tokens_prompt)`. For percentiles (`p50_*`, `p90_*`, `p95_*`, `p99_*`) use `MAX`,
 for example the worst `p99_latency`, or look at single rows: neither a plain nor a weighted
 average of percentiles is a true percentile of all traffic.
 

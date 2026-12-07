@@ -162,12 +162,13 @@ deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 The `performance` data stream collects hourly non-additive metrics from the OpenRouter Analytics
 API: latency, time to first token, generation time, inter-token latency, router overhead and
 throughput (averages and percentiles), plus cache, response-cache and guardrail rates. It also
-collects `request_count`, which is the only additive field.
+collects `request_count`, `tokens_prompt` and `cached_tokens`, which are the additive fields.
 
 **Important:** Latency, throughput and rate metrics are averages, percentiles or ratios computed by
 the API for each row (hour, model and API key). Never use `SUM` on them. To combine rows,
 use a request-weighted average, `SUM(metric * request_count) / SUM(request_count)`, for the
-`avg_*` fields and the rates. For percentiles (`p50_*`, `p90_*`, `p95_*`, `p99_*`) use `MAX`,
+`avg_*` fields, `response_cached_rate` and `guardrail_invoked_rate`. `cache_hit_rate` is a share
+of prompt tokens, not of requests, so combine it as `SUM(cached_tokens) / SUM(tokens_prompt)`. For percentiles (`p50_*`, `p90_*`, `p95_*`, `p99_*`) use `MAX`,
 for example the worst `p99_latency`, or look at single rows: neither a plain nor a weighted
 average of percentiles is a true percentile of all traffic.
 
@@ -191,7 +192,8 @@ average of percentiles is a true percentile of all traffic.
 | openrouter.performance.avg_router_latency | Mean OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.avg_throughput | Mean streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
 | openrouter.performance.avg_ttfb | Mean time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.cache_hit_rate | Fraction of requests served from prompt cache (0.0–1.0). This is a rate metric — do not sum across time windows. | double | percent | gauge |
+| openrouter.performance.cache_hit_rate | Share of prompt tokens served from the prompt cache (0.0–1.0), that is `cached_tokens / tokens_prompt`. This is a rate metric — do not sum it across time windows, and do not weight it by `request_count`. To combine rows, use `SUM(cached_tokens) / SUM(tokens_prompt)`. | double | percent | gauge |
+| openrouter.performance.cached_tokens | Prompt tokens served from the prompt cache in the hour bucket. | long |  | gauge |
 | openrouter.performance.guardrail_invoked_rate | Fraction of requests for which a guardrail was invoked (0.0–1.0). This is a rate metric — do not sum across time windows. | double | percent | gauge |
 | openrouter.performance.model | LLM model identifier (for example openai/gpt-4o). | keyword |  |  |
 | openrouter.performance.p50_generation_time | 50th-percentile model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
@@ -220,6 +222,7 @@ average of percentiles is a true percentile of all traffic.
 | openrouter.performance.p99_ttfb | 99th-percentile time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.request_count | Number of API requests in the hour bucket. Use it to weight average and rate metrics across rows. Percentile metrics cannot be combined this way; use MAX or look at single rows. | long |  | gauge |
 | openrouter.performance.response_cached_rate | Fraction of responses that were cached (0.0–1.0). This is a rate metric — do not sum across time windows. | double | percent | gauge |
+| openrouter.performance.tokens_prompt | Prompt tokens in the hour bucket. Use it with `cached_tokens` to compute the cache hit rate across rows. | long |  | gauge |
 
 
 ## Dashboards
@@ -245,7 +248,7 @@ Alert rule templates require Elastic Stack version 9.2.0 or later.
 
 | Name | Description |
 |---|---|
-| [OpenRouter] Cache Hit Rate Drop | Alerts when the request-weighted cache hit rate of a model over the last 6 hours falls below half of its own rate over the preceding days. Models that do not use prompt caching are ignored. A sudden drop can signal prompt changes, model switching, or cache invalidation that increases effective token cost. |
+| [OpenRouter] Cache Hit Rate Drop | Alerts when the cache hit rate of a model (cached tokens divided by prompt tokens) over the last 6 hours falls below half of its own rate over the preceding days. Models that do not use prompt caching are ignored. A sudden drop can signal prompt changes, model switching, or cache invalidation that increases effective token cost. |
 | [OpenRouter] Daily Cost Anomaly | Alerts when today's total cost exceeds 1.5 times the average daily cost of the previous days with usage and is above 10 USD. Catches unexpected spend spikes from runaway workloads or new model adoption. |
 | [OpenRouter] Model Latency Regression | Alerts when a model's worst p99 time to first token (TTFT) over the last 6 hours is more than twice its median p99 TTFT over the preceding days. Detects model or provider degradation relative to each model's own normal. |
 
