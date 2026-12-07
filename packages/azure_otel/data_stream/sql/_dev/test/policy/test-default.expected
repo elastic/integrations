@@ -1,0 +1,73 @@
+connectors:
+    forward/componentid-0: {}
+exporters:
+    elasticsearch/componentid-0:
+        endpoints:
+            - https://elasticsearch:9200
+extensions:
+    azure_auth/componentid-0:
+        service_principal:
+            client_id: 00000000-0000-0000-0000-000000000002
+            client_secret: ${SECRET_0}
+            tenant_id: 00000000-0000-0000-0000-000000000001
+inputs: []
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-azure.sql.otel-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+processors:
+    resourcedetection/componentid-0:
+        detectors:
+            - system
+        system:
+            hostname_sources:
+                - os
+    transform/componentid-1:
+        metric_statements:
+            - context: datapoint
+              statements:
+                - set(attributes["data_stream.type"], "metrics")
+                - set(attributes["data_stream.dataset"], "azure.sql")
+                - set(attributes["data_stream.namespace"], "ep")
+receivers:
+    azure_monitor/componentid-0:
+        auth:
+            authenticator: azure_auth/componentid-0
+        cloud: AzureCloud
+        collection_interval: 5m
+        services:
+            - Microsoft.Sql/servers/databases
+            - Microsoft.Sql/servers/elasticpools
+        subscription_ids:
+            - 00000000-0000-0000-0000-000000000003
+        tenant_id: 00000000-0000-0000-0000-000000000001
+        use_batch_api: true
+secret_references:
+    - {}
+service:
+    extensions:
+        - azure_auth/componentid-0
+    pipelines:
+        metrics/componentid-0:
+            exporters:
+                - elasticsearch/componentid-0
+            receivers:
+                - forward/componentid-0
+        metrics/componentid-1:
+            exporters:
+                - forward/componentid-0
+            processors:
+                - resourcedetection/componentid-0
+                - transform/componentid-1
+            receivers:
+                - azure_monitor/componentid-0
