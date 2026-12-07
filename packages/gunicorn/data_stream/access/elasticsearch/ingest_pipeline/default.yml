@@ -23,11 +23,13 @@ processors:
       field: message
       patterns:
         # extended: combined + %(L)s request time (s) + %(p)s worker pid
-        - '^%{NOTSPACE:_tmp.client} %{NOTSPACE:_tmp.ident} %{NOTSPACE:_tmp.user} \[%{HTTPDATE:_tmp.timestamp}\] "%{DATA:_tmp.request}" %{NUMBER:_tmp.status} (?:%{NUMBER:_tmp.bytes}|-) "%{DATA:_tmp.referrer}" "%{DATA:_tmp.user_agent}" %{NUMBER:_tmp.duration_s} <%{NUMBER:_tmp.pid}>$'
+        - '^(?:%{NOTSPACE:_tmp.client})? %{NOTSPACE:_tmp.ident} %{NOTSPACE:_tmp.user} \[%{HTTPDATE:_tmp.timestamp}\] "%{DATA:_tmp.request}" %{NUMBER:_tmp.status} (?:%{NUMBER:_tmp.bytes}|-) "%{DATA:_tmp.referrer}" "%{DATA:_tmp.user_agent}" %{NUMBER:_tmp.duration_s} <%{NUMBER:_tmp.pid}>$'
         # combined: the Gunicorn default
-        - '^%{NOTSPACE:_tmp.client} %{NOTSPACE:_tmp.ident} %{NOTSPACE:_tmp.user} \[%{HTTPDATE:_tmp.timestamp}\] "%{DATA:_tmp.request}" %{NUMBER:_tmp.status} (?:%{NUMBER:_tmp.bytes}|-) "%{DATA:_tmp.referrer}" "%{DATA:_tmp.user_agent}"$'
+        - '^(?:%{NOTSPACE:_tmp.client})? %{NOTSPACE:_tmp.ident} %{NOTSPACE:_tmp.user} \[%{HTTPDATE:_tmp.timestamp}\] "%{DATA:_tmp.request}" %{NUMBER:_tmp.status} (?:%{NUMBER:_tmp.bytes}|-) "%{DATA:_tmp.referrer}" "%{DATA:_tmp.user_agent}"$'
         # UvicornWorker: 127.0.0.1:44004 - "GET / HTTP/1.1" 200
         - '^%{DATA:_tmp.client}:%{NUMBER:_tmp.port} - "%{DATA:_tmp.request}" %{NUMBER:_tmp.status}$'
+        # UvicornWorker on a Unix socket has no peer address:  - "GET / HTTP/1.1" 200
+        - '^(?<_tmp.uvicorn_unix>) - "%{DATA:_tmp.request}" %{NUMBER:_tmp.status}$'
         # TornadoWorker: 404 GET /missing (127.0.0.1) 0.92ms
         - '^%{NUMBER:_tmp.status} %{NOTSPACE:_tmp.tornado_method} %{NOTSPACE:_tmp.tornado_uri} \(%{DATA:_tmp.client}\) %{NUMBER:_tmp.duration_ms}ms$'
   - set:
@@ -44,7 +46,7 @@ processors:
       tag: set_format_uvicorn
       field: gunicorn.access.format
       value: uvicorn
-      if: ctx._tmp?.port != null
+      if: ctx._tmp?.port != null || ctx._tmp?.uvicorn_unix != null
   - set:
       tag: set_format_tornado
       field: gunicorn.access.format
@@ -80,7 +82,7 @@ processors:
       description: Split the raw request target without percent-decoding it (uri_parts would decode it).
       field: url.original
       patterns:
-        - '^(?:(?<url.scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<url.domain>\[[^\]]+\]|[^/?#:]+)(?::(?<url.port>[0-9]+))?)?(?<url.path>[^?#]*)(?:\?(?<url.query>[^#]*))?(?:#(?<url.fragment>.*))?$'
+        - '^(?:(?<url.scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<url.domain>\[[^\]]+\]|[^/?#:]+)(?::(?<url.port>[0-9]{1,5})(?=[/?#]|$))?)?(?<url.path>[^?#]*)(?:\?(?<url.query>[^#]*))?(?:#(?<url.fragment>.*))?$'
       if: ctx.url?.original != null
       ignore_failure: true
   - convert:
@@ -88,7 +90,11 @@ processors:
       field: url.port
       type: long
       ignore_missing: true
-      ignore_failure: true
+      on_failure:
+        - remove:
+            tag: remove_invalid_url_port
+            field: url.port
+            ignore_missing: true
   - gsub:
       tag: gsub_client_brackets
       description: Uvicorn prints IPv6 clients as `[::1]`.

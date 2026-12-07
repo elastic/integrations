@@ -95,7 +95,7 @@ Gunicorn's own docs cover [running it in Docker](https://gunicorn.org/guides/doc
 
    The error data stream appends its multiline parser after yours, so tracebacks are joined into a single event. This only works when access and error logs use different streams. If you send both to stdout, use option 2 for single-line events.
 
-2. **Keep the Docker integration and reroute the events.** The `container_logs` data stream collects the raw lines. This pipeline sends well-formed Gunicorn lines to the data streams of this integration, whose pipelines then parse them. Adjust the image name check to match your containers. The integration must be installed so the `gunicorn.access` and `gunicorn.error` data streams exist.
+2. **Keep the Docker integration and reroute the events.** The `container_logs` data stream collects the raw lines. This pipeline sends well-formed Gunicorn lines to the data streams of this integration, whose pipelines then parse them. Adjust the image name check to match your containers. The integration must be installed so the `gunicorn.access` and `gunicorn.error` data streams exist. Fleet runs the `logs-docker.container_logs@custom` pipeline for the Docker integration's `container_logs` data stream. If your events stay in `docker.container_logs`, set `pipeline: logs-docker.container_logs@custom` in the **Custom configurations** of the Docker input, or use option 1.
 
    ```json
    PUT _ingest/pipeline/logs-docker.container_logs@custom
