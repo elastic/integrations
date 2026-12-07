@@ -25,38 +25,63 @@ auth.jwt:
 redact:
   fields: ~
 program: |-
-  // Each run is a full listing of the organizations the user administers,
-  // in a single request.
-  state.with(
-    request("GET", state.url.trim_right("/") + "/Management/v2/organizations").do_request().as(resp,
-      (resp.StatusCode == 200) ?
-        resp.Body.decode_json().as(body,
+  // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later.
+  // An older agent sends the requests without credentials, so stop with an
+  // error that names the problem. If the agent version cannot be read from
+  // the user agent, carry on.
+  useragent.split(" ")[0].split("/").as(ua,
+    (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
+      ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
+        (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8)))) ? ua[1] : ""
+      )
+    :
+      ""
+  ).as(old_agent,
+    (old_agent != "") ?
+      state.with({
+        "events": [
           {
-            // One event per account, with its organization attached. The copy
-            // of the organization leaves out its accounts, which are the
-            // events, and its users, a list of IDs that may be long and would
-            // be repeated in every account's event. An organization with no
-            // accounts gives no events.
-            "events": ((body.?organizations.orValue(null) != null) ? body.organizations : []).map(org,
-              ((org.?accounts.orValue(null) != null) ? org.accounts : []).map(acct,
-                {"message": acct.with({"organization": org.drop(["accounts", "users"])}).encode_json()}
-              )
-            ).flatten(),
-            "want_more": false,
-          }
-        )
-      :
-        {
-          "events": {
             "error": {
-              "code": string(resp.StatusCode),
-              "id": string(resp.Status),
-              "message": "GET /Management/v2/organizations: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+              "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later; this agent is version " + old_agent,
             },
           },
-          "want_more": false,
-        }
-    )
+        ],
+        "want_more": false,
+      })
+    :
+      // Each run is a full listing of the organizations the user administers,
+      // in a single request.
+      state.with(
+        request("GET", state.url.trim_right("/") + "/Management/v2/organizations").do_request().as(resp,
+          (resp.StatusCode == 200) ?
+            resp.Body.decode_json().as(body,
+              {
+                // One event per account, with its organization attached. The copy
+                // of the organization leaves out its accounts, which are the
+                // events, and its users, a list of IDs that may be long and would
+                // be repeated in every account's event. An organization with no
+                // accounts gives no events.
+                "events": ((body.?organizations.orValue(null) != null) ? body.organizations : []).map(org,
+                  ((org.?accounts.orValue(null) != null) ? org.accounts : []).map(acct,
+                    {"message": acct.with({"organization": org.drop(["accounts", "users"])}).encode_json()}
+                  )
+                ).flatten(),
+                "want_more": false,
+              }
+            )
+          :
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /Management/v2/organizations: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                },
+              },
+              "want_more": false,
+            }
+        )
+      )
   )
 tags:
 {{#if preserve_original_event}}

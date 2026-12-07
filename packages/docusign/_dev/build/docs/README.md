@@ -82,9 +82,8 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - **Integration Key**: the integration key of the app.
    - **User ID**: the user ID of the administrator who granted consent.
    - **Private Key**: the RSA private key of the app, as a PEM block.
-   - **Organization ID**: the ID of the DocuSign organization. The `monitor` data stream needs it.
 4. Turn the data streams you want on or off, and adjust their settings:
-   - `monitor`: **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
+   - `monitor`: **Organization ID**, the ID of the DocuSign organization whose Monitor events are collected. **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
    - `users`: **Interval** (default `24h`). Each run lists all users again. **Batch Size** (default and maximum `100`).
    - `accounts`: **Interval** (default `24h`). Each run lists all accounts again.
 
@@ -102,6 +101,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 For help with Elastic ingest tools, check [Common problems](https://www.elastic.co/docs/troubleshoot/ingest/fleet/common-problems).
 
+- A data stream reports `the DocuSign integration needs Elastic Agent 9.5.8 or later`: the agent is too old to authenticate to DocuSign, and the integration makes no requests. Upgrade the agent. Fleet does not prevent older agents from running the integration.
 - The integration fails to start with a token error such as `invalid_grant` or `consent_required`: check that the administrator has granted consent to the app for all three scopes, and that **Environment**, **Integration Key**, **User ID** and **Private Key** belong to the same DocuSign environment and app.
 - The `monitor` data stream reports `403 Forbidden`: the impersonated user must be an organization administrator or security reports administrator of exactly one organization, and the account's plan must include the Monitor API.
 - The `accounts` data stream reports `401` or `403` while the other data streams work: the consent probably does not include the `organization_read` scope. Grant consent again with the URL in the set up steps.
@@ -110,7 +110,7 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 ## Performance and scaling
 
-Each `users` and `accounts` run lists every user or account again. The ingest pipelines set the document ID from the content of each record and the UTC day it was collected, so an unchanged user or account is stored once a day, repeated runs and agent restarts within the same day do not store it again, and a changed one is stored as a new document. The `users` and `accounts` data streams keep their data for 30 days, so they hold up to about 30 documents for each user in each account and for each account.
+Each `users` and `accounts` run lists every user or account again. The ingest pipelines set the document ID from the content of each record and the UTC day it was collected, so an unchanged user or account is stored once a day, repeated runs and agent restarts within the same day do not store it again, and a changed one is stored as a new document. On self-managed and Elastic Cloud Hosted deployments, the ILM policies of the `users` and `accounts` data streams roll an index over after 7 days and delete it 23 days after that, so documents are kept for 23 to 30 days. On Elastic Cloud Serverless, the data stream lifecycle keeps them for 30 days. The data streams therefore hold up to about 30 documents for each user in each account and for each account. To keep them for longer, edit the `logs-docusign.users-default_policy` and `logs-docusign.accounts-default_policy` ILM policies, or the data stream lifecycle on Serverless.
 
 The latest transforms keep one document for each user in each account and for each account. Size the cluster for the source data streams plus these destination indices. Refer to [Current users and accounts](#current-users-and-accounts).
 

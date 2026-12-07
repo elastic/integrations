@@ -75,6 +75,14 @@ processors:
       field: json.timestamp
       tag: remove_json_timestamp
       if: ctx._tmp?.timestamp != null
+  # Monitor events have a stable eventId, so a page that is read again after
+  # a restart does not store its events twice.
+  - fingerprint:
+      tag: fingerprint_event_id
+      fields:
+        - json.eventId
+      target_field: _id
+      ignore_missing: true
   - rename:
       field: json.eventId
       tag: rename_json_event_id
