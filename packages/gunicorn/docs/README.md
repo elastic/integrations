@@ -48,7 +48,7 @@ Install Elastic Agent as described in the [Elastic Agent installation guide](htt
 
 ### Set up steps in Gunicorn
 
-Write both logs to files, or to stdout/stderr when running in a container:
+Write both logs to files, or to stdout/stderr when running in a container. See the Gunicorn [settings reference](https://gunicorn.org/reference/settings/) for [`accesslog`](https://gunicorn.org/reference/settings/#accesslog), [`errorlog`](https://gunicorn.org/reference/settings/#errorlog) and [`access_log_format`](https://gunicorn.org/reference/settings/#access_log_format):
 
 ```python
 # gunicorn.conf.py
@@ -74,7 +74,7 @@ For the Tornado worker, only responses with status 400 and above are logged by d
 
 ### Use with the Docker integration
 
-When Gunicorn runs in a container and writes to stdout, the Docker integration's `container_logs` data stream already collects the raw lines. Two options let you parse them:
+When Gunicorn runs in a container (see the Gunicorn [Docker guide](https://gunicorn.org/guides/docker/)) and writes to stdout, the Docker integration's `container_logs` data stream already collects the raw lines. Two options let you parse them:
 
 1. **Read the Docker json-file logs with this integration.** Add the integration with the path `/var/lib/docker/containers/<container-id>/*-json.log` and set **Parsers** to:
 
@@ -148,6 +148,13 @@ To collect logs via Filestream, select **Collect logs via Filestream** and confi
 - Filestream paths: The full path to the related log file.
 </details>
 
+
+### Vendor documentation links
+
+* [Gunicorn documentation](https://gunicorn.org/)
+* [Gunicorn settings reference](https://gunicorn.org/reference/settings/), including [`access_log_format`](https://gunicorn.org/reference/settings/#access_log_format) and [`worker_class`](https://gunicorn.org/reference/settings/#worker_class)
+* [Running Gunicorn with ASGI workers](https://gunicorn.org/asgi/)
+* [Running Gunicorn in Docker](https://gunicorn.org/guides/docker/)
 
 ### Data streams
 
