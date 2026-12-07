@@ -230,6 +230,21 @@ processors:
           return true;
         }
 
+        boolean objects(Object v) {
+          if (v == null || v instanceof Map) {
+            return true;
+          }
+          if (v instanceof List) {
+            for (def x : (List) v) {
+              if (!(x instanceof Map)) {
+                return false;
+              }
+            }
+            return true;
+          }
+          return false;
+        }
+
         Object convert(Object v, String type) {
           if (type == 'k' && v instanceof Number) {
             return v.toString();
@@ -274,7 +289,15 @@ processors:
             def v = e.getValue();
             String type = fields.get(path);
             if (containers.contains(path)) {
-              put(alert, path, exact(decode(v, 'c')));
+              def value = exact(decode(v, 'c'));
+              // A flattened field only takes an object or a list of objects.
+              // Anything else, such as a string that is not valid JSON, would
+              // make the document fail to index.
+              if (objects(value)) {
+                put(alert, path, value);
+              } else {
+                other.put(path, value);
+              }
             } else if (type != null) {
               // Keyword values that look like JSON, such as a title, are kept
               // as they are.
