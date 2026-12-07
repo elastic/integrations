@@ -237,39 +237,167 @@ program: |-
                         is_error(sent_ms) ?
                           row.with({"resolution": "no_match"})
                         :
-                          aud_body.?audits.orValue(aud_body.?computer_history.audits.orValue([])).map(item,
-                            {
-                              "item": item,
-                              "delta": [try(int(string(item.?audit.date_time_epoch.orValue(""))))].map(epoch_ms,
-                                (
-                                  is_error(epoch_ms) || string(item.?audit.event.orValue("")) != (
-                                    (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
-                                      "Issued Wipe Computer Command"
-                                    :
-                                      "DeviceLockCommand"
-                                  )
-                                ) ?
-                                  -1
-                                : (epoch_ms > sent_ms) ? (epoch_ms - sent_ms) : (sent_ms - epoch_ms)
-                              )[0],
-                            }
-                          ).filter(s, s.delta >= 0 && s.delta <= 10000).as(scored,
-                            (size(scored) == 0) ?
-                              row.with({"resolution": "no_match"})
+                          [
+                            (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
+                              ["Issued Wipe Computer Command", "Wipe Computer"]
                             :
-                              [scored.map(s, s.delta).min()].map(best,
-                                [scored.filter(s, s.delta == best)[0]].map(hit,
-                                  row.with(
+                              ["DeviceLockCommand", "Device Lock", "Remote Lock"],
+                          ].map(audit_names,
+                            aud_body.?audits.orValue(aud_body.?computer_history.audits.orValue([])).as(raw_audits,
+                              (
+                                (type(raw_audits) == type([])) ?
+                                  raw_audits.map(item,
+                                    (type(item) == type({}) && has(item.audit)) ?
+                                      (
+                                        (type(item.audit) == type([])) ?
+                                          item.audit
+                                        :
+                                          ((type(item.audit) == type({})) ? [item.audit] : [])
+                                      )
+                                    :
+                                      [item]
+                                  ).flatten()
+                                :
+                                  (type(raw_audits) == type({}) && has(raw_audits.audit)) ?
+                                    (
+                                      (type(raw_audits.audit) == type([])) ?
+                                        raw_audits.audit
+                                      :
+                                        ((type(raw_audits.audit) == type({})) ? [raw_audits.audit] : [])
+                                    )
+                                  :
+                                    ((type(raw_audits) == type({}) && (has(raw_audits.event) || has(raw_audits.name))) ? [raw_audits] : [])
+                              ).map(rec,
+                                {
+                                  "event": string(rec.?event.orValue(rec.?name.orValue(""))),
+                                  "username": string(rec.?username.orValue("")),
+                                  "epoch": rec.?date_time_epoch.orValue(rec.?issued_epoch.orValue(null)).as(value,
+                                    (
+                                      (type(value) == type(1.0) || type(value) == type(1)) ?
+                                        int(value)
+                                      :
+                                        ((type(value) == type("") && string(value).matches("^[0-9]+$")) ? int(value) : -1)
+                                    ).as(raw,
+                                      (raw < 0) ? -1 : (raw < 1000000000000 ? raw * 1000 : raw)
+                                    )
+                                  ),
+                                }
+                              ).map(rec,
+                                {
+                                  "rec": rec,
+                                  "delta": (rec.epoch < 0 || !audit_names.exists(name, name == rec.event)) ?
+                                    -1
+                                  :
+                                    ((rec.epoch > sent_ms) ? (rec.epoch - sent_ms) : (sent_ms - rec.epoch)),
+                                }
+                              ).filter(s, s.delta >= 0 && s.delta <= 10000).as(scored,
+                                (size(scored) > 0) ?
+                                  [scored.map(s, s.delta).min()].map(best,
+                                    [scored.filter(s, s.delta == best)[0]].map(hit,
+                                      row.with(
+                                        {
+                                          "resolution": "matched",
+                                          "username": hit.rec.username,
+                                          "audit_event": hit.rec.event,
+                                          "uuid_user": hit.rec.username.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                                        }
+                                      )
+                                    )[0]
+                                  )[0]
+                                :
+                                  request(
+                                    "GET",
+                                    state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Commands"
+                                  ).with(
                                     {
-                                      "resolution": "matched",
-                                      "username": string(hit.item.?audit.username.orValue("")),
-                                      "audit_event": string(hit.item.?audit.event.orValue("")),
-                                      "uuid_user": string(hit.item.?audit.username.orValue("")).matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                                      "Header": {"Accept": ["application/json"]},
                                     }
+                                  ).do_request().as(cmd_resp,
+                                    [try((cmd_resp.StatusCode == 200) ? cmd_resp.Body.decode_json() : {})].map(cmd_body,
+                                      (cmd_resp.StatusCode != 200 || is_error(cmd_body)) ?
+                                        row.with({"resolution": "no_match"})
+                                      :
+                                        [
+                                          (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
+                                            ["EraseDevice", "Erase Device", "Wipe Computer", "WipeComputer", "Issued Wipe Computer Command"]
+                                          :
+                                            ["DeviceLock", "Device Lock", "DeviceLockCommand", "Remote Lock", "Lock Device"],
+                                        ].map(command_names,
+                                          cmd_body.?computer_history.commands.orValue(cmd_body.?commands.orValue({})).as(commands,
+                                            [
+                                              commands.?completed.orValue([]),
+                                              commands.?pending.orValue([]),
+                                              commands.?failed.orValue([]),
+                                            ].map(group,
+                                              (type(group) == type([])) ?
+                                                group.map(item,
+                                                  (type(item) == type({}) && has(item.command)) ?
+                                                    (
+                                                      (type(item.command) == type([])) ?
+                                                        item.command
+                                                      :
+                                                        ((type(item.command) == type({})) ? [item.command] : [])
+                                                    )
+                                                  :
+                                                    [item]
+                                                ).flatten()
+                                              :
+                                                (type(group) == type({}) && has(group.command)) ?
+                                                  (
+                                                    (type(group.command) == type([])) ?
+                                                      group.command
+                                                    :
+                                                      ((type(group.command) == type({})) ? [group.command] : [])
+                                                  )
+                                                :
+                                                  ((type(group) == type({}) && (has(group.name) || has(group.event))) ? [group] : [])
+                                            ).flatten().map(rec,
+                                              {
+                                                "event": string(rec.?name.orValue(rec.?event.orValue(""))),
+                                                "username": string(rec.?username.orValue("")),
+                                                "epoch": rec.?issued_epoch.orValue(rec.?date_time_epoch.orValue(null)).as(value,
+                                                  (
+                                                    (type(value) == type(1.0) || type(value) == type(1)) ?
+                                                      int(value)
+                                                    :
+                                                      ((type(value) == type("") && string(value).matches("^[0-9]+$")) ? int(value) : -1)
+                                                  ).as(raw,
+                                                    (raw < 0) ? -1 : (raw < 1000000000000 ? raw * 1000 : raw)
+                                                  )
+                                                ),
+                                              }
+                                            ).map(rec,
+                                              {
+                                                "rec": rec,
+                                                "delta": (rec.epoch < 0 || !command_names.exists(name, name == rec.event)) ?
+                                                  -1
+                                                :
+                                                  ((rec.epoch > sent_ms) ? (rec.epoch - sent_ms) : (sent_ms - rec.epoch)),
+                                              }
+                                            ).filter(s, s.delta >= 0 && s.delta <= 10000).as(command_scored,
+                                              (size(command_scored) == 0) ?
+                                                row.with({"resolution": "no_match"})
+                                              :
+                                                [command_scored.map(s, s.delta).min()].map(best,
+                                                  [command_scored.filter(s, s.delta == best)[0]].map(hit,
+                                                    row.with(
+                                                      {
+                                                        "resolution": "matched",
+                                                        "username": hit.rec.username,
+                                                        "audit_event": hit.rec.event,
+                                                        "uuid_user": hit.rec.username.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                                                      }
+                                                    )
+                                                  )[0]
+                                                )[0]
+                                            )
+                                          )
+                                        )[0]
+                                    )[0]
                                   )
-                                )[0]
-                              )[0]
-                          )
+                              )
+                            )
+                          )[0]
                       )[0]
                   )[0]
                 )

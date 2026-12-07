@@ -1152,8 +1152,8 @@ The following non-ECS fields are used in MDM command documents:
 | jamf_pro.mdm_command.error.domain | Command error domain from commandError.errorDomain. | keyword |
 | jamf_pro.mdm_command.error.english_description | English command error from commandError.errorEnglishDescription. | keyword |
 | jamf_pro.mdm_command.error.localized_description | Localized command error from commandError.errorLocalizedDescription. | keyword |
-| jamf_pro.mdm_command.issuer.audit_event | Classic computer history audit event that was paired to the command, such as Issued Wipe Computer Command or DeviceLockCommand. | keyword |
-| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when an audit event was paired to dateSent, no_match when history was read and no audit fell within 10 seconds, lookup_failed when inventory or history could not be read. | keyword |
+| jamf_pro.mdm_command.issuer.audit_event | Computer history record paired to the command. Wipe commands use the audit log, for example Issued Wipe Computer Command. Device lock uses management command history, for example DeviceLock. | keyword |
+| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when a computer history audit or management command was paired to dateSent within 10 seconds, no_match when history was read and nothing paired, lookup_failed when inventory or history could not be read. | keyword |
 | jamf_pro.mdm_command.profile_id | Profile id when the command is scoped to a configuration profile. | long |
 | log.offset | Log offset. | long |
 | observer.product | The product name of the observer. | constant_keyword |
