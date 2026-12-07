@@ -74,6 +74,10 @@ processors:
   # latest_software transform keeps refreshing @timestamp. An ID without the
   # day would reject every later copy in the same backing index, and the
   # transform would delete software that is still installed.
+  # _id uniqueness applies within one backing index. If the data stream rolls
+  # over between two runs on the same day, the second run indexes another
+  # copy of that day's records. The latest_software transform keeps one
+  # document per record, so only the daily history has the extra copy.
   - script:
       tag: script_set_collection_day
       lang: painless
