@@ -39,8 +39,8 @@ program: |-
     // cursor.saved is when the cursor was stored.
     // The cursor is emptied after the last page of the second endpoint, so the
     // next run starts again at page 1 of the first endpoint. A cursor that is
-    // older than one hour is left over from an interrupted run (a timeout or
-    // connection error ends the run without emptying it); its @odata.nextLink
+    // older than one hour is left over from an interrupted or failed run (a
+    // failed request ends the run without emptying it); its @odata.nextLink
     // belongs to an older snapshot, so the run starts again at page 1 too.
     state.?cursor.saved.orValue("") != "" && now - timestamp(state.cursor.saved) < duration("1h")
   ).as(resume,
@@ -93,22 +93,21 @@ program: |-
             }
           )
         :
-          // Any failure ends the run and empties the cursor, so the next run
-          // starts again at page 1 of the first endpoint. A single-object error
-          // would make the input restore the last persisted cursor instead: it
-          // could retry a stored @odata.nextLink that expired with its snapshot,
-          // or skip the CPE endpoint when the second endpoint's first page failed.
+          // Any failure ends the run. The single-object error marks the input
+          // Degraded and logs the error, and the input keeps the cursor of the
+          // last page that was published. The next run resumes from it only
+          // within one hour of cursor.saved (see the top of the program), for
+          // example after an agent restart; otherwise it starts again at page 1
+          // of the first endpoint. A stored @odata.nextLink that no longer works
+          // fails the same way, so the one-hour limit also bounds its retries.
           {
-            "events": [
-              {
-                "error": {
-                  "code": string(resp.StatusCode),
-                  "id": string(resp.Status),
-                  "message": "GET /api/machines/" + pos.endpoint + ": " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
-                },
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /api/machines/" + pos.endpoint + ": " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
               },
-            ],
-            "cursor": {},
+            },
             "want_more": false,
           }
       )

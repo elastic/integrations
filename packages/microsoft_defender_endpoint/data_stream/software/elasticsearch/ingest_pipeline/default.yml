@@ -5,10 +5,6 @@ processors:
       field: ecs.version
       tag: set_ecs_version
       value: 9.5.0
-  - terminate:
-      tag: data_collection_error
-      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
-      description: error message set and no data to process.
   - remove:
       field:
         - organization
@@ -20,6 +16,10 @@ processors:
       description: >-
         Removes the fields added by Agentless as metadata,
         as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
 
   # Parse the inventory row.
   - rename:
@@ -78,19 +78,16 @@ processors:
   # over between two runs on the same day, the second run indexes another
   # copy of that day's records. The latest_software transform keeps one
   # document per record, so only the daily history has the extra copy.
-  - script:
-      tag: script_set_collection_day
-      lang: painless
+  - date:
+      field: '@timestamp'
+      tag: date_collection_day
       description: Sets the UTC collection day used only in the document ID.
+      target_field: _tmp.collection_day
+      formats:
+        - ISO8601
+      timezone: UTC
+      output_format: yyyy-MM-dd
       if: ctx['@timestamp'] != null
-      source: |-
-        String ts = ctx['@timestamp'].toString();
-        if (ts.length() >= 10) {
-          if (ctx._tmp == null) {
-            ctx._tmp = new HashMap();
-          }
-          ctx._tmp.collection_day = ts.substring(0, 10);
-        }
   - fingerprint:
       tag: fingerprint_software_id_and_collection_day
       if: ctx._tmp?.collection_day != null
@@ -220,6 +217,20 @@ processors:
       tag: rename_number_of_weaknesses
       target_field: microsoft_defender_endpoint.software.number_of_weaknesses
       ignore_missing: true
+  - convert:
+      field: microsoft_defender_endpoint.software.number_of_weaknesses
+      tag: convert_number_of_weaknesses_to_long
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.software.number_of_weaknesses
+            tag: remove_number_of_weaknesses_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_number_of_weaknesses
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - rename:
       field: json.diskPaths
       tag: rename_disk_paths
@@ -312,7 +323,6 @@ processors:
       timezone: UTC
       formats:
         - ISO8601
-        - yyyy-MM-dd
       if: ctx.microsoft_defender_endpoint?.software?.end_of_support_date != null
       on_failure:
         - remove:
@@ -335,6 +345,8 @@ processors:
       value: Microsoft Defender for Endpoint
 
   # event.*: an inventory snapshot record, one per device and software per UTC day.
+  # @timestamp is deliberately the collection time set by the input: the
+  # inventory records carry no snapshot time of their own.
   - set:
       field: event.kind
       tag: set_event_kind
@@ -378,17 +390,18 @@ processors:
       allow_duplicates: false
       if: ctx.error?.message != null
 on_failure:
-  - set:
-      field: event.kind
-      tag: set_pipeline_error_to_event_kind
-      value: pipeline_error
   - append:
       field: error.message
       tag: append_error_message
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
   - remove:
       field:
         - json
