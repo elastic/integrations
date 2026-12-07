@@ -9,18 +9,34 @@ processors:
       lang: painless
       tag: s3_extract_event_type_and_payload
       description: >-
-        Locate the dynamic top-level key (for example, add_user, team_settings, protected_git_scope_access_check),
+        Locate the dynamic top-level object-valued key (for example, add_user, team_settings, protected_git_scope_access_check),
         promote it to `json.event_type`, and move its payload to `json.event_data`.
       if: ctx.json instanceof Map
       source: |-
         def doc = ctx.json;
-        Set reserved = new HashSet(['metadata', 'team_id', 'ip_address', 'user_email']);
+        // Envelope keys are never the event type. Newer envelopes carry extra
+        // scalars (application_type, customer_actor_display, org_id).
+        Set reserved = new HashSet(['metadata', 'team_id', 'ip_address', 'user_email',
+          'application_type', 'customer_actor_display', 'org_id']);
+        // The event type is the non-reserved key whose value is an object. If
+        // several qualify, the first in iteration order wins (not expected in
+        // practice). If none is an object, fall back to the first non-reserved key.
         String eventKey = null;
+        String fallbackKey = null;
         for (def k : doc.keySet()) {
-          if (!reserved.contains(k)) {
+          if (reserved.contains(k)) {
+            continue;
+          }
+          if (doc.get(k) instanceof Map) {
             eventKey = k;
             break;
           }
+          if (fallbackKey == null) {
+            fallbackKey = k;
+          }
+        }
+        if (eventKey == null) {
+          eventKey = fallbackKey;
         }
         if (eventKey == null) {
           return;
