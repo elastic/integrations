@@ -94,7 +94,7 @@ this happens only with a very large number of distinct models and API keys.
 
 The data is always grouped by `model` and `api_key_id`; the grouping is not configurable.
 The Analytics API returns the name of the key in `api_key_id`, not a stable key ID. Two keys with the same
-name cannot be told apart, so deduplicating with `MAX` per `@timestamp`, model and `api_key_id` keeps only
+name cannot be told apart, so deduplicating with `MAX` per `@timestamp`, namespace, model and `api_key_id` keeps only
 the larger of their rows. Renaming a key splits the totals of the day of the rename between the old and
 the new name, so that day can be counted twice when you sum across keys.
 
@@ -119,8 +119,9 @@ from the OpenRouter Analytics API. Each document represents the total for a give
 Metrics can be summed across models and keys (for example, total spend across all models).
 
 The current day is polled again on every collection interval, so the same daily bucket can appear
-in several documents with growing totals. When aggregating, first take `MAX` per `@timestamp`, model and
-API key, then `SUM`. `blended_cost_per_million_tokens` is a rate: do not sum it, derive it from
+in several documents with growing totals. When aggregating, first take `MAX` per `@timestamp`, `data_stream.namespace`,
+model and API key, then `SUM`. Keeping the namespace in the key sums collections in different namespaces
+instead of discarding all but the largest. `blended_cost_per_million_tokens` is a rate: do not sum it, derive it from
 deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 
 #### Usage fields
