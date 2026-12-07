@@ -1223,10 +1223,10 @@ processors:
           list.removeIf(v -> v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0));
         }
         handleMap(ctx);
-  - pipeline:
-      name: '{{ IngestPipeline "genai" }}'
-      tag: pipeline_genai
-      if: ctx.url?.path == '/v1/messages'
+  - set:
+      field: gen_ai.provider.name
+      tag: set_gen_ai_provider_name
+      value: anthropic
   - append:
       field: tags
       tag: append_preserve_original_event_on_error
