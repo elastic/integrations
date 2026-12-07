@@ -18,7 +18,7 @@ For step-by-step instructions on how to ingest opentelemetry data using the Open
 
 #### Hexagon maps on the Nodes and Pods dashboards
 
-The **Nodes** and **Pods** dashboards include a hexagon map in a collapsible section below the table. Each hexagon is one node or pod, ordered worst first. Hover a hexagon for its details and a sparkline of the selected metric, and click it to open its details dashboard or to view its metrics in Discover.
+The **Nodes** and **Pods** dashboards include a hexagon map in a collapsible section, above the table of nodes or pods. Each hexagon is one node or pod, ordered worst first. Hover a hexagon for its details and a sparkline of the selected metric, and click it to open its details dashboard or to view its metrics in Discover.
 
 Use **Color by** to switch the metric and, for utilization metrics, **Aggregation** to choose Min, Max, Avg or Last over the dashboard time range.
 
