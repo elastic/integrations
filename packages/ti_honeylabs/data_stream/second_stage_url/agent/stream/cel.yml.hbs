@@ -1,0 +1,86 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  feed_path: {{feed_path}}
+{{#if api_key}}
+  api_key: {{api_key}}
+{{/if}}
+redact:
+  fields:
+    - api_key
+# The feed holds every current indicator and is collected whole on each poll;
+# the latest transform keeps one document per URL. With an API key, sent as a
+# Bearer token, the feed covers 30 days instead of 7.
+program: |
+  state.with(
+    state.url.trim_right("/").as(base,
+      request("GET", base + state.feed_path).with(
+        {
+          "Header": {
+            "Accept": ["application/json"],
+            ?"Authorization": state.?api_key.orValue("") != "" ?
+              optional.of(["Bearer " + state.api_key])
+            :
+              optional.none(),
+          },
+        }
+      ).do_request().as(resp, resp.StatusCode == 200 ?
+        resp.Body.decode_json().as(body,
+          {
+            "events": body.map(r, {"message": r.encode_json()}),
+            "want_more": false,
+          }
+        )
+      :
+        {
+          "events": {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": resp.Status,
+              "message": "GET " + base + state.feed_path + ": " + (
+                size(resp.Body) != 0 ?
+                  string(resp.Body)
+                :
+                  resp.Status + " (" + string(resp.StatusCode) + ")"
+              ),
+            },
+          },
+          "want_more": false,
+        }
+      )
+    )
+  )
+{{#if ioc_expiration_duration}}
+fields_under_root: true
+fields:
+  _conf:
+    ioc_expiration_duration: {{ioc_expiration_duration}}
+{{/if}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

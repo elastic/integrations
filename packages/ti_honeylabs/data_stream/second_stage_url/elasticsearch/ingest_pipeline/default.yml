@@ -1,0 +1,311 @@
+---
+description: Pipeline for HoneyLabs second-stage URL indicators.
+processors:
+  - terminate:
+      tag: terminate_cel_failure_4c9ad2d4
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: Error message set and no data to process.
+  - remove:
+      tag: remove_agentless_tags_0f9b1d1c
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+  ####################
+  # Event ECS fields #
+  ####################
+  - set:
+      tag: set_ecs_version_8d9c3a61
+      field: ecs.version
+      value: '9.5.0'
+  - set:
+      tag: set_event_kind_5b7e0f43
+      field: event.kind
+      value: enrichment
+  - set:
+      tag: set_event_category_2a6f1e88
+      field: event.category
+      value: [threat]
+  - set:
+      tag: set_event_type_9e14c7b2
+      field: event.type
+      value: [indicator]
+  - drop:
+      tag: drop_empty_message_6c0e5d71
+      description: Drop only when neither the message nor event.original carries the raw indicator.
+      if: (ctx.message == null || ctx.message == '') && (ctx.event?.original == null || ctx.event?.original == '')
+  - rename:
+      tag: rename_message_to_event_original_e3a1f9c5
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+  - remove:
+      tag: remove_message_7d2b8e04
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original_to_temp_b5c8e2a7
+      field: event.original
+      target_field: _temp_.indicator
+  #############################################
+  # Feed (/feed/second-stage-urls)            #
+  #############################################
+  - rename:
+      tag: rename_temp_url_to_threat_indicator_name_4c8a2e6d
+      field: _temp_.indicator.url
+      target_field: threat.indicator.name
+      ignore_missing: true
+  # The feed writes each URL in Safe-IOC form (draft-grimminck-safe-ioc-sharing):
+  # the scheme in brackets, and [.], [@] and [:] in the host part. Every token is
+  # reversible, so the URL is restored for indicator match rules; event.original
+  # keeps the published form.
+  - gsub:
+      tag: gsub_safe_ioc_scheme_threat_indicator_name_1b7d3f9a
+      field: threat.indicator.name
+      pattern: '^\[([A-Za-z][A-Za-z0-9+.\-]*)\]:'
+      replacement: '$1:'
+      ignore_missing: true
+  - gsub:
+      tag: gsub_safe_ioc_dot_threat_indicator_name_8e2c6a4f
+      field: threat.indicator.name
+      pattern: '\[\.\]'
+      replacement: '.'
+      ignore_missing: true
+  - gsub:
+      tag: gsub_safe_ioc_at_threat_indicator_name_3f9b1d7e
+      field: threat.indicator.name
+      pattern: '\[@\]'
+      replacement: '@'
+      ignore_missing: true
+  - gsub:
+      tag: gsub_safe_ioc_colon_threat_indicator_name_6a4e8c2b
+      field: threat.indicator.name
+      pattern: '\[:\]'
+      replacement: ':'
+      ignore_missing: true
+  - date:
+      tag: date_temp_first_seen_to_threat_indicator_first_seen_9d3b7f1c
+      field: _temp_.indicator.first_seen
+      target_field: threat.indicator.first_seen
+      timezone: UTC
+      formats:
+        - "yyyy-MM-dd'T'HH:mm:ss"
+        - ISO8601
+      if: ctx._temp_?.indicator?.first_seen != null && ctx._temp_?.indicator?.first_seen != ''
+      on_failure:
+        - append:
+            tag: append_error_message_date_temp_first_seen_to_threat_indicator_first_seen_9d3b7f1c
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{/_ingest.on_failure_processor_tag}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      tag: date_temp_last_seen_to_threat_indicator_last_seen_2e6c8a4d
+      field: _temp_.indicator.last_seen
+      target_field: threat.indicator.last_seen
+      timezone: UTC
+      formats:
+        - "yyyy-MM-dd'T'HH:mm:ss"
+        - ISO8601
+      if: ctx._temp_?.indicator?.last_seen != null && ctx._temp_?.indicator?.last_seen != ''
+      on_failure:
+        - append:
+            tag: append_error_message_date_temp_last_seen_to_threat_indicator_last_seen_2e6c8a4d
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{/_ingest.on_failure_processor_tag}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - convert:
+      tag: convert_temp_times_to_threat_indicator_sightings_5f1a9e3b
+      field: _temp_.indicator.times
+      target_field: threat.indicator.sightings
+      type: long
+      ignore_missing: true
+      on_failure:
+        - append:
+            tag: append_error_message_convert_temp_times_to_threat_indicator_sightings_5f1a9e3b
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{/_ingest.on_failure_processor_tag}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - rename:
+      tag: rename_temp_reference_to_threat_indicator_reference_7b4d2f8e
+      field: _temp_.indicator.reference
+      target_field: threat.indicator.reference
+      ignore_missing: true
+  - rename:
+      tag: rename_temp_sha256_to_honeylabs_second_stage_url_sha256_c1e7a5d9
+      field: _temp_.indicator.sha256
+      target_field: honeylabs.second_stage_url.sha256
+      ignore_missing: true
+  - rename:
+      tag: rename_temp_family_to_honeylabs_second_stage_url_malware_family_4a9f3c6e
+      field: _temp_.indicator.family
+      target_field: honeylabs.second_stage_url.malware_family
+      ignore_missing: true
+  - rename:
+      tag: rename_temp_category_to_honeylabs_second_stage_url_category_8d2b6e1f
+      field: _temp_.indicator.category
+      target_field: honeylabs.second_stage_url.category
+      ignore_missing: true
+  - append:
+      tag: append_related_hash_sha256_6c3a8f2d
+      field: related.hash
+      value: '{{{honeylabs.second_stage_url.sha256}}}'
+      allow_duplicates: false
+      if: ctx.honeylabs?.second_stage_url?.sha256 != null && ctx.honeylabs.second_stage_url.sha256 != ''
+  ###############
+  # URL fields  #
+  ###############
+  - uri_parts:
+      tag: uri_parts_threat_indicator_name_to_threat_indicator_url_9e5b1d7a
+      field: threat.indicator.name
+      target_field: threat.indicator.url
+      keep_original: true
+      if: ctx.threat?.indicator?.name != null
+  - set:
+      tag: set_threat_indicator_url_full_3a7e9c5b
+      field: threat.indicator.url.full
+      copy_from: threat.indicator.url.original
+      ignore_empty_value: true
+  - grok:
+      tag: grok_threat_indicator_url_domain_to_threat_indicator_ip_1d8f4b6a
+      field: threat.indicator.url.domain
+      patterns:
+        - "^\\[?%{IP:threat.indicator.ip}\\]?$"
+      if: ctx.threat?.indicator?.url?.domain != null
+      ignore_failure: true
+  - set:
+      tag: set_threat_indicator_type_url_7c2e5a9f
+      field: threat.indicator.type
+      value: url
+      if: ctx.threat?.indicator?.url?.original != null
+  - set:
+      tag: set_threat_indicator_type_unknown_5e9d1b3c
+      field: threat.indicator.type
+      value: unknown
+      if: ctx.threat?.indicator?.type == null
+  #################
+  # Common fields #
+  #################
+  - set:
+      tag: set_threat_indicator_provider_b8e4c2f6
+      field: threat.indicator.provider
+      value: HoneyLabs
+  - set:
+      tag: set_threat_indicator_marking_tlp_f1a7d3e9
+      field: threat.indicator.marking.tlp
+      value: CLEAR
+  ######################
+  #   IOC expiration   #
+  ######################
+  - script:
+      tag: script_honeylabs_second_stage_url_deleted_at_4f8b2d6c
+      lang: painless
+      description: The indicator expires ioc_expiration_duration (7d when unset) after it was last seen, or first seen when there is no last sighting.
+      if: ctx.threat?.indicator?.last_seen != null || ctx.threat?.indicator?.first_seen != null
+      source: |
+        def dur = (ctx._conf?.ioc_expiration_duration instanceof String && ctx._conf.ioc_expiration_duration != '') ? ctx._conf.ioc_expiration_duration : '7d';
+        ZonedDateTime base = ZonedDateTime.parse(ctx.threat.indicator.last_seen != null ? ctx.threat.indicator.last_seen : ctx.threat.indicator.first_seen);
+        String unit = dur.substring(dur.length() - 1);
+        long value;
+        try {
+          value = Long.parseLong(dur.substring(0, dur.length() - 1));
+        } catch (NumberFormatException e) {
+          unit = 'x';
+          value = 7L;
+        }
+        ZonedDateTime until;
+        if (unit == 'd') {
+          until = base.plusDays(value);
+        } else if (unit == 'h') {
+          until = base.plusHours(value);
+        } else if (unit == 'm') {
+          until = base.plusMinutes(value);
+        } else {
+          until = base.plusDays(7L);
+          if (ctx.error == null) {
+            ctx.error = new HashMap();
+          }
+          if (ctx.error.message == null) {
+            ctx.error.message = new ArrayList();
+          }
+          ctx.error.message.add('invalid ioc_expiration_duration: using default 7 days');
+        }
+        if (ctx.honeylabs == null) {
+          ctx.honeylabs = new HashMap();
+        }
+        if (ctx.honeylabs.second_stage_url == null) {
+          ctx.honeylabs.second_stage_url = new HashMap();
+        }
+        ctx.honeylabs.second_stage_url.deleted_at = until;
+  - rename:
+      tag: rename_conf_ioc_expiration_duration_4f8b2d6c
+      field: _conf.ioc_expiration_duration
+      target_field: honeylabs.second_stage_url.ioc_expiration_duration
+      ignore_missing: true
+  ######################
+  # Cleanup processors #
+  ######################
+  - remove:
+      tag: remove_temp_fields_c6f2a8e4
+      field:
+        - _temp_
+        - _conf
+      ignore_missing: true
+  - script:
+      tag: script_drop_null_empty_values_9e6b2a4c
+      lang: painless
+      description: Drops null and empty values recursively.
+      source: |-
+        boolean drop(Object o) {
+          if (o == null || o == '') {
+            return true;
+          } else if (o instanceof Map) {
+            ((Map) o).values().removeIf(v -> drop(v));
+            return (((Map) o).size() == 0);
+          } else if (o instanceof List) {
+            ((List) o).removeIf(v -> drop(v));
+            return (((List) o).length == 0);
+          }
+          return false;
+        }
+        drop(ctx);
+  - set:
+      tag: set_event_kind_pipeline_error_on_error_message_f2a4c6e8
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_tags_preserve_original_event_on_error_message_b3d5f7a9
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - set:
+      tag: set_event_kind_pipeline_error_c3e7a9b5
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_error_message_5d1f8b3e
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - append:
+      tag: append_tags_preserve_original_event_8a4c2e6f
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

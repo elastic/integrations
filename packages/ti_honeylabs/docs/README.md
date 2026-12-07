@@ -1,6 +1,6 @@
 # HoneyLabs Integration
 
-The HoneyLabs integration ingests threat intelligence indicators from [HoneyLabs](https://honeylabs.net) into Elasticsearch. HoneyLabs runs internet-facing honeypot sensors and publishes the addresses and URLs it has evidence of malicious intent for. Indicators ingested with this integration can be explored in [Intelligence > Indicators](https://www.elastic.co/guide/en/security/current/indicators-of-compromise.html) in Kibana and matched against your own events with indicator match rules.
+The HoneyLabs integration ingests threat intelligence indicators from [HoneyLabs](https://honeylabs.net) into Elasticsearch. HoneyLabs runs internet-facing honeypot sensors and publishes the addresses, URLs and file hashes for which it holds evidence of malicious intent. Indicators ingested with this integration can be explored in [Intelligence > Indicators](https://www.elastic.co/guide/en/security/current/indicators-of-compromise.html) in Kibana and matched against your own events with indicator match rules.
 
 ## Overview
 
@@ -10,18 +10,20 @@ This integration reads the HoneyLabs public feeds at `https://honeylabs.net/feed
 
 ### How it works
 
-Elastic Agent polls HoneyLabs with the CEL input. Without an API key it reads the anonymous JSON feeds, which need no account. Each feed holds every indicator of its window (7 days for exploiters, 14 days for malware infrastructure), so each poll collects the whole feed. With an API key it reads the TAXII 2.1 collections instead and asks only for indicators added since the previous poll.
+Elastic Agent polls HoneyLabs with the CEL input. Without an API key it reads the anonymous JSON feeds, which need no account. Each feed holds every indicator of its window (7 days for exploiters and second-stage URLs, 14 days for malware infrastructure; the malware sample feed holds the newest classified files), so each poll collects the whole feed. With an API key the exploiter and malware infrastructure data streams read the TAXII 2.1 collections instead and ask only for indicators added since the previous poll, and the second-stage URL data stream sends the key with its feed request, which widens that feed to 30 days.
 
 An ingest pipeline maps each indicator to the ECS `threat.indicator.*` fields. A [transform](https://www.elastic.co/guide/en/elasticsearch/reference/current/transforms.html) per data stream keeps the latest copy of each indicator in a destination index and removes it once it expires.
 
 ## What data does this integration collect?
 
-The integration collects two data streams:
+The integration collects four data streams:
 
 - `exploiter`: source IP addresses observed running an exploit or loader command against HoneyLabs sensors, including addresses that logged in to a sensor and ran commands in a shell. Known research scanners are excluded. Each indicator carries the first and last sighting, the number of events, the autonomous system, the country, whether the address is a Tor exit, and the MITRE ATT&CK techniques its shell sessions showed.
 - `malware_infrastructure`: loader and command-and-control URLs taken from captured exploit payloads and from the downloads named inside shell sessions. Each indicator carries the URL, its host, the first and last sighting and the number of sightings.
+- `malware_sample`: SHA-256 hashes of the files that those loader commands fetched, as the HoneyLabs classifier names them: a malware family where one is known (`honeylabs.malware_sample.malware_family`) and a category such as trojan, downloader, cryptominer or executable (`honeylabs.malware_sample.category`). A file is listed only when the classifier matched it. Each indicator carries the file name taken from the delivery URL, one delivery URL, the number of URLs that served the same file and the first time the collector fetched it.
+- `second_stage_url`: URLs that sessions with HoneyLabs interactive sensors named as a download, the second stage a shell or exploit went on to fetch, over http, https, ftp, tftp or nfs. HoneyLabs publishes them in Safe-IOC form (`[http]://192[.]0[.]2[.]1/x`); the pipeline restores the URL in `threat.indicator.url.*` so indicator match rules work, and `event.original` keeps the published form. Each indicator carries the first and last sighting, the number of sessions that named it and, where the collector fetched the same URL, the SHA-256, malware family and category of the file it served.
 
-Both data streams set `threat.indicator.reference` to the HoneyLabs lookup page of the address, which lists the evidence behind the indicator.
+The data streams set `threat.indicator.reference` to the HoneyLabs lookup page of the address, which lists the evidence behind the indicator. A malware sample or second-stage URL on a named host has no lookup page and no reference.
 
 When an API key is set, indicators also carry a confidence from 0 to 100 (`honeylabs.*.confidence`, mapped to `threat.indicator.confidence`), a description, STIX labels, the malware family where one is known and, for URLs, whether the URL is a Mozi peer download served by an infected device.
 
@@ -29,6 +31,7 @@ When an API key is set, indicators also carry a confidence from 0 to 100 (`honey
 
 - Match inbound connections in firewall, proxy, web server and authentication logs against addresses that are exploiting systems on the internet now.
 - Match outbound requests in proxy and DNS logs against URLs that serve malware to compromised hosts.
+- Match file hashes from endpoint and mail security logs against files that loaders captured by honeypots downloaded.
 - Look up the evidence for an indicator on its HoneyLabs lookup page during an investigation.
 
 ## What do I need to use this integration?
@@ -45,27 +48,27 @@ For step-by-step instructions on how to set up an integration, see the [Getting 
 
 1. In Kibana, go to **Management > Integrations** and search for **HoneyLabs**.
 2. Click **Add HoneyLabs**.
-3. Leave **API Key** empty to read the anonymous feeds, or enter a HoneyLabs API key to read the TAXII 2.1 collections.
+3. Leave **API Key** empty to read the anonymous feeds, or enter a HoneyLabs API key to read the TAXII 2.1 collections and the 30 day second-stage URL feed.
 4. Adjust the polling interval and the IOC expiration duration of each data stream if needed.
 5. Save the integration and add it to an agent policy.
 
 The settings are:
 
-- **API Key**: optional HoneyLabs API key. When set, the TAXII 2.1 collections are read instead of the anonymous feeds.
+- **API Key**: optional HoneyLabs API key. When set, the exploiter and malware infrastructure data streams read the TAXII 2.1 collections instead of the anonymous feeds, and the second-stage URL data stream reads 30 days instead of 7.
 - **Interval**: time between polls, `1h` by default. HoneyLabs rebuilds the feeds every few minutes, so an interval below `15m` adds requests without adding data.
-- **IOC Expiration Duration**: how long after its last sighting an indicator stays in the latest index. The defaults (`7d` for exploiters, `14d` for malware infrastructure) match the windows of the feeds.
+- **IOC Expiration Duration**: how long after its last sighting an indicator stays in the latest index. The defaults (`7d` for exploiters and second-stage URLs, `14d` for malware infrastructure) match the windows of the anonymous feeds; with an API key, `30d` matches the keyed second-stage URL feed. The malware sample feed has no last sighting, so a hash expires its duration (`30d` by default) after the last poll that returned it.
 
 Advanced settings hold the HoneyLabs URL, the feed path and TAXII collection ID of each data stream, the TAXII page size, the TAXII overlap (how far before the newest indicator of the previous poll the next poll starts, `1h` by default, so a sighting recorded late is still collected), proxy and SSL options, and the request tracer.
 
 ### Validation
 
 1. Check that the Elastic Agent reports a healthy status in Fleet.
-2. Within one polling interval, documents appear in `logs-ti_honeylabs.exploiter-*` and `logs-ti_honeylabs.malware_infrastructure-*` in Discover.
-3. Within a few minutes after that, the transforms fill `logs-ti_honeylabs_latest.exploiter` and `logs-ti_honeylabs_latest.malware_infrastructure`.
+2. Within one polling interval, documents appear in `logs-ti_honeylabs.exploiter-*`, `logs-ti_honeylabs.malware_infrastructure-*`, `logs-ti_honeylabs.malware_sample-*` and `logs-ti_honeylabs.second_stage_url-*` in Discover.
+3. Within a few minutes after that, the transforms fill `logs-ti_honeylabs_latest.exploiter`, `logs-ti_honeylabs_latest.malware_infrastructure`, `logs-ti_honeylabs_latest.malware_sample` and `logs-ti_honeylabs_latest.second_stage_url`.
 
 ## Troubleshooting
 
-- A `401` error on the TAXII path means the API key is missing, invalid or revoked. Remove the key to fall back to the anonymous feeds, or create a new key.
+- A `401` error on the TAXII path or the second-stage URL feed means the API key is missing, invalid or revoked. Remove the key to fall back to the anonymous feeds, or create a new key.
 - A `403` error means the configured TAXII collection needs a paid HoneyLabs plan. The default collections do not.
 - Documents with `event.kind: pipeline_error` carry the cause in `error.message`. Enable **Preserve original event** to keep the raw indicator in `event.original`.
 
@@ -73,10 +76,10 @@ Advanced settings hold the HoneyLabs URL, the feed path and TAXII collection ID 
 
 ### IOC expiration
 
-An indicator expires `ioc_expiration_duration` after its last sighting. The pipeline writes that time to `honeylabs.exploiter.deleted_at` or `honeylabs.malware_infrastructure.deleted_at`, and the transform removes the indicator from the destination index once it has passed. An indicator that HoneyLabs sees again gets a new last sighting on the next poll and stays.
+An indicator expires `ioc_expiration_duration` after its last sighting. A malware sample has no last sighting and expires that long after the last poll that returned it. The pipeline writes that time to `honeylabs.<data stream>.deleted_at`, and the transform removes the indicator from the destination index once it has passed. An indicator that HoneyLabs sees again gets a new last sighting on the next poll and stays.
 
-- Source indices (`logs-ti_honeylabs.exploiter-*`, `logs-ti_honeylabs.malware_infrastructure-*`) hold every collected copy. See [Data retention](#data-retention) for how long.
-- Destination indices (`logs-ti_honeylabs_latest.dest_exploiter-*`, `logs-ti_honeylabs_latest.dest_malware_infrastructure-*`) hold one current copy of each indicator. They are aliased as `logs-ti_honeylabs_latest.exploiter` and `logs-ti_honeylabs_latest.malware_infrastructure`. Point indicator match rules at these aliases.
+- Source indices (`logs-ti_honeylabs.<data stream>-*`) hold every collected copy. See [Data retention](#data-retention) for how long.
+- Destination indices (`logs-ti_honeylabs_latest.dest_<data stream>-*`) hold one current copy of each indicator. They are aliased as `logs-ti_honeylabs_latest.<data stream>`, for example `logs-ti_honeylabs_latest.second_stage_url`. Point indicator match rules at these aliases.
 
 ### Data retention
 
@@ -86,6 +89,8 @@ Indicators are collected again on every poll, and the latest transform keeps the
 |---|---|---|
 | `logs-ti_honeylabs.exploiter-*` | `logs-ti_honeylabs.exploiter-default_policy`: roll over after 1d, delete 7d after rollover | delete 7d after rollover |
 | `logs-ti_honeylabs.malware_infrastructure-*` | `logs-ti_honeylabs.malware_infrastructure-default_policy`: roll over after 1d, delete 7d after rollover | delete 7d after rollover |
+| `logs-ti_honeylabs.malware_sample-*` | `logs-ti_honeylabs.malware_sample-default_policy`: roll over after 1d, delete 7d after rollover | delete 7d after rollover |
+| `logs-ti_honeylabs.second_stage_url-*` | `logs-ti_honeylabs.second_stage_url-default_policy`: roll over after 1d, delete 7d after rollover | delete 7d after rollover |
 
 To keep data for a different period:
 
@@ -97,7 +102,7 @@ The transform destination indices are not affected by either.
 To view only HoneyLabs indicators in the Intelligence page, filter with:
 
 ```
-threat.feed.name: "HoneyLabs Exploiters" or threat.feed.name: "HoneyLabs Malware Infrastructure"
+threat.feed.name: "HoneyLabs Exploiters" or threat.feed.name: "HoneyLabs Malware Infrastructure" or threat.feed.name: "HoneyLabs Malware Samples" or threat.feed.name: "HoneyLabs Second-Stage URLs"
 ```
 
 ### Terms of use
@@ -361,6 +366,233 @@ An example event for `malware_infrastructure` looks as following:
                 "original": "http://175.16.199.1:60373/Mozi.m",
                 "path": "/Mozi.m",
                 "port": 60373,
+                "scheme": "http"
+            }
+        }
+    }
+}
+```
+
+### Malware sample
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset name. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| event.dataset | Event dataset. | constant_keyword |
+| event.module | Event module. | constant_keyword |
+| honeylabs.malware_sample.category | Category that the HoneyLabs classifier assigned to the file, such as trojan, downloader, cryptominer or executable. | keyword |
+| honeylabs.malware_sample.deleted_at | Time at which the indicator expires from the latest index. | date |
+| honeylabs.malware_sample.delivery_url | A URL that served the file when a loader command captured by a HoneyLabs sensor fetched it. | keyword |
+| honeylabs.malware_sample.delivery_urls | Number of distinct URLs that served the same file. | long |
+| honeylabs.malware_sample.ioc_expiration_duration | The configured expiration duration. | keyword |
+| honeylabs.malware_sample.malware_family | Malware family that the HoneyLabs classifier assigned to the file, where one is known. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or the in latest destination index. | constant_keyword |
+| threat.feed.name | Display friendly feed name. | constant_keyword |
+
+
+An example event for `malware_sample` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-07T17:02:11.208Z",
+    "agent": {
+        "ephemeral_id": "4f0d7a1e-2c55-4b8a-9d61-3b7e0c9a5f12",
+        "id": "0c44e5db-950c-45e3-a033-194318249931",
+        "name": "elastic-agent-48114",
+        "type": "filebeat",
+        "version": "9.5.5"
+    },
+    "data_stream": {
+        "dataset": "ti_honeylabs.malware_sample",
+        "namespace": "91090",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "0c44e5db-950c-45e3-a033-194318249931",
+        "snapshot": false,
+        "version": "9.5.5"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "threat"
+        ],
+        "dataset": "ti_honeylabs.malware_sample",
+        "ingested": "2026-12-07T17:02:14Z",
+        "kind": "enrichment",
+        "module": "ti_honeylabs",
+        "original": "{\"sha256\":\"f6c97b1e2ed02578ca1066c8235ba4f991e645f89012406c639dbccc6582eec8\",\"name\":\"i\",\"family\":\"mirai\",\"category\":\"malware\",\"delivery_url\":\"http://89.160.20.112:59106/i\",\"delivery_urls\":3,\"first_seen\":\"2026-11-30T16:03:44\",\"reference\":\"https://honeylabs.net/lookup/89.160.20.112:59106\"}",
+        "type": [
+            "indicator"
+        ]
+    },
+    "honeylabs": {
+        "malware_sample": {
+            "category": "malware",
+            "deleted_at": "2027-01-06T17:02:11.208Z",
+            "delivery_url": "http://89.160.20.112:59106/i",
+            "delivery_urls": 3,
+            "ioc_expiration_duration": "30d",
+            "malware_family": "mirai"
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "labels": {
+        "is_ioc_transform_source": "true"
+    },
+    "related": {
+        "hash": [
+            "f6c97b1e2ed02578ca1066c8235ba4f991e645f89012406c639dbccc6582eec8"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "honeylabs-malware-sample"
+    ],
+    "threat": {
+        "feed": {
+            "name": "HoneyLabs Malware Samples"
+        },
+        "indicator": {
+            "file": {
+                "hash": {
+                    "sha256": "f6c97b1e2ed02578ca1066c8235ba4f991e645f89012406c639dbccc6582eec8"
+                },
+                "name": "i"
+            },
+            "first_seen": "2026-11-30T16:03:44.000Z",
+            "marking": {
+                "tlp": "CLEAR"
+            },
+            "name": "f6c97b1e2ed02578ca1066c8235ba4f991e645f89012406c639dbccc6582eec8",
+            "provider": "HoneyLabs",
+            "reference": "https://honeylabs.net/lookup/89.160.20.112:59106",
+            "type": "file"
+        }
+    }
+}
+```
+
+### Second-stage URL
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset name. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| event.dataset | Event dataset. | constant_keyword |
+| event.module | Event module. | constant_keyword |
+| honeylabs.second_stage_url.category | Category that the HoneyLabs classifier assigned to the file served at the URL. | keyword |
+| honeylabs.second_stage_url.deleted_at | Time at which the indicator expires from the latest index. | date |
+| honeylabs.second_stage_url.ioc_expiration_duration | The configured expiration duration. | keyword |
+| honeylabs.second_stage_url.malware_family | Malware family that the HoneyLabs classifier assigned to the file served at the URL, where one is known. | keyword |
+| honeylabs.second_stage_url.sha256 | SHA-256 hash of the file the URL served when the HoneyLabs collector fetched it, where it was fetched. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or the in latest destination index. | constant_keyword |
+| threat.feed.name | Display friendly feed name. | constant_keyword |
+
+
+An example event for `second_stage_url` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-07T17:02:11.531Z",
+    "agent": {
+        "ephemeral_id": "4f0d7a1e-2c55-4b8a-9d61-3b7e0c9a5f12",
+        "id": "0c44e5db-950c-45e3-a033-194318249931",
+        "name": "elastic-agent-48114",
+        "type": "filebeat",
+        "version": "9.5.5"
+    },
+    "data_stream": {
+        "dataset": "ti_honeylabs.second_stage_url",
+        "namespace": "91090",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "0c44e5db-950c-45e3-a033-194318249931",
+        "snapshot": false,
+        "version": "9.5.5"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "threat"
+        ],
+        "dataset": "ti_honeylabs.second_stage_url",
+        "ingested": "2026-12-07T17:02:14Z",
+        "kind": "enrichment",
+        "module": "ti_honeylabs",
+        "original": "{\"url\":\"[http]://175[.]16[.]199[.]1:44022/i\",\"host\":\"175[.]16[.]199[.]1\",\"times\":967,\"first_seen\":\"2026-12-06T00:03:49\",\"last_seen\":\"2026-12-07T16:01:17\",\"sha256\":\"4293c1d8574dc87c58360d6bac3daa182f64f7785c9d41da5e0741d2b1817fc7\",\"family\":\"mozi\",\"category\":\"trojan\",\"reference\":\"https://honeylabs.net/lookup/175.16.199.1\"}",
+        "type": [
+            "indicator"
+        ]
+    },
+    "honeylabs": {
+        "second_stage_url": {
+            "category": "trojan",
+            "deleted_at": "2026-12-14T16:01:17.000Z",
+            "ioc_expiration_duration": "7d",
+            "malware_family": "mozi",
+            "sha256": "4293c1d8574dc87c58360d6bac3daa182f64f7785c9d41da5e0741d2b1817fc7"
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "labels": {
+        "is_ioc_transform_source": "true"
+    },
+    "related": {
+        "hash": [
+            "4293c1d8574dc87c58360d6bac3daa182f64f7785c9d41da5e0741d2b1817fc7"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "honeylabs-second-stage-url"
+    ],
+    "threat": {
+        "feed": {
+            "name": "HoneyLabs Second-Stage URLs"
+        },
+        "indicator": {
+            "first_seen": "2026-12-06T00:03:49.000Z",
+            "ip": "175.16.199.1",
+            "last_seen": "2026-12-07T16:01:17.000Z",
+            "marking": {
+                "tlp": "CLEAR"
+            },
+            "name": "http://175.16.199.1:44022/i",
+            "provider": "HoneyLabs",
+            "reference": "https://honeylabs.net/lookup/175.16.199.1",
+            "sightings": 967,
+            "type": "url",
+            "url": {
+                "domain": "175.16.199.1",
+                "full": "http://175.16.199.1:44022/i",
+                "original": "http://175.16.199.1:44022/i",
+                "path": "/i",
+                "port": 44022,
                 "scheme": "http"
             }
         }
