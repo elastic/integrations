@@ -3159,7 +3159,11 @@ processors:
             Map m = (Map) obj;
             Map renames = [:];
             for (def e : m.entrySet()) {
-              String childPath = path == '' ? e.getKey().toString() : path + '.' + e.getKey().toString();
+              // Build the path from the normalized key so it compares like-with-like
+              // against the snake_case skip list, whatever casing the API uses
+              // (e.g. RiskIndicator.PERM -> risk_indicator.perm). snake() is a no-op
+              // on already-snake keys, so existing entries keep matching.
+              String childPath = path == '' ? snake(e.getKey().toString()) : path + '.' + snake(e.getKey().toString());
               walk(e.getValue(), childPath, skip);
               if (e.getKey() instanceof String) {
                 String nk = snake((String) e.getKey());
