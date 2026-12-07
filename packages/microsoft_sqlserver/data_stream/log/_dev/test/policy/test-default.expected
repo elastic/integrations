@@ -1,0 +1,42 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: microsoft_sqlserver
+      name: test-default-microsoft_sqlserver
+      streams:
+        - data_stream:
+            dataset: microsoft_sqlserver.log
+          file_identity.native: null
+          parsers:
+            - multiline:
+                match: after
+                negate: true
+                pattern: ^\d{4}-\d{2}-\d{2}
+          paths:
+            - /var/opt/mssql/log/error*
+          prospector.scanner.exclude_files:
+            - \.gz$
+          prospector.scanner.fingerprint.enabled: false
+          tags:
+            - mssql-logs
+          take_over: true
+      type: filestream
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-microsoft_sqlserver.log-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

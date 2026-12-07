@@ -26,9 +26,26 @@ processors:
     pattern_definitions:
       MSSQL_DATE: '%{DATA} %{DATA}'
       GREEDYDATA: '(.|\n)*'
+- set:
+    field: event.timezone
+    tag: set_event_timezone
+    copy_from: _conf.tz_offset
+    if: ctx._conf?.tz_offset != null && ctx._conf.tz_offset != ''
 - date:
-    if: ctx.event.timezone == null
+    tag: date_without_timezone
+    if: ctx.event?.timezone == null
     field: date
+    formats:
+    - yyyy-MM-dd HH:mm:ss.SS
+    on_failure:
+    - append:
+        field: error.message
+        value: '{{ _ingest.on_failure_message }}'
+- date:
+    tag: date_with_timezone
+    if: ctx.event?.timezone != null
+    field: date
+    timezone: '{{{event.timezone}}}'
     formats:
     - yyyy-MM-dd HH:mm:ss.SS
     on_failure:
@@ -37,6 +54,10 @@ processors:
         value: '{{ _ingest.on_failure_message }}'
 - remove:
     field: date
+    ignore_missing: true
+- remove:
+    field: _conf
+    tag: remove_conf
     ignore_missing: true
 ##
 # Set host.mac to dash separated upper case value
@@ -65,6 +86,10 @@ processors:
     field: event.type
     value: info
 on_failure:
+- remove:
+    field: _conf
+    tag: remove_conf_on_failure
+    ignore_missing: true
 - append:
     field: error.message
     value: '{{ _ingest.on_failure_message }}'
