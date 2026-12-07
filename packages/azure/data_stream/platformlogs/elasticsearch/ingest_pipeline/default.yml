@@ -124,7 +124,7 @@ processors:
   - set:
       tag: set_temp_properties_b6388824
       field: temp_properties
-      value: '{{azure.platformlogs.properties}}'
+      copy_from: azure.platformlogs.properties
       if: "ctx.azure?.platformlogs?.properties instanceof String"
       ignore_failure: true
       description: 'Temporarily store the properties string.'
@@ -148,8 +148,16 @@ processors:
       field: temp_properties
       target_field: azure.platformlogs.properties
       if: "ctx.temp_properties != null"
-      ignore_failure: true
       description: 'Parse the stringified JSON properties field into a nested object.'
+      on_failure:
+        - append:
+            tag: append_error_message_json_temp_properties
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - remove:
       tag: remove_temp_properties_e273520e
       field: temp_properties
