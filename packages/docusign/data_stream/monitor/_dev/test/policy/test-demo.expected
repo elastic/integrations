@@ -1,0 +1,144 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: docusign
+      name: test-demo-docusign
+      streams:
+        - auth.jwt:
+            claims:
+                aud: account-d.docusign.com
+                iss: 378c78f9-551e-438b-bfb9-b3ddd1a0bd72
+                scope: signature impersonation
+                sub: 03343a6d-1821-4f46-afad-b7a440c74917
+            mode: grant
+            private_key: ${SECRET_0}
+            token_url: https://account-d.docusign.com/oauth/token
+          data_stream:
+            dataset: docusign.monitor
+          interval: 5m
+          processors:
+            - drop_event.when.equals.retry: true
+          program: |-
+            // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later.
+            // An older agent sends the requests without credentials, so stop with an
+            // error that names the problem. If the agent version cannot be read from
+            // the user agent, carry on.
+            useragent.split(" ")[0].split("/").as(ua,
+              (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
+                ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
+                  (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8)))) ? ua[1] : ""
+                )
+              :
+                ""
+            ).as(old_agent,
+              (old_agent != "") ?
+                state.with({
+                  "events": [
+                    {
+                      "error": {
+                        "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later; this agent is version " + old_agent,
+                      },
+                    },
+                  ],
+                  "want_more": false,
+                })
+              :
+                // The stream cursor is either an ISO date-time or the endCursor of the
+                // previous page. On the first run, start initial_interval ago, but no
+                // earlier than 2021-01-01, the start of the data held by Monitor.
+                state.?cursor.position.orValue(
+                  [
+                    now - duration(state.initial_interval),
+                    timestamp("2021-01-01T00:00:00Z"),
+                  ].max().format("2006-01-02T15:04:05Z")
+                ).as(sent,
+                  state.with(
+                    request(
+                      "GET",
+                      state.url.trim_right("/") + "/v1/organizations/" + state.organization_id + "/stream?" + {
+                        "cursor": [sent],
+                        "limit": [string(int(state.batch_size))],
+                      }.format_query()
+                    ).do_request().as(resp,
+                      resp.Body.decode_json().as(body,
+                        (resp.StatusCode == 200 && !is_error(body)) ?
+                          // Both fields of the response are nullable.
+                          {
+                            "data": (body.?resultData.orValue(null) != null) ? body.resultData : [],
+                            "end": (body.?endCursor.orValue(null) != null) ? string(body.endCursor) : sent,
+                          }.as(page,
+                            {
+                              // A page with no data is not the end of the stream. Publish a
+                              // placeholder, dropped by the drop_event processor, so that the
+                              // input persists the cursor and honours want_more.
+                              "events": (size(page.data) != 0) ?
+                                dyn(page.data.map(e, {"message": e.encode_json()}))
+                              :
+                                dyn([{"retry": true}]),
+                              "cursor": {"position": page.end},
+                              // The end of the stream is reached when endCursor is the cursor sent.
+                              "want_more": page.end != sent,
+                            }
+                          )
+                        :
+                          // A failed request, or a response that is not JSON, such as an
+                          // HTML page from a proxy. The cursor is left as it was.
+                          {
+                            "events": {
+                              "error": {
+                                "code": string(resp.StatusCode),
+                                "id": resp.Status,
+                                "message": "GET /v1/organizations/" + state.organization_id + "/stream: " + (
+                                  (resp.StatusCode == 200) ?
+                                    "the response is not valid JSON: " + try(body)
+                                  : (size(resp.Body) != 0) ?
+                                    string(resp.Body)
+                                  :
+                                    resp.Status
+                                ),
+                              },
+                            },
+                            "want_more": false,
+                          }
+                      )
+                    )
+                  )
+                )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields: null
+          resource.ssl: null
+          resource.timeout: 30s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://api-d.docusign.com
+          state:
+            batch_size: 2000
+            initial_interval: 24h
+            organization_id: dbdfcf7b-64e7-463c-9126-6c6e078923db
+          tags:
+            - forwarded
+            - docusign-monitor
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-docusign.monitor-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

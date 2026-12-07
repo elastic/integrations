@@ -16,6 +16,358 @@ rules:
           Content-Type:
             - application/json
         body: '{"access_token":"test-access-token","token_type":"Bearer","expires_in":3600}'
+  # Page 2.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    # monitor data stream: Monitor API at {api_url}, which the system test sets to
+    # http://{{Hostname}}:{{Port}}/monitor.
+    #
+    # Round 1: page 1 is requested with an ISO date-time cursor, then the program
+    # follows endCursor: page 2, page 3 (no data, but endCursor moves) and page 4,
+    # whose endCursor equals the cursor sent, which ends the round.
+    # Round 2: the first request resumes from the stored cursor (page 4), which
+    # now has one new event, and the program follows endCursor to page 5, which
+    # ends the round. Later rounds only see page 5 with no data.
+    # A program that lost its cursor and started again from an ISO date-time
+    # would get page 1 again, adding duplicate documents to the hit count.
+
+    methods: [GET]
+    query_params:
+      cursor: aa_638691872401234567_2
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691872405551234_3",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T09:02:11.408Z",
+                "eventId": "f1f4fc58-3473-4974-ab66-cfb2965dcc0b",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "integratorKey": "afd2e353-e083-48da-83b7-0bca5a229790",
+                "userAgent": "ExampleApp/2.4.1 (+https://app.example.com)",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Other", "version": {"major": null, "minor": null, "patch": null}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Other", "version": {"major": null, "minor": null, "patch": null}}
+                },
+                "ipAddress": "203.0.113.45",
+                "ipAddressLocation": {"latitude": 47.6062, "longitude": -122.3321, "country": "US", "state": "WA", "city": "Seattle"},
+                "object": "Envelope",
+                "action": "Sent",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "API",
+                "isUserMemberOfDomain": true,
+                "latitude": 47.6062,
+                "longitude": -122.3321,
+                "city": "Seattle",
+                "state": "WA",
+                "country": "US",
+                "device": "Other",
+                "browser": "Other",
+                "os": "Other",
+                "data": {
+                  "EnvelopeId": "4f899aac-ef94-48f8-bdb3-7ff07768b369",
+                  "RecipientList": [
+                    {
+                      "RecipientId": "1",
+                      "UserId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                      "RecipientType": "Signer",
+                      "IDCheckRequired": false,
+                      "DeliveryMethod": "Email"
+                    }
+                  ]
+                }
+              },
+              {
+                "timestamp": "2026-12-06T09:20:37.115Z",
+                "eventId": "55ea11df-f92b-4592-8135-689b415a2aa4",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Safari", "version": {"major": "18", "minor": "1", "patch": null}},
+                  "device": {"family": "Mac", "brand": "Apple", "model": "Mac"},
+                  "os": {"family": "Mac OS X", "version": {"major": "10", "minor": "15", "patch": "7"}}
+                },
+                "ipAddress": "198.51.100.77",
+                "ipAddressLocation": {"latitude": 51.5072, "longitude": -0.1276, "country": "GB", "state": "England", "city": "London"},
+                "object": "Document",
+                "action": "Downloaded",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": false,
+                "affectedUserId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "affectedUserIsMemberOfDomain": true,
+                "latitude": 51.5072,
+                "longitude": -0.1276,
+                "city": "London",
+                "state": "England",
+                "country": "GB",
+                "device": "Mac",
+                "browser": "Safari 18.1",
+                "os": "Mac OS X 10.15.7",
+                "data": {
+                  "EnvelopeId": "4f899aac-ef94-48f8-bdb3-7ff07768b369"
+                }
+              },
+              {
+                "timestamp": "2026-12-06T09:21:02.950Z",
+                "eventId": "b6c21f16-a537-44e3-a0d2-f49dd315d221",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "object": "Alert",
+                "action": "Triggered",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Monitor",
+                "data": {
+                  "AlertName": "Multiple failed logins followed by lockout",
+                  "Severity": "High",
+                  "AssociatedEventIds": [
+                    "43ddfe48-d24f-4da3-b3f4-a306268c8343",
+                    "f77ca4eb-62a6-48f7-9b7e-b28bdab1d819"
+                  ]
+                }
+              }
+            ]
+          }
+          `}}
+  # Page 3: no data, but endCursor moves on.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: aa_638691872405551234_3
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"endCursor":"aa_638691872409876543_4","resultData":[]}'
+  # Page 4: the first request (round 1) has no new data and returns the cursor
+  # it was sent, ending the round. The second request (round 2) has one new
+  # event and moves on to page 5.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: aa_638691872409876543_4
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"endCursor":"aa_638691872409876543_4","resultData":[]}'
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691873001112223_5",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T10:05:48.302Z",
+                "eventId": "cbd3229c-aeab-427f-864e-cc0037e3bee7",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Chrome", "version": {"major": "131", "minor": "0", "patch": "0"}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Windows", "version": {"major": "10", "minor": null, "patch": null}}
+                },
+                "ipAddress": "198.51.100.23",
+                "ipAddressLocation": {"latitude": 37.7749, "longitude": -122.4194, "country": "US", "state": "CA", "city": "San Francisco"},
+                "object": "User",
+                "action": "Updated",
+                "property": "2FA",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": true,
+                "latitude": 37.7749,
+                "longitude": -122.4194,
+                "city": "San Francisco",
+                "state": "CA",
+                "country": "US",
+                "device": "Other",
+                "browser": "Chrome 131.0.0",
+                "os": "Windows 10",
+                "data": {}
+              }
+            ]
+          }
+          `}}
+  # Page 5: no new data; endCursor equals the cursor sent.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: aa_638691873001112223_5
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"endCursor":"aa_638691873001112223_5","resultData":[]}'
+  # Page 1: the first request of round 1 carries an ISO date-time cursor
+  # (now minus initial_interval).
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: "{cursor:[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z}"
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691872401234567_2",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T08:15:42.123Z",
+                "eventId": "867427e2-e5e6-4282-90af-8135f5abc13c",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Chrome", "version": {"major": "131", "minor": "0", "patch": "0"}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Windows", "version": {"major": "10", "minor": null, "patch": null}}
+                },
+                "ipAddress": "198.51.100.23",
+                "ipAddressLocation": {"latitude": 37.7749, "longitude": -122.4194, "country": "US", "state": "CA", "city": "San Francisco"},
+                "object": "User",
+                "action": "Login",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": true,
+                "latitude": 37.7749,
+                "longitude": -122.4194,
+                "city": "San Francisco",
+                "state": "CA",
+                "country": "US",
+                "device": "Other",
+                "browser": "Chrome 131.0.0",
+                "os": "Windows 10",
+                "data": {}
+              },
+              {
+                "timestamp": "2026-12-06T08:47:05.880Z",
+                "eventId": "43ddfe48-d24f-4da3-b3f4-a306268c8343",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Firefox", "version": {"major": "133", "minor": "0", "patch": null}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Linux", "version": {"major": null, "minor": null, "patch": null}}
+                },
+                "ipAddress": "203.0.113.180",
+                "ipAddressLocation": {"latitude": 52.52, "longitude": 13.405, "country": "DE", "state": "Berlin", "city": "Berlin"},
+                "object": "User",
+                "action": "Login",
+                "property": "",
+                "field": "",
+                "result": "Failure",
+                "source": "Web",
+                "isUserMemberOfDomain": false,
+                "proxyStatus": "Proxy",
+                "proxyType": "VPN",
+                "proxyLevel": "Anonymous",
+                "latitude": 52.52,
+                "longitude": 13.405,
+                "city": "Berlin",
+                "state": "Berlin",
+                "country": "DE",
+                "device": "Other",
+                "browser": "Firefox 133.0",
+                "os": "Linux",
+                "data": {}
+              },
+              {
+                "timestamp": "2026-12-06T08:47:31.024Z",
+                "eventId": "f77ca4eb-62a6-48f7-9b7e-b28bdab1d819",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Firefox", "version": {"major": "133", "minor": "0", "patch": null}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Linux", "version": {"major": null, "minor": null, "patch": null}}
+                },
+                "ipAddress": "203.0.113.180",
+                "ipAddressLocation": {"latitude": 52.52, "longitude": 13.405, "country": "DE", "state": "Berlin", "city": "Berlin"},
+                "object": "User",
+                "action": "LockedOut",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": false,
+                "proxyStatus": "Proxy",
+                "proxyType": "VPN",
+                "proxyLevel": "Anonymous",
+                "latitude": 52.52,
+                "longitude": 13.405,
+                "city": "Berlin",
+                "state": "Berlin",
+                "country": "DE",
+                "device": "Other",
+                "browser": "Firefox 133.0",
+                "os": "Linux",
+                "data": {}
+              }
+            ]
+          }
+          `}}
   # users data stream: user information at {oauth_url}/oauth/userinfo, then the
   # eSignature API at the account base_uri, which the system test replaces with
   # esign_url, http://{{Hostname}}:{{Port}}/users.

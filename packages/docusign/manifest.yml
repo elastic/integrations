@@ -1,10 +1,10 @@
 format_version: "3.6.5"
 name: docusign
 title: "DocuSign"
-version: 0.2.0
+version: 0.3.0
 source:
   license: "Elastic-2.0"
-description: Collect DocuSign account and user inventory with Elastic Agent.
+description: Collect DocuSign Monitor events and account and user inventory with Elastic Agent.
 type: integration
 categories:
   - security
@@ -22,7 +22,7 @@ icons:
 policy_templates:
   - name: docusign
     title: DocuSign
-    description: Collect DocuSign accounts and users.
+    description: Collect DocuSign Monitor events, accounts and users.
     deployment_modes:
       default:
         enabled: true
@@ -34,13 +34,13 @@ policy_templates:
         team: security-service-integrations
     inputs:
       - type: cel
-        title: Collect DocuSign accounts and users through the DocuSign APIs
-        description: Collecting DocuSign accounts and users through the DocuSign APIs.
+        title: Collect DocuSign Monitor events, accounts and users through the DocuSign APIs
+        description: Collecting DocuSign Monitor events, accounts and users through the DocuSign APIs.
         vars:
           - name: environment
             type: select
             title: Environment
-            description: The DocuSign environment to collect from. Production uses `account.docusign.com` and `api.docusign.net`. Developer (demo) uses `account-d.docusign.com` and `api-d.docusign.net`.
+            description: The DocuSign environment to collect from. Production uses `account.docusign.com`, `api.docusign.com` and `api.docusign.net`. Developer (demo) uses `account-d.docusign.com`, `api-d.docusign.com` and `api-d.docusign.net`.
             multi: false
             required: true
             show_user: true
@@ -60,7 +60,7 @@ policy_templates:
           - name: user_id
             type: text
             title: User ID
-            description: The user ID (GUID) of the DocuSign user the app impersonates. It is the `sub` claim of the JWT. The user must be an organization administrator and must have granted consent to the app.
+            description: The user ID (GUID) of the DocuSign user the app impersonates. It is the `sub` claim of the JWT. The user must be an organization administrator or security reports administrator of exactly one organization, and must have granted consent to the app.
             multi: false
             required: true
             show_user: true
@@ -76,6 +76,13 @@ policy_templates:
             type: url
             title: OAuth URL
             description: Override the DocuSign authentication server URL that is chosen by **Environment**, for example `https://account.docusign.com`. The token URL is this URL with `/oauth/token`.
+            multi: false
+            required: false
+            show_user: false
+          - name: api_url
+            type: url
+            title: Monitor API URL
+            description: Override the DocuSign Monitor API URL that is chosen by **Environment**, for example `https://api.docusign.com`.
             multi: false
             required: false
             show_user: false
