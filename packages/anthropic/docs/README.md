@@ -331,12 +331,11 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | file.name | Name of the file including the extension, without the directory. | keyword |
 | gen_ai.input.messages | Input messages from the Messages API request. Text content is kept. | flattened |
 | gen_ai.operation.name | Model operation. /v1/messages activities are chat. | keyword |
-| gen_ai.provider.name | Generative AI provider name. | constant_keyword |
+| gen_ai.provider.name | Generative AI provider name. | keyword |
 | gen_ai.request.max_tokens | Maximum tokens requested for the Messages API response. | long |
 | gen_ai.request.model | Model named in the Messages API request body. | keyword |
 | gen_ai.request.stop_sequences | Stop sequences named in the Messages API request body. | keyword |
-| gen_ai.request.temperature | Sampling temperature named in the Messages API request body. | float |
-| gen_ai.response.id | Anthropic request id recorded on the /v1/messages compliance activity. | keyword |
+| gen_ai.request.temperature | Sampling temperature named in the Messages API request body. | double |
 | gen_ai.system_instructions | System prompt from the Messages API request. | flattened |
 | gen_ai.tool.definitions | Tool definitions from the Messages API request. | flattened |
 | http.request.id | A unique identifier for each HTTP request to correlate logs between clients and servers in transactions. The id may be contained in a non-standard HTTP header, such as `X-Request-ID` or `X-Correlation-ID`. | keyword |

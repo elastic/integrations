@@ -9,11 +9,6 @@ processors:
       tag: set_gen_ai_operation_name
       field: gen_ai.operation.name
       value: chat
-  - set:
-      tag: set_gen_ai_response_id
-      field: gen_ai.response.id
-      copy_from: http.request.id
-      if: ctx.http?.request?.id != null
   - json:
       tag: parse_messages_request_body
       field: anthropic.audit.request_body
@@ -124,7 +119,11 @@ processors:
               continue;
             }
             Map definition = new HashMap();
-            definition.type = 'function';
+            if (tool.type instanceof String && tool.type.length() > 0 && tool.type != 'custom') {
+              definition.type = tool.type;
+            } else {
+              definition.type = 'function';
+            }
             definition.name = tool.name;
             if (tool.description instanceof String && tool.description.length() > 0) {
               definition.description = tool.description;
