@@ -6,11 +6,21 @@
 #   kb-dashboard compile --input-dir _dev/shared/kibana \
 #     --output-dir kibana/dashboard --format elastic-integrations
 #
-# Inventory panels read the latest transform aliases
-# logs-docusign_latest.users and logs-docusign_latest.accounts, which hold
-# one document for each user in each account and for each account. Their
-# @timestamp is the last time the user or account was collected, so
-# inventory panels set time_field to "" to ignore the dashboard time range.
+# Monitor panels read logs-docusign.monitor-*. Inventory panels read the
+# latest transform aliases logs-docusign_latest.users and
+# logs-docusign_latest.accounts, which hold one document for each user in
+# each account and for each account. Their @timestamp is the last time the
+# user or account was collected, so inventory panels set time_field to ""
+# to ignore the dashboard time range.
+#
+# Monitor panels get user and account details with LOOKUP JOIN against the
+# aliases. Dashboard filters and the time range apply only to the FROM
+# indices, not to the lookup index, so dashboards whose panels read only
+# Monitor data are scoped to docusign.monitor.
+#
+# Monitor event vocabularies (event.action, docusign.monitor.property and
+# alert severities) follow the values the ingest pipeline produces from the
+# Monitor API object, action and property fields.
 
 .nav: &nav
   title: ''
@@ -19,10 +29,24 @@
   links:
     layout: horizontal
     items:
+      - label: Overview
+        dashboard: docusign-overview
+      - label: Alerts
+        dashboard: docusign-alerts
+      - label: Users and authentication
+        dashboard: docusign-users
+      - label: Envelopes and accounts
+        dashboard: docusign-envelopes-accounts
       - label: User inventory
         dashboard: docusign-user-inventory
       - label: Account inventory
         dashboard: docusign-account-inventory
+
+.settings: &settings
+  sync:
+    cursor: true
+    tooltips: false
+    colors: false
 
 .inventory_settings: &inventory_settings
   sync:
@@ -32,7 +56,1374 @@
   controls:
     apply_global_timerange: false
 
+.monitor_filters: &monitor_filters
+  - field: data_stream.dataset
+    equals: docusign.monitor
+
+.control_account: &control_account
+  type: options
+  label: Account ID
+  data_view: logs-*
+  field: docusign.monitor.account_id
+
+.control_user: &control_user
+  type: options
+  label: User ID
+  data_view: logs-*
+  field: user.id
+
+.control_source_ip: &control_source_ip
+  type: options
+  label: Source IP
+  data_view: logs-*
+  field: source.ip
+
+.outcome_colors: &outcome_colors
+  assignments:
+    - value: success
+      color: '#54B399'
+    - value: failure
+      color: '#BD271E'
+    - value: unknown
+      color: '#98A2B3'
+
+.severity_colors: &severity_colors
+  assignments:
+    - value: Critical
+      color: '#BD271E'
+    - value: High
+      color: '#E7664C'
+    - value: Medium
+      color: '#D6BF57'
+    - value: Low
+      color: '#6092C0'
+    - value: Unknown
+      color: '#98A2B3'
+
 dashboards:
+
+  # ---------------------------------------------------------------------------
+  # Overview
+  # ---------------------------------------------------------------------------
+  - id: docusign-overview
+    minimum_kibana_version: '9.5.8'
+    name: '[Logs DocuSign] Overview'
+    description: >-
+      Overview of DocuSign Monitor activity: event volume and outcomes, top
+      actions, users and source addresses, Monitor alerts, envelope and
+      document activity.
+    settings: *settings
+    filters: *monitor_filters
+    controls:
+      - *control_account
+      - *control_user
+      - *control_source_ip
+    panels:
+      - *nav
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "event"
+            | STATS events = COUNT(*)
+          primary:
+            field: events
+            label: Events
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert"
+            | STATS alerts = COUNT(*)
+          primary:
+            field: alerts
+            label: Alerts fired
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "event" AND event.outcome == "failure"
+            | STATS failures = COUNT(*)
+          primary:
+            field: failures
+            label: Failed events
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "envelope-sent"
+            | STATS sent = COUNT(*)
+          primary:
+            field: sent
+            label: Envelopes sent
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "envelope-signed"
+            | STATS signed = COUNT(*)
+          primary:
+            field: signed
+            label: Envelopes signed
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "document-downloaded"
+            | STATS downloads = COUNT(*)
+          primary:
+            field: downloads
+            label: Documents downloaded
+
+      - title: Trends over time
+        section:
+          panels:
+            - title: Events over time by outcome
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "event"
+                  | EVAL outcome = COALESCE(event.outcome, "unknown")
+                  | STATS events = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), outcome
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: outcome
+                  label: Outcome
+                legend:
+                  position: bottom
+                color: *outcome_colors
+            - title: Events over time by object
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "event"
+                  | EVAL object = COALESCE(docusign.monitor.object, "Unknown")
+                  | STATS events = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), object
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: object
+                  label: Object
+                legend:
+                  position: bottom
+
+      - title: Breakdowns
+        section:
+          panels:
+            - title: Top 10 event actions
+              size: {w: 24, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "event" AND event.action IS NOT NULL
+                  | STATS events = COUNT(*), failures = SUM(CASE(event.outcome == "failure", 1, 0)), users = COUNT_DISTINCT(user.id) BY event.action
+                  | SORT events DESC
+                  | LIMIT 10
+                breakdowns:
+                  - field: event.action
+                    label: Action
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: failures
+                    label: Failures
+                  - field: users
+                    label: Users
+            - title: Event outcome
+              size: {w: 12, h: 12}
+              esql:
+                type: pie
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "event"
+                  | EVAL outcome = COALESCE(event.outcome, "unknown")
+                  | STATS events = COUNT(*) BY outcome
+                  | SORT events DESC
+                metrics:
+                  - field: events
+                    label: Events
+                breakdowns:
+                  - field: outcome
+                    label: Outcome
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+                color: *outcome_colors
+            - title: Activity by object and action
+              size: {w: 12, h: 12}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "event" AND docusign.monitor.object IS NOT NULL
+                  | EVAL action = COALESCE(docusign.monitor.action, "Unknown")
+                  | STATS events = COUNT(*) BY docusign.monitor.object, action
+                  | SORT events DESC
+                dimension:
+                  field: docusign.monitor.object
+                  label: Object
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: action
+                  label: Action
+                legend:
+                  position: bottom
+            - title: Top 10 alerts
+              size: {w: 24, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL alert = COALESCE(rule.name, "Unknown")
+                  | STATS alerts = COUNT(*), users = COUNT_DISTINCT(user.id), last_seen = MAX(@timestamp) BY alert
+                  | SORT alerts DESC
+                  | LIMIT 10
+                breakdowns:
+                  - field: alert
+                    label: Alert
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                  - field: users
+                    label: Users
+            - title: Alerts by severity
+              size: {w: 24, h: 12}
+              esql:
+                type: pie
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL severity = COALESCE(docusign.monitor.alert.severity, "Unknown")
+                  | STATS alerts = COUNT(*) BY severity
+                  | SORT alerts DESC
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                breakdowns:
+                  - field: severity
+                    label: Severity
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+                color: *severity_colors
+
+      - title: Users and sources
+        section:
+          panels:
+            - title: Top 10 users
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE user.id IS NOT NULL
+                  | STATS events = SUM(CASE(event.kind == "event", 1, 0)), failures = SUM(CASE(event.outcome == "failure", 1, 0)), alerts = SUM(CASE(event.kind == "alert", 1, 0)), source_ips = COUNT_DISTINCT(source.ip) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id
+                  | SORT events DESC
+                  | LIMIT 10
+                  | LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id
+                  | SORT events DESC
+                breakdowns:
+                  - field: user.name
+                    label: Name
+                  - field: user.email
+                    label: Email
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.users.account.name
+                    label: Account
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: failures
+                    label: Failures
+                  - field: alerts
+                    label: Alerts
+                  - field: source_ips
+                    label: Source IPs
+            - title: Top 10 source IPs
+              size: {w: 24, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE source.ip IS NOT NULL
+                  | EVAL country = COALESCE(source.geo.country_iso_code, source.geo.country_name)
+                  | STATS events = COUNT(*), failures = SUM(CASE(event.outcome == "failure", 1, 0)), users = COUNT_DISTINCT(user.id), country = MAX(country), as_org = MAX(source.as.organization.name) BY source.ip
+                  | SORT events DESC
+                  | LIMIT 10
+                breakdowns:
+                  - field: source.ip
+                    label: Source IP
+                  - field: country
+                    label: Country
+                  - field: as_org
+                    label: AS organization
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: failures
+                    label: Failures
+                  - field: users
+                    label: Users
+            - title: Top 10 source countries
+              size: {w: 24, h: 12}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | EVAL country = COALESCE(source.geo.country_iso_code, source.geo.country_name)
+                  | WHERE country IS NOT NULL
+                  | STATS events = COUNT(*) BY country
+                  | SORT events DESC
+                  | LIMIT 10
+                dimension:
+                  field: country
+                  label: Country
+                metrics:
+                  - field: events
+                    label: Events
+
+  # ---------------------------------------------------------------------------
+  # Alerts
+  # ---------------------------------------------------------------------------
+  - id: docusign-alerts
+    minimum_kibana_version: '9.5.8'
+    name: '[Logs DocuSign] Alerts'
+    description: >-
+      DocuSign Monitor alerts: alerts over time by severity, alert and user,
+      the most frequent alerts, the users they relate to, and the Monitor
+      events associated with each alert.
+    settings: *settings
+    filters: *monitor_filters
+    controls:
+      - *control_account
+      - type: options
+        label: Alert
+        data_view: logs-*
+        field: rule.name
+      - type: options
+        label: Severity
+        data_view: logs-*
+        field: docusign.monitor.alert.severity
+      - *control_user
+    panels:
+      - *nav
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert"
+            | STATS alerts = COUNT(*)
+          primary:
+            field: alerts
+            label: Alerts fired
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert" AND TO_LOWER(docusign.monitor.alert.severity) == "critical"
+            | STATS alerts = COUNT(*)
+          primary:
+            field: alerts
+            label: Critical
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert" AND TO_LOWER(docusign.monitor.alert.severity) == "high"
+            | STATS alerts = COUNT(*)
+          primary:
+            field: alerts
+            label: High
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert" AND TO_LOWER(docusign.monitor.alert.severity) == "medium"
+            | STATS alerts = COUNT(*)
+          primary:
+            field: alerts
+            label: Medium
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert" AND TO_LOWER(docusign.monitor.alert.severity) == "low"
+            | STATS alerts = COUNT(*)
+          primary:
+            field: alerts
+            label: Low
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.kind == "alert"
+            | STATS users = COUNT_DISTINCT(user.id)
+          primary:
+            field: users
+            label: Users with alerts
+
+      - title: Trends over time
+        section:
+          panels:
+            - title: Alerts over time by severity
+              size: {w: 48, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL severity = COALESCE(docusign.monitor.alert.severity, "Unknown")
+                  | STATS alerts = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), severity
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                breakdown:
+                  field: severity
+                  label: Severity
+                legend:
+                  position: bottom
+                color: *severity_colors
+            - title: Alerts over time by alert
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL alert = COALESCE(rule.name, "Unknown")
+                  | STATS alerts = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), alert
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                breakdown:
+                  field: alert
+                  label: Alert
+                legend:
+                  position: bottom
+            - title: Alerts over time by user
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL user = COALESCE(user.id, "Unknown")
+                  | STATS alerts = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), user
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                breakdown:
+                  field: user
+                  label: User ID
+                legend:
+                  position: bottom
+
+      - title: Breakdowns
+        section:
+          panels:
+            - title: Alerts by severity
+              size: {w: 24, h: 12}
+              esql:
+                type: pie
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL severity = COALESCE(docusign.monitor.alert.severity, "Unknown")
+                  | STATS alerts = COUNT(*) BY severity
+                  | SORT alerts DESC
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                breakdowns:
+                  - field: severity
+                    label: Severity
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+                color: *severity_colors
+            - title: Alerts by account
+              size: {w: 24, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert" AND docusign.monitor.account_id IS NOT NULL
+                  | STATS alerts = COUNT(*), users = COUNT_DISTINCT(user.id), alert_names = COUNT_DISTINCT(rule.name) BY data_stream.namespace, docusign.accounts.account.id = docusign.monitor.account_id
+                  | SORT alerts DESC
+                  | LIMIT 50
+                  | LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id
+                  | SORT alerts DESC
+                breakdowns:
+                  - field: docusign.accounts.account.name
+                    label: Account
+                  - field: docusign.accounts.account.id
+                    label: Account ID
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                  - field: alert_names
+                    label: Distinct alerts
+                  - field: users
+                    label: Users
+                paging:
+                  enabled: true
+                  page_size: 10
+            - title: Top 20 alerts
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | EVAL alert = COALESCE(rule.name, "Unknown")
+                  | STATS alerts = COUNT(*), severity = MAX(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert
+                  | SORT alerts DESC
+                  | LIMIT 20
+                breakdowns:
+                  - field: alert
+                    label: Alert
+                  - field: severity
+                    label: Severity
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                  - field: users
+                    label: Users
+                  - field: accounts
+                    label: Accounts
+                paging:
+                  enabled: true
+                  page_size: 10
+            - title: Top 20 users by alerts
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert" AND user.id IS NOT NULL
+                  | STATS alerts = COUNT(*), alert_names = VALUES(rule.name), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id
+                  | SORT alerts DESC
+                  | LIMIT 20
+                  | LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id
+                  | EVAL alert_names = MV_CONCAT(alert_names, ", ")
+                  | SORT alerts DESC
+                breakdowns:
+                  - field: user.name
+                    label: Name
+                  - field: user.email
+                    label: Email
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.users.account.name
+                    label: Account
+                  - field: alert_names
+                    label: Alerts fired
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: alerts
+                    label: Alerts
+                paging:
+                  enabled: true
+                  page_size: 10
+
+      - title: Alert details
+        section:
+          panels:
+            - title: Latest 100 alerts
+              size: {w: 48, h: 15}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.kind == "alert"
+                  | SORT @timestamp DESC
+                  | LIMIT 100
+                  | EVAL associated_events = MV_CONCAT(docusign.monitor.alert.associated_event_ids, ", ")
+                  | KEEP @timestamp, rule.name, docusign.monitor.alert.severity, user.id, docusign.monitor.account_id, event.id, associated_events
+                breakdowns:
+                  - field: '@timestamp'
+                    label: Time
+                  - field: rule.name
+                    label: Alert
+                  - field: docusign.monitor.alert.severity
+                    label: Severity
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.monitor.account_id
+                    label: Account ID
+                  - field: event.id
+                    label: Alert event ID
+                  - field: associated_events
+                    label: Associated event IDs
+                paging:
+                  enabled: true
+                  page_size: 10
+            - title: Events associated with alerts
+              description: >-
+                Monitor events whose event ID is listed in the associated event
+                IDs of an alert. Both the alert and the event must be in the
+                selected time range.
+              size: {w: 48, h: 15}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | EVAL key = CASE(event.kind == "alert", docusign.monitor.alert.associated_event_ids, event.id)
+                  | MV_EXPAND key
+                  | WHERE key IS NOT NULL
+                  | STATS alerts = VALUES(CASE(event.kind == "alert", rule.name)), event_time = MAX(CASE(event.kind == "event", @timestamp)), action = MAX(CASE(event.kind == "event", event.action)), outcome = MAX(CASE(event.kind == "event", event.outcome)), user = MAX(CASE(event.kind == "event", user.id)), ip = MAX(CASE(event.kind == "event", source.ip)) BY key
+                  | WHERE alerts IS NOT NULL AND event_time IS NOT NULL
+                  | EVAL alerts = MV_CONCAT(alerts, ", ")
+                  | SORT event_time DESC
+                  | LIMIT 100
+                breakdowns:
+                  - field: event_time
+                    label: Event time
+                  - field: alerts
+                    label: Alerts
+                  - field: key
+                    label: Event ID
+                  - field: action
+                    label: Action
+                  - field: outcome
+                    label: Outcome
+                  - field: user
+                    label: User ID
+                  - field: ip
+                    label: Source IP
+                paging:
+                  enabled: true
+                  page_size: 10
+
+  # ---------------------------------------------------------------------------
+  # Users and authentication
+  # ---------------------------------------------------------------------------
+  - id: docusign-users
+    minimum_kibana_version: '9.5.8'
+    name: '[Logs DocuSign] Users and authentication'
+    description: >-
+      DocuSign user activity from Monitor: logins and their outcome, lockouts,
+      password, two-factor authentication and recovery information changes,
+      login sources, and the activity of account administrators, identified by
+      joining Monitor events with the user inventory on account ID and user ID.
+    settings: *settings
+    filters: *monitor_filters
+    controls:
+      - *control_account
+      - *control_user
+      - *control_source_ip
+    panels:
+      - *nav
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "user-login"
+            | STATS logins = COUNT(*)
+          primary:
+            field: logins
+            label: Logins
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "user-login" AND event.outcome == "failure"
+            | STATS failed = COUNT(*)
+          primary:
+            field: failed
+            label: Failed logins
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "user-locked-out"
+            | STATS lockouts = COUNT(*)
+          primary:
+            field: lockouts
+            label: Lockouts
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "user-updated" AND TO_LOWER(docusign.monitor.property) == "password"
+            | STATS updates = COUNT(*)
+          primary:
+            field: updates
+            label: Password updates
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "user-updated" AND TO_LOWER(docusign.monitor.property) == "2fa"
+            | STATS updates = COUNT(*)
+          primary:
+            field: updates
+            label: 2FA updates
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "user-updated" AND TO_LOWER(docusign.monitor.property) == "recoveryinformation"
+            | STATS updates = COUNT(*)
+          primary:
+            field: updates
+            label: Recovery information updates
+
+      - title: Authentication
+        section:
+          panels:
+            - title: Logins over time by outcome
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-login"
+                  | EVAL outcome = COALESCE(event.outcome, "unknown")
+                  | STATS logins = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), outcome
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: logins
+                    label: Logins
+                breakdown:
+                  field: outcome
+                  label: Outcome
+                legend:
+                  position: bottom
+                color: *outcome_colors
+            - title: User events over time by action
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object == "User"
+                  | EVAL action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, " (", docusign.monitor.property, ")"), COALESCE(event.action, "unknown"))
+                  | STATS events = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), action
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: action
+                  label: Action
+                legend:
+                  position: bottom
+            - title: Top 10 login countries
+              size: {w: 24, h: 12}
+              esql:
+                type: pie
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-login"
+                  | EVAL country = COALESCE(source.geo.country_iso_code, source.geo.country_name, "Unknown")
+                  | STATS logins = COUNT(*) BY country
+                  | SORT logins DESC
+                  | LIMIT 10
+                metrics:
+                  - field: logins
+                    label: Logins
+                breakdowns:
+                  - field: country
+                    label: Country
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+            - title: Logins by browser
+              size: {w: 24, h: 12}
+              esql:
+                type: pie
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-login"
+                  | EVAL browser = COALESCE(user_agent.name, "Unknown")
+                  | STATS logins = COUNT(*) BY browser
+                  | SORT logins DESC
+                  | LIMIT 10
+                metrics:
+                  - field: logins
+                    label: Logins
+                breakdowns:
+                  - field: browser
+                    label: Browser
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+            - title: Top 10 login source IPs
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-login" AND source.ip IS NOT NULL
+                  | EVAL country = COALESCE(source.geo.country_iso_code, source.geo.country_name)
+                  | STATS logins = COUNT(*), failed = SUM(CASE(event.outcome == "failure", 1, 0)), users = COUNT_DISTINCT(user.id), country = MAX(country), as_org = MAX(source.as.organization.name), browsers = VALUES(user_agent.name) BY source.ip
+                  | EVAL browsers = MV_CONCAT(browsers, ", ")
+                  | SORT logins DESC
+                  | LIMIT 10
+                breakdowns:
+                  - field: source.ip
+                    label: Source IP
+                  - field: country
+                    label: Country
+                  - field: as_org
+                    label: AS organization
+                  - field: browsers
+                    label: Browsers
+                metrics:
+                  - field: logins
+                    label: Logins
+                  - field: failed
+                    label: Failed
+                  - field: users
+                    label: Users
+            - title: Top 20 users by failed logins and lockouts
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE (event.action == "user-login" AND event.outcome == "failure") OR event.action == "user-locked-out"
+                  | STATS failed = SUM(CASE(event.action == "user-login", 1, 0)), lockouts = SUM(CASE(event.action == "user-locked-out", 1, 0)), source_ips = COUNT_DISTINCT(source.ip), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.users.account.id = docusign.monitor.account_id
+                  | SORT lockouts DESC, failed DESC
+                  | LIMIT 20
+                  | LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id
+                  | SORT lockouts DESC, failed DESC
+                breakdowns:
+                  - field: user.name
+                    label: Name
+                  - field: user.email
+                    label: Email
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.users.account.name
+                    label: Account
+                  - field: docusign.users.status
+                    label: Status
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: failed
+                    label: Failed logins
+                  - field: lockouts
+                    label: Lockouts
+                  - field: source_ips
+                    label: Source IPs
+                paging:
+                  enabled: true
+                  page_size: 10
+
+      - title: Security settings changes
+        section:
+          panels:
+            - title: User updates by property
+              size: {w: 24, h: 10}
+              esql:
+                type: pie
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-updated"
+                  | EVAL property = COALESCE(docusign.monitor.property, "Unknown")
+                  | STATS updates = COUNT(*) BY property
+                  | SORT updates DESC
+                  | LIMIT 10
+                metrics:
+                  - field: updates
+                    label: Updates
+                breakdowns:
+                  - field: property
+                    label: Property
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+            - title: User updates over time by property
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-updated"
+                  | EVAL property = COALESCE(docusign.monitor.property, "Unknown")
+                  | STATS updates = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), property
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: updates
+                    label: Updates
+                breakdown:
+                  field: property
+                  label: Property
+                legend:
+                  position: bottom
+            - title: Latest 100 password, 2FA and recovery information updates
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE event.action == "user-updated" AND TO_LOWER(docusign.monitor.property) IN ("password", "2fa", "recoveryinformation")
+                  | SORT @timestamp DESC
+                  | LIMIT 100
+                  | KEEP @timestamp, docusign.monitor.property, user.id, user.target.id, event.outcome, source.ip, docusign.monitor.account_id
+                breakdowns:
+                  - field: '@timestamp'
+                    label: Time
+                  - field: docusign.monitor.property
+                    label: Property
+                  - field: user.id
+                    label: User ID
+                  - field: user.target.id
+                    label: Affected user ID
+                  - field: event.outcome
+                    label: Outcome
+                  - field: source.ip
+                    label: Source IP
+                  - field: docusign.monitor.account_id
+                    label: Account ID
+                paging:
+                  enabled: true
+                  page_size: 10
+
+      - title: Administrator activity
+        section:
+          panels:
+            - title: User events over time by administrator status
+              description: >-
+                User events joined with the user inventory on account ID and
+                user ID. Users who are not in the inventory are shown as
+                Unknown.
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object == "User" AND user.id IS NOT NULL
+                  | EVAL event_time = @timestamp, docusign.users.account.id = docusign.monitor.account_id
+                  | KEEP data_stream.namespace, event_time, user.id, docusign.users.account.id, event.id
+                  | LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id
+                  | EVAL role = CASE(docusign.users.is_admin == true, "Administrator", docusign.users.is_admin == false, "User", "Unknown")
+                  | STATS events = COUNT_DISTINCT(event.id) BY time = BUCKET(event_time, 75, ?_tstart, ?_tend), role
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: role
+                  label: Role
+                legend:
+                  position: bottom
+            - title: Top 20 administrator actions
+              description: >-
+                User events by users who are an administrator of the account
+                the event belongs to, from the user inventory.
+              size: {w: 24, h: 10}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object == "User" AND user.id IS NOT NULL
+                  | EVAL docusign.users.account.id = docusign.monitor.account_id, action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, " (", docusign.monitor.property, ")"), event.action)
+                  | KEEP data_stream.namespace, user.id, docusign.users.account.id, event.id, action, event.outcome
+                  | LOOKUP JOIN logs-docusign_latest.users ON data_stream.namespace, docusign.users.account.id, user.id
+                  | WHERE docusign.users.is_admin == true
+                  | STATS events = COUNT_DISTINCT(event.id), failures = COUNT_DISTINCT(CASE(event.outcome == "failure", event.id)) BY user.name, user.id, docusign.users.account.name, action
+                  | SORT events DESC
+                  | LIMIT 20
+                breakdowns:
+                  - field: user.name
+                    label: Name
+                  - field: docusign.users.account.name
+                    label: Account
+                  - field: action
+                    label: Action
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: failures
+                    label: Failures
+                paging:
+                  enabled: true
+                  page_size: 10
+
+  # ---------------------------------------------------------------------------
+  # Envelopes and accounts
+  # ---------------------------------------------------------------------------
+  - id: docusign-envelopes-accounts
+    minimum_kibana_version: '9.5.8'
+    name: '[Logs DocuSign] Envelopes and accounts'
+    description: >-
+      DocuSign envelope and document activity from Monitor, by envelope and by
+      user, and changes to accounts, organizations and groups, with account
+      names from the account inventory.
+    settings: *settings
+    filters: *monitor_filters
+    controls:
+      - *control_account
+      - *control_user
+      - type: options
+        label: Envelope ID
+        data_view: logs-*
+        field: docusign.monitor.envelope_id
+      - *control_source_ip
+    panels:
+      - *nav
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE docusign.monitor.envelope_id IS NOT NULL
+            | STATS envelopes = COUNT_DISTINCT(docusign.monitor.envelope_id)
+          primary:
+            field: envelopes
+            label: Envelopes with activity
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "envelope-sent"
+            | STATS sent = COUNT(*)
+          primary:
+            field: sent
+            label: Envelopes sent
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "envelope-signed"
+            | STATS signed = COUNT(*)
+          primary:
+            field: signed
+            label: Envelopes signed
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "envelope-completed"
+            | STATS completed = COUNT(*)
+          primary:
+            field: completed
+            label: Envelopes completed
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "envelope-voided"
+            | STATS voided = COUNT(*)
+          primary:
+            field: voided
+            label: Envelopes voided
+      - title: ''
+        hide_title: true
+        size: {w: 8, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-docusign.monitor-*
+            | WHERE event.action == "document-downloaded"
+            | STATS downloads = COUNT(*)
+          primary:
+            field: downloads
+            label: Documents downloaded
+
+      - title: Envelopes and documents
+        section:
+          panels:
+            - title: Envelope and document events over time by action
+              size: {w: 48, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object IN ("Envelope", "Document")
+                  | EVAL action = COALESCE(event.action, "unknown")
+                  | STATS events = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), action
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: action
+                  label: Action
+                legend:
+                  position: bottom
+            - title: Top 20 envelopes by activity
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.envelope_id IS NOT NULL
+                  | STATS events = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), actions = VALUES(event.action), users = COUNT_DISTINCT(user.id), source_ips = COUNT_DISTINCT(source.ip), account = MAX(docusign.monitor.account_id) BY docusign.monitor.envelope_id
+                  | EVAL actions = MV_CONCAT(actions, ", ")
+                  | SORT events DESC
+                  | LIMIT 20
+                breakdowns:
+                  - field: docusign.monitor.envelope_id
+                    label: Envelope ID
+                  - field: first_seen
+                    label: First seen
+                  - field: last_seen
+                    label: Last seen
+                  - field: actions
+                    label: Actions
+                  - field: account
+                    label: Account ID
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: users
+                    label: Users
+                  - field: source_ips
+                    label: Source IPs
+                paging:
+                  enabled: true
+                  page_size: 10
+            - title: Top 20 users by envelope and document activity
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object IN ("Envelope", "Document") AND user.id IS NOT NULL
+                  | EVAL country = COALESCE(source.geo.country_iso_code, source.geo.country_name)
+                  | STATS events = COUNT(*), envelopes = COUNT_DISTINCT(docusign.monitor.envelope_id), downloads = SUM(CASE(event.action == "document-downloaded", 1, 0)), source_ips = VALUES(source.ip), countries = VALUES(country), last_seen = MAX(@timestamp) BY user.id, docusign.monitor.account_id
+                  | EVAL source_ips = MV_CONCAT(TO_STRING(source_ips), ", "), countries = MV_CONCAT(countries, ", ")
+                  | SORT events DESC
+                  | LIMIT 20
+                breakdowns:
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.monitor.account_id
+                    label: Account ID
+                  - field: source_ips
+                    label: Source IPs
+                  - field: countries
+                    label: Countries
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: envelopes
+                    label: Envelopes
+                  - field: downloads
+                    label: Documents downloaded
+                paging:
+                  enabled: true
+                  page_size: 10
+
+      - title: Accounts and organization
+        section:
+          panels:
+            - title: Account, organization and group events over time by action
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object IN ("Account", "Organization", "Group")
+                  | EVAL action = COALESCE(event.action, "unknown")
+                  | STATS events = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), action
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: action
+                  label: Action
+                legend:
+                  position: bottom
+            - title: Activity by account
+              size: {w: 24, h: 10}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.account_id IS NOT NULL
+                  | STATS events = SUM(CASE(event.kind == "event", 1, 0)), alerts = SUM(CASE(event.kind == "alert", 1, 0)), users = COUNT_DISTINCT(user.id), changes = SUM(CASE(docusign.monitor.object IN ("Account", "Organization", "Group"), 1, 0)) BY data_stream.namespace, docusign.accounts.account.id = docusign.monitor.account_id
+                  | SORT events DESC
+                  | LIMIT 50
+                  | LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id
+                  | SORT events DESC
+                breakdowns:
+                  - field: docusign.accounts.account.name
+                    label: Account
+                  - field: docusign.accounts.account.id
+                    label: Account ID
+                metrics:
+                  - field: events
+                    label: Events
+                  - field: alerts
+                    label: Alerts
+                  - field: users
+                    label: Users
+                  - field: changes
+                    label: Account changes
+                paging:
+                  enabled: true
+                  page_size: 10
+            - title: Top 20 users changing accounts, organizations and groups
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-docusign.monitor-*
+                  | WHERE docusign.monitor.object IN ("Account", "Organization", "Group")
+                  | EVAL action = CASE(docusign.monitor.property IS NOT NULL, CONCAT(event.action, " (", docusign.monitor.property, ")"), event.action), country = COALESCE(source.geo.country_iso_code, source.geo.country_name)
+                  | STATS events = COUNT(*), actions = VALUES(action), source_ips = VALUES(source.ip), countries = VALUES(country), last_seen = MAX(@timestamp) BY data_stream.namespace, user.id, docusign.accounts.account.id = docusign.monitor.account_id
+                  | EVAL actions = MV_CONCAT(actions, ", "), source_ips = MV_CONCAT(TO_STRING(source_ips), ", "), countries = MV_CONCAT(countries, ", ")
+                  | SORT events DESC
+                  | LIMIT 20
+                  | LOOKUP JOIN logs-docusign_latest.accounts ON data_stream.namespace, docusign.accounts.account.id
+                  | SORT events DESC
+                breakdowns:
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.accounts.account.name
+                    label: Account
+                  - field: actions
+                    label: Actions
+                  - field: source_ips
+                    label: Source IPs
+                  - field: countries
+                    label: Countries
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: events
+                    label: Events
+                paging:
+                  enabled: true
+                  page_size: 10
 
   # ---------------------------------------------------------------------------
   # User inventory

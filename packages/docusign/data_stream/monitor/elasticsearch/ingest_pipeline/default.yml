@@ -1,0 +1,774 @@
+---
+description: Pipeline for processing DocuSign Monitor events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - script:
+      lang: painless
+      tag: script_drop_empty_fields
+      description: Drops null and empty values from the parsed event.
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).length == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Timestamp and identity of the event. A timestamp that cannot be parsed
+  # leaves the @timestamp set by the input in place and is kept with the
+  # unmapped fields.
+  - date:
+      field: json.timestamp
+      tag: date_json_timestamp
+      target_field: _tmp.timestamp
+      formats:
+        - ISO8601
+      if: ctx.json?.timestamp != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_timestamp
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: '@timestamp'
+      tag: set_timestamp
+      copy_from: _tmp.timestamp
+      if: ctx._tmp?.timestamp != null
+  - remove:
+      field: json.timestamp
+      tag: remove_json_timestamp
+      if: ctx._tmp?.timestamp != null
+  # Monitor events have a stable eventId, so a page that is read again after
+  # a restart does not store its events twice.
+  - fingerprint:
+      tag: fingerprint_event_id
+      fields:
+        - json.eventId
+      target_field: _id
+      ignore_missing: true
+  - rename:
+      field: json.eventId
+      tag: rename_json_event_id
+      target_field: event.id
+      ignore_missing: true
+
+  # event.action is the object and action joined, split at case changes,
+  # lowercased and hyphenated: User/LockedOut becomes user-locked-out.
+  - set:
+      field: event.action
+      tag: set_event_action
+      value: '{{{json.object}}}-{{{json.action}}}'
+      if: ctx.json?.object != null && ctx.json?.action != null
+  - gsub:
+      field: event.action
+      tag: gsub_event_action_case_change
+      pattern: '([a-z0-9])([A-Z])'
+      replacement: '$1-$2'
+      ignore_missing: true
+  - gsub:
+      field: event.action
+      tag: gsub_event_action_separators
+      pattern: '[^A-Za-z0-9]+'
+      replacement: '-'
+      ignore_missing: true
+  - lowercase:
+      field: event.action
+      tag: lowercase_event_action
+      ignore_missing: true
+
+  # Vendor fields without an ECS equivalent.
+  - rename:
+      field: json.object
+      tag: rename_json_object
+      target_field: docusign.monitor.object
+      ignore_missing: true
+  - rename:
+      field: json.action
+      tag: rename_json_action
+      target_field: docusign.monitor.action
+      ignore_missing: true
+  - rename:
+      field: json.property
+      tag: rename_json_property
+      target_field: docusign.monitor.property
+      ignore_missing: true
+  - rename:
+      field: json.field
+      tag: rename_json_field
+      target_field: docusign.monitor.field
+      ignore_missing: true
+  - rename:
+      field: json.result
+      tag: rename_json_result
+      target_field: docusign.monitor.result
+      ignore_missing: true
+  - rename:
+      field: json.source
+      tag: rename_json_source
+      target_field: docusign.monitor.source
+      ignore_missing: true
+  - rename:
+      field: json.site
+      tag: rename_json_site
+      target_field: docusign.monitor.site
+      ignore_missing: true
+  - rename:
+      field: json.accountId
+      tag: rename_json_account_id
+      target_field: docusign.monitor.account_id
+      ignore_missing: true
+  - rename:
+      field: json.integratorKey
+      tag: rename_json_integrator_key
+      target_field: docusign.monitor.integrator_key
+      ignore_missing: true
+  - rename:
+      field: json.referencedUserId
+      tag: rename_json_referenced_user_id
+      target_field: docusign.monitor.referenced_user_id
+      ignore_missing: true
+  - rename:
+      field: json.proxyStatus
+      tag: rename_json_proxy_status
+      target_field: docusign.monitor.proxy_status
+      ignore_missing: true
+  - rename:
+      field: json.proxyType
+      tag: rename_json_proxy_type
+      target_field: docusign.monitor.proxy_type
+      ignore_missing: true
+  - rename:
+      field: json.proxyLevel
+      tag: rename_json_proxy_level
+      target_field: docusign.monitor.proxy_level
+      ignore_missing: true
+  - rename:
+      field: json.isUserMemberOfDomain
+      tag: rename_json_is_user_member_of_domain
+      target_field: docusign.monitor.is_user_member_of_domain
+      ignore_missing: true
+  - rename:
+      field: json.referencedUserIsMemberOfDomain
+      tag: rename_json_referenced_user_is_member_of_domain
+      target_field: docusign.monitor.referenced_user_is_member_of_domain
+      ignore_missing: true
+  - rename:
+      field: json.affectedUserIsMemberOfDomain
+      tag: rename_json_affected_user_is_member_of_domain
+      target_field: docusign.monitor.affected_user_is_member_of_domain
+      ignore_missing: true
+  - convert:
+      field: docusign.monitor.is_user_member_of_domain
+      tag: convert_is_user_member_of_domain
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: docusign.monitor.is_user_member_of_domain
+            tag: rename_is_user_member_of_domain_on_failure
+            target_field: json.isUserMemberOfDomain
+        - append:
+            tag: append_error_message_is_user_member_of_domain
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - convert:
+      field: docusign.monitor.referenced_user_is_member_of_domain
+      tag: convert_referenced_user_is_member_of_domain
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: docusign.monitor.referenced_user_is_member_of_domain
+            tag: rename_referenced_user_is_member_of_domain_on_failure
+            target_field: json.referencedUserIsMemberOfDomain
+        - append:
+            tag: append_error_message_referenced_user_is_member_of_domain
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - convert:
+      field: docusign.monitor.affected_user_is_member_of_domain
+      tag: convert_affected_user_is_member_of_domain
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: docusign.monitor.affected_user_is_member_of_domain
+            tag: rename_affected_user_is_member_of_domain_on_failure
+            target_field: json.affectedUserIsMemberOfDomain
+        - append:
+            tag: append_error_message_affected_user_is_member_of_domain
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+
+  # Users and organization.
+  - rename:
+      field: json.userId
+      tag: rename_json_user_id
+      target_field: user.id
+      ignore_missing: true
+  - rename:
+      field: json.affectedUserId
+      tag: rename_json_affected_user_id
+      target_field: user.target.id
+      ignore_missing: true
+  - rename:
+      field: json.organizationId
+      tag: rename_json_organization_id
+      target_field: organization.id
+      ignore_missing: true
+
+  # Source address and location.
+  - rename:
+      field: json.ipAddress
+      tag: rename_json_ip_address
+      target_field: source.ip
+      ignore_missing: true
+  - convert:
+      field: source.ip
+      tag: convert_source_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: source.ip
+            tag: rename_source_ip_on_failure
+            target_field: json.ipAddress
+        - remove:
+            field: source
+            tag: remove_empty_source_on_failure
+            if: ctx.source instanceof Map && ctx.source.isEmpty()
+  - script:
+      lang: painless
+      tag: script_source_geo
+      description: >-
+        Builds source.geo from ipAddressLocation, falling back to the top-level
+        location fields. Top-level values that differ from the location used are
+        kept under docusign.monitor. Keys of ipAddressLocation that are not used
+        are left in place.
+      if: ctx.json instanceof Map
+      params:
+        keys:
+          - latitude
+          - longitude
+          - country
+          - state
+          - city
+        names:
+          state: region_name
+          city: city_name
+      source: |-
+        Map loc = ctx.json.ipAddressLocation instanceof Map ? ctx.json.ipAddressLocation : new HashMap();
+        Map vals = new HashMap();
+        for (String k : params.keys) {
+          def v = loc.get(k);
+          def top = ctx.json.remove(k);
+          if (v == null) {
+            v = top;
+          } else if (top != null && top != v) {
+            if (ctx.docusign == null) {
+              ctx.docusign = new HashMap();
+            }
+            if (ctx.docusign.monitor == null) {
+              ctx.docusign.monitor = new HashMap();
+            }
+            ctx.docusign.monitor[k] = top;
+          }
+          if (v != null) {
+            vals[k] = v;
+          }
+        }
+        Map geo = new HashMap();
+        for (String k : params.names.keySet()) {
+          if (vals[k] != null) {
+            geo[params.names[k]] = vals[k].toString();
+          }
+        }
+        def country = vals.country;
+        if (country != null) {
+          String c = country.toString();
+          if (c.length() == 2 && c == c.toUpperCase()) {
+            geo.country_iso_code = c;
+          } else {
+            geo.country_name = c;
+          }
+        }
+        def lat = vals.latitude;
+        def lon = vals.longitude;
+        try {
+          if (lat != null && lon != null) {
+            double la = lat instanceof Number ? ((Number) lat).doubleValue() : Double.parseDouble(lat.toString());
+            double lo = lon instanceof Number ? ((Number) lon).doubleValue() : Double.parseDouble(lon.toString());
+            geo.location = ['lat': la, 'lon': lo];
+          }
+        } catch (NumberFormatException e) {
+          // Leave location unset when coordinates are not numbers.
+        }
+        for (String k : params.names.keySet()) {
+          loc.remove(k);
+        }
+        loc.remove('country');
+        if (geo.location != null) {
+          loc.remove('latitude');
+          loc.remove('longitude');
+        }
+        if (ctx.json.ipAddressLocation instanceof Map && loc.isEmpty()) {
+          ctx.json.remove('ipAddressLocation');
+        }
+        if (geo.isEmpty()) {
+          return;
+        }
+        if (ctx.source == null) {
+          ctx.source = new HashMap();
+        }
+        ctx.source.geo = geo;
+  - geoip:
+      field: source.ip
+      tag: geoip_source_ip
+      target_field: source.geo
+      if: ctx.source?.ip != null && ctx.source.geo == null
+      ignore_missing: true
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      tag: geoip_source_asn
+      target_field: source.as
+      if: ctx.source?.ip != null
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+  - rename:
+      field: source.as.asn
+      tag: rename_source_as_asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      field: source.as.organization_name
+      tag: rename_source_as_organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+
+  # User agent. DocuSign parses the user agent into userAgentClientInfo, so
+  # that is used in preference to the user_agent processor, which is only
+  # run when DocuSign did not provide a browser family.
+  - rename:
+      field: json.userAgent
+      tag: rename_json_user_agent
+      target_field: user_agent.original
+      ignore_missing: true
+  - script:
+      lang: painless
+      tag: script_user_agent_client_info
+      description: >-
+        Maps userAgentClientInfo to user_agent fields. Keys of
+        userAgentClientInfo that are not used are left in place.
+      if: ctx.json?.userAgentClientInfo instanceof Map
+      params:
+        parts:
+          - major
+          - minor
+          - patch
+        summaries:
+          - browser
+          - os
+          - device
+      source: |-
+        String version(def v, List parts) {
+          if (!(v instanceof Map)) {
+            return null;
+          }
+          List out = new ArrayList();
+          for (String p : parts) {
+            if (v[p] == null) {
+              break;
+            }
+            out.add(v.remove(p).toString());
+          }
+          return out.isEmpty() ? null : String.join('.', out);
+        }
+        boolean prune(Map m) {
+          m.values().removeIf(v -> v instanceof Map && prune((Map) v));
+          return m.isEmpty();
+        }
+        Map info = ctx.json.userAgentClientInfo;
+        Map ua = ctx.user_agent instanceof Map ? ctx.user_agent : new HashMap();
+        if (info.browser instanceof Map) {
+          def family = info.browser.remove('family');
+          if (family != null) {
+            ua.name = family.toString();
+          }
+          String v = version(info.browser.version, params.parts);
+          if (v != null) {
+            ua.version = v;
+          }
+        }
+        if (info.os instanceof Map) {
+          Map os = new HashMap();
+          def family = info.os.remove('family');
+          if (family != null) {
+            os.name = family.toString();
+          }
+          String v = version(info.os.version, params.parts);
+          if (v != null) {
+            os.version = v;
+          }
+          if (os.name != null) {
+            os.full = os.version != null ? os.name + ' ' + os.version : os.name;
+          }
+          if (!os.isEmpty()) {
+            ua.os = os;
+          }
+        }
+        if (info.device instanceof Map) {
+          def family = info.device.remove('family');
+          if (family != null) {
+            ua.device = ['name': family.toString()];
+          }
+          Map dev = new HashMap();
+          def brand = info.device.remove('brand');
+          if (brand != null) {
+            dev.brand = brand;
+          }
+          def model = info.device.remove('model');
+          if (model != null) {
+            dev.model = model;
+          }
+          if (!dev.isEmpty()) {
+            if (ctx.docusign == null) {
+              ctx.docusign = new HashMap();
+            }
+            if (ctx.docusign.monitor == null) {
+              ctx.docusign.monitor = new HashMap();
+            }
+            ctx.docusign.monitor.user_agent = ['device': dev];
+          }
+        }
+        // Keys of userAgentClientInfo that are not mapped above are kept.
+        if (prune(info)) {
+          ctx.json.remove('userAgentClientInfo');
+        }
+        if (!ua.isEmpty()) {
+          ctx.user_agent = ua;
+          // The top-level browser, os and device fields are summaries
+          // of userAgentClientInfo.
+          for (String k : params.summaries) {
+            ctx.json.remove(k);
+          }
+        }
+  - user_agent:
+      field: user_agent.original
+      tag: user_agent_original
+      if: ctx.user_agent?.original != null && ctx.user_agent?.name == null
+      ignore_missing: true
+  - rename:
+      field: json.browser
+      tag: rename_json_browser
+      target_field: docusign.monitor.browser
+      ignore_missing: true
+  - rename:
+      field: json.os
+      tag: rename_json_os
+      target_field: docusign.monitor.os
+      ignore_missing: true
+  - rename:
+      field: json.device
+      tag: rename_json_device
+      target_field: docusign.monitor.device
+      ignore_missing: true
+
+  # Well-known keys of the data map. Keys are matched case-insensitively and
+  # moved out of the map; the rest of the map is kept as a flattened field.
+  - script:
+      lang: painless
+      tag: script_extract_data_keys
+      description: Moves well-known keys of the data map to temporary fields.
+      if: ctx.json?.data instanceof Map
+      params:
+        envelopeid: envelope_id
+        alertname: alert_name
+        severity: alert_severity
+        associatedeventids: associated_event_ids
+      source: |-
+        Map extracted = new HashMap();
+        Iterator it = ctx.json.data.entrySet().iterator();
+        while (it.hasNext()) {
+          def e = it.next();
+          def target = params.get(e.getKey().toLowerCase());
+          if (target != null) {
+            extracted[target] = e.getValue();
+            it.remove();
+          }
+        }
+        if (!extracted.isEmpty()) {
+          ctx._tmp = ['data': extracted];
+        }
+  - rename:
+      field: _tmp.data.envelope_id
+      tag: rename_tmp_data_envelope_id
+      target_field: docusign.monitor.envelope_id
+      ignore_missing: true
+  - rename:
+      field: _tmp.data.alert_name
+      tag: rename_tmp_data_alert_name
+      target_field: rule.name
+      ignore_missing: true
+  - rename:
+      field: _tmp.data.alert_severity
+      tag: rename_tmp_data_alert_severity
+      target_field: docusign.monitor.alert.severity
+      ignore_missing: true
+  - rename:
+      field: _tmp.data.associated_event_ids
+      tag: rename_tmp_data_associated_event_ids
+      target_field: docusign.monitor.alert.associated_event_ids
+      ignore_missing: true
+  - rename:
+      field: json.data
+      tag: rename_json_data
+      target_field: docusign.monitor.data
+      if: ctx.json?.data instanceof Map && ctx.json.data.size() != 0
+      ignore_missing: true
+  - remove:
+      field: json.data
+      tag: remove_json_data
+      description: The data map is empty once its well-known keys are moved out.
+      if: ctx.json?.data instanceof Map && ctx.json.data.isEmpty()
+
+  # Fields of the event that have no mapping above are kept, under their
+  # original names, in a flattened field.
+  - rename:
+      field: json
+      tag: rename_json_to_unmapped
+      target_field: docusign.monitor.unmapped
+      if: ctx.json instanceof Map && !ctx.json.isEmpty()
+
+  # ECS categorization. The value vocabularies of the Monitor API are not
+  # documented; the tables below are keyed on lowercased values so that
+  # they are easy to extend. Unknown values leave the fields unset.
+  - script:
+      lang: painless
+      tag: script_ecs_categorization
+      description: Sets event.kind, event.category, event.type, event.outcome and event.severity.
+      params:
+        kinds:
+          alert: alert
+        outcomes:
+          success: success
+          succeeded: success
+          failure: failure
+          failed: failure
+        severities:
+          low: 21
+          medium: 47
+          high: 73
+          critical: 99
+        categories:
+          'user:login':
+            category: [authentication]
+            type: [start]
+          'user:logout':
+            category: [authentication]
+            type: [end]
+          'user:lockedout':
+            category: [authentication]
+            type: [info]
+            outcome: failure
+          'user:updated':
+            category: [iam]
+            type: [user, change]
+          'user:created':
+            category: [iam]
+            type: [user, creation]
+          'user:deleted':
+            category: [iam]
+            type: [user, deletion]
+          'envelope:created':
+            category: [file]
+            type: [creation]
+          'envelope:sent':
+            category: [file]
+            type: [change]
+          'envelope:viewed':
+            category: [file]
+            type: [access]
+          'envelope:signed':
+            category: [file]
+            type: [change]
+          'envelope:completed':
+            category: [file]
+            type: [change]
+          'envelope:voided':
+            category: [file]
+            type: [change]
+          'envelope:deleted':
+            category: [file]
+            type: [deletion]
+          'envelope:downloaded':
+            category: [file]
+            type: [access]
+          'document:viewed':
+            category: [file]
+            type: [access]
+          'document:downloaded':
+            category: [file]
+            type: [access]
+          'document:printed':
+            category: [file]
+            type: [access]
+      source: |-
+        String object = null;
+        String action = null;
+        String result = null;
+        String severity = null;
+        if (ctx.docusign != null && ctx.docusign.monitor != null) {
+          Map m = ctx.docusign.monitor;
+          object = m.object != null ? m.object.toString().toLowerCase() : null;
+          action = m.action != null ? m.action.toString().toLowerCase() : null;
+          result = m.result != null ? m.result.toString().toLowerCase() : null;
+          if (m.alert != null && m.alert.severity != null) {
+            severity = m.alert.severity.toString().toLowerCase();
+          }
+        }
+        if (ctx.event == null) {
+          ctx.event = new HashMap();
+        }
+        String kind = object != null ? params.kinds.getOrDefault(object, 'event') : 'event';
+        ctx.event.kind = kind;
+        def mapping = null;
+        if (object != null && action != null) {
+          mapping = params.categories.get(object + ':' + action);
+        }
+        if (mapping != null) {
+          ctx.event.category = new ArrayList(mapping.category);
+          ctx.event.type = new ArrayList(mapping.type);
+        }
+        if (kind != 'alert') {
+          def outcome = mapping != null ? mapping.outcome : null;
+          if (outcome == null && result != null) {
+            outcome = params.outcomes.get(result);
+          }
+          if (outcome != null) {
+            ctx.event.outcome = outcome;
+          }
+        }
+        if (severity != null && params.severities.containsKey(severity)) {
+          ctx.event.severity = params.severities.get(severity);
+        }
+
+  # Related fields.
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_target_id_to_related_user
+      value: '{{{user.target.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.id != null
+  - append:
+      field: related.user
+      tag: append_referenced_user_id_to_related_user
+      value: '{{{docusign.monitor.referenced_user_id}}}'
+      allow_duplicates: false
+      if: ctx.docusign?.monitor?.referenced_user_id != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_temporary_fields
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

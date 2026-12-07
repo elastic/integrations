@@ -4,16 +4,17 @@
 
 ## Overview
 
-The DocuSign integration for Elastic collects inventories of DocuSign accounts and users through the DocuSign APIs.
+The DocuSign integration for Elastic collects security events from DocuSign Monitor, and inventories of DocuSign accounts and users, through the DocuSign APIs.
 
 ### Compatibility
 
-This integration uses the DocuSign Admin API v2 and the DocuSign eSignature REST API v2.1. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
+This integration uses the DocuSign Monitor API v1, the DocuSign Admin API v2 and the DocuSign eSignature REST API v2.1. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
 
 ### How it works
 
 Elastic Agent signs a JWT with the private key of a DocuSign app, exchanges it for an access token that impersonates a DocuSign administrator (the OAuth JWT Grant), and polls the DocuSign APIs:
 
+- The `monitor` data stream reads the DocuSign Monitor event stream. It keeps its position in the stream, so it resumes where it stopped after a restart.
 - The `users` data stream lists the users of every account the impersonated user can access.
 - The `accounts` data stream lists the accounts of the organizations the impersonated user administers.
 
@@ -21,16 +22,20 @@ Elastic Agent signs a JWT with the private key of a DocuSign app, exchanges it f
 
 The DocuSign integration collects the following types of data:
 
+- `monitor`: DocuSign Monitor events, such as logins, lockouts, user setting changes, envelope and document activity, and Monitor alerts.
 - `users`: the users of each DocuSign account, with their status, administrator flag and permission profile.
 - `accounts`: the DocuSign accounts of the organization, with the organization's reserved domains and identity providers.
 
 ### Supported use cases
 
-- Keep an up-to-date list of DocuSign accounts, users and administrators, and use it to give context to other DocuSign data.
+- Detect and investigate suspicious activity in DocuSign, such as repeated failed logins, lockouts, changes to two-factor authentication or recovery settings, and bulk document downloads.
+- Review the alerts raised by DocuSign Monitor alongside other security data.
+- Keep an up-to-date list of DocuSign accounts, users and administrators, and use it to give context to Monitor events.
 
 ## What do I need to use this integration?
 
-- A DocuSign organization, and a DocuSign user who is an administrator of it.
+- A DocuSign plan that includes DocuSign Monitor with Monitor API access. The free Monitor edition does not include the Monitor API. DocuSign developer (demo) accounts can use the Monitor API for testing.
+- A DocuSign user who is an organization administrator or a security reports administrator of exactly one DocuSign organization. The Monitor API returns `403 Forbidden` for users who administer more than one organization.
 - A DocuSign app (integration key) with an RSA key pair, which the user above has granted consent to.
 - Elastic Agent 9.5.8 or later.
 
@@ -61,9 +66,12 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    ```
 
    For a developer account, use `account-d.docusign.com` instead of `account.docusign.com`. The `organization_read` scope is needed only by the `accounts` data stream.
+6. Note the ID of your DocuSign organization. You can find it in DocuSign Admin. When the `accounts` data stream runs, it also records the organization ID in `organization.id`.
 
 #### Vendor resources
 
+- [Monitor API: authentication](https://developers.docusign.com/docs/monitor-api/monitor101/auth/)
+- [Monitor API: get monitoring data](https://developers.docusign.com/docs/monitor-api/how-to/get-monitoring-data/)
 - [How to get an access token with JWT Grant](https://developers.docusign.com/platform/auth/jwt-get-token/)
 
 ### Set up steps in Kibana
@@ -76,6 +84,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - **User ID**: the user ID of the administrator who granted consent.
    - **Private Key**: the RSA private key of the app, as a PEM block.
 4. Turn the data streams you want on or off, and adjust their settings:
+   - `monitor`: **Organization ID**, the ID of the DocuSign organization whose Monitor events are collected. **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
    - `users`: **Interval** (default `24h`). Each run lists all users again. **Batch Size** (default and maximum `100`).
    - `accounts`: **Interval** (default `24h`). Each run lists all accounts again.
 
@@ -85,8 +94,8 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 ### Validation
 
 1. In Kibana, go to **Discover**.
-2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.users"` or `"docusign.accounts"`.
-3. Check that documents arrive. The first `users` and `accounts` documents appear after the first collection run. The `logs-*` data view also matches the indices of the latest transforms; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
+2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.monitor"`, `"docusign.users"` or `"docusign.accounts"`.
+3. Check that documents arrive. Monitor events can reach the Monitor API up to five minutes after they happen, and the first `users` and `accounts` documents appear after the first collection run. The `logs-*` data view also matches the indices of the latest transforms; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
 4. A few minutes after the first `users` and `accounts` run, check that `logs-docusign_latest.users` and `logs-docusign_latest.accounts` have documents.
 
 ## Troubleshooting
@@ -95,6 +104,7 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 - A data stream reports `the DocuSign integration needs Elastic Agent 9.5.8 or later`: the agent is too old to authenticate to DocuSign, and the integration makes no requests. Upgrade the agent. Fleet does not prevent older agents from running the integration.
 - The integration fails to start with a token error such as `invalid_grant` or `consent_required`: check that the administrator has granted consent to the app for all three scopes, and that **Environment**, **Integration Key**, **User ID** and **Private Key** belong to the same DocuSign environment and app.
+- The `monitor` data stream reports `403 Forbidden`: the impersonated user must be an organization administrator or security reports administrator of exactly one organization, and the account's plan must include the Monitor API.
 - The `accounts` data stream reports `401` or `403` while the other data streams work: the consent probably does not include the `organization_read` scope. Grant consent again with the URL in the set up steps.
 - The `users` data stream reports an error for one account: the impersonated user may be a member of an account it cannot list users in. Users of the other accounts are still collected.
 - The request tracer (**Enable request tracing**) writes the requests and responses of the token exchange, including tokens, to the agent's logs. Turn it on only while debugging.
@@ -116,7 +126,7 @@ The `users` and `accounts` data streams hold one document for each user or accou
 
 Each destination holds the most recently collected document for each key. A user who belongs to several accounts has one document for each account. When a user or account changes, the transform replaces its document. Use the aliases to count users, administrators or accounts. The `@timestamp` of each destination document is the time the user or account was last collected, so a time range of the last 3 days, or no time filter, on the aliases shows all current users and accounts. Narrower time ranges miss users and accounts until the next run.
 
-The destination indices use the `lookup` index mode, so you can use them in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join), for example to add a user's administrator flag or status to events that name the user. A user who belongs to several accounts matches one document for each account, so join on the account ID as well as the user ID. Lookup indices have a single shard.
+The destination indices use the `lookup` index mode, so you can use them in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join), for example to add a user's administrator flag or status to Monitor events. A user who belongs to several accounts matches one document for each account, so join on the account ID as well as the user ID. Lookup indices have a single shard.
 
 The transforms remove a user or account whose newest document is more than 3 days old, so users and accounts that are deleted in DocuSign drop out of the destinations up to 3 days after they were last collected. At the default `24h` **Interval** this allows one failed run. If you set the `users` or `accounts` **Interval** to more than about 2 days, or collection fails for more than about 2 days, users and accounts that still exist drop out of the destinations until the next successful run. Keep the interval at `24h` or less, and fix collection failures within 2 days.
 
@@ -159,15 +169,215 @@ To collect logs via API endpoint, configure the following parameters:
 
 These APIs are used with this integration:
 
+- `monitor`: [Monitor API stream](https://developers.docusign.com/docs/monitor-api/reference/monitor/dataset/stream/) (`GET /v1/organizations/{organizationId}/stream`).
 - `users`: OAuth user info (`GET /oauth/userinfo`, described in [How to get an access token with JWT Grant](https://developers.docusign.com/platform/auth/jwt-get-token/)) to find the accounts and their base URIs, and [eSignature Users: list](https://developers.docusign.com/docs/esign-rest-api/reference/users/users/list/) (`GET /restapi/v2.1/accounts/{accountId}/users`).
 - `accounts`: [Admin API Organizations: getOrganizations](https://developers.docusign.com/docs/admin-api/reference/organization/organization/getorganizations/) (`GET /Management/v2/organizations`).
 
 ### Vendor documentation links
 
+- [DocuSign Monitor API](https://developers.docusign.com/docs/monitor-api/)
 - [DocuSign Admin API](https://developers.docusign.com/docs/admin-api/)
 - [DocuSign eSignature REST API](https://developers.docusign.com/docs/esign-rest-api/)
 
 ### Data streams
+
+#### monitor
+
+The `monitor` data stream provides DocuSign Monitor events, including Monitor alerts.
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| docusign.monitor.account_id | ID of the DocuSign account the event belongs to. | keyword |
+| docusign.monitor.action | Action performed on the object, for example `Login` or `Sent`. | keyword |
+| docusign.monitor.affected_user_is_member_of_domain | Whether the affected user (`user.target.id`) is a member of a claimed domain of the organization. | boolean |
+| docusign.monitor.alert.associated_event_ids | IDs of the Monitor events that triggered the alert. | keyword |
+| docusign.monitor.alert.severity | Severity of the alert, as reported by DocuSign. | keyword |
+| docusign.monitor.browser | Browser summary reported by DocuSign. Only kept when `userAgentClientInfo` is absent. | keyword |
+| docusign.monitor.city | Top-level city of the event, kept only when it differs from the IP address location. | keyword |
+| docusign.monitor.country | Top-level country of the event, kept only when it differs from the IP address location. | keyword |
+| docusign.monitor.data | Object- and action-specific event data. Well-known keys are moved to dedicated fields. | flattened |
+| docusign.monitor.device | Device summary reported by DocuSign. Only kept when `userAgentClientInfo` is absent. | keyword |
+| docusign.monitor.envelope_id | ID of the envelope the event relates to. | keyword |
+| docusign.monitor.field | Field of the object that the action relates to. | keyword |
+| docusign.monitor.integrator_key | Integration key (OAuth client ID) of the application that performed the action. | keyword |
+| docusign.monitor.is_user_member_of_domain | Whether the user is a member of a claimed domain of the organization. | boolean |
+| docusign.monitor.latitude | Top-level latitude of the event, kept only when it differs from the IP address location. | double |
+| docusign.monitor.longitude | Top-level longitude of the event, kept only when it differs from the IP address location. | double |
+| docusign.monitor.object | Type of object the event relates to, for example `User`, `Envelope`, `Document` or `Alert`. | keyword |
+| docusign.monitor.os | Operating system summary reported by DocuSign. Only kept when `userAgentClientInfo` is absent. | keyword |
+| docusign.monitor.property | Property of the object that the action relates to, for example `Password` or `2FA`. | keyword |
+| docusign.monitor.proxy_level | Anonymity level of the proxy the request came through. | keyword |
+| docusign.monitor.proxy_status | Whether the request came through a proxy. | keyword |
+| docusign.monitor.proxy_type | Type of proxy the request came through, for example `VPN`. | keyword |
+| docusign.monitor.referenced_user_id | ID of a user referenced by the event. | keyword |
+| docusign.monitor.referenced_user_is_member_of_domain | Whether the referenced user is a member of a claimed domain of the organization. | boolean |
+| docusign.monitor.result | Result of the action, as reported by DocuSign. | keyword |
+| docusign.monitor.site | DocuSign site (data centre) of the account, for example `NA3`. | keyword |
+| docusign.monitor.source | Channel the action came from, as reported by DocuSign. | keyword |
+| docusign.monitor.state | Top-level state of the event, kept only when it differs from the IP address location. | keyword |
+| docusign.monitor.unmapped | Fields of the event that have no dedicated field, and timestamps, IP addresses and booleans that could not be converted, under their original names. | flattened |
+| docusign.monitor.user_agent.device.brand | Brand of the client device. | keyword |
+| docusign.monitor.user_agent.device.model | Model of the client device. | keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.id | Unique ID to describe the event. | keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.severity | The numeric severity of the event according to your event source. What the different severity values mean can be different between sources and use cases. It's up to the implementer to make sure severities are consistent across events from the same source. The Syslog severity belongs in `log.syslog.severity.code`. `event.severity` is meant to represent the severity according to the event source (e.g. firewall, IDS). If the event source does not publish its own severity, you may optionally copy the `log.syslog.severity.code` to `event.severity`. | long |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| organization.id | Unique identifier for the organization. | keyword |
+| related.ip | All of the IPs seen on your event. | ip |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| rule.name | The name of the rule or signature generating the event. | keyword |
+| source.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| source.as.organization.name | Organization name. | keyword |
+| source.as.organization.name.text | Multi-field of `source.as.organization.name`. | match_only_text |
+| source.geo.city_name | City name. | keyword |
+| source.geo.continent_name | Name of the continent. | keyword |
+| source.geo.country_iso_code | Country ISO code. | keyword |
+| source.geo.country_name | Country name. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
+| source.geo.region_iso_code | Region ISO code. | keyword |
+| source.geo.region_name | Region name. | keyword |
+| source.ip | IP address of the source (IPv4 or IPv6). | ip |
+| tags | List of keywords used to tag each event. | keyword |
+| user.id | Unique identifier of the user. | keyword |
+| user.target.id | Unique identifier of the user. | keyword |
+| user_agent.device.name | Name of the device. | keyword |
+| user_agent.name | Name of the user agent. | keyword |
+| user_agent.original | Unparsed user_agent string. | keyword |
+| user_agent.original.text | Multi-field of `user_agent.original`. | match_only_text |
+| user_agent.os.full | Operating system name, including the version or code name. | keyword |
+| user_agent.os.full.text | Multi-field of `user_agent.os.full`. | match_only_text |
+| user_agent.os.name | Operating system name, without the version. | keyword |
+| user_agent.os.name.text | Multi-field of `user_agent.os.name`. | match_only_text |
+| user_agent.os.version | Operating system version as a raw string. | keyword |
+| user_agent.version | Version of the user agent. | keyword |
+
+
+An example event for `monitor` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-06T08:15:42.123Z",
+    "agent": {
+        "ephemeral_id": "ded9223c-d88a-47dc-b335-08d64eb26e5c",
+        "id": "1df1e1e6-7cd1-459e-a370-aa9f7e76de32",
+        "name": "elastic-agent-39470",
+        "type": "filebeat",
+        "version": "9.6.0"
+    },
+    "data_stream": {
+        "dataset": "docusign.monitor",
+        "namespace": "65372",
+        "type": "logs"
+    },
+    "docusign": {
+        "monitor": {
+            "account_id": "4998e187-b3a5-4241-8911-be27fae60925",
+            "action": "Login",
+            "is_user_member_of_domain": true,
+            "object": "User",
+            "result": "Success",
+            "site": "NA3",
+            "source": "Web"
+        }
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "1df1e1e6-7cd1-459e-a370-aa9f7e76de32",
+        "snapshot": true,
+        "version": "9.6.0"
+    },
+    "event": {
+        "action": "user-login",
+        "agent_id_status": "verified",
+        "category": [
+            "authentication"
+        ],
+        "dataset": "docusign.monitor",
+        "id": "867427e2-e5e6-4282-90af-8135f5abc13c",
+        "ingested": "2026-12-07T03:14:34Z",
+        "kind": "event",
+        "module": "docusign",
+        "original": "{\"accountId\":\"4998e187-b3a5-4241-8911-be27fae60925\",\"action\":\"Login\",\"browser\":\"Chrome 131.0.0\",\"city\":\"San Francisco\",\"country\":\"US\",\"data\":{},\"device\":\"Other\",\"eventId\":\"867427e2-e5e6-4282-90af-8135f5abc13c\",\"field\":\"\",\"ipAddress\":\"198.51.100.23\",\"ipAddressLocation\":{\"city\":\"San Francisco\",\"country\":\"US\",\"latitude\":37.7749,\"longitude\":-122.4194,\"state\":\"CA\"},\"isUserMemberOfDomain\":true,\"latitude\":37.7749,\"longitude\":-122.4194,\"object\":\"User\",\"organizationId\":\"dbdfcf7b-64e7-463c-9126-6c6e078923db\",\"os\":\"Windows 10\",\"property\":\"\",\"result\":\"Success\",\"site\":\"NA3\",\"source\":\"Web\",\"state\":\"CA\",\"timestamp\":\"2026-12-06T08:15:42.123Z\",\"userAgent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\",\"userAgentClientInfo\":{\"browser\":{\"family\":\"Chrome\",\"version\":{\"major\":\"131\",\"minor\":\"0\",\"patch\":\"0\"}},\"device\":{\"brand\":null,\"family\":\"Other\",\"model\":null},\"os\":{\"family\":\"Windows\",\"version\":{\"major\":\"10\",\"minor\":null,\"patch\":null}}},\"userId\":\"a95de5ab-2a3d-4c18-9e34-101505cbb3ae\"}",
+        "outcome": "success",
+        "type": [
+            "start"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "organization": {
+        "id": "dbdfcf7b-64e7-463c-9126-6c6e078923db"
+    },
+    "related": {
+        "ip": [
+            "198.51.100.23"
+        ],
+        "user": [
+            "a95de5ab-2a3d-4c18-9e34-101505cbb3ae"
+        ]
+    },
+    "source": {
+        "as": {
+            "number": 64501,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "San Francisco",
+            "country_iso_code": "US",
+            "location": {
+                "lat": 37.7749,
+                "lon": -122.4194
+            },
+            "region_name": "CA"
+        },
+        "ip": "198.51.100.23"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "docusign-monitor"
+    ],
+    "user": {
+        "id": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae"
+    },
+    "user_agent": {
+        "device": {
+            "name": "Other"
+        },
+        "name": "Chrome",
+        "original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "os": {
+            "full": "Windows 10",
+            "name": "Windows",
+            "version": "10"
+        },
+        "version": "131.0.0"
+    }
+}
+```
 
 #### users
 
@@ -350,7 +560,7 @@ The `accounts` data stream provides an inventory of DocuSign accounts, one docum
 | data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | docusign.accounts.account.external_account_id | Numeric external ID of the account. | keyword |
-| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. This is the same account ID as `docusign.users.account.id`. | keyword |
+| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. This is the same account ID as `docusign.monitor.account_id` and `docusign.users.account.id`. | keyword |
 | docusign.accounts.account.name | Name of the account. | keyword |
 | docusign.accounts.account.site_id | ID of the DocuSign site that hosts the account. | keyword |
 | docusign.accounts.organization.created_by | ID of the user who created the organization. | keyword |
@@ -560,7 +770,7 @@ An example event for `accounts` looks as following:
 | data_stream.namespace | Data stream namespace. | keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | docusign.accounts.account.external_account_id | Numeric external ID of the account. | keyword |
-| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. This is the same account ID as `docusign.users.account.id`. | keyword |
+| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. This is the same account ID as `docusign.monitor.account_id` and `docusign.users.account.id`. | keyword |
 | docusign.accounts.account.name | Name of the account. | keyword |
 | docusign.accounts.account.site_id | ID of the DocuSign site that hosts the account. | keyword |
 | docusign.accounts.organization.created_by | ID of the user who created the organization. | keyword |
