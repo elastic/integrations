@@ -1,0 +1,405 @@
+---
+description: Pipeline for processing DocuSign eSignature users.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - fingerprint:
+      tag: fingerprint_user_dedup
+      description: >-
+        Every run lists all users again. The document ID is a hash of the whole
+        user record, including its account, so an unchanged user is indexed
+        once per backing index and any change to the user is indexed again.
+      fields:
+        - json
+      target_field: _id
+      ignore_missing: true
+  - script:
+      lang: painless
+      tag: script_drop_empty_fields
+      description: Drops null and empty values from the parsed event.
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).length == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Categorization. @timestamp is the collection time set by the input.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: asset
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: iam
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value:
+        - user
+        - info
+      allow_duplicates: false
+
+  # Account the user was listed in.
+  - rename:
+      field: json.account.account_id
+      tag: rename_json_account_account_id
+      target_field: docusign.users.account.id
+      ignore_missing: true
+  - rename:
+      field: json.account.account_name
+      tag: rename_json_account_account_name
+      target_field: docusign.users.account.name
+      ignore_missing: true
+  - rename:
+      field: json.account.base_uri
+      tag: rename_json_account_base_uri
+      target_field: docusign.users.account.base_uri
+      ignore_missing: true
+  - rename:
+      field: json.account.is_default
+      tag: rename_json_account_is_default
+      target_field: docusign.users.account.is_default
+      ignore_missing: true
+  - convert:
+      field: docusign.users.account.is_default
+      tag: convert_account_is_default
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: docusign.users.account.is_default
+            tag: rename_account_is_default_on_failure
+            target_field: json.account.is_default
+        - append:
+            tag: append_error_message_account_is_default
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: json.account
+      tag: remove_json_account
+      if: ctx.json?.account instanceof Map && ctx.json.account.isEmpty()
+
+  # User identity.
+  - rename:
+      field: json.userId
+      tag: rename_json_user_id
+      target_field: user.id
+      ignore_missing: true
+  - rename:
+      field: json.userName
+      tag: rename_json_user_name
+      target_field: user.name
+      ignore_missing: true
+  - rename:
+      field: json.email
+      tag: rename_json_email
+      target_field: user.email
+      ignore_missing: true
+  - set:
+      field: user.full_name
+      tag: set_user_full_name
+      value: '{{{json.firstName}}} {{{json.lastName}}}'
+      if: ctx.json?.firstName != null && ctx.json?.lastName != null
+  - set:
+      field: user.full_name
+      tag: set_user_full_name_first_name
+      copy_from: json.firstName
+      if: ctx.json?.firstName != null && ctx.json?.lastName == null
+  - set:
+      field: user.full_name
+      tag: set_user_full_name_last_name
+      copy_from: json.lastName
+      if: ctx.json?.firstName == null && ctx.json?.lastName != null
+  - rename:
+      field: json.firstName
+      tag: rename_json_first_name
+      target_field: docusign.users.first_name
+      ignore_missing: true
+  - rename:
+      field: json.lastName
+      tag: rename_json_last_name
+      target_field: docusign.users.last_name
+      ignore_missing: true
+  - append:
+      field: user.roles
+      tag: append_permission_profile_name_to_user_roles
+      value: '{{{json.permissionProfileName}}}'
+      allow_duplicates: false
+      if: ctx.json?.permissionProfileName != null
+  - remove:
+      field: json.permissionProfileName
+      tag: remove_json_permission_profile_name
+      ignore_missing: true
+  - rename:
+      field: json.userType
+      tag: rename_json_user_type
+      target_field: entity.sub_type
+      ignore_missing: true
+
+  # User attributes without an ECS equivalent.
+  - rename:
+      field: json.userStatus
+      tag: rename_json_user_status
+      target_field: docusign.users.status
+      ignore_missing: true
+  - rename:
+      field: json.isAdmin
+      tag: rename_json_is_admin
+      target_field: docusign.users.is_admin
+      ignore_missing: true
+  - convert:
+      field: docusign.users.is_admin
+      tag: convert_is_admin
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: docusign.users.is_admin
+            tag: rename_is_admin_on_failure
+            target_field: json.isAdmin
+        - append:
+            tag: append_error_message_is_admin
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - rename:
+      field: json.isNAREnabled
+      tag: rename_json_is_nar_enabled
+      target_field: docusign.users.is_nar_enabled
+      ignore_missing: true
+  - convert:
+      field: docusign.users.is_nar_enabled
+      tag: convert_is_nar_enabled
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - rename:
+            field: docusign.users.is_nar_enabled
+            tag: rename_is_nar_enabled_on_failure
+            target_field: json.isNAREnabled
+        - append:
+            tag: append_error_message_is_nar_enabled
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - rename:
+      field: json.permissionProfileId
+      tag: rename_json_permission_profile_id
+      target_field: docusign.users.permission_profile_id
+      ignore_missing: true
+  - rename:
+      field: json.defaultAccountId
+      tag: rename_json_default_account_id
+      target_field: docusign.users.default_account_id
+      ignore_missing: true
+  - rename:
+      field: json.jobTitle
+      tag: rename_json_job_title
+      target_field: docusign.users.job_title
+      ignore_missing: true
+  - rename:
+      field: json.company
+      tag: rename_json_company
+      target_field: docusign.users.company
+      ignore_missing: true
+  - rename:
+      field: json.uri
+      tag: rename_json_uri
+      target_field: docusign.users.uri
+      ignore_missing: true
+
+  # User dates. A value that cannot be parsed is left out of the date field
+  # and kept with the unmapped fields.
+  - date:
+      field: json.createdDateTime
+      tag: date_json_created_date_time
+      target_field: docusign.users.created_date_time
+      formats:
+        - ISO8601
+      if: ctx.json?.createdDateTime != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_created_date_time
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: json.createdDateTime
+      tag: remove_json_created_date_time
+      if: ctx.docusign?.users?.created_date_time != null
+  - date:
+      field: json.userAddedToAccountDateTime
+      tag: date_json_user_added_to_account_date_time
+      target_field: docusign.users.user_added_to_account_date_time
+      formats:
+        - ISO8601
+      if: ctx.json?.userAddedToAccountDateTime != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_user_added_to_account_date_time
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: json.userAddedToAccountDateTime
+      tag: remove_json_user_added_to_account_date_time
+      if: ctx.docusign?.users?.user_added_to_account_date_time != null
+  - date:
+      field: json.userProfileLastModifiedDate
+      tag: date_json_user_profile_last_modified_date
+      target_field: docusign.users.user_profile_last_modified_date
+      formats:
+        - ISO8601
+      if: ctx.json?.userProfileLastModifiedDate != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_user_profile_last_modified_date
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: json.userProfileLastModifiedDate
+      tag: remove_json_user_profile_last_modified_date
+      if: ctx.docusign?.users?.user_profile_last_modified_date != null
+
+  # Entity fields.
+  - set:
+      field: user.entity.id
+      tag: set_user_entity_id
+      copy_from: user.id
+      ignore_empty_value: true
+  - set:
+      field: entity.id
+      tag: set_entity_id
+      copy_from: user.id
+      ignore_empty_value: true
+  - set:
+      field: entity.name
+      tag: set_entity_name
+      copy_from: user.name
+      ignore_empty_value: true
+  - set:
+      field: entity.source
+      tag: set_entity_source
+      value: docusign
+  - set:
+      field: entity.type
+      tag: set_entity_type
+      value:
+        - user
+  - set:
+      field: entity.last_seen_timestamp
+      tag: set_entity_last_seen_timestamp
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+
+  # Fields of the user object that have no mapping above are kept, under
+  # their original names, in a flattened field.
+  - rename:
+      field: json
+      tag: rename_json_to_unmapped
+      target_field: docusign.users.unmapped
+      if: ctx.json instanceof Map && !ctx.json.isEmpty()
+
+  # Related fields.
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_name_to_related_user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+
+  # Cleanup.
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

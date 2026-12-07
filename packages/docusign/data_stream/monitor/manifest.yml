@@ -1,0 +1,78 @@
+title: DocuSign Monitor events
+type: logs
+streams:
+  - input: cel
+    title: DocuSign Monitor events
+    description: Collect security and activity events, including alerts, from the DocuSign Monitor API.
+    template_path: cel.yml.hbs
+    enabled: true
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: Duration between polls of the Monitor stream. DocuSign asks clients not to poll more than once a minute. Supported units for this parameter are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to collect events on the first run, for example 24h. The Monitor stream holds no events before 2021-01-01, so collection never starts earlier than that. Supported units for this parameter are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 24h
+      - name: batch_size
+        type: integer
+        title: Batch Size
+        description: The maximum number of events to request in each page. The Monitor API accepts at most 2000.
+        multi: false
+        required: true
+        show_user: false
+        default: 2000
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported time units are ns, us, ms, s, m, h.
+        multi: false
+        required: false
+        show_user: false
+        default: 30s
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. The token requests and responses, which contain the signed JWT and the access token, are also logged. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-cel#_resource_tracer_filename) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - docusign-monitor
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
+elasticsearch:
+  index_template:
+    mappings:
+      subobjects: false

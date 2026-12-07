@@ -1,0 +1,703 @@
+rules:
+  # Shared by all data streams: OAuth JWT bearer grant at {oauth_url}/oauth/token.
+  # The stream http-server merges form parameters into the URL query before
+  # matching, so the form body is matched with query_params.
+  - path: /oauth/token
+    methods: [POST]
+    query_params:
+      grant_type: urn:ietf:params:oauth:grant-type:jwt-bearer
+      assertion: "{assertion:[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+}"
+    request_headers:
+      Content-Type:
+        - application/x-www-form-urlencoded
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"access_token":"test-access-token","token_type":"Bearer","expires_in":3600}'
+  # Page 2.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    # monitor data stream: Monitor API at {api_url}, which the system test sets to
+    # http://{{Hostname}}:{{Port}}/monitor.
+    #
+    # Round 1: page 1 is requested with an ISO date-time cursor, then the program
+    # follows endCursor: page 2, page 3 (no data, but endCursor moves) and page 4,
+    # whose endCursor equals the cursor sent, which ends the round.
+    # Round 2: the first request resumes from the stored cursor (page 4), which
+    # now has one new event, and the program follows endCursor to page 5, which
+    # ends the round. Later rounds only see page 5 with no data.
+    # A program that lost its cursor and started again from an ISO date-time
+    # would get page 1 again, adding duplicate documents to the hit count.
+
+    methods: [GET]
+    query_params:
+      cursor: aa_638691872401234567_2
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691872405551234_3",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T09:02:11.408Z",
+                "eventId": "f1f4fc58-3473-4974-ab66-cfb2965dcc0b",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "integratorKey": "afd2e353-e083-48da-83b7-0bca5a229790",
+                "userAgent": "ExampleApp/2.4.1 (+https://app.example.com)",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Other", "version": {"major": null, "minor": null, "patch": null}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Other", "version": {"major": null, "minor": null, "patch": null}}
+                },
+                "ipAddress": "203.0.113.45",
+                "ipAddressLocation": {"latitude": 47.6062, "longitude": -122.3321, "country": "US", "state": "WA", "city": "Seattle"},
+                "object": "Envelope",
+                "action": "Sent",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "API",
+                "isUserMemberOfDomain": true,
+                "latitude": 47.6062,
+                "longitude": -122.3321,
+                "city": "Seattle",
+                "state": "WA",
+                "country": "US",
+                "device": "Other",
+                "browser": "Other",
+                "os": "Other",
+                "data": {
+                  "EnvelopeId": "4f899aac-ef94-48f8-bdb3-7ff07768b369",
+                  "RecipientList": [
+                    {
+                      "RecipientId": "1",
+                      "UserId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                      "RecipientType": "Signer",
+                      "IDCheckRequired": false,
+                      "DeliveryMethod": "Email"
+                    }
+                  ]
+                }
+              },
+              {
+                "timestamp": "2026-12-06T09:20:37.115Z",
+                "eventId": "55ea11df-f92b-4592-8135-689b415a2aa4",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Safari", "version": {"major": "18", "minor": "1", "patch": null}},
+                  "device": {"family": "Mac", "brand": "Apple", "model": "Mac"},
+                  "os": {"family": "Mac OS X", "version": {"major": "10", "minor": "15", "patch": "7"}}
+                },
+                "ipAddress": "198.51.100.77",
+                "ipAddressLocation": {"latitude": 51.5072, "longitude": -0.1276, "country": "GB", "state": "England", "city": "London"},
+                "object": "Document",
+                "action": "Downloaded",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": false,
+                "affectedUserId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "affectedUserIsMemberOfDomain": true,
+                "latitude": 51.5072,
+                "longitude": -0.1276,
+                "city": "London",
+                "state": "England",
+                "country": "GB",
+                "device": "Mac",
+                "browser": "Safari 18.1",
+                "os": "Mac OS X 10.15.7",
+                "data": {
+                  "EnvelopeId": "4f899aac-ef94-48f8-bdb3-7ff07768b369"
+                }
+              },
+              {
+                "timestamp": "2026-12-06T09:21:02.950Z",
+                "eventId": "b6c21f16-a537-44e3-a0d2-f49dd315d221",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "object": "Alert",
+                "action": "Triggered",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Monitor",
+                "data": {
+                  "AlertName": "Multiple failed logins followed by lockout",
+                  "Severity": "High",
+                  "AssociatedEventIds": [
+                    "43ddfe48-d24f-4da3-b3f4-a306268c8343",
+                    "f77ca4eb-62a6-48f7-9b7e-b28bdab1d819"
+                  ]
+                }
+              }
+            ]
+          }
+          `}}
+  # Page 3: no data, but endCursor moves on.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: aa_638691872405551234_3
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"endCursor":"aa_638691872409876543_4","resultData":[]}'
+  # Page 4: the first request (round 1) has no new data and returns the cursor
+  # it was sent, ending the round. The second request (round 2) has one new
+  # event and moves on to page 5.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: aa_638691872409876543_4
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"endCursor":"aa_638691872409876543_4","resultData":[]}'
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691873001112223_5",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T10:05:48.302Z",
+                "eventId": "cbd3229c-aeab-427f-864e-cc0037e3bee7",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Chrome", "version": {"major": "131", "minor": "0", "patch": "0"}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Windows", "version": {"major": "10", "minor": null, "patch": null}}
+                },
+                "ipAddress": "198.51.100.23",
+                "ipAddressLocation": {"latitude": 37.7749, "longitude": -122.4194, "country": "US", "state": "CA", "city": "San Francisco"},
+                "object": "User",
+                "action": "Updated",
+                "property": "2FA",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": true,
+                "latitude": 37.7749,
+                "longitude": -122.4194,
+                "city": "San Francisco",
+                "state": "CA",
+                "country": "US",
+                "device": "Other",
+                "browser": "Chrome 131.0.0",
+                "os": "Windows 10",
+                "data": {}
+              }
+            ]
+          }
+          `}}
+  # Page 5: no new data; endCursor equals the cursor sent.
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: aa_638691873001112223_5
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"endCursor":"aa_638691873001112223_5","resultData":[]}'
+  # Page 1: the first request of round 1 carries an ISO date-time cursor
+  # (now minus initial_interval).
+  - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
+    methods: [GET]
+    query_params:
+      cursor: "{cursor:[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z}"
+      limit: "{limit:[0-9]+}"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691872401234567_2",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T08:15:42.123Z",
+                "eventId": "867427e2-e5e6-4282-90af-8135f5abc13c",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Chrome", "version": {"major": "131", "minor": "0", "patch": "0"}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Windows", "version": {"major": "10", "minor": null, "patch": null}}
+                },
+                "ipAddress": "198.51.100.23",
+                "ipAddressLocation": {"latitude": 37.7749, "longitude": -122.4194, "country": "US", "state": "CA", "city": "San Francisco"},
+                "object": "User",
+                "action": "Login",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": true,
+                "latitude": 37.7749,
+                "longitude": -122.4194,
+                "city": "San Francisco",
+                "state": "CA",
+                "country": "US",
+                "device": "Other",
+                "browser": "Chrome 131.0.0",
+                "os": "Windows 10",
+                "data": {}
+              },
+              {
+                "timestamp": "2026-12-06T08:47:05.880Z",
+                "eventId": "43ddfe48-d24f-4da3-b3f4-a306268c8343",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Firefox", "version": {"major": "133", "minor": "0", "patch": null}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Linux", "version": {"major": null, "minor": null, "patch": null}}
+                },
+                "ipAddress": "203.0.113.180",
+                "ipAddressLocation": {"latitude": 52.52, "longitude": 13.405, "country": "DE", "state": "Berlin", "city": "Berlin"},
+                "object": "User",
+                "action": "Login",
+                "property": "",
+                "field": "",
+                "result": "Failure",
+                "source": "Web",
+                "isUserMemberOfDomain": false,
+                "proxyStatus": "Proxy",
+                "proxyType": "VPN",
+                "proxyLevel": "Anonymous",
+                "latitude": 52.52,
+                "longitude": 13.405,
+                "city": "Berlin",
+                "state": "Berlin",
+                "country": "DE",
+                "device": "Other",
+                "browser": "Firefox 133.0",
+                "os": "Linux",
+                "data": {}
+              },
+              {
+                "timestamp": "2026-12-06T08:47:31.024Z",
+                "eventId": "f77ca4eb-62a6-48f7-9b7e-b28bdab1d819",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "0817f455-a175-4b55-b5b5-d0f3f41e2496",
+                "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+                "userAgentClientInfo": {
+                  "browser": {"family": "Firefox", "version": {"major": "133", "minor": "0", "patch": null}},
+                  "device": {"family": "Other", "brand": null, "model": null},
+                  "os": {"family": "Linux", "version": {"major": null, "minor": null, "patch": null}}
+                },
+                "ipAddress": "203.0.113.180",
+                "ipAddressLocation": {"latitude": 52.52, "longitude": 13.405, "country": "DE", "state": "Berlin", "city": "Berlin"},
+                "object": "User",
+                "action": "LockedOut",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": false,
+                "proxyStatus": "Proxy",
+                "proxyType": "VPN",
+                "proxyLevel": "Anonymous",
+                "latitude": 52.52,
+                "longitude": 13.405,
+                "city": "Berlin",
+                "state": "Berlin",
+                "country": "DE",
+                "device": "Other",
+                "browser": "Firefox 133.0",
+                "os": "Linux",
+                "data": {}
+              }
+            ]
+          }
+          `}}
+  # users data stream: user information at {oauth_url}/oauth/userinfo, then the
+  # eSignature API at the account base_uri, which the system test replaces with
+  # esign_url, http://{{Hostname}}:{{Port}}/users.
+  #
+  # Each collection run calls userinfo once and then lists the users of every
+  # account: account 1 in two pages (start_position 0 and 2 with count 2) and
+  # account 2 in one page, five users in total. The first two runs list the
+  # same five users; later runs see no accounts, so the hit count stays at
+  # ten. A program that called userinfo more than once per run would use up
+  # the two runs early and index fewer users; one that did not start each run
+  # from userinfo with start_position 0 would hit no rule.
+  - path: /oauth/userinfo
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ if le .req_num 2 }}{{ minify_json `
+          {
+            "sub": "03343a6d-1821-4f46-afad-b7a440c74917",
+            "name": "Integration Example",
+            "given_name": "Integration",
+            "family_name": "Example",
+            "created": "2024-03-11T09:15:27.36",
+            "email": "integration@example.com",
+            "accounts": [
+              {
+                "account_id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+                "is_default": true,
+                "account_name": "Example Corp",
+                "base_uri": "https://demo.docusign.net"
+              },
+              {
+                "account_id": "9fb11ec3-4a00-41d6-b879-56971a005b00",
+                "is_default": false,
+                "account_name": "Example Corp Sandbox",
+                "base_uri": "https://demo.docusign.net"
+              }
+            ]
+          }
+          `}}{{ else }}{"sub":"03343a6d-1821-4f46-afad-b7a440c74917","name":"Integration Example","email":"integration@example.com","accounts":[]}{{ end }}
+  # Account 1, page 1 of 2.
+  - path: /users/restapi/v2.1/accounts/59aea9fd-ac35-4ff9-a6cb-0f52a6009492/users
+    methods: [GET]
+    query_params:
+      start_position: "0"
+      count: "2"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "users": [
+              {
+                "userName": "Alice Example",
+                "userId": "25f76297-6280-4a5c-beaf-2637d62d60be",
+                "userType": "CompanyUser",
+                "isAdmin": "True",
+                "isNAREnabled": "false",
+                "userStatus": "Active",
+                "uri": "/users/25f76297-6280-4a5c-beaf-2637d62d60be",
+                "email": "alice@example.com",
+                "createdDateTime": "2024-03-11T09:15:27.3600000Z",
+                "userAddedToAccountDateTime": "2024-03-11T09:15:27.3600000Z",
+                "userProfileLastModifiedDate": "2026-10-02T14:22:05.1830000Z",
+                "firstName": "Alice",
+                "lastName": "Example",
+                "jobTitle": "IT Administrator",
+                "company": "Example Corp",
+                "permissionProfileId": "10868123",
+                "permissionProfileName": "Account Administrator",
+                "defaultAccountId": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492"
+              },
+              {
+                "userName": "Bob Example",
+                "userId": "1f9aa7db-a364-4fec-9545-d08a0bc5dcd5",
+                "userType": "CompanyUser",
+                "isAdmin": "False",
+                "isNAREnabled": "false",
+                "userStatus": "ActivationSent",
+                "uri": "/users/1f9aa7db-a364-4fec-9545-d08a0bc5dcd5",
+                "email": "bob@example.com",
+                "createdDateTime": "2026-12-01T16:40:11.0270000Z",
+                "userAddedToAccountDateTime": "2026-12-01T16:40:11.0270000Z",
+                "firstName": "Bob",
+                "lastName": "Example",
+                "permissionProfileId": "10868125",
+                "permissionProfileName": "DocuSign Sender",
+                "defaultAccountId": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492"
+              }
+            ],
+            "resultSetSize": "2",
+            "totalSetSize": "3",
+            "startPosition": "0",
+            "endPosition": "1",
+            "nextUri": "/users?start_position=2&count=2"
+          }
+          `}}
+  # Account 1, page 2 of 2: no nextUri.
+  - path: /users/restapi/v2.1/accounts/59aea9fd-ac35-4ff9-a6cb-0f52a6009492/users
+    methods: [GET]
+    query_params:
+      start_position: "2"
+      count: "2"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "users": [
+              {
+                "userName": "Carol Example",
+                "userId": "e8a18509-b016-4455-956c-df4bcf9da06d",
+                "userType": "CompanyUser",
+                "isAdmin": "False",
+                "isNAREnabled": "false",
+                "userStatus": "Closed",
+                "uri": "/users/e8a18509-b016-4455-956c-df4bcf9da06d",
+                "email": "carol@example.com",
+                "createdDateTime": "2025-01-20T08:03:44.5100000Z",
+                "userAddedToAccountDateTime": "2025-01-20T08:03:44.5100000Z",
+                "userProfileLastModifiedDate": "2026-06-30T17:00:00.0000000Z",
+                "firstName": "Carol",
+                "lastName": "Example",
+                "permissionProfileId": "10868124",
+                "permissionProfileName": "DocuSign Viewer",
+                "defaultAccountId": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492"
+              }
+            ],
+            "resultSetSize": "1",
+            "totalSetSize": "3",
+            "startPosition": "2",
+            "endPosition": "2",
+            "previousUri": "/users?start_position=0&count=2"
+          }
+          `}}
+  # Account 2, the only page. nextUri is null.
+  - path: /users/restapi/v2.1/accounts/9fb11ec3-4a00-41d6-b879-56971a005b00/users
+    methods: [GET]
+    query_params:
+      start_position: "0"
+      count: "2"
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "users": [
+              {
+                "userName": "Alice Example",
+                "userId": "25f76297-6280-4a5c-beaf-2637d62d60be",
+                "userType": "CompanyUser",
+                "isAdmin": "True",
+                "isNAREnabled": "false",
+                "userStatus": "Active",
+                "uri": "/users/25f76297-6280-4a5c-beaf-2637d62d60be",
+                "email": "alice@example.com",
+                "createdDateTime": "2024-03-11T09:15:27.3600000Z",
+                "userAddedToAccountDateTime": "2024-04-02T11:30:00.0000000Z",
+                "firstName": "Alice",
+                "lastName": "Example",
+                "permissionProfileId": "20457001",
+                "permissionProfileName": "Account Administrator",
+                "defaultAccountId": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492"
+              },
+              {
+                "userName": "Dave Example",
+                "userId": "a4ec0d8e-5565-431b-b3d9-06034efc7f48",
+                "userType": "CompanyUser",
+                "isAdmin": "False",
+                "isNAREnabled": "false",
+                "userStatus": "Disabled",
+                "uri": "/users/a4ec0d8e-5565-431b-b3d9-06034efc7f48",
+                "email": "dave@example.com",
+                "createdDateTime": "2025-08-14T13:12:09.9900000Z",
+                "userAddedToAccountDateTime": "2025-08-14T13:12:09.9900000Z",
+                "firstName": "Dave",
+                "lastName": "Example",
+                "permissionProfileId": "20457003",
+                "permissionProfileName": "DocuSign Sender",
+                "defaultAccountId": "9fb11ec3-4a00-41d6-b879-56971a005b00"
+              }
+            ],
+            "resultSetSize": "2",
+            "totalSetSize": "2",
+            "startPosition": "0",
+            "endPosition": "1",
+            "nextUri": null
+          }
+          `}}
+  # accounts data stream: Admin API at {admin_url}, which the system test sets
+  # to http://{{Hostname}}:{{Port}}/admin.
+  #
+  # Each collection run makes this one request and publishes one document per
+  # account: three accounts in the first organization and none in the second,
+  # which has no accounts. The first two runs see the same three accounts;
+  # later runs see no organizations, so the hit count stays at six. A program
+  # that published anything for the organization with no accounts would add
+  # to the hit count.
+  - path: /admin/Management/v2/organizations
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ if le .req_num 2 }}{{ minify_json `
+          {
+            "organizations": [
+              {
+                "id": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "name": "Example Corp",
+                "description": "Example Corp organization",
+                "default_account_id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+                "default_permission_profile_id": "289b36ab-ded9-473d-a2bc-ea1f4a1814dd",
+                "created_on": "2024-03-11T09:15:27.36Z",
+                "created_by": "03343a6d-1821-4f46-afad-b7a440c74917",
+                "last_modified_on": "2026-10-02T14:22:05.183Z",
+                "last_modified_by": "25f76297-6280-4a5c-beaf-2637d62d60be",
+                "accounts": [
+                  {
+                    "id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+                    "name": "Example Corp",
+                    "external_account_id": 18452367,
+                    "site_id": 1
+                  },
+                  {
+                    "id": "9fb11ec3-4a00-41d6-b879-56971a005b00",
+                    "name": "Example Corp Sandbox",
+                    "external_account_id": 18452391,
+                    "site_id": 1
+                  },
+                  {
+                    "id": "4d6b2d8d-9c18-4cf1-8407-fca103b40a62",
+                    "name": "Example Corp EU",
+                    "external_account_id": 30715528,
+                    "site_id": 2
+                  }
+                ],
+                "users": [
+                  {"id": "03343a6d-1821-4f46-afad-b7a440c74917"},
+                  {"id": "25f76297-6280-4a5c-beaf-2637d62d60be"},
+                  {"id": "1f9aa7db-a364-4fec-9545-d08a0bc5dcd5"},
+                  {"id": "e8a18509-b016-4455-956c-df4bcf9da06d"},
+                  {"id": "a4ec0d8e-5565-431b-b3d9-06034efc7f48"}
+                ],
+                "reserved_domains": [
+                  {
+                    "id": "996f6137-e037-4972-a5ae-bbaaf29c1035",
+                    "status": "active",
+                    "host_name": "example.com",
+                    "txt_token": "docusign=82e9eb3d-bf81-4d2b-9f18-d6e8ce5e58e1",
+                    "identity_provider_id": "110f9886-9ff0-4761-a8a1-222c9eb1ec32",
+                    "settings": [
+                      {"key": "auto_activate_memberships", "value": "true"}
+                    ],
+                    "links": [
+                      {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/reserved_domains/996f6137-e037-4972-a5ae-bbaaf29c1035"}
+                    ]
+                  }
+                ],
+                "identity_providers": [
+                  {
+                    "id": "110f9886-9ff0-4761-a8a1-222c9eb1ec32",
+                    "friendly_name": "Example Corp SSO",
+                    "auto_provision_users": true,
+                    "type": "saml_20",
+                    "saml_20": {
+                      "issuer": "https://sso.example.com/saml2",
+                      "sign_authn_request": true,
+                      "allow_saml_requests": true,
+                      "binding_type": "post",
+                      "sign_out_requests": false,
+                      "sign_out_responses": false,
+                      "logout_uri": "https://sso.example.com/saml2/logout"
+                    },
+                    "links": [
+                      {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/identity_providers/110f9886-9ff0-4761-a8a1-222c9eb1ec32"}
+                    ]
+                  }
+                ],
+                "links": [
+                  {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db"}
+                ]
+              },
+              {
+                "id": "19eec9d1-262e-404c-b88c-63afd512ed3d",
+                "name": "Example Labs",
+                "default_permission_profile_id": "0b874b5e-e38a-4b3f-bbf2-4a38c8e792db",
+                "created_on": "2026-11-20T16:05:41.02Z",
+                "created_by": "03343a6d-1821-4f46-afad-b7a440c74917",
+                "last_modified_on": "2026-11-20T16:05:41.02Z",
+                "last_modified_by": "03343a6d-1821-4f46-afad-b7a440c74917",
+                "accounts": [],
+                "users": [
+                  {"id": "03343a6d-1821-4f46-afad-b7a440c74917"}
+                ],
+                "reserved_domains": [],
+                "identity_providers": [],
+                "links": [
+                  {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/19eec9d1-262e-404c-b88c-63afd512ed3d"}
+                ]
+              }
+            ]
+          }
+          `}}{{ else }}{"organizations":[]}{{ end }}
