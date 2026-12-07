@@ -87,13 +87,16 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - `monitor`: **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
    - `users`: **Interval** (default `24h`). Each run lists all users again. **Batch Size** (default and maximum `100`).
    - `accounts`: **Interval** (default `24h`). Each run lists all accounts again.
+
+   Keep the `users` and `accounts` intervals at `24h` or less. Refer to [Current users and accounts](#current-users-and-accounts).
 5. Save the integration.
 
 ### Validation
 
 1. In Kibana, go to **Discover**.
 2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.monitor"`, `"docusign.users"` or `"docusign.accounts"`.
-3. Check that documents arrive. Monitor events can reach the Monitor API up to five minutes after they happen, and the first `users` and `accounts` documents appear after the first collection run.
+3. Check that documents arrive. Monitor events can reach the Monitor API up to five minutes after they happen, and the first `users` and `accounts` documents appear after the first collection run. The `logs-*` data view also matches the indices of the latest transforms; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
+4. A few minutes after the first `users` and `accounts` run, check that `logs-docusign_latest.users` and `logs-docusign_latest.accounts` have documents.
 
 ## Troubleshooting
 
@@ -107,7 +110,26 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 ## Performance and scaling
 
-Each `users` and `accounts` run lists every user or account again. The ingest pipelines set the document ID from the content of each record, so an unchanged user or account is stored once for each backing index, and a changed one is stored as a new document. The `users` and `accounts` data streams keep their data for 30 days.
+Each `users` and `accounts` run lists every user or account again. The ingest pipelines set the document ID from the content of each record and the UTC day it was collected, so an unchanged user or account is stored once a day, repeated runs and agent restarts within the same day do not store it again, and a changed one is stored as a new document. The `users` and `accounts` data streams keep their data for 30 days, so they hold up to about 30 documents for each user in each account and for each account.
+
+The latest transforms keep one document for each user in each account and for each account. Size the cluster for the source data streams plus these destination indices. Refer to [Current users and accounts](#current-users-and-accounts).
+
+### Current users and accounts
+
+The `users` and `accounts` data streams hold one document for each user or account for each day it was collected, so counting documents in them over more than a day counts each user or account several times. The integration installs two latest transforms that keep the current state:
+
+| Transform | Source | Destination alias | Key |
+|---|---|---|---|
+| `latest_users` | `logs-docusign.users-*` | `logs-docusign_latest.users` | `data_stream.namespace`, `docusign.users.account.id`, `user.id` |
+| `latest_accounts` | `logs-docusign.accounts-*` | `logs-docusign_latest.accounts` | `data_stream.namespace`, `docusign.accounts.account.id` |
+
+Each destination holds the most recently collected document for each key. A user who belongs to several accounts has one document for each account. When a user or account changes, the transform replaces its document. Use the aliases to count users, administrators or accounts. The `@timestamp` of each destination document is the time the user or account was last collected, so a time range of the last 3 days, or no time filter, on the aliases shows all current users and accounts. Narrower time ranges miss users and accounts until the next run.
+
+The destination indices use the `lookup` index mode, so you can use them in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join), for example to add a user's administrator flag or status to Monitor events. A user who belongs to several accounts matches one document for each account, so join on the account ID as well as the user ID. Lookup indices have a single shard.
+
+The transforms remove a user or account whose newest document is more than 3 days old, so users and accounts that are deleted in DocuSign drop out of the destinations up to 3 days after they were last collected. At the default `24h` **Interval** this allows one failed run. If you set the `users` or `accounts` **Interval** to more than about 2 days, or collection fails for more than about 2 days, users and accounts that still exist drop out of the destinations until the next successful run. Keep the interval at `24h` or less, and fix collection failures within 2 days.
+
+The transforms read documents that have `event.kind: asset`, so collection errors and documents that failed in the ingest pipeline are not included. They do not read the cold or frozen data tiers.
 
 For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.
 

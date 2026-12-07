@@ -27,14 +27,38 @@ processors:
       tag: json_event_original
       target_field: json
       if: ctx.event?.original != null
+  - date:
+      field: '@timestamp'
+      tag: date_collection_day
+      description: >-
+        The UTC day of the collection time set by the input, for the document
+        ID below.
+      target_field: _tmp.collection_day
+      formats:
+        - ISO8601
+      timezone: UTC
+      output_format: yyyy-MM-dd
+      if: ctx['@timestamp'] != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_collection_day
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - fingerprint:
       tag: fingerprint_user_dedup
       description: >-
         Every run lists all users again. The document ID is a hash of the whole
-        user record, including its account, so an unchanged user is indexed
-        once per backing index and any change to the user is indexed again.
+        user record, including its account, and the UTC day it was collected,
+        so an unchanged user is indexed once per day, repeated runs and
+        restarts within a day are deduplicated, and any change to the user is
+        indexed again.
       fields:
         - json
+        - _tmp.collection_day
       target_field: _id
       ignore_missing: true
   - script:
@@ -378,8 +402,10 @@ processors:
 
   # Cleanup.
   - remove:
-      field: json
-      tag: remove_json
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
       ignore_missing: true
   - append:
       field: tags
@@ -395,6 +421,10 @@ on_failure:
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: _tmp
+      tag: remove_tmp_on_failure
+      ignore_missing: true
   - set:
       field: event.kind
       tag: set_pipeline_error_to_event_kind
