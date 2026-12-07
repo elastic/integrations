@@ -122,8 +122,9 @@ Metrics can be summed across models and keys (for example, total spend across al
 The current day is polled again on every collection interval, so the same daily bucket can appear
 in several documents with growing totals. When aggregating, first take `MAX` per `@timestamp`, `data_stream.namespace`,
 model and API key, then `SUM`. Keeping the namespace in the key sums collections in different namespaces
-instead of discarding all but the largest. `blended_cost_per_million_tokens` is a rate: do not sum it, derive it from
-deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
+instead of discarding all but the largest. `blended_cost_per_million_tokens` is a rate: do not sum it. OpenRouter excludes server-tool spend from it, so
+it differs from the all-in cost per million tokens, which you can derive from deduplicated totals as
+`SUM(total_usage) / SUM(tokens_total) * 1000000` (the Usage and Cost dashboard shows this value).
 
 #### Usage fields
 
@@ -139,7 +140,7 @@ deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
 | input.type | Type of input that generated the event. | keyword |  |
 | openrouter.usage.api_key_id | Name (label) of the API key, as returned by the Analytics API. It is not a stable identifier: the API resolves the key ID to the current key name, and traffic without a key is reported as `Chatroom`. | keyword |  |
-| openrouter.usage.blended_cost_per_million_tokens | Blended cost in USD per 1M tokens. This is a rate metric — do not sum across rows or time windows. | double | gauge |
+| openrouter.usage.blended_cost_per_million_tokens | Blended cost in USD per 1M tokens, as defined by OpenRouter, which excludes server-tool spend. This is a rate metric — do not sum across rows or time windows. | double | gauge |
 | openrouter.usage.byok_fees | OpenRouter fees charged for BYOK requests. | double | gauge |
 | openrouter.usage.byok_request_count | Number of requests made using Bring Your Own Key (BYOK). | long | gauge |
 | openrouter.usage.byok_usage | Total cost in USD for requests using Bring Your Own Key (BYOK). | double | gauge |
@@ -194,9 +195,9 @@ average of percentiles is a true percentile of all traffic.
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
 | input.type | Type of input that generated the event. | keyword |  |  |
 | openrouter.performance.api_key_id | Name (label) of the API key, as returned by the Analytics API. It is not a stable identifier: the API resolves the key ID to the current key name, and traffic without a key is reported as `Chatroom`. | keyword |  |  |
-| openrouter.performance.avg_generation_time | Mean model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.avg_generation_time | Mean provider generation time in milliseconds. It covers the whole provider duration, including the wait for the first token. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.avg_inter_token_latency | Mean inter-token latency in milliseconds, measured on streamed requests with more than one completion token only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation. | double | ms | gauge |
-| openrouter.performance.avg_latency | Mean provider time to the first token in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.avg_latency | Mean provider time to the first token in milliseconds (the full response time for non-streamed requests). This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.avg_router_latency | Mean OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.avg_throughput | Mean streaming throughput in tokens per second, measured on requests with completion tokens only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation. | double |  | gauge |
 | openrouter.performance.avg_ttfb | Mean time-to-first-token (TTFT) in milliseconds, measured by OpenRouter on streamed requests only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation. | double | ms | gauge |
@@ -204,27 +205,27 @@ average of percentiles is a true percentile of all traffic.
 | openrouter.performance.cached_tokens | Prompt tokens served from the prompt cache in the hour bucket. | long |  | gauge |
 | openrouter.performance.guardrail_invoked_rate | Fraction of requests for which a guardrail was invoked (0.0–1.0). This is a rate metric — do not sum across time windows. | double | percent | gauge |
 | openrouter.performance.model | LLM model identifier (for example openai/gpt-4o). | keyword |  |  |
-| openrouter.performance.p50_generation_time | 50th-percentile model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p50_generation_time | 50th-percentile provider generation time in milliseconds. It covers the whole provider duration, including the wait for the first token. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p50_inter_token_latency | 50th-percentile inter-token latency in milliseconds (streaming responsiveness). This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p50_latency | 50th-percentile provider time to the first token in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p50_latency | 50th-percentile provider time to the first token in milliseconds (the full response time for non-streamed requests). This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p50_router_latency | 50th-percentile OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p50_throughput | 50th-percentile streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
 | openrouter.performance.p50_ttfb | 50th-percentile time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p90_generation_time | 90th-percentile model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p90_generation_time | 90th-percentile provider generation time in milliseconds. It covers the whole provider duration, including the wait for the first token. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p90_inter_token_latency | 90th-percentile inter-token latency in milliseconds (streaming responsiveness). This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p90_latency | 90th-percentile provider time to the first token in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p90_latency | 90th-percentile provider time to the first token in milliseconds (the full response time for non-streamed requests). This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p90_router_latency | 90th-percentile OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p90_throughput | 90th-percentile streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
 | openrouter.performance.p90_ttfb | 90th-percentile time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p95_generation_time | 95th-percentile model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p95_generation_time | 95th-percentile provider generation time in milliseconds. It covers the whole provider duration, including the wait for the first token. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p95_inter_token_latency | 95th-percentile inter-token latency in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p95_latency | 95th-percentile provider time to the first token in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p95_latency | 95th-percentile provider time to the first token in milliseconds (the full response time for non-streamed requests). This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p95_router_latency | 95th-percentile OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p95_throughput | 95th-percentile streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
 | openrouter.performance.p95_ttfb | 95th-percentile time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p99_generation_time | 99th-percentile model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p99_generation_time | 99th-percentile provider generation time in milliseconds. It covers the whole provider duration, including the wait for the first token. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p99_inter_token_latency | 99th-percentile inter-token latency in milliseconds (streaming responsiveness). This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.p99_latency | 99th-percentile provider time to the first token in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.p99_latency | 99th-percentile provider time to the first token in milliseconds (the full response time for non-streamed requests). This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p99_router_latency | 99th-percentile OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p99_throughput | 99th-percentile streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
 | openrouter.performance.p99_ttfb | 99th-percentile time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
@@ -258,7 +259,7 @@ Alert rule templates require Elastic Stack version 9.2.0 or later.
 |---|---|
 | [OpenRouter] Cache Hit Rate Drop | Alerts when the cache hit rate of a model (cached tokens divided by prompt tokens) over the last 6 hours falls below half of its own rate over the preceding days. Models that do not use prompt caching are ignored. A sudden drop can signal prompt changes, model switching, or cache invalidation that increases effective token cost. |
 | [OpenRouter] Daily Cost Anomaly | Alerts when today's total cost exceeds 1.5 times the average daily cost of the previous days with usage and is above 10 USD. Catches unexpected spend spikes from runaway workloads or new model adoption. |
-| [OpenRouter] Model Latency Regression | Alerts when a model's worst p99 time to first token (TTFT) over the last 6 hours is more than twice its median p99 TTFT over the preceding days. Detects model or provider degradation relative to each model's own normal. |
+| [OpenRouter] Model Latency Regression | Alerts when a model's worst p99 time to first token (TTFT, measured on streamed requests) over the last 6 hours is more than twice its median p99 TTFT over the preceding days. Detects model or provider degradation relative to each model's own normal. |
 
 </details>
 

@@ -121,8 +121,9 @@ Metrics can be summed across models and keys (for example, total spend across al
 The current day is polled again on every collection interval, so the same daily bucket can appear
 in several documents with growing totals. When aggregating, first take `MAX` per `@timestamp`, `data_stream.namespace`,
 model and API key, then `SUM`. Keeping the namespace in the key sums collections in different namespaces
-instead of discarding all but the largest. `blended_cost_per_million_tokens` is a rate: do not sum it, derive it from
-deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
+instead of discarding all but the largest. `blended_cost_per_million_tokens` is a rate: do not sum it. OpenRouter excludes server-tool spend from it, so
+it differs from the all-in cost per million tokens, which you can derive from deduplicated totals as
+`SUM(total_usage) / SUM(tokens_total) * 1000000` (the Usage and Cost dashboard shows this value).
 
 #### Usage fields
 
