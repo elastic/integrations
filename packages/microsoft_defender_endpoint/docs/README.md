@@ -71,7 +71,7 @@ These values are:
 
 ### Latest software transform
 
-The software inventory APIs return the full inventory on every request, so each run of the `software` data stream reads a complete snapshot. Only the first run of each UTC day indexes it; later runs on the same day are deduplicated. The `latest_software` transform keeps the most recently indexed copy of each software product on each device, that is one document per device, software vendor, name, and version, which you can query through the `logs-microsoft_defender_endpoint_latest.software` alias. Software that is not reported for 50 hours, for example because it was removed or updated, is deleted from the transform's destination index. Keep the **Interval** of the software data stream at 24h or less so that installed software is reported within that window. If collection fails for longer, for example after several failed runs or a failed run soon after an agent restart, software drops out of the latest inventory until the next successful run restores it. The daily history in the `software` data stream is not affected.
+The software inventory APIs return the full inventory on every request, so each run of the `software` data stream reads a complete snapshot. Only the first run of each UTC day indexes it; later runs on the same day are deduplicated. The `latest_software` transform keeps the most recently indexed copy of each software product on each device, that is one document per device, software vendor, name, and version, which you can query through the `logs-microsoft_defender_endpoint_latest.software` alias. Software that is not reported for 50 hours, for example because it was removed or updated, is deleted from the transform's destination index. Keep the **Interval** of the software data stream at 24h or less so that installed software is reported within that window. If collection fails for longer, for example after several failed runs or a failed run soon after an agent restart, software drops out of the latest inventory until the next successful run restores it. The daily history in the `software` data stream is not affected. The transform deletes software only when it processes new documents from the `software` data stream. If the data stream stops receiving documents altogether, for example because the agent is offline or the data stream is disabled, the latest inventory keeps its last state, including software that has since been removed, until collection resumes.
 
 ### Data retention
 
@@ -149,16 +149,18 @@ NOT vulnerability.status: fixed
 
 This is equivalent to showing only currently active vulnerabilities.
 
-### Software data stream: Latest software inventory is empty or incomplete
+### Software data stream: Latest software inventory is empty, incomplete, or out of date
 
-The `latest_software` transform deletes software that has not been reported for 50 hours, and it skips source documents that have an `error.message` field. If the `logs-microsoft_defender_endpoint_latest.software` alias is empty or is missing devices or software, check that:
+The `latest_software` transform deletes software that has not been reported for 50 hours, and it reads only source documents with `event.kind: asset`. Collection errors and pipeline errors do not have this value and are skipped. A record with a field that could not be parsed, such as an invalid end-of-support date, keeps `event.kind: asset` and is included without that field, which is named in its `error.message`. If the `logs-microsoft_defender_endpoint_latest.software` alias is empty or is missing devices or software, check that:
 
 - the `latest_software` transform, with the ID `logs-microsoft_defender_endpoint.latest_software-default-<version>`, is **Healthy** under **Stack Management → Transforms**,
 - the `software` data stream has indexed documents in the last 50 hours,
-- those documents have no `error.message` field, and
+- those documents have `event.kind: asset`. Documents without it are collection or pipeline errors, and their `error.message` field describes the failure, and
 - the **Interval** of the software data stream is 24h or less.
 
 If collection failed for longer than 50 hours, the latest inventory stays incomplete until the next successful run, which restores the missing software.
+
+If the latest inventory still lists software that was removed more than 50 hours ago, check whether the `software` data stream has indexed any documents recently. The transform deletes software only when it processes new documents, so while the agent is offline or the data stream is disabled, the latest inventory keeps its last state until collection resumes.
 
 ## Logs Reference
 

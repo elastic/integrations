@@ -16,6 +16,11 @@
 # until the next successful run restores it. The daily history in the
 # software data stream is not affected. Keep the interval at 24h or less, or
 # raise both values to more than twice the interval.
+#
+# The retention policy runs only when the transform processes new source
+# data. If the software data stream stops indexing documents altogether, for
+# example because the agent is offline or the stream is disabled, the
+# destination index keeps its last state until collection resumes.
 source:
   index:
     # Use of "*" to read all namespaces.
@@ -28,9 +33,13 @@ source:
         - range:
             "@timestamp":
               gte: "now-50h"
+        # Only inventory records. Collection errors have no event.kind and
+        # pipeline errors have event.kind: pipeline_error. A record with a
+        # field that could not be parsed, such as an invalid end-of-support
+        # date, keeps event.kind: asset and is included without that field.
+        - term:
+            event.kind: asset
       must_not:
-        - exists:
-            field: error.message
         - terms:
             _tier:
               - data_frozen
