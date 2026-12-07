@@ -1,0 +1,489 @@
+---
+description: Pipeline for processing Cyberhaven Audit logs.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      field: event.original
+      tag: parse_json
+      target_field: json
+      if: ctx.json == null && ctx.event?.original != null
+      description: >-
+        The http_endpoint input decodes each audit record into `json`. Decode `event.original`
+        only when that object is missing, for example when the record is replayed without it.
+  - fail:
+      tag: fail_missing_json
+      message: The document has no audit record in the `json` field.
+      if: '!(ctx.json instanceof Map)'
+      description: Stop processing when the document does not carry an audit record.
+  - fingerprint:
+      fields:
+        - json.id
+      tag: fingerprint_audit
+      target_field: _id
+      ignore_missing: true
+      description: >-
+        Audit entries can be re-delivered with the same `id`. Use it as the document `_id`.
+        Data streams only accept `create`, so a re-delivered copy that lands in the same
+        backing index is rejected as a duplicate and the first copy is kept. Copies that
+        arrive after a rollover are not deduplicated.
+  - rename:
+      field: json
+      tag: rename_json_to_cyberhaven_audit
+      target_field: cyberhaven.audit
+
+  # cyberhaven.audit.*
+  - convert:
+      field: cyberhaven.audit.severity_id
+      tag: convert_severity_id_to_string
+      type: string
+      ignore_missing: true
+  - convert:
+      field: cyberhaven.audit.details.assign_content_bucket_details.count
+      tag: convert_assign_content_bucket_details_count
+      type: long
+      ignore_missing: true
+      if: ctx.cyberhaven?.audit?.details?.assign_content_bucket_details?.count != ''
+      on_failure:
+        - remove:
+            field: cyberhaven.audit.details.assign_content_bucket_details.count
+            tag: remove_invalid_assign_content_bucket_details_count
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_assign_content_bucket_details_count_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # @timestamp
+  - date:
+      field: cyberhaven.audit.timestamp
+      tag: date_timestamp
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.cyberhaven?.audit?.timestamp != null && ctx.cyberhaven.audit.timestamp != ''
+      description: RFC 3339 UTC timestamp with 0, 3, 6 or 9 fractional digits.
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_timestamp_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # event.*
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - rename:
+      field: cyberhaven.audit.id
+      tag: rename_id_to_event_id
+      target_field: event.id
+      ignore_missing: true
+  - rename:
+      field: cyberhaven.audit.action_type
+      tag: rename_action_type_to_event_action
+      target_field: event.action
+      ignore_missing: true
+  - script:
+      tag: script_set_event_category_and_type
+      lang: painless
+      description: Derive event.category and event.type from action_type (event.action) and object_type.
+      params:
+        actions:
+          login: {category: authentication, type: start}
+          email_invite_login: {category: authentication, type: start}
+          invite: {category: iam, type: creation}
+          email_invitation: {category: iam, type: creation}
+          reset_password: {category: iam, type: change}
+          reset_provider: {category: iam, type: change}
+          reset_mfa: {category: iam, type: change}
+          assign_role: {category: iam, type: change}
+          assign_scope: {category: iam, type: change}
+          read: {category: api, type: access}
+          search: {category: api, type: access}
+          export: {category: api, type: access}
+          open_link: {category: api, type: access}
+          test_data_labels: {category: api, type: info}
+          resolve: {category: api, type: change}
+          unresolve: {category: api, type: change}
+          comment: {category: api, type: creation}
+          uncomment: {category: api, type: deletion}
+          create: {type: creation}
+          update: {type: change}
+          delete: {type: deletion}
+          enable: {type: change}
+          disable: {type: change}
+          connect: {type: change}
+          disconnect: {type: change}
+          assign_user: {type: change}
+          assign_deployment_group: {type: change}
+          assign_content_bucket: {type: change}
+          resume: {type: change}
+          cancel: {type: change}
+        objects:
+          auth_user: {category: iam, type: user}
+          irm_user: {category: iam, type: user}
+          user_group: {category: iam, type: group}
+          auth_role: {category: iam, type: admin}
+          auth_scope: {category: iam, type: admin}
+          auth_saml: {category: iam, type: admin}
+          auth_api_key: {category: iam, type: admin}
+          user_directory: {category: iam, type: admin}
+          policy: {category: configuration}
+          policy_rule: {category: configuration}
+          data_policy: {category: configuration}
+          dataset: {category: configuration}
+          content_tag: {category: configuration}
+          content_policy: {category: configuration}
+          content_attribute: {category: configuration}
+          content_rule: {category: configuration}
+          edm_rule: {category: configuration}
+          label: {category: configuration}
+          list: {category: configuration}
+          saved_query: {category: configuration}
+          endpoint: {category: configuration}
+          endpoint_logo: {category: configuration}
+          endpoint_profile: {category: configuration}
+          endpoint_configuration: {category: configuration}
+          deployment_group: {category: configuration}
+          cloud_sensor: {category: configuration}
+          external_storage: {category: configuration}
+          destination: {category: configuration}
+          profile: {category: configuration}
+          location: {category: configuration}
+          setting: {category: configuration}
+          ai_workflow: {category: configuration}
+          incident: {category: api}
+          dlp_incident: {category: api}
+          dlp_incident_comment: {category: api}
+          dlp_incident_log: {category: api}
+          dspm_issue: {category: api}
+          dspm_issue_comment: {category: api}
+          dspm_issue_log: {category: api}
+          event: {category: api}
+          file_content: {category: api}
+          audit_log: {category: api}
+          diagnostic: {category: api}
+          dataset_backfill: {category: api}
+          policy_backfill: {category: api}
+          ai_workflow_run: {category: api}
+      source: |-
+        def actionType = ctx.event.action;
+        def objectType = ctx.cyberhaven.audit.object_type;
+        def actionMapping = actionType instanceof String ? params.actions.get(actionType) : null;
+        def objectMapping = objectType instanceof String ? params.objects.get(objectType) : null;
+        String category = 'api';
+        List types = new ArrayList();
+        if (actionMapping != null) {
+          if (actionMapping.containsKey('category')) {
+            category = actionMapping.category;
+          } else if (objectMapping != null) {
+            category = objectMapping.category;
+          }
+          types.add(actionMapping.type);
+          if (category == 'iam' && objectMapping != null && objectMapping.category == 'iam') {
+            types.add(objectMapping.type);
+          }
+        }
+        ctx.event.category = [category];
+        if (!types.isEmpty()) {
+          ctx.event.type = types;
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_set_event_category_and_type_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: >-
+        (ctx.event?.action == 'login' || ctx.event?.action == 'email_invite_login') &&
+        ctx.cyberhaven?.audit?.object_name == 'Successful login'
+      description: Only user logins report an outcome; API key logins carry the key name in `object_name`.
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      value: failure
+      if: >-
+        (ctx.event?.action == 'login' || ctx.event?.action == 'email_invite_login') &&
+        ctx.cyberhaven?.audit?.object_name == 'Failed login'
+  - set:
+      field: event.severity
+      tag: set_event_severity_low
+      value: 21
+      if: ctx.cyberhaven?.audit?.severity == 'informational' || ctx.cyberhaven?.audit?.severity == 'low'
+      description: >-
+        Uses the `severity` string, because `severity_id` is absent on user login entries.
+  - set:
+      field: event.severity
+      tag: set_event_severity_medium
+      value: 47
+      if: ctx.cyberhaven?.audit?.severity == 'medium'
+
+  # observer.*
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: Cyberhaven
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: Data Security Platform
+
+  # user.*
+  - rename:
+      field: cyberhaven.audit.actor
+      tag: rename_actor_to_user_name
+      target_field: user.name
+      ignore_missing: true
+  - grok:
+      field: user.name
+      tag: grok_user_name_to_user_domain
+      patterns:
+        - '^%{EMAILLOCALPART}@%{HOSTNAME:user.domain}$'
+      if: >-
+        ctx.cyberhaven?.audit?.actor_type == 'user' &&
+        ctx.user?.name instanceof String && ctx.user.name.contains('@')
+      ignore_failure: true
+      description: >-
+        For a user actor, `actor` is the user's email address; API key actors carry the key name instead.
+        A value that is not an email address is left in `user.name` only.
+  - set:
+      field: user.email
+      tag: set_user_email
+      copy_from: user.name
+      if: ctx.user?.domain != null
+      description: The actor is an email address when the previous grok extracted its domain.
+  - rename:
+      field: cyberhaven.audit.actor_id
+      tag: rename_actor_id_to_user_id
+      target_field: user.id
+      ignore_missing: true
+
+  # user.target.*
+  - set:
+      field: user.target.name
+      tag: set_user_target_name
+      copy_from: cyberhaven.audit.object_name
+      ignore_empty_value: true
+      if: >-
+        ctx.cyberhaven?.audit?.object_type == 'auth_user' &&
+        ctx.event?.action != 'login' && ctx.event?.action != 'email_invite_login'
+      description: The object of an `auth_user` action is the target user account, except for logins, where `object_name` holds the login result.
+  - grok:
+      field: user.target.name
+      tag: grok_user_target_name_to_user_target_domain
+      patterns:
+        - '^%{EMAILLOCALPART}@%{HOSTNAME:user.target.domain}$'
+      if: ctx.user?.target?.name instanceof String && ctx.user.target.name.contains('@')
+      ignore_failure: true
+      description: A target account name that is not an email address is left in `user.target.name` only.
+  - set:
+      field: user.target.email
+      tag: set_user_target_email
+      copy_from: user.target.name
+      if: ctx.user?.target?.domain != null
+      description: The target account name is an email address when the previous grok extracted its domain.
+  - set:
+      field: user.target.id
+      tag: set_user_target_id
+      copy_from: cyberhaven.audit.object_id
+      ignore_empty_value: true
+      if: >-
+        ctx.cyberhaven?.audit?.object_type == 'auth_user' &&
+        ctx.event?.action != 'login' && ctx.event?.action != 'email_invite_login'
+
+  # group.*
+  - set:
+      field: group.name
+      tag: set_group_name
+      copy_from: cyberhaven.audit.object_name
+      ignore_empty_value: true
+      if: ctx.cyberhaven?.audit?.object_type == 'user_group'
+  - set:
+      field: group.id
+      tag: set_group_id
+      copy_from: cyberhaven.audit.object_id
+      ignore_empty_value: true
+      if: ctx.cyberhaven?.audit?.object_type == 'user_group'
+
+  # source.*
+  - convert:
+      field: cyberhaven.audit.actor_ip
+      tag: convert_actor_ip_to_source_ip
+      target_field: source.ip
+      type: ip
+      ignore_missing: true
+      if: ctx.cyberhaven?.audit?.actor_ip != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_actor_ip_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - geoip:
+      field: source.ip
+      tag: geoip_source_ip
+      target_field: source.geo
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - geoip:
+      field: source.ip
+      tag: geoip_source_asn
+      database_file: GeoLite2-ASN.mmdb
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - rename:
+      field: source.as.asn
+      tag: rename_source_as_asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      field: source.as.organization_name
+      tag: rename_source_as_organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+
+  # user_agent.*
+  - rename:
+      field: cyberhaven.audit.actor_user_agent
+      tag: rename_actor_user_agent_to_user_agent_original
+      target_field: user_agent.original
+      ignore_missing: true
+  - user_agent:
+      field: user_agent.original
+      tag: user_agent_original
+      ignore_missing: true
+
+  # related.*
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.user
+      tag: append_user_name_to_related_user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_target_name_to_related_user
+      value: '{{{user.target.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.name != null
+  - append:
+      field: related.user
+      tag: append_user_target_email_to_related_user
+      value: '{{{user.target.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.email != null
+  - append:
+      field: related.user
+      tag: append_user_target_id_to_related_user
+      value: '{{{user.target.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.id != null
+
+  # cleanup
+  - remove:
+      field:
+        - cyberhaven.audit.timestamp
+        - cyberhaven.audit.actor_ip
+      tag: remove_mapped_fields
+      ignore_missing: true
+      description: Remove source fields that were copied into ECS fields with a type conversion.
+  - script:
+      tag: script_to_drop_null_values
+      lang: painless
+      description: This script processor iterates over the whole document to remove fields with null values.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_drop_null_values_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_into_event_kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

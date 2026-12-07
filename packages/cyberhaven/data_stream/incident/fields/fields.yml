@@ -1,0 +1,153 @@
+- name: cyberhaven.incident
+  type: group
+  fields:
+    - name: ai_severity
+      type: keyword
+      description: >-
+        Severity of the incident as assessed by Linea AI. One of `unspecified`, `informational`, `low`, `medium`, `high` or `critical`. Used for `event.severity`; `policy.severity` is used instead when this field is absent or `unspecified`.
+    - name: assigned_to
+      type: keyword
+      description: >-
+        The analyst the incident is currently assigned to. The specification documents an email address, but the values seen are Cyberhaven user IDs (the same format as the audit log `actor_id`).
+    - name: blocked
+      type: boolean
+      description: >-
+        Whether the event associated with this incident was blocked. Only present when true.
+    - name: close_note
+      type: match_only_text
+      description: >-
+        Note added when the incident was closed.
+    - name: close_reason
+      type: keyword
+      description: >-
+        Reason given when the incident was closed. One of `reason_unspecified`, `valid`, `invalid_data_mislabled`, `invalid_destination_not_risk`, `invalid_user_exempt` or `invalid_other`.
+    - name: created_by
+      type: keyword
+      description: >-
+        Whether the incident was created by a user-defined policy or by Linea AI. One of `created_by_unspecified`, `policy`, `linea_ai` or `linea_ai_and_policy`.
+    - name: custom_data
+      type: flattened
+      description: >-
+        Generic key-value pairs attached to the incident.
+    - name: dataset
+      type: group
+      fields:
+        - name: custom_data
+          type: flattened
+          description: >-
+            Generic key-value pairs attached to the dataset.
+        - name: id
+          type: keyword
+          description: >-
+            Identifier of the dataset that matched the policy.
+        - name: name
+          type: keyword
+          description: >-
+            Name of the dataset that matched the policy.
+        - name: sensitivity
+          type: keyword
+          description: >-
+            Sensitivity of the dataset. One of `unspecified`, `unrestricted`, `low`, `moderate`, `high` or `critical`.
+    - name: event_details
+      type: group
+      fields:
+        - name: end_event
+          type: flattened
+          description: >-
+            The last event in the event lineage, the one that triggered the incident. It has the same structure as a Cyberhaven event record, and its key values are also copied to ECS fields.
+        - name: start_event
+          type: flattened
+          description: >-
+            The first event in the event lineage, where the content was first classified. It has the same structure as a Cyberhaven event record.
+    - name: event_lineage_id
+      type: group
+      fields:
+        - name: end_event_id
+          type: keyword
+          description: >-
+            Identifier of the last event in the event lineage.
+        - name: start_event_id
+          type: keyword
+          description: >-
+            Identifier of the first event in the event lineage.
+    - name: lineage_url
+      type: keyword
+      description: >-
+        Link to the file lineage in the Cyberhaven console, filtered to the incident's start and end events (`cyberhaven.incident.event_lineage_id`) and, when available, their time range. Set only when the Cyberhaven Console URL setting is configured and both event lineage IDs have values.
+    - name: last_modified
+      type: date
+      description: >-
+        Time of the last change to the incident. Every update of an incident is delivered again with the same `event.id` and a later `last_modified`; use it to find the latest version.
+    - name: policy
+      type: group
+      fields:
+        - name: custom_data
+          type: flattened
+          description: >-
+            Generic key-value pairs attached to the policy.
+        - name: severity
+          type: keyword
+          description: >-
+            Severity of the policy. One of `unspecified`, `informational`, `low`, `medium`, `high` or `critical`. Used for `event.severity` when `ai_severity` is absent or `unspecified`.
+    - name: reaction_time
+      type: date
+      description: >-
+        Time when the user reacted to the endpoint warning and closed it.
+    - name: resolution_time
+      type: date
+      description: >-
+        Time when the incident was resolved.
+    - name: screenshot_guid
+      type: keyword
+      description: >-
+        GUID that links to the screenshot files, if a screenshot was captured.
+    - name: status
+      type: keyword
+      description: >-
+        Status of the incident. One of `status_unspecified`, `open` or `closed`.
+    - name: user
+      type: group
+      fields:
+        - name: custom_data
+          type: flattened
+          description: >-
+            Generic key-value pairs attached to the user.
+        - name: insider_risk_url
+          type: keyword
+          description: >-
+            Link to the user's risk profile in Cyberhaven Insider Risk: the risky users table searched by the Cyberhaven user ID (`user.id`). Set only when the Cyberhaven Console URL setting is configured and `user.id` has a value.
+        - name: local_id
+          type: keyword
+          description: >-
+            Local ID of the user on the endpoint (SID on Windows, UID on macOS and Linux).
+    - name: user_reaction_message
+      type: match_only_text
+      description: >-
+        Message the user entered when closing the warning.
+    - name: user_reactions
+      type: keyword
+      description: >-
+        User reactions to the actions configured in the policy. Each is one of `reaction_unspecified`, `viewed_warning`, `acknowledged`, `provided_explanation`, `requested_review` or `requested_unblock`.
+    - name: user_risk_groups
+      type: group
+      fields:
+        - name: custom_data
+          type: flattened
+          description: >-
+            Generic key-value pairs attached to the risk group.
+        - name: id
+          type: keyword
+          description: >-
+            Identifier of the risk group the user belongs to.
+        - name: name
+          type: keyword
+          description: >-
+            Name of the risk group the user belongs to.
+        - name: risk_multiplier
+          type: double
+          description: >-
+            Multiplier the risk group applies to the user's risk score.
+    - name: warning_status
+      type: keyword
+      description: >-
+        Status of the warning popup that the policy's response action shows the user. One of `warning_status_unspecified`, `not_applicable` (the policy shows no popup), `pending` (the endpoint has not responded yet), `skipped_timeout`, `skipped_throttled`, `skipped_other` (no popup was shown) or `shown` (the popup was shown and a response was collected).

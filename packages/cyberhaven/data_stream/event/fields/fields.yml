@@ -1,0 +1,1245 @@
+- name: cyberhaven.event
+  type: group
+  fields:
+    - name: action
+      type: group
+      fields:
+        - name: blocked
+          type: boolean
+          description: >-
+            blocked represents the status of the action, whether it was blocked or not.
+        - name: content
+          type: group
+          fields:
+            - name: attributes
+              type: flattened
+              description: >-
+                attributes contains the matching content attributes with counts.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Content object.
+            - name: inspected
+              type: boolean
+              description: >-
+                inspected indicates if the content has been inspected
+            - name: tags
+              type: keyword
+              description: >-
+                List of tags found by endpoint tag scanner or one scanned by dlp
+            - name: upload_filename
+              type: keyword
+              description: >-
+                Upload filename in the content capture bucket in a format <content-hash>-<original-filename>
+        - name: custom_data
+          type: flattened
+          description: >-
+            custom_data contains generic field names and values specific to the action object.
+        - name: data_size
+          type: long
+          description: >-
+            data_size is the size of data in bytes associated with the action.
+        - name: device_type
+          type: keyword
+          description: >-
+            device_type represents the type of the device where the action was performed.
+        - name: fail_close_statuses
+          type: group
+          fields:
+            - name: action_status
+              type: keyword
+              description: >-
+                Fail close was unable to block a previous event due to an internal error.
+            - name: dlp_api_status
+              type: keyword
+              description: >-
+                Fail close failed to block a previous event due to a DLP error.
+            - name: dlp_precondition
+              type: keyword
+              description: >-
+                Fail close was unable to block a previous event due to a DLP precondition.
+            - name: temporary_blocked
+              type: boolean
+              description: >-
+                A previous event was temporarily blocked.
+        - name: sensor_kind
+          type: keyword
+          description: >-
+            The sensor_type represents the name of the sensor where the event was generated.
+        - name: temporary_blocked
+          type: boolean
+          description: >-
+            temporary_blocked represents the temporary blocking status of the action.
+    - name: destination
+      type: group
+      fields:
+        - name: app
+          type: group
+          fields:
+            - name: binary_path
+              type: keyword
+              description: >-
+                binary_path contains the path to the binary file of the application.
+            - name: command_line
+              type: keyword
+              description: >-
+                command_line contains the complete command line with parameters
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the App object.
+            - name: description
+              type: keyword
+              description: >-
+                description represents the description of the application.
+            - name: main_window_title
+              type: keyword
+              description: >-
+                main_window_title contains the title of the main window of the application.
+            - name: name
+              type: keyword
+              description: >-
+                name contains the name of the application.
+            - name: package_name
+              type: keyword
+              description: >-
+                package_name contains the name of the package of the application.
+        - name: cloud_app
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the CloudApp object.
+            - name: instance_id
+              type: keyword
+              description: >-
+                cloud app instance identifier, e.g. domain name or GitHub, repository organization
+            - name: instance_name
+              type: keyword
+              description: >-
+                domain name of the cloud app instance
+            - name: name
+              type: keyword
+              description: >-
+                Cloud app name. Name of the cloud app, it is strictly correlated to the cloud provider, e.g. openai and chatgpt
+            - name: provider
+              type: keyword
+              description: >-
+                Cloud provider name. Example: google_cloud, box, dropbox, slack, openai
+            - name: user_email
+              type: keyword
+              description: >-
+                primary email address of logged in user
+            - name: user_name
+              type: keyword
+              description: >-
+                user_name of logged in user
+        - name: cloud_connector
+          type: group
+          fields:
+            - name: account_id
+              type: keyword
+              description: >-
+                unique id of the customer / tenant inside the SaaS provider (e.g. Google Workspace domain id, O365 tenant id)
+            - name: id
+              type: keyword
+              description: >-
+                unique identifier for the connector definition
+            - name: name
+              type: keyword
+              description: >-
+                human friendly name for the connector instance
+            - name: onboarding_account
+              type: keyword
+              description: >-
+                user account used for onboarding the connector
+            - name: type
+              type: keyword
+              description: >-
+                represents a high-level family of connectors (e.g. "gdrive", "sharepoint", "slack")
+        - name: cloud_file
+          type: group
+          fields:
+            - name: content_uri
+              type: keyword
+              description: >-
+                content_uri represents the uri link for file content (this can be empty as it's only populated by cloud sensors)
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the CloudFile object.
+            - name: id
+              type: keyword
+              description: >-
+                id represents the file id associated with the cloud provider which maps to gdrive_file_id for gdrive, o365_file_id for o365, box_file_id for box, salesforce_content_document_id for salesforce etc.
+            - name: path
+              type: keyword
+              description: >-
+                path represents the full path of the cloud file.
+        - name: cloud_share_recipient
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the CloudShareRecipient object.
+            - name: role
+              type: keyword
+              description: >-
+                role represents the role of the user with whom the file is shared.
+            - name: scope
+              type: keyword
+              description: >-
+                scope represents the scope of the sharing operation, e.g., user, group, organization, anyone
+            - name: user_ids
+              type: keyword
+              description: >-
+                user_ids contains the list of user ids with whom the file is shared (specific to the cloud app). Can be empty if scope != SHARE_SCOPE_USER
+        - name: content
+          type: group
+          fields:
+            - name: attributes
+              type: flattened
+              description: >-
+                attributes contains the matching content attributes with counts.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Content object.
+            - name: inspected
+              type: boolean
+              description: >-
+                inspected indicates if the content has been inspected
+            - name: tags
+              type: keyword
+              description: >-
+                List of tags found by endpoint tag scanner or one scanned by dlp
+            - name: upload_filename
+              type: keyword
+              description: >-
+                Upload filename in the content capture bucket in a format <content-hash>-<original-filename>
+        - name: custom_data
+          type: flattened
+          description: >-
+            custom_data contains generic field names and values specific to the Location object.
+        - name: data
+          type: group
+          fields:
+            - name: label_ids
+              type: keyword
+              description: >-
+                List of data label ids that apply to this object/location
+            - name: labels
+              type: keyword
+              description: >-
+                List of data label names that apply to this object/location
+        - name: dataset_ids
+          type: keyword
+          description: >-
+            dataset_ids for data catalog locations
+        - name: dataset_sensitivity
+          type: keyword
+          description: >-
+            sensitivity level for the location
+        - name: datastore_id
+          type: keyword
+          description: >-
+            datastore of the location
+        - name: discovered_at
+          type: date
+          description: >-
+            the date and time when the location was first discovered
+        - name: display_name
+          type: keyword
+          description: >-
+            name of the location
+        - name: domain
+          type: keyword
+          description: >-
+            [Deprecated] domain name of the location
+        - name: email
+          type: group
+          fields:
+            - name: bcc
+              type: keyword
+              description: >-
+                bcc_address represents the bcc email address of the recipient.
+            - name: cc
+              type: keyword
+              description: >-
+                cc_address represents the cc email address of the recipients.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Email object.
+            - name: from
+              type: keyword
+              description: >-
+                from represents the email address of the sender
+            - name: id
+              type: keyword
+              description: >-
+                This id represents the unique identifier of the email
+            - name: subject
+              type: keyword
+              description: >-
+                subject represents the subject of the email.
+            - name: to
+              type: keyword
+              description: >-
+                to_address represents the email address of the recipients
+        - name: email_attachment
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the EmailAttachment object.
+            - name: id
+              type: keyword
+              description: >-
+                This id represents the unique identifier of the email attachment, the attachment id.
+        - name: file
+          type: group
+          fields:
+            - name: created_at
+              type: date
+              description: >-
+                creation date of the file
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the File object.
+            - name: extension
+              type: keyword
+              description: >-
+                extension contains the file extension.
+            - name: md5_hash
+              type: keyword
+              description: >-
+                md5_hash contains the md5 hash of the file.
+            - name: modified_at
+              type: date
+              description: >-
+                modified date of the file
+            - name: name
+              type: keyword
+              description: >-
+                name contains the file name, including its extension
+            - name: owner
+              type: group
+              fields:
+                - name: id
+                  type: keyword
+                  description: >-
+                    Represents the directory ID of the user
+                - name: name
+                  type: keyword
+                  description: >-
+                    Represents the local username of the user on the endpoint.
+            - name: sha256_hash
+              type: keyword
+              description: >-
+                sha256_hash contains the sha256 hash of the file.
+            - name: size
+              type: long
+              description: >-
+                size contains the size of the file in bytes.
+        - name: id
+          type: keyword
+          description: >-
+            unique identifier for data catalog locations
+        - name: im_message
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the InstantMessaging object.
+            - name: domain
+              type: keyword
+              description: >-
+                domain contains the domain name of the organization, usually the team domain (for example, acme.com; empty for Whatsapp/Signal/etc.)
+            - name: recipient_groups
+              type: keyword
+              description: >-
+                recipient_groups contains the list of messaging groups this message was sent to (e.g., #general in Slack)
+            - name: recipient_users
+              type: keyword
+              description: >-
+                recipient_users contains the list of individual users this message was sent to (e.g., john) NOTE: for sensors that cannot determine the sender (e.g., slack), this list will also include the sender
+            - name: sender
+              type: keyword
+              description: >-
+                sender is the user who sent the message NOTE: some sensors currently cannot extract this, including the Slack sensor
+            - name: workspace
+              type: keyword
+              description: >-
+                workspace contains the name of the im workspace, usually the team name (for example, Slack or Teams workspace; empty for Whatsapp/Signal/etc.)
+        - name: issues
+          type: group
+          fields:
+            - name: detected_at
+              type: date
+              description: >-
+                The timestamp when this issue was first detected
+            - name: id
+              type: keyword
+              description: >-
+                The unique identifier for this issue
+            - name: matched_policy_id
+              type: keyword
+              description: >-
+                The unique identifier of the policy that detected this issue, a policy can be matched with the issue by policy id + action rule id
+            - name: policy_action_rule_id
+              type: keyword
+              description: >-
+                The unique identifier of the action rule that triggered this issue, a policy can be matched with the issue by policy id + action rule id
+            - name: policy_type
+              type: keyword
+              description: >-
+                Indicates the type of DSPM policy that detected this issue
+            - name: severity
+              type: keyword
+              description: >-
+                The severity level of this issue
+        - name: label_ids
+          type: keyword
+          description: >-
+            List of label ids that apply to this location/object.
+        - name: labels
+          type: keyword
+          description: >-
+            List of label names that apply to this location/object.
+        - name: local_file
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: >-
+                id contains the unique identifier of the file in the local filesystem if applicable
+            - name: path
+              type: keyword
+              description: >-
+                path contains the full path of the file, including its name and extension
+        - name: matched_policies
+          type: group
+          fields:
+            - name: action_rule_id
+              type: keyword
+              description: >-
+                The unique identifier of the action rule associated with this match
+            - name: definition_rule_ids
+              type: keyword
+              description: >-
+                The unique identifiers of the definition rules that were matched
+            - name: id
+              type: keyword
+              description: >-
+                The unique identifier of the policy
+            - name: matched_at
+              type: date
+              description: >-
+                The timestamp when the policy rule was matched
+            - name: policy_type
+              type: keyword
+              description: >-
+                Indicates the type of DSPM policy that was matched
+            - name: version
+              type: keyword
+              description: >-
+                The version number of the policy. It is an int64 identifier, stored as a keyword.
+        - name: network_share
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the NetworShare object.
+            - name: hostname
+              type: keyword
+              description: >-
+                hostname is the hostname of the network share, e.g., \\acme-share\\file.pdf
+            - name: path
+              type: keyword
+              description: >-
+                path is the path of the network share, e.g., \\acme-share\\file.pdf
+        - name: object_type
+          type: keyword
+          description: >-
+            catalog_type indicates if this is a file, directory, symlink, or unmanaged
+        - name: outline
+          type: keyword
+          description: >-
+            [Deprecated] outline represents a short description of the location, it can be either, file name, email subject, username, web page title, app name, etc.
+        - name: printer
+          type: group
+          fields:
+            - name: connectivity
+              type: keyword
+              description: >-
+                indicates whether the printer is local or on a private network.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Printer object.
+            - name: description
+              type: keyword
+              description: >-
+                description is a free text field that stores the description of the printer.(This was formerly called comment)
+            - name: driver
+              type: keyword
+              description: >-
+                driver contains the name of the printer device driver.
+            - name: is_local
+              type: boolean
+              description: >-
+                is_local is true when printer is local, false otherwise.
+            - name: job_id
+              type: keyword
+              description: >-
+                job contains the name of the print job.
+            - name: name
+              type: keyword
+              description: >-
+                name represents the name of the printer.
+            - name: physical_location
+              type: keyword
+              description: >-
+                physical_location represents the physical location of the printer. used to indicate the building and room where device is located.
+            - name: port
+              type: keyword
+              description: >-
+                port contains the printer port name (e.g., LPT, USB, etc)
+            - name: server
+              type: keyword
+              description: >-
+                server contains the name of the print server.
+            - name: share_name
+              type: keyword
+              description: >-
+                share_name is a combination of the name of the server the printer is attached to along with the printer name given by an administrator when it was created and shared.
+        - name: removable_storage
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the RemovableStorage object.
+            - name: id
+              type: keyword
+              description: >-
+                id represents the identifier of the removable storage device.
+            - name: name
+              type: keyword
+              description: >-
+                name represents the name of the removable storage device.
+            - name: product_id
+              type: keyword
+              description: >-
+                product_id represents the identifier of the product.
+            - name: usb_id
+              type: keyword
+              description: >-
+                usb_id represents the identifier of the usb storage device.
+            - name: vendor_id
+              type: keyword
+              description: >-
+                vendor_id represents the identifier of the vendor.
+        - name: source_code_repo
+          type: group
+          fields:
+            - name: branch
+              type: keyword
+              description: >-
+                branch contains the branch name of the repository.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the SourceCodeManagement object.
+            - name: id
+              type: keyword
+              description: >-
+                id contains the id of the repository.
+            - name: name
+              type: keyword
+              description: >-
+                name contains the name of the repository.
+            - name: organization
+              type: keyword
+              description: >-
+                organization contains the organization name of the repository.
+        - name: state
+          type: keyword
+          description: >-
+            state of the location
+        - name: type
+          type: keyword
+          description: >-
+            [Deprecated] The type of the location, e.g., endpoint, share, mail, etc.
+        - name: update_event
+          type: group
+          fields:
+            - name: action_kind
+              type: keyword
+              description: >-
+                type is the event type as a string
+            - name: id
+              type: keyword
+              description: >-
+                id is the unique identifier of the event
+            - name: timestamp
+              type: date
+              description: >-
+                Represents the time when the event was generated
+            - name: user
+              type: group
+              fields:
+                - name: custom_data
+                  type: flattened
+                  description: >-
+                    custom_data contains generic field names and values specific to the EventUser object.
+                - name: id
+                  type: keyword
+                  description: >-
+                    id contains the unique identifier of the user used by Cyberhaven. This matches their id on the Insider Risk Dashboard.
+                - name: local_id
+                  type: keyword
+                  description: >-
+                    local_id contains the local ID of the user (SID for windows and UID for mac/linux).
+                - name: local_username
+                  type: keyword
+                  description: >-
+                    local_username contains the local user name of the user on the endpoint.
+        - name: updated_at
+          type: date
+          description: >-
+            the date and time when the location was last updated
+        - name: version_id
+          type: keyword
+          description: >-
+            unique version identifier for the location version
+        - name: web
+          type: group
+          fields:
+            - name: category
+              type: keyword
+              description: >-
+                category of the website (determined from the domain)
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Web object.
+            - name: domain
+              type: keyword
+              description: >-
+                domain contains the domain name of the website (extracted from the URL)
+            - name: download_url
+              type: keyword
+              description: >-
+                the URL actual URL that the file was downloaded from (might be different from the URL visible in the browser; can be empty depending on the action)
+            - name: title
+              type: keyword
+              description: >-
+                title contains the title of the website.
+            - name: url
+              type: keyword
+              description: >-
+                url contains the url of the website that was visible in the user's browser
+            - name: user_agent
+              type: keyword
+              description: >-
+                user_agent contains the user agent string of the browser
+    - name: source
+      type: group
+      fields:
+        - name: app
+          type: group
+          fields:
+            - name: binary_path
+              type: keyword
+              description: >-
+                binary_path contains the path to the binary file of the application.
+            - name: command_line
+              type: keyword
+              description: >-
+                command_line contains the complete command line with parameters
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the App object.
+            - name: description
+              type: keyword
+              description: >-
+                description represents the description of the application.
+            - name: main_window_title
+              type: keyword
+              description: >-
+                main_window_title contains the title of the main window of the application.
+            - name: name
+              type: keyword
+              description: >-
+                name contains the name of the application.
+            - name: package_name
+              type: keyword
+              description: >-
+                package_name contains the name of the package of the application.
+        - name: cloud_app
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the CloudApp object.
+            - name: instance_id
+              type: keyword
+              description: >-
+                cloud app instance identifier, e.g. domain name or GitHub, repository organization
+            - name: instance_name
+              type: keyword
+              description: >-
+                domain name of the cloud app instance
+            - name: name
+              type: keyword
+              description: >-
+                Cloud app name. Name of the cloud app, it is strictly correlated to the cloud provider, e.g. openai and chatgpt
+            - name: provider
+              type: keyword
+              description: >-
+                Cloud provider name. Example: google_cloud, box, dropbox, slack, openai
+            - name: user_email
+              type: keyword
+              description: >-
+                primary email address of logged in user
+            - name: user_name
+              type: keyword
+              description: >-
+                user_name of logged in user
+        - name: cloud_connector
+          type: group
+          fields:
+            - name: account_id
+              type: keyword
+              description: >-
+                unique id of the customer / tenant inside the SaaS provider (e.g. Google Workspace domain id, O365 tenant id)
+            - name: id
+              type: keyword
+              description: >-
+                unique identifier for the connector definition
+            - name: name
+              type: keyword
+              description: >-
+                human friendly name for the connector instance
+            - name: onboarding_account
+              type: keyword
+              description: >-
+                user account used for onboarding the connector
+            - name: type
+              type: keyword
+              description: >-
+                represents a high-level family of connectors (e.g. "gdrive", "sharepoint", "slack")
+        - name: cloud_file
+          type: group
+          fields:
+            - name: content_uri
+              type: keyword
+              description: >-
+                content_uri represents the uri link for file content (this can be empty as it's only populated by cloud sensors)
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the CloudFile object.
+            - name: id
+              type: keyword
+              description: >-
+                id represents the file id associated with the cloud provider which maps to gdrive_file_id for gdrive, o365_file_id for o365, box_file_id for box, salesforce_content_document_id for salesforce etc.
+            - name: path
+              type: keyword
+              description: >-
+                path represents the full path of the cloud file.
+        - name: cloud_share_recipient
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the CloudShareRecipient object.
+            - name: role
+              type: keyword
+              description: >-
+                role represents the role of the user with whom the file is shared.
+            - name: scope
+              type: keyword
+              description: >-
+                scope represents the scope of the sharing operation, e.g., user, group, organization, anyone
+            - name: user_ids
+              type: keyword
+              description: >-
+                user_ids contains the list of user ids with whom the file is shared (specific to the cloud app). Can be empty if scope != SHARE_SCOPE_USER
+        - name: content
+          type: group
+          fields:
+            - name: attributes
+              type: flattened
+              description: >-
+                attributes contains the matching content attributes with counts.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Content object.
+            - name: inspected
+              type: boolean
+              description: >-
+                inspected indicates if the content has been inspected
+            - name: tags
+              type: keyword
+              description: >-
+                List of tags found by endpoint tag scanner or one scanned by dlp
+            - name: upload_filename
+              type: keyword
+              description: >-
+                Upload filename in the content capture bucket in a format <content-hash>-<original-filename>
+        - name: custom_data
+          type: flattened
+          description: >-
+            custom_data contains generic field names and values specific to the Location object.
+        - name: data
+          type: group
+          fields:
+            - name: label_ids
+              type: keyword
+              description: >-
+                List of data label ids that apply to this object/location
+            - name: labels
+              type: keyword
+              description: >-
+                List of data label names that apply to this object/location
+        - name: dataset_ids
+          type: keyword
+          description: >-
+            dataset_ids for data catalog locations
+        - name: dataset_sensitivity
+          type: keyword
+          description: >-
+            sensitivity level for the location
+        - name: datastore_id
+          type: keyword
+          description: >-
+            datastore of the location
+        - name: discovered_at
+          type: date
+          description: >-
+            the date and time when the location was first discovered
+        - name: display_name
+          type: keyword
+          description: >-
+            name of the location
+        - name: domain
+          type: keyword
+          description: >-
+            [Deprecated] domain name of the location
+        - name: email
+          type: group
+          fields:
+            - name: bcc
+              type: keyword
+              description: >-
+                bcc_address represents the bcc email address of the recipient.
+            - name: cc
+              type: keyword
+              description: >-
+                cc_address represents the cc email address of the recipients.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Email object.
+            - name: from
+              type: keyword
+              description: >-
+                from represents the email address of the sender
+            - name: id
+              type: keyword
+              description: >-
+                This id represents the unique identifier of the email
+            - name: subject
+              type: keyword
+              description: >-
+                subject represents the subject of the email.
+            - name: to
+              type: keyword
+              description: >-
+                to_address represents the email address of the recipients
+        - name: email_attachment
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the EmailAttachment object.
+            - name: id
+              type: keyword
+              description: >-
+                This id represents the unique identifier of the email attachment, the attachment id.
+        - name: file
+          type: group
+          fields:
+            - name: created_at
+              type: date
+              description: >-
+                creation date of the file
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the File object.
+            - name: extension
+              type: keyword
+              description: >-
+                extension contains the file extension.
+            - name: md5_hash
+              type: keyword
+              description: >-
+                md5_hash contains the md5 hash of the file.
+            - name: modified_at
+              type: date
+              description: >-
+                modified date of the file
+            - name: name
+              type: keyword
+              description: >-
+                name contains the file name, including its extension
+            - name: owner
+              type: group
+              fields:
+                - name: id
+                  type: keyword
+                  description: >-
+                    Represents the directory ID of the user
+                - name: name
+                  type: keyword
+                  description: >-
+                    Represents the local username of the user on the endpoint.
+            - name: sha256_hash
+              type: keyword
+              description: >-
+                sha256_hash contains the sha256 hash of the file.
+            - name: size
+              type: long
+              description: >-
+                size contains the size of the file in bytes.
+        - name: id
+          type: keyword
+          description: >-
+            unique identifier for data catalog locations
+        - name: im_message
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the InstantMessaging object.
+            - name: domain
+              type: keyword
+              description: >-
+                domain contains the domain name of the organization, usually the team domain (for example, acme.com; empty for Whatsapp/Signal/etc.)
+            - name: recipient_groups
+              type: keyword
+              description: >-
+                recipient_groups contains the list of messaging groups this message was sent to (e.g., #general in Slack)
+            - name: recipient_users
+              type: keyword
+              description: >-
+                recipient_users contains the list of individual users this message was sent to (e.g., john) NOTE: for sensors that cannot determine the sender (e.g., slack), this list will also include the sender
+            - name: sender
+              type: keyword
+              description: >-
+                sender is the user who sent the message NOTE: some sensors currently cannot extract this, including the Slack sensor
+            - name: workspace
+              type: keyword
+              description: >-
+                workspace contains the name of the im workspace, usually the team name (for example, Slack or Teams workspace; empty for Whatsapp/Signal/etc.)
+        - name: issues
+          type: group
+          fields:
+            - name: detected_at
+              type: date
+              description: >-
+                The timestamp when this issue was first detected
+            - name: id
+              type: keyword
+              description: >-
+                The unique identifier for this issue
+            - name: matched_policy_id
+              type: keyword
+              description: >-
+                The unique identifier of the policy that detected this issue, a policy can be matched with the issue by policy id + action rule id
+            - name: policy_action_rule_id
+              type: keyword
+              description: >-
+                The unique identifier of the action rule that triggered this issue, a policy can be matched with the issue by policy id + action rule id
+            - name: policy_type
+              type: keyword
+              description: >-
+                Indicates the type of DSPM policy that detected this issue
+            - name: severity
+              type: keyword
+              description: >-
+                The severity level of this issue
+        - name: label_ids
+          type: keyword
+          description: >-
+            List of label ids that apply to this location/object.
+        - name: labels
+          type: keyword
+          description: >-
+            List of label names that apply to this location/object.
+        - name: local_file
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: >-
+                id contains the unique identifier of the file in the local filesystem if applicable
+            - name: path
+              type: keyword
+              description: >-
+                path contains the full path of the file, including its name and extension
+        - name: matched_policies
+          type: group
+          fields:
+            - name: action_rule_id
+              type: keyword
+              description: >-
+                The unique identifier of the action rule associated with this match
+            - name: definition_rule_ids
+              type: keyword
+              description: >-
+                The unique identifiers of the definition rules that were matched
+            - name: id
+              type: keyword
+              description: >-
+                The unique identifier of the policy
+            - name: matched_at
+              type: date
+              description: >-
+                The timestamp when the policy rule was matched
+            - name: policy_type
+              type: keyword
+              description: >-
+                Indicates the type of DSPM policy that was matched
+            - name: version
+              type: keyword
+              description: >-
+                The version number of the policy. It is an int64 identifier, stored as a keyword.
+        - name: network_share
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the NetworShare object.
+            - name: hostname
+              type: keyword
+              description: >-
+                hostname is the hostname of the network share, e.g., \\acme-share\\file.pdf
+            - name: path
+              type: keyword
+              description: >-
+                path is the path of the network share, e.g., \\acme-share\\file.pdf
+        - name: object_type
+          type: keyword
+          description: >-
+            catalog_type indicates if this is a file, directory, symlink, or unmanaged
+        - name: outline
+          type: keyword
+          description: >-
+            [Deprecated] outline represents a short description of the location, it can be either, file name, email subject, username, web page title, app name, etc.
+        - name: printer
+          type: group
+          fields:
+            - name: connectivity
+              type: keyword
+              description: >-
+                indicates whether the printer is local or on a private network.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Printer object.
+            - name: description
+              type: keyword
+              description: >-
+                description is a free text field that stores the description of the printer.(This was formerly called comment)
+            - name: driver
+              type: keyword
+              description: >-
+                driver contains the name of the printer device driver.
+            - name: is_local
+              type: boolean
+              description: >-
+                is_local is true when printer is local, false otherwise.
+            - name: job_id
+              type: keyword
+              description: >-
+                job contains the name of the print job.
+            - name: name
+              type: keyword
+              description: >-
+                name represents the name of the printer.
+            - name: physical_location
+              type: keyword
+              description: >-
+                physical_location represents the physical location of the printer. used to indicate the building and room where device is located.
+            - name: port
+              type: keyword
+              description: >-
+                port contains the printer port name (e.g., LPT, USB, etc)
+            - name: server
+              type: keyword
+              description: >-
+                server contains the name of the print server.
+            - name: share_name
+              type: keyword
+              description: >-
+                share_name is a combination of the name of the server the printer is attached to along with the printer name given by an administrator when it was created and shared.
+        - name: removable_storage
+          type: group
+          fields:
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the RemovableStorage object.
+            - name: id
+              type: keyword
+              description: >-
+                id represents the identifier of the removable storage device.
+            - name: name
+              type: keyword
+              description: >-
+                name represents the name of the removable storage device.
+            - name: product_id
+              type: keyword
+              description: >-
+                product_id represents the identifier of the product.
+            - name: usb_id
+              type: keyword
+              description: >-
+                usb_id represents the identifier of the usb storage device.
+            - name: vendor_id
+              type: keyword
+              description: >-
+                vendor_id represents the identifier of the vendor.
+        - name: source_code_repo
+          type: group
+          fields:
+            - name: branch
+              type: keyword
+              description: >-
+                branch contains the branch name of the repository.
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the SourceCodeManagement object.
+            - name: id
+              type: keyword
+              description: >-
+                id contains the id of the repository.
+            - name: name
+              type: keyword
+              description: >-
+                name contains the name of the repository.
+            - name: organization
+              type: keyword
+              description: >-
+                organization contains the organization name of the repository.
+        - name: state
+          type: keyword
+          description: >-
+            state of the location
+        - name: type
+          type: keyword
+          description: >-
+            [Deprecated] The type of the location, e.g., endpoint, share, mail, etc.
+        - name: update_event
+          type: group
+          fields:
+            - name: action_kind
+              type: keyword
+              description: >-
+                type is the event type as a string
+            - name: id
+              type: keyword
+              description: >-
+                id is the unique identifier of the event
+            - name: timestamp
+              type: date
+              description: >-
+                Represents the time when the event was generated
+            - name: user
+              type: group
+              fields:
+                - name: custom_data
+                  type: flattened
+                  description: >-
+                    custom_data contains generic field names and values specific to the EventUser object.
+                - name: id
+                  type: keyword
+                  description: >-
+                    id contains the unique identifier of the user used by Cyberhaven. This matches their id on the Insider Risk Dashboard.
+                - name: local_id
+                  type: keyword
+                  description: >-
+                    local_id contains the local ID of the user (SID for windows and UID for mac/linux).
+                - name: local_username
+                  type: keyword
+                  description: >-
+                    local_username contains the local user name of the user on the endpoint.
+        - name: updated_at
+          type: date
+          description: >-
+            the date and time when the location was last updated
+        - name: version_id
+          type: keyword
+          description: >-
+            unique version identifier for the location version
+        - name: web
+          type: group
+          fields:
+            - name: category
+              type: keyword
+              description: >-
+                category of the website (determined from the domain)
+            - name: custom_data
+              type: flattened
+              description: >-
+                custom_data contains generic field names and values specific to the Web object.
+            - name: domain
+              type: keyword
+              description: >-
+                domain contains the domain name of the website (extracted from the URL)
+            - name: download_url
+              type: keyword
+              description: >-
+                the URL actual URL that the file was downloaded from (might be different from the URL visible in the browser; can be empty depending on the action)
+            - name: title
+              type: keyword
+              description: >-
+                title contains the title of the website.
+            - name: url
+              type: keyword
+              description: >-
+                url contains the url of the website that was visible in the user's browser
+            - name: user_agent
+              type: keyword
+              description: >-
+                user_agent contains the user agent string of the browser
+    - name: user
+      type: group
+      fields:
+        - name: custom_data
+          type: flattened
+          description: >-
+            custom_data contains generic field names and values specific to the EventUser object.
+        - name: local_id
+          type: keyword
+          description: >-
+            local_id contains the local ID of the user (SID for windows and UID for mac/linux).
