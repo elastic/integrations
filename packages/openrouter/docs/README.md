@@ -94,6 +94,10 @@ truncated at the minimum window, the returned rows are ingested and the remainde
 this happens only with a very large number of distinct models and API keys.
 
 The data is always grouped by `model` and `api_key_id`; the grouping is not configurable.
+The Analytics API returns the name of the key in `api_key_id`, not a stable key ID. Two keys with the same
+name cannot be told apart, so deduplicating with `MAX` per `@timestamp`, model and `api_key_id` keeps only
+the larger of their rows. Renaming a key splits the totals of the day of the rename between the old and
+the new name, so that day can be counted twice when you sum across keys.
 
 ## Troubleshooting
 
@@ -133,7 +137,7 @@ deduplicated totals as `SUM(total_usage) / SUM(tokens_total) * 1000000` instead.
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
 | input.type | Type of input that generated the event. | keyword |  |
-| openrouter.usage.api_key_id | API key identifier. | keyword |  |
+| openrouter.usage.api_key_id | Name (label) of the API key, as returned by the Analytics API. It is not a stable identifier: the API resolves the key ID to the current key name, and traffic without a key is reported as `Chatroom`. | keyword |  |
 | openrouter.usage.blended_cost_per_million_tokens | Blended cost in USD per 1M tokens. This is a rate metric — do not sum across rows or time windows. | double | gauge |
 | openrouter.usage.byok_fees | OpenRouter fees charged for BYOK requests. | double | gauge |
 | openrouter.usage.byok_request_count | Number of requests made using Bring Your Own Key (BYOK). | long | gauge |
@@ -167,7 +171,10 @@ collects `request_count`, `tokens_prompt` and `cached_tokens`, which are the add
 **Important:** Latency, throughput and rate metrics are averages, percentiles or ratios computed by
 the API for each row (hour, model and API key). Never use `SUM` on them. To combine rows,
 use a request-weighted average, `SUM(metric * request_count) / SUM(request_count)`, for the
-`avg_*` fields, `response_cached_rate` and `guardrail_invoked_rate`. `cache_hit_rate` is a share
+`avg_*` fields, `response_cached_rate` and `guardrail_invoked_rate`. The weighted average is exact for
+metrics measured on all requests. It is an approximation for `avg_ttfb` and `avg_inter_token_latency`,
+which OpenRouter measures only on streamed requests, and for `avg_throughput`, which it measures only on
+requests with completion tokens, because the API does not return the number of those requests. `cache_hit_rate` is a share
 of prompt tokens, not of requests, so combine it as `SUM(cached_tokens) / SUM(tokens_prompt)`. For percentiles (`p50_*`, `p90_*`, `p95_*`, `p99_*`) use `MAX`,
 for example the worst `p99_latency`, or look at single rows: neither a plain nor a weighted
 average of percentiles is a true percentile of all traffic.
@@ -185,13 +192,13 @@ average of percentiles is a true percentile of all traffic.
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
 | input.type | Type of input that generated the event. | keyword |  |  |
-| openrouter.performance.api_key_id | API key identifier. | keyword |  |  |
+| openrouter.performance.api_key_id | Name (label) of the API key, as returned by the Analytics API. It is not a stable identifier: the API resolves the key ID to the current key name, and traffic without a key is reported as `Chatroom`. | keyword |  |  |
 | openrouter.performance.avg_generation_time | Mean model token generation time in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.avg_inter_token_latency | Mean inter-token latency in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.avg_inter_token_latency | Mean inter-token latency in milliseconds, measured on streamed requests with more than one completion token only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation. | double | ms | gauge |
 | openrouter.performance.avg_latency | Mean provider time to the first token in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.avg_router_latency | Mean OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.avg_throughput | Mean streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
-| openrouter.performance.avg_ttfb | Mean time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
+| openrouter.performance.avg_throughput | Mean streaming throughput in tokens per second, measured on requests with completion tokens only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation. | double |  | gauge |
+| openrouter.performance.avg_ttfb | Mean time-to-first-token (TTFT) in milliseconds, measured by OpenRouter on streamed requests only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation. | double | ms | gauge |
 | openrouter.performance.cache_hit_rate | Share of prompt tokens served from the prompt cache (0.0–1.0), that is `cached_tokens / tokens_prompt`. This is a rate metric — do not sum it across time windows, and do not weight it by `request_count`. To combine rows, use `SUM(cached_tokens) / SUM(tokens_prompt)`. | double | percent | gauge |
 | openrouter.performance.cached_tokens | Prompt tokens served from the prompt cache in the hour bucket. | long |  | gauge |
 | openrouter.performance.guardrail_invoked_rate | Fraction of requests for which a guardrail was invoked (0.0–1.0). This is a rate metric — do not sum across time windows. | double | percent | gauge |
@@ -220,7 +227,7 @@ average of percentiles is a true percentile of all traffic.
 | openrouter.performance.p99_router_latency | 99th-percentile OpenRouter routing overhead in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
 | openrouter.performance.p99_throughput | 99th-percentile streaming throughput in tokens per second. This is a rate metric — do not sum across time windows. | double |  | gauge |
 | openrouter.performance.p99_ttfb | 99th-percentile time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows. | double | ms | gauge |
-| openrouter.performance.request_count | Number of API requests in the hour bucket. Use it to weight average and rate metrics across rows. Percentile metrics cannot be combined this way; use MAX or look at single rows. | long |  | gauge |
+| openrouter.performance.request_count | Number of API requests in the hour bucket. Use it to weight average and rate metrics across rows. This is exact for metrics measured on all requests and approximate for metrics measured on a subset (TTFT and inter-token latency on streamed requests, throughput on requests with completion tokens). Percentile metrics cannot be combined this way; use MAX or look at single rows. | long |  | gauge |
 | openrouter.performance.response_cached_rate | Fraction of responses that were cached (0.0–1.0). This is a rate metric — do not sum across time windows. | double | percent | gauge |
 | openrouter.performance.tokens_prompt | Prompt tokens in the hour bucket. Use it with `cached_tokens` to compute the cache hit rate across rows. | long |  | gauge |
 

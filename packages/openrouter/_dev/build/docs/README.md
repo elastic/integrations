@@ -93,6 +93,10 @@ truncated at the minimum window, the returned rows are ingested and the remainde
 this happens only with a very large number of distinct models and API keys.
 
 The data is always grouped by `model` and `api_key_id`; the grouping is not configurable.
+The Analytics API returns the name of the key in `api_key_id`, not a stable key ID. Two keys with the same
+name cannot be told apart, so deduplicating with `MAX` per `@timestamp`, model and `api_key_id` keeps only
+the larger of their rows. Renaming a key splits the totals of the day of the rename between the old and
+the new name, so that day can be counted twice when you sum across keys.
 
 ## Troubleshooting
 
@@ -133,7 +137,10 @@ collects `request_count`, `tokens_prompt` and `cached_tokens`, which are the add
 **Important:** Latency, throughput and rate metrics are averages, percentiles or ratios computed by
 the API for each row (hour, model and API key). Never use `SUM` on them. To combine rows,
 use a request-weighted average, `SUM(metric * request_count) / SUM(request_count)`, for the
-`avg_*` fields, `response_cached_rate` and `guardrail_invoked_rate`. `cache_hit_rate` is a share
+`avg_*` fields, `response_cached_rate` and `guardrail_invoked_rate`. The weighted average is exact for
+metrics measured on all requests. It is an approximation for `avg_ttfb` and `avg_inter_token_latency`,
+which OpenRouter measures only on streamed requests, and for `avg_throughput`, which it measures only on
+requests with completion tokens, because the API does not return the number of those requests. `cache_hit_rate` is a share
 of prompt tokens, not of requests, so combine it as `SUM(cached_tokens) / SUM(tokens_prompt)`. For percentiles (`p50_*`, `p90_*`, `p95_*`, `p99_*`) use `MAX`,
 for example the worst `p99_latency`, or look at single rows: neither a plain nor a weighted
 average of percentiles is a true percentile of all traffic.

@@ -11,7 +11,8 @@
           description: LLM model identifier (for example openai/gpt-4o).
         - name: api_key_id
           type: keyword
-          description: API key identifier.
+          description: >-
+            Name (label) of the API key, as returned by the Analytics API. It is not a stable identifier: the API resolves the key ID to the current key name, and traffic without a key is reported as `Chatroom`.
         # Provider time to first token
         - name: p50_latency
           type: double
@@ -163,7 +164,7 @@
         - name: request_count
           type: long
           description: >-
-            Number of API requests in the hour bucket. Use it to weight average and rate metrics across rows. Percentile metrics cannot be combined this way; use MAX or look at single rows.
+            Number of API requests in the hour bucket. Use it to weight average and rate metrics across rows. This is exact for metrics measured on all requests and approximate for metrics measured on a subset (TTFT and inter-token latency on streamed requests, throughput on requests with completion tokens). Percentile metrics cannot be combined this way; use MAX or look at single rows.
           metric_type: gauge
         - name: tokens_prompt
           type: long
@@ -184,18 +185,18 @@
         - name: avg_ttfb
           type: double
           description: >-
-            Mean time-to-first-token (TTFT) in milliseconds. This is a rate metric — do not sum across time windows.
+            Mean time-to-first-token (TTFT) in milliseconds, measured by OpenRouter on streamed requests only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation.
           unit: ms
           metric_type: gauge
         - name: avg_throughput
           type: double
           description: >-
-            Mean streaming throughput in tokens per second. This is a rate metric — do not sum across time windows.
+            Mean streaming throughput in tokens per second, measured on requests with completion tokens only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation.
           metric_type: gauge
         - name: avg_inter_token_latency
           type: double
           description: >-
-            Mean inter-token latency in milliseconds. This is a rate metric — do not sum across time windows.
+            Mean inter-token latency in milliseconds, measured on streamed requests with more than one completion token only. This is a rate metric — do not sum across time windows. A request-weighted average across rows is an approximation.
           unit: ms
           metric_type: gauge
         - name: avg_router_latency
