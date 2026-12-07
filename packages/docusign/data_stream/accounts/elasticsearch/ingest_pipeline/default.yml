@@ -1,0 +1,354 @@
+---
+description: Pipeline for processing DocuSign accounts.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - date:
+      field: '@timestamp'
+      tag: date_collection_day
+      description: >-
+        The UTC day of the collection time set by the input, for the document
+        ID below.
+      target_field: _tmp.collection_day
+      formats:
+        - ISO8601
+      timezone: UTC
+      output_format: yyyy-MM-dd
+      if: ctx['@timestamp'] != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_collection_day
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - fingerprint:
+      tag: fingerprint_account_dedup
+      description: >-
+        Every run lists all accounts again. The document ID is a hash of the
+        whole account record, including its organization, and the UTC day it
+        was collected, so an unchanged account is indexed once per day,
+        repeated runs and restarts within a day are deduplicated, and any
+        change to the account or its organization is indexed again.
+      fields:
+        - json
+        - _tmp.collection_day
+      target_field: _id
+      ignore_missing: true
+  - script:
+      lang: painless
+      tag: script_drop_empty_fields
+      description: Drops null and empty values from the parsed event.
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).length == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Categorization. @timestamp is the collection time set by the input. An
+  # account has no ECS event category, so only the type is set.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: asset
+  - append:
+      field: event.type
+      tag: append_event_type
+      value: info
+      allow_duplicates: false
+
+  # Account.
+  - rename:
+      field: json.id
+      tag: rename_json_id
+      target_field: docusign.accounts.account.id
+      ignore_missing: true
+  - rename:
+      field: json.name
+      tag: rename_json_name
+      target_field: docusign.accounts.account.name
+      ignore_missing: true
+  - rename:
+      field: json.external_account_id
+      tag: rename_json_external_account_id
+      target_field: docusign.accounts.account.external_account_id
+      ignore_missing: true
+  - rename:
+      field: json.site_id
+      tag: rename_json_site_id
+      target_field: docusign.accounts.account.site_id
+      ignore_missing: true
+
+  # Organization of the account.
+  - rename:
+      field: json.organization.id
+      tag: rename_json_organization_id
+      target_field: organization.id
+      ignore_missing: true
+  - rename:
+      field: json.organization.name
+      tag: rename_json_organization_name
+      target_field: organization.name
+      ignore_missing: true
+  - rename:
+      field: json.organization.description
+      tag: rename_json_organization_description
+      target_field: docusign.accounts.organization.description
+      ignore_missing: true
+  - rename:
+      field: json.organization.default_account_id
+      tag: rename_json_organization_default_account_id
+      target_field: docusign.accounts.organization.default_account_id
+      ignore_missing: true
+  - rename:
+      field: json.organization.default_permission_profile_id
+      tag: rename_json_organization_default_permission_profile_id
+      target_field: docusign.accounts.organization.default_permission_profile_id
+      ignore_missing: true
+  - rename:
+      field: json.organization.created_by
+      tag: rename_json_organization_created_by
+      target_field: docusign.accounts.organization.created_by
+      ignore_missing: true
+  - rename:
+      field: json.organization.last_modified_by
+      tag: rename_json_organization_last_modified_by
+      target_field: docusign.accounts.organization.last_modified_by
+      ignore_missing: true
+
+  # Organization dates. A value that cannot be parsed is left out of the date
+  # field and kept with the unmapped fields.
+  - date:
+      field: json.organization.created_on
+      tag: date_json_organization_created_on
+      target_field: docusign.accounts.organization.created_on
+      formats:
+        - ISO8601
+      if: ctx.json?.organization?.created_on != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_organization_created_on
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: json.organization.created_on
+      tag: remove_json_organization_created_on
+      if: ctx.docusign?.accounts?.organization?.created_on != null
+  - date:
+      field: json.organization.last_modified_on
+      tag: date_json_organization_last_modified_on
+      target_field: docusign.accounts.organization.last_modified_on
+      formats:
+        - ISO8601
+      if: ctx.json?.organization?.last_modified_on != null
+      on_failure:
+        - append:
+            tag: append_error_message_date_json_organization_last_modified_on
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: json.organization.last_modified_on
+      tag: remove_json_organization_last_modified_on
+      if: ctx.docusign?.accounts?.organization?.last_modified_on != null
+
+  # Reserved domains and identity providers. The listed properties of all the
+  # objects are collected into keyword arrays for searching. The arrays hold
+  # distinct values, so they cannot be matched back to each object; the whole
+  # objects are kept with the unmapped fields for that.
+  - script:
+      lang: painless
+      tag: script_collect_reserved_domains_and_identity_providers
+      description: >-
+        Collects properties of the organization's reserved domains and identity
+        providers into keyword arrays.
+      if: ctx.json?.organization instanceof Map
+      params:
+        reserved_domains:
+          - id
+          - host_name
+          - status
+          - identity_provider_id
+        identity_providers:
+          - id
+          - friendly_name
+          - type
+      source: |-
+        Map org = ctx.json.organization;
+        for (String list : params.keySet()) {
+          def objects = org.get(list);
+          if (!(objects instanceof List)) {
+            continue;
+          }
+          Map dst = new HashMap();
+          for (def object : objects) {
+            if (!(object instanceof Map)) {
+              continue;
+            }
+            for (String key : params.get(list)) {
+              def value = object.get(key);
+              if (value == null || value instanceof Map || value instanceof List) {
+                continue;
+              }
+              List values = dst.computeIfAbsent(key, k -> new ArrayList());
+              if (!values.contains(value)) {
+                values.add(value);
+              }
+            }
+          }
+          if (dst.isEmpty()) {
+            continue;
+          }
+          if (ctx.docusign == null) {
+            ctx.docusign = new HashMap();
+          }
+          if (ctx.docusign.accounts == null) {
+            ctx.docusign.accounts = new HashMap();
+          }
+          if (ctx.docusign.accounts.organization == null) {
+            ctx.docusign.accounts.organization = new HashMap();
+          }
+          ctx.docusign.accounts.organization.put(list, dst);
+        }
+  - remove:
+      field: json.organization
+      tag: remove_json_organization
+      if: ctx.json?.organization instanceof Map && ctx.json.organization.isEmpty()
+
+  # Entity fields.
+  - set:
+      field: entity.id
+      tag: set_entity_id
+      copy_from: docusign.accounts.account.id
+      ignore_empty_value: true
+  - set:
+      field: entity.name
+      tag: set_entity_name
+      copy_from: docusign.accounts.account.name
+      ignore_empty_value: true
+  - set:
+      field: entity.source
+      tag: set_entity_source
+      value: docusign
+  - set:
+      field: entity.type
+      tag: set_entity_type
+      value:
+        - cloud
+  - set:
+      field: entity.last_seen_timestamp
+      tag: set_entity_last_seen_timestamp
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+
+  # Fields of the account object that have no mapping above are kept, under
+  # their original names, in a flattened field.
+  - rename:
+      field: json
+      tag: rename_json_to_unmapped
+      target_field: docusign.accounts.unmapped
+      if: ctx.json instanceof Map && !ctx.json.isEmpty()
+
+  # Related fields.
+  - append:
+      field: related.user
+      tag: append_organization_created_by_to_related_user
+      value: '{{{docusign.accounts.organization.created_by}}}'
+      allow_duplicates: false
+      if: ctx.docusign?.accounts?.organization?.created_by != null
+  - append:
+      field: related.user
+      tag: append_organization_last_modified_by_to_related_user
+      value: '{{{docusign.accounts.organization.last_modified_by}}}'
+      allow_duplicates: false
+      if: ctx.docusign?.accounts?.organization?.last_modified_by != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field: _tmp
+      tag: remove_tmp_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

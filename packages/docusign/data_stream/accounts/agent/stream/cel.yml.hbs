@@ -1,0 +1,108 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{#if admin_url}}{{admin_url}}{{else if (contains "demo" environment)}}https://api-d.docusign.net{{else}}https://api.docusign.net{{/if}}
+auth.jwt:
+  mode: grant
+  token_url: {{#if oauth_url}}{{oauth_url}}{{else if (contains "demo" environment)}}https://account-d.docusign.com{{else}}https://account.docusign.com{{/if}}/oauth/token
+  private_key: "{{escape_multiline_string private_key}}"
+  claims:
+    iss: {{escape_string integration_key}}
+    sub: {{escape_string user_id}}
+    aud: {{#if (contains "demo" environment)}}account-d.docusign.com{{else}}account.docusign.com{{/if}}
+    scope: signature impersonation organization_read
+redact:
+  fields: ~
+program: |-
+  // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later.
+  // An older agent sends the requests without credentials, so stop with an
+  // error that names the problem. If the agent version cannot be read from
+  // the user agent, carry on.
+  useragent.split(" ")[0].split("/").as(ua,
+    (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
+      ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
+        (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8)))) ? ua[1] : ""
+      )
+    :
+      ""
+  ).as(old_agent,
+    (old_agent != "") ?
+      state.with({
+        "events": [
+          {
+            "error": {
+              "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later; this agent is version " + old_agent,
+            },
+          },
+        ],
+        "want_more": false,
+      })
+    :
+      // Each run is a full listing of the organizations the user administers,
+      // in a single request.
+      state.with(
+        request("GET", state.url.trim_right("/") + "/Management/v2/organizations").do_request().as(resp,
+          resp.Body.decode_json().as(body,
+            (resp.StatusCode == 200 && !is_error(body)) ?
+              {
+                // One event per account, with its organization attached. The copy
+                // of the organization leaves out its accounts, which are the
+                // events, and its users, a list of IDs that may be long and would
+                // be repeated in every account's event. An organization with no
+                // accounts gives no events.
+                "events": ((body.?organizations.orValue(null) != null) ? body.organizations : []).map(org,
+                  ((org.?accounts.orValue(null) != null) ? org.accounts : []).map(acct,
+                    {"message": acct.with({"organization": org.drop(["accounts", "users"])}).encode_json()}
+                  )
+                ).flatten(),
+                "want_more": false,
+              }
+            :
+              // A failed request, or a response that is not JSON, such as an
+              // HTML page from a proxy.
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": resp.Status,
+                    "message": "GET /Management/v2/organizations: " + (
+                      (resp.StatusCode == 200) ?
+                        "the response is not valid JSON: " + try(body)
+                      : (size(resp.Body) != 0) ?
+                        string(resp.Body)
+                      :
+                        resp.Status
+                    ),
+                  },
+                },
+                "want_more": false,
+              }
+          )
+        )
+      )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

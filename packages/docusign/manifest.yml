@@ -1,0 +1,111 @@
+format_version: "3.6.5"
+name: docusign
+title: "DocuSign"
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: Collect DocuSign account inventory with Elastic Agent.
+type: integration
+categories:
+  - security
+  - productivity_security
+conditions:
+  kibana:
+    version: "^9.5.8"
+  elastic:
+    subscription: "basic"
+icons:
+  - src: /img/docusign-logo.svg
+    title: DocuSign logo
+    size: 32x32
+    type: image/svg+xml
+policy_templates:
+  - name: docusign
+    title: DocuSign
+    description: Collect DocuSign accounts.
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        release: beta
+        organization: security
+        division: engineering
+        team: security-service-integrations
+    inputs:
+      - type: cel
+        title: Collect DocuSign accounts through the DocuSign APIs
+        description: Collecting DocuSign accounts through the DocuSign APIs.
+        vars:
+          - name: environment
+            type: select
+            title: Environment
+            description: The DocuSign environment to collect from. Production uses `account.docusign.com` and `api.docusign.net`. Developer (demo) uses `account-d.docusign.com` and `api-d.docusign.net`.
+            multi: false
+            required: true
+            show_user: true
+            default: production
+            options:
+              - text: Production
+                value: production
+              - text: Developer (demo)
+                value: demo
+          - name: integration_key
+            type: text
+            title: Integration Key
+            description: The integration key (client ID) of the DocuSign app. It is the `iss` claim of the JWT.
+            multi: false
+            required: true
+            show_user: true
+          - name: user_id
+            type: text
+            title: User ID
+            description: The user ID (GUID) of the DocuSign user the app impersonates. It is the `sub` claim of the JWT. The user must be an organization administrator and must have granted consent to the app.
+            multi: false
+            required: true
+            show_user: true
+          - name: private_key
+            type: textarea
+            title: Private Key
+            description: The RSA private key of the app's key pair, as a PEM block. It signs the JWT.
+            multi: false
+            required: true
+            show_user: true
+            secret: true
+          - name: oauth_url
+            type: url
+            title: OAuth URL
+            description: Override the DocuSign authentication server URL that is chosen by **Environment**, for example `https://account.docusign.com`. The token URL is this URL with `/oauth/token`.
+            multi: false
+            required: false
+            show_user: false
+          - name: admin_url
+            type: url
+            title: Admin API URL
+            description: Override the DocuSign Admin API URL that is chosen by **Environment**, for example `https://api.docusign.net`.
+            multi: false
+            required: false
+            show_user: false
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            multi: false
+            required: false
+            show_user: false
+            description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+            multi: false
+            required: false
+            show_user: false
+            default: |
+              #certificate_authorities:
+              #  - |
+              #    -----BEGIN CERTIFICATE-----
+              #    MIIDCjCCAfKgAwIBAgITJ706Mu2wJlKckpIvkWxEHvEyijANBgkqhkiG9w0BAQsF
+              #    -----END CERTIFICATE-----
+owner:
+  github: elastic/security-service-integrations
+  type: elastic

@@ -1,0 +1,119 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: docusign
+      name: test-demo-docusign
+      streams:
+        - auth.jwt:
+            claims:
+                aud: account-d.docusign.com
+                iss: 378c78f9-551e-438b-bfb9-b3ddd1a0bd72
+                scope: signature impersonation organization_read
+                sub: 03343a6d-1821-4f46-afad-b7a440c74917
+            mode: grant
+            private_key: ${SECRET_0}
+            token_url: https://account-d.docusign.com/oauth/token
+          data_stream:
+            dataset: docusign.accounts
+          interval: 24h
+          program: |-
+            // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later.
+            // An older agent sends the requests without credentials, so stop with an
+            // error that names the problem. If the agent version cannot be read from
+            // the user agent, carry on.
+            useragent.split(" ")[0].split("/").as(ua,
+              (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
+                ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
+                  (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8)))) ? ua[1] : ""
+                )
+              :
+                ""
+            ).as(old_agent,
+              (old_agent != "") ?
+                state.with({
+                  "events": [
+                    {
+                      "error": {
+                        "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later; this agent is version " + old_agent,
+                      },
+                    },
+                  ],
+                  "want_more": false,
+                })
+              :
+                // Each run is a full listing of the organizations the user administers,
+                // in a single request.
+                state.with(
+                  request("GET", state.url.trim_right("/") + "/Management/v2/organizations").do_request().as(resp,
+                    resp.Body.decode_json().as(body,
+                      (resp.StatusCode == 200 && !is_error(body)) ?
+                        {
+                          // One event per account, with its organization attached. The copy
+                          // of the organization leaves out its accounts, which are the
+                          // events, and its users, a list of IDs that may be long and would
+                          // be repeated in every account's event. An organization with no
+                          // accounts gives no events.
+                          "events": ((body.?organizations.orValue(null) != null) ? body.organizations : []).map(org,
+                            ((org.?accounts.orValue(null) != null) ? org.accounts : []).map(acct,
+                              {"message": acct.with({"organization": org.drop(["accounts", "users"])}).encode_json()}
+                            )
+                          ).flatten(),
+                          "want_more": false,
+                        }
+                      :
+                        // A failed request, or a response that is not JSON, such as an
+                        // HTML page from a proxy.
+                        {
+                          "events": {
+                            "error": {
+                              "code": string(resp.StatusCode),
+                              "id": resp.Status,
+                              "message": "GET /Management/v2/organizations: " + (
+                                (resp.StatusCode == 200) ?
+                                  "the response is not valid JSON: " + try(body)
+                                : (size(resp.Body) != 0) ?
+                                  string(resp.Body)
+                                :
+                                  resp.Status
+                              ),
+                            },
+                          },
+                          "want_more": false,
+                        }
+                    )
+                  )
+                )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields: null
+          resource.ssl: null
+          resource.timeout: 30s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://api-d.docusign.net
+          tags:
+            - forwarded
+            - docusign-accounts
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-docusign.accounts-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
