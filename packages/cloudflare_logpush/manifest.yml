@@ -1,7 +1,7 @@
 format_version: "3.3.2"
 name: cloudflare_logpush
 title: Cloudflare Logpush
-version: "2.7.0"
+version: "2.7.1"
 description: Collect logs from Cloudflare with Elastic Agent.
 type: integration
 categories:
@@ -216,7 +216,7 @@ policy_templates:
             required: false
             show_user: true
             description: |-
-              ARN of the AWS S3 bucket that will be polled for list operation. It is a required parameter for collecting logs via the AWS S3 Bucket unless you set an Access Point ARN. In case both configurations are added, this one takes precedence.
+              ARN of the AWS S3 bucket that will be polled for list operation. When 'Collect logs via S3 Bucket' is on, set exactly one of Bucket ARN, Access Point ARN, or S3-Compatible Bucket Name (global or per data stream). None of them takes precedence: if more than one is set, the affected data streams have no bucket configured and fail to start.
           - name: access_point_arn
             type: text
             title: "[S3] Access Point ARN"
@@ -224,7 +224,7 @@ policy_templates:
             required: false
             show_user: true
             description: |-
-              ARN of the AWS S3 Access Point that will be polled for list operation. Mandatory if the "Collect logs via S3 Bucket" switch is on. It is a required parameter for collecting logs via the AWS S3 Bucket unless you set a Bucket ARN.
+              ARN of the AWS S3 Access Point that will be polled for list operation. When 'Collect logs via S3 Bucket' is on, set exactly one of Bucket ARN, Access Point ARN, or S3-Compatible Bucket Name (global or per data stream). None of them takes precedence: if more than one is set, the affected data streams have no bucket configured and fail to start.
           - name: cloudflare_r2
             type: text
             title: "[Global][S3] S3-Compatible Bucket Name"
@@ -232,7 +232,7 @@ policy_templates:
             required: false
             show_user: true
             description: |-
-              Name of an S3-compatible bucket such as Cloudflare R2, a globally distributed object storage. This parameter can replace Bucket ARN and Access Point ARN with a Bucket Name for collecting logs from Cloudflare R2 or another 3rd party S3-compatible service. This is a global setting which can be overridden by specific local bucket names for each data stream if required.
+              Name of an S3-compatible bucket such as Cloudflare R2, a globally distributed object storage. Use it instead of Bucket ARN and Access Point ARN to collect logs from Cloudflare R2 or another 3rd party S3-compatible service. When 'Collect logs via S3 Bucket' is on, set exactly one of Bucket ARN, Access Point ARN, or S3-Compatible Bucket Name. None of them takes precedence: if more than one is set, the affected data streams have no bucket configured and fail to start. This is a global setting which can be overridden by specific local bucket names for each data stream if required.
               Using non-AWS S3 compatible buckets requires the use of Access Key ID and Secret Access Key for authentication. To specify the non-AWS S3 bucket name, use the non_aws_bucket_name config and the endpoint must be set to replace the default API endpoint.
           - name: access_key_id
             type: password
