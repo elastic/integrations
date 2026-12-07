@@ -426,9 +426,9 @@ processors:
   - script:
       tag: script_map_alert_to_ecs_3b4c5d6e
       description: >-
-        Maps MITRE ATT&CK details to threat, the process and file of a single
-        evidence item to process and file, the endpoint resource to host.name,
-        and observables to related fields.
+        Maps MITRE ATT&CK details to threat, the process, file and agent of a
+        single evidence item to process, file and host.id, the endpoint
+        resource to host.name, and observables to related fields.
       lang: painless
       source: |
         void addUnique(Map doc, String group, String key, def value) {
@@ -573,6 +573,12 @@ processors:
         // process, rule alerts as actor.process.
         if (alert.evidences instanceof List && alert.evidences.size() == 1 && alert.evidences[0] instanceof Map) {
           def ev = alert.evidences[0];
+          // Rule alerts give the agent only in their evidence. The
+          // evidence's device.uid is a different ID, so it is not used.
+          if (ev.device instanceof Map && ev.device.agent instanceof Map && ev.device.agent.uuid instanceof String && ev.device.agent.uuid != '' && ctx.host?.id == null) {
+            if (ctx.host == null) { ctx.host = new HashMap(); }
+            ctx.host.id = ev.device.agent.uuid;
+          }
           def p = ev.process instanceof Map ? ev.process : (ev.actor instanceof Map && ev.actor.process instanceof Map ? ev.actor.process : null);
           if (p != null) {
             Map out = new HashMap();
