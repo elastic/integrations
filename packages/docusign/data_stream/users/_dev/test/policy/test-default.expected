@@ -1,0 +1,198 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: docusign
+      name: test-default-docusign
+      streams:
+        - auth.jwt:
+            claims:
+                aud: account.docusign.com
+                iss: 378c78f9-551e-438b-bfb9-b3ddd1a0bd72
+                scope: signature impersonation
+                sub: 03343a6d-1821-4f46-afad-b7a440c74917
+            mode: grant
+            private_key: ${SECRET_0}
+            token_url: https://account.docusign.com/oauth/token
+          data_stream:
+            dataset: docusign.users
+          interval: 24h
+          processors:
+            - drop_event.when.equals.retry: true
+          program: |-
+            // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later.
+            // An older agent sends the requests without credentials, so stop with an
+            // error that names the problem. If the agent version cannot be read from
+            // the user agent, carry on.
+            useragent.split(" ")[0].split("/").as(ua,
+              (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
+                ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
+                  (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8)))) ? ua[1] : ""
+                )
+              :
+                ""
+            ).as(old_agent,
+              (old_agent != "") ?
+                state.with({
+                  "events": [
+                    {
+                      "error": {
+                        "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later; this agent is version " + old_agent,
+                      },
+                    },
+                  ],
+                  "want_more": false,
+                })
+              :
+                // Each run is a full listing. The walk in the cursor holds the accounts
+                // still to list and the start position in the first of them. With no walk,
+                // the run starts: userinfo gives the accounts. Each later evaluation lists
+                // one page of users of the first account, then moves to the next account.
+                // When the last account is done the walk is cleared, so the next run starts
+                // again from userinfo.
+                !has(state.?cursor.walk) ?
+                  // Start of a run: list the accounts the user can see.
+                  state.with(
+                    request("GET", state.url.trim_right("/") + "/oauth/userinfo").do_request().as(resp,
+                      resp.Body.decode_json().as(body,
+                        (resp.StatusCode == 200 && !is_error(body)) ?
+                          body.?accounts.orValue([]).as(accounts,
+                            (size(accounts) != 0) ?
+                              {
+                                "events": [{"retry": true}],
+                                "cursor": {"walk": {"accounts": accounts, "start": 0}},
+                                "want_more": true,
+                              }
+                            :
+                              {
+                                "events": [],
+                                "want_more": false,
+                              }
+                          )
+                        :
+                          // A failed request, or a response that is not JSON, such as an
+                          // HTML page from a proxy.
+                          {
+                            "events": {
+                              "error": {
+                                "code": string(resp.StatusCode),
+                                "id": resp.Status,
+                                "message": "GET /oauth/userinfo: " + (
+                                  (resp.StatusCode == 200) ?
+                                    "the response is not valid JSON: " + try(body)
+                                  : (size(resp.Body) != 0) ?
+                                    string(resp.Body)
+                                  :
+                                    resp.Status
+                                ),
+                              },
+                            },
+                            "want_more": false,
+                          }
+                      )
+                    )
+                  )
+                :
+                  // Walk: list a page of users of the first account in the work list.
+                  state.cursor.walk.as(walk,
+                    {
+                      "account": walk.accounts[0],
+                      "start": int(walk.start),
+                      // The cursor once this account is done.
+                      "after": (size(walk.accounts) > 1) ?
+                        {"walk": {"accounts": tail(walk.accounts), "start": 0}}
+                      :
+                        {},
+                    }.as(work,
+                      state.with(
+                        request(
+                          "GET",
+                          ((state.?esign_url.orValue("") != "") ? state.esign_url : work.account.base_uri).trim_right("/") + "/restapi/v2.1/accounts/" + work.account.account_id + "/users?" + {
+                            "start_position": [string(work.start)],
+                            "count": [string(int(state.batch_size))],
+                          }.format_query()
+                        ).do_request().as(resp,
+                          resp.Body.decode_json().as(body,
+                            (resp.StatusCode == 200 && !is_error(body)) ?
+                              {
+                                "users": (body.?users.orValue(null) != null) ? body.users : [],
+                                // nextUri is null or absent on the last page.
+                                "more": body.?nextUri.orValue(null) != null,
+                              }.as(page,
+                                {
+                                  "events": (size(page.users) != 0) ?
+                                    dyn(page.users.map(u, {"message": u.with({"account": work.account}).encode_json()}))
+                                  :
+                                    dyn([{"retry": true}]),
+                                  "cursor": (page.more && size(page.users) != 0) ?
+                                    {"walk": walk.with({"start": work.start + size(page.users)})}
+                                  :
+                                    work.after,
+                                }
+                              ).as(result,
+                                result.with({"want_more": result.cursor != {}})
+                              )
+                            :
+                              {
+                                // Report the failure, or a response that is not JSON, and
+                                // go on with the next account: one account the user cannot
+                                // list must not hide the others.
+                                "events": [
+                                  {
+                                    "error": {
+                                      "code": string(resp.StatusCode),
+                                      "id": resp.Status,
+                                      "message": "GET /restapi/v2.1/accounts/" + work.account.account_id + "/users: " + (
+                                        (resp.StatusCode == 200) ?
+                                          "the response is not valid JSON: " + try(body)
+                                        : (size(resp.Body) != 0) ?
+                                          string(resp.Body)
+                                        :
+                                          resp.Status
+                                      ),
+                                    },
+                                  },
+                                ],
+                                "cursor": work.after,
+                                "want_more": work.after != {},
+                              }
+                          )
+                        )
+                      )
+                    )
+                  )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields: null
+          resource.ssl: null
+          resource.timeout: 30s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://account.docusign.com
+          state:
+            batch_size: 100
+          tags:
+            - forwarded
+            - docusign-users
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-docusign.users-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
