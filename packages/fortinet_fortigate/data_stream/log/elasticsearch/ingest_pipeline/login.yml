@@ -68,28 +68,20 @@ processors:
           field: error.message
           value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
     description: "Login from ssh: Failed for philipp from 192.168.0.10 port 38654"
-- dissect:
+- grok:
     field: "message"
-    tag: "ssh login 2"
-    pattern: "%{_tmp.user.roles} %{user.name} login %{event.outcome} from %{}(%{source.ip}) %{}"
-    if: "ctx.message != null && ctx.message.startsWith('Administrator') && !ctx.message.toLowerCase().contains('logged in') && ctx.message.contains('(')"
+    tag: "ssh_login_2"
+    patterns:
+      - '^%{NOTSPACE:_tmp.user.roles} %{NOTSPACE:user.name} login %{NOTSPACE:event.outcome} from %{LOGIN_METHOD}(?:\(%{IP:source.ip}\))?(?: %{GREEDYDATA})?$'
+    pattern_definitions:
+      LOGIN_METHOD: '[^\s(]+'
+    if: "ctx.message != null && ctx.message.startsWith('Administrator') && !ctx.message.toLowerCase().contains('logged in')"
     on_failure:
       - append:
           tag: append_error_message_b6df5be7
           field: error.message
           value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-    description: "Administrator philipp login failed from ssh(192.168.0.10) because of invalid ssh key"
-- dissect:
-    field: "message"
-    tag: "console login failed"
-    pattern: "%{_tmp.user.roles} %{user.name} login %{event.outcome} from %{}"
-    if: "ctx.message != null && ctx.message.startsWith('Administrator') && !ctx.message.toLowerCase().contains('logged in') && !ctx.message.contains('(')"
-    on_failure:
-      - append:
-          tag: append_error_message_5c1d7a3e
-          field: error.message
-          value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-    description: "Administrator admin login failed from console because of invalid password (no source IP)"
+    description: "Administrator philipp login failed from ssh(192.168.0.10) because of invalid ssh key|Administrator admin login failed from console because of invalid password (no source IP)"
 - grok:
       field: "message"
       tag: "ssh login 3"
