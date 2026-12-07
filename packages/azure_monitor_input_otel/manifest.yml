@@ -25,14 +25,20 @@ vars:
   - name: tenant_id
     type: text
     title: Tenant ID
-    description: Directory (tenant) ID of the Entra app registration. Required for a service principal and for workload identity.
-    required: false
+    description: Directory (tenant) ID of the Microsoft Entra tenant that owns the collected subscriptions.
+    required: true
     show_user: true
   - name: client_id
     type: text
     title: Client ID
     description: >-
-      Application (client) ID. Required for a service principal, workload identity, or user-assigned managed identity.
+      Application (client) ID. Required for a service principal or workload identity.
+    required: false
+    show_user: true
+  - name: managed_identity_client_id
+    type: text
+    title: Managed identity client ID
+    description: Client ID of the user-assigned managed identity attached to the Azure compute running the collector.
     required: false
     show_user: true
   - name: client_secret
@@ -73,16 +79,16 @@ var_groups:
       - name: service_principal_secret
         title: Service principal secret
         description: Authenticate with a client secret on an Entra app registration.
-        vars: [tenant_id, client_id, client_secret]
+        vars: [client_id, client_secret]
       - name: service_principal_certificate
         title: Service principal certificate
         description: Authenticate with a PEM certificate file on the collector host.
-        vars: [tenant_id, client_id, client_certificate_path]
+        vars: [client_id, client_certificate_path]
         hide_in_deployment_modes: [agentless]
       - name: workload_identity
         title: Workload identity
         description: Exchange a short-lived JWT from a projected federated token file (for example, on AKS).
-        vars: [tenant_id, client_id, federated_token_file]
+        vars: [client_id, federated_token_file]
         hide_in_deployment_modes: [agentless]
       - name: managed_identity_system
         title: Managed identity (system-assigned)
@@ -92,7 +98,7 @@ var_groups:
       - name: managed_identity_user
         title: Managed identity (user-assigned)
         description: Use a user-assigned managed identity of the Azure compute running the collector.
-        vars: [client_id]
+        vars: [managed_identity_client_id]
         hide_in_deployment_modes: [agentless]
   - name: subscription_scope
     required: true
@@ -146,7 +152,7 @@ policy_templates:
         title: Collection interval
         description: How often azure_monitor polls Azure.
         default: 5m
-        required: false
+        required: true
         show_user: true
       - name: use_batch_api
         type: bool

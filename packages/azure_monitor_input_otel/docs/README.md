@@ -18,6 +18,8 @@ The app registration needs the Monitoring Reader role on the subscriptions being
 
 ## Authentication
 
+Set **Tenant ID** to the Microsoft Entra tenant that owns the subscriptions. It is required for every authentication method: service principals and workload identity use it to sign in, and every metric carries it as `azuremonitor.tenant_id`.
+
 Select one authentication method under **Setup Access**. The template renders the selected method into `azure_auth`.
 
 | Method | When to use |
@@ -26,7 +28,7 @@ Select one authentication method under **Setup Access**. The template renders th
 | Service principal certificate | Elastic Agent only. Upload the public certificate to the Entra app and set **Client certificate path** to the PEM file (containing the certificate and private key) on the collector host. |
 | Workload identity | Elastic Agent only. Use when the collector runs on a cluster that projects a service-account token, and set **Federated token file** to that path. |
 | Managed identity (system-assigned) | Elastic Agent only. Use the system-assigned managed identity of the Azure compute running the collector. |
-| Managed identity (user-assigned) | Elastic Agent only. Use a user-assigned managed identity of the Azure compute running the collector by specifying its **Client ID**. |
+| Managed identity (user-assigned) | Elastic Agent only. Use a user-assigned managed identity of the Azure compute running the collector by setting **Managed identity client ID**. |
 
 ## Collection
 
