@@ -28,6 +28,24 @@
                     "type": "optionsListControl",
                     "width": "medium"
                 },
+                "a3f1c8e2-5d9b-4c17-8e6a-2f0b4d7c9a15": {
+                    "explicitInput": {
+                        "dataViewId": "logs-*",
+                        "fieldName": "net_perf.trigger",
+                        "id": "a3f1c8e2-5d9b-4c17-8e6a-2f0b4d7c9a15",
+                        "searchTechnique": "prefix",
+                        "selectedOptions": [],
+                        "sort": {
+                            "by": "_count",
+                            "direction": "desc"
+                        },
+                        "title": "Performance question"
+                    },
+                    "grow": true,
+                    "order": 2,
+                    "type": "optionsListControl",
+                    "width": "medium"
+                },
                 "b369ca57-0294-4604-9073-40ea5e41ba40": {
                     "explicitInput": {
                         "dataViewId": "logs-*",
@@ -176,7 +194,7 @@
                         "id": "",
                         "params": {
                             "fontSize": 12,
-                            "markdown": "### Overview\nThis dashboard answers practical questions about network performance — *which DNS resolvers are slow?*, *which TLS handshakes are degraded?*, *which hosts are eating the most bandwidth?* — and separates issues by whether the affected entity is **inside your network** (something you can usually fix) or **outside your network** (something to track but typically can't control).\n\nUse **Performance question** to focus on a single metric, **Additional filter** to drill on a specific IP / SNI / Host / domain, and the **Top N** picker to widen each table.\n\nMethodology: rows are scored by `crossings` (how many windows exceeded the per-metric threshold), `crossing rate = crossings / total` (severity normalized by activity), and **worst observed latency** (`max_val`, in seconds for latency questions).\n\nSupport: This dashboard requires enabling the [Network Performance Monitoring](https://docs.corelight.cloud/sensor/packages/core/network-performance-monitoring.html#) package; Contact your Corelight Representative for more details.",
+                            "markdown": "### Overview\nThis dashboard answers practical questions about network performance — *which DNS resolvers are slow?*, *which TLS handshakes are degraded?*, *which hosts are eating the most bandwidth?* — and separates issues by whether the affected entity is **inside your network** (something you can usually fix) or **outside your network** (something to track but typically can't control).\n\nUse the **Performance question** control to focus on a single metric (path latency, DNS, TLS, QUIC, HTTP, or byte volume), **Corelight Sensor** to focus on one sensor, and **Event ID (UID)** to isolate a single connection.\n\nMethodology: rows are scored by `crossings` (how many windows exceeded the per-metric threshold), `crossing rate = crossings / total` (severity normalized by activity), and **worst observed latency** (`max_val`, in seconds for latency questions).\n\nSupport: This dashboard requires enabling the [Network Performance Monitoring](https://docs.corelight.cloud/sensor/packages/core/network-performance-monitoring.html#) package; Contact your Corelight Representative for more details.",
                             "openLinksInNewTab": false
                         },
                         "title": "",
@@ -793,16 +811,35 @@
                                         }
                                     ],
                                     "layers": {
-                                        "56828636-446c-487d-a236-01dbbfcdfd07": {
-                                            "columns": [
+                                        "5b42dedb-50e2-46ce-9145-b5e2e1560fa0": {
+                                            "allColumns": [
                                                 {
                                                     "columnId": "question",
+                                                    "fieldName": "question",
+                                                    "meta": {
+                                                        "esType": "keyword",
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                {
+                                                    "columnId": "scope",
                                                     "fieldName": "scope",
                                                     "meta": {
                                                         "esType": "keyword",
                                                         "type": "string"
                                                     }
                                                 },
+                                                {
+                                                    "columnId": "crossings",
+                                                    "fieldName": "crossings",
+                                                    "inMetricDimension": true,
+                                                    "meta": {
+                                                        "esType": "long",
+                                                        "type": "number"
+                                                    }
+                                                }
+                                            ],
+                                            "columns": [
                                                 {
                                                     "columnId": "scope",
                                                     "fieldName": "question",
@@ -818,6 +855,14 @@
                                                     "meta": {
                                                         "esType": "long",
                                                         "type": "number"
+                                                    }
+                                                },
+                                                {
+                                                    "columnId": "ef5f118f-be9f-435e-8906-350ac01b47e6",
+                                                    "fieldName": "scope",
+                                                    "meta": {
+                                                        "esType": "keyword",
+                                                        "type": "string"
                                                     }
                                                 }
                                             ],
@@ -874,10 +919,10 @@
                                                 }
                                             ]
                                         },
-                                        "layerId": "56828636-446c-487d-a236-01dbbfcdfd07",
+                                        "layerId": "5b42dedb-50e2-46ce-9145-b5e2e1560fa0",
                                         "layerType": "data",
                                         "seriesType": "bar",
-                                        "splitAccessor": "question",
+                                        "splitAccessor": "ef5f118f-be9f-435e-8906-350ac01b47e6",
                                         "xAccessor": "scope"
                                     }
                                 ],
@@ -2959,7 +3004,7 @@
                         "id": "",
                         "params": {
                             "fontSize": 12,
-                            "markdown": "### Connection-level evidence\nUse uid to pivot from an aggregated anomaly to **the connection that first triggered tracking**, then to `ssl`, `quic`, `http` as needed.\n\nIf `NetPerf::enrich_logs` is enabled, validate aggregates against the ground-truth fields on those logs: `svr_rtt`, `cli_rtt`, `hs_delay`, `tx_delay`.\n\nClick a uid value below to drill into a Data Explorer dashboard associated to its Performance Question or open a Search with that uid.",
+                            "markdown": "### Connection-level evidence\nUse uid to pivot from an aggregated anomaly to **the connection that first triggered tracking**, then to `ssl`, `quic`, `http` as needed.\n\nIf `NetPerf::enrich_logs` is enabled, validate aggregates against the ground-truth fields on those logs: `svr_rtt`, `cli_rtt`, `hs_delay`, `tx_delay`.\n\nUse the **Event ID (UID)** control above (or copy a uid from the table below) to pivot to the Data Explorer dashboards or a Search for that connection.",
                             "openLinksInNewTab": false
                         },
                         "title": "",
@@ -3203,7 +3248,7 @@
         "version": 2
     },
     "coreMigrationVersion": "8.8.0",
-    "created_at": "2026-12-01T12:53:00.874Z",
+    "created_at": "2026-12-04T11:54:57.456Z",
     "id": "corelight-c47d0251-d635-460b-ba77-b0b0f18dd902",
     "references": [
         {
@@ -3224,6 +3269,11 @@
         {
             "id": "logs-*",
             "name": "controlGroup_b369ca57-0294-4604-9073-40ea5e41ba40:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_a3f1c8e2-5d9b-4c17-8e6a-2f0b4d7c9a15:optionsListDataView",
             "type": "index-pattern"
         }
     ],
