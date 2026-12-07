@@ -67,7 +67,7 @@ For the Tornado worker, only responses with status 400 and above are logged by d
 
 ### Set up steps in Kibana
 
-1. In Kibana, go to **Management > Integrations** and search for **Gunicorn**.
+1. In Kibana, go to **Management → Integrations** and search for **Gunicorn**.
 2. Select **Add Gunicorn** and add the log file paths for the access and error logs.
 3. Save the integration to an Elastic Agent policy.
 
