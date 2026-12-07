@@ -55,31 +55,42 @@ inputs:
                   // Start of a run: list the accounts the user can see.
                   state.with(
                     request("GET", state.url.trim_right("/") + "/oauth/userinfo").do_request().as(resp,
-                      (resp.StatusCode == 200) ?
-                        resp.Body.decode_json().?accounts.orValue([]).as(accounts,
-                          (size(accounts) != 0) ?
-                            {
-                              "events": [{"retry": true}],
-                              "cursor": {"walk": {"accounts": accounts, "start": 0}},
-                              "want_more": true,
-                            }
-                          :
-                            {
-                              "events": [],
-                              "want_more": false,
-                            }
-                        )
-                      :
-                        {
-                          "events": {
-                            "error": {
-                              "code": string(resp.StatusCode),
-                              "id": string(resp.Status),
-                              "message": "GET /oauth/userinfo: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                      resp.Body.decode_json().as(body,
+                        (resp.StatusCode == 200 && !is_error(body)) ?
+                          body.?accounts.orValue([]).as(accounts,
+                            (size(accounts) != 0) ?
+                              {
+                                "events": [{"retry": true}],
+                                "cursor": {"walk": {"accounts": accounts, "start": 0}},
+                                "want_more": true,
+                              }
+                            :
+                              {
+                                "events": [],
+                                "want_more": false,
+                              }
+                          )
+                        :
+                          // A failed request, or a response that is not JSON, such as an
+                          // HTML page from a proxy.
+                          {
+                            "events": {
+                              "error": {
+                                "code": string(resp.StatusCode),
+                                "id": resp.Status,
+                                "message": "GET /oauth/userinfo: " + (
+                                  (resp.StatusCode == 200) ?
+                                    "the response is not valid JSON: " + try(body)
+                                  : (size(resp.Body) != 0) ?
+                                    string(resp.Body)
+                                  :
+                                    resp.Status
+                                ),
+                              },
                             },
-                          },
-                          "want_more": false,
-                        }
+                            "want_more": false,
+                          }
+                      )
                     )
                   )
                 :
@@ -102,43 +113,51 @@ inputs:
                             "count": [string(int(state.batch_size))],
                           }.format_query()
                         ).do_request().as(resp,
-                          (resp.StatusCode == 200) ?
-                            resp.Body.decode_json().as(body,
+                          resp.Body.decode_json().as(body,
+                            (resp.StatusCode == 200 && !is_error(body)) ?
                               {
                                 "users": (body.?users.orValue(null) != null) ? body.users : [],
                                 // nextUri is null or absent on the last page.
                                 "more": body.?nextUri.orValue(null) != null,
-                              }
-                            ).as(page,
-                              {
-                                "events": (size(page.users) != 0) ?
-                                  dyn(page.users.map(u, {"message": u.with({"account": work.account}).encode_json()}))
-                                :
-                                  dyn([{"retry": true}]),
-                                "cursor": (page.more && size(page.users) != 0) ?
-                                  {"walk": walk.with({"start": work.start + size(page.users)})}
-                                :
-                                  work.after,
-                              }
-                            ).as(result,
-                              result.with({"want_more": result.cursor != {}})
-                            )
-                          :
-                            {
-                              // Report the failure and go on with the next account: one
-                              // account the user cannot list must not hide the others.
-                              "events": [
+                              }.as(page,
                                 {
-                                  "error": {
-                                    "code": string(resp.StatusCode),
-                                    "id": string(resp.Status),
-                                    "message": "GET /restapi/v2.1/accounts/" + work.account.account_id + "/users: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                                  "events": (size(page.users) != 0) ?
+                                    dyn(page.users.map(u, {"message": u.with({"account": work.account}).encode_json()}))
+                                  :
+                                    dyn([{"retry": true}]),
+                                  "cursor": (page.more && size(page.users) != 0) ?
+                                    {"walk": walk.with({"start": work.start + size(page.users)})}
+                                  :
+                                    work.after,
+                                }
+                              ).as(result,
+                                result.with({"want_more": result.cursor != {}})
+                              )
+                            :
+                              {
+                                // Report the failure, or a response that is not JSON, and
+                                // go on with the next account: one account the user cannot
+                                // list must not hide the others.
+                                "events": [
+                                  {
+                                    "error": {
+                                      "code": string(resp.StatusCode),
+                                      "id": resp.Status,
+                                      "message": "GET /restapi/v2.1/accounts/" + work.account.account_id + "/users: " + (
+                                        (resp.StatusCode == 200) ?
+                                          "the response is not valid JSON: " + try(body)
+                                        : (size(resp.Body) != 0) ?
+                                          string(resp.Body)
+                                        :
+                                          resp.Status
+                                      ),
+                                    },
                                   },
-                                },
-                              ],
-                              "cursor": work.after,
-                              "want_more": work.after != {},
-                            }
+                                ],
+                                "cursor": work.after,
+                                "want_more": work.after != {},
+                              }
+                          )
                         )
                       )
                     )

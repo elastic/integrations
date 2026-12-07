@@ -70,38 +70,47 @@ program: |-
               "limit": [string(int(state.batch_size))],
             }.format_query()
           ).do_request().as(resp,
-            (resp.StatusCode == 200) ?
-              // Both fields of the response are nullable.
-              resp.Body.decode_json().as(body,
+            resp.Body.decode_json().as(body,
+              (resp.StatusCode == 200 && !is_error(body)) ?
+                // Both fields of the response are nullable.
                 {
                   "data": (body.?resultData.orValue(null) != null) ? body.resultData : [],
                   "end": (body.?endCursor.orValue(null) != null) ? string(body.endCursor) : sent,
-                }
-              ).as(page,
+                }.as(page,
+                  {
+                    // A page with no data is not the end of the stream. Publish a
+                    // placeholder, dropped by the drop_event processor, so that the
+                    // input persists the cursor and honours want_more.
+                    "events": (size(page.data) != 0) ?
+                      dyn(page.data.map(e, {"message": e.encode_json()}))
+                    :
+                      dyn([{"retry": true}]),
+                    "cursor": {"position": page.end},
+                    // The end of the stream is reached when endCursor is the cursor sent.
+                    "want_more": page.end != sent,
+                  }
+                )
+              :
+                // A failed request, or a response that is not JSON, such as an
+                // HTML page from a proxy. The cursor is left as it was.
                 {
-                  // A page with no data is not the end of the stream. Publish a
-                  // placeholder, dropped by the drop_event processor, so that the
-                  // input persists the cursor and honours want_more.
-                  "events": (size(page.data) != 0) ?
-                    dyn(page.data.map(e, {"message": e.encode_json()}))
-                  :
-                    dyn([{"retry": true}]),
-                  "cursor": {"position": page.end},
-                  // The end of the stream is reached when endCursor is the cursor sent.
-                  "want_more": page.end != sent,
-                }
-              )
-            :
-              {
-                "events": {
-                  "error": {
-                    "code": string(resp.StatusCode),
-                    "id": string(resp.Status),
-                    "message": "GET /v1/organizations/" + state.organization_id + "/stream: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                  "events": {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": resp.Status,
+                      "message": "GET /v1/organizations/" + state.organization_id + "/stream: " + (
+                        (resp.StatusCode == 200) ?
+                          "the response is not valid JSON: " + try(body)
+                        : (size(resp.Body) != 0) ?
+                          string(resp.Body)
+                        :
+                          resp.Status
+                      ),
+                    },
                   },
-                },
-                "want_more": false,
-              }
+                  "want_more": false,
+                }
+            )
           )
         )
       )

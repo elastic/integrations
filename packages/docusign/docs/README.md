@@ -276,15 +276,15 @@ An example event for `monitor` looks as following:
 {
     "@timestamp": "2026-12-06T08:15:42.123Z",
     "agent": {
-        "ephemeral_id": "1d535b6f-3d8f-4bbd-940f-bd440146b145",
-        "id": "cc1c2c68-e6c6-4548-b6b4-3026c5e25ae1",
-        "name": "elastic-agent-91296",
+        "ephemeral_id": "ded9223c-d88a-47dc-b335-08d64eb26e5c",
+        "id": "1df1e1e6-7cd1-459e-a370-aa9f7e76de32",
+        "name": "elastic-agent-39470",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "docusign.monitor",
-        "namespace": "54521",
+        "namespace": "65372",
         "type": "logs"
     },
     "docusign": {
@@ -302,7 +302,7 @@ An example event for `monitor` looks as following:
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "cc1c2c68-e6c6-4548-b6b4-3026c5e25ae1",
+        "id": "1df1e1e6-7cd1-459e-a370-aa9f7e76de32",
         "snapshot": true,
         "version": "9.6.0"
     },
@@ -314,7 +314,7 @@ An example event for `monitor` looks as following:
         ],
         "dataset": "docusign.monitor",
         "id": "867427e2-e5e6-4282-90af-8135f5abc13c",
-        "ingested": "2026-12-06T23:55:43Z",
+        "ingested": "2026-12-07T03:14:34Z",
         "kind": "event",
         "module": "docusign",
         "original": "{\"accountId\":\"4998e187-b3a5-4241-8911-be27fae60925\",\"action\":\"Login\",\"browser\":\"Chrome 131.0.0\",\"city\":\"San Francisco\",\"country\":\"US\",\"data\":{},\"device\":\"Other\",\"eventId\":\"867427e2-e5e6-4282-90af-8135f5abc13c\",\"field\":\"\",\"ipAddress\":\"198.51.100.23\",\"ipAddressLocation\":{\"city\":\"San Francisco\",\"country\":\"US\",\"latitude\":37.7749,\"longitude\":-122.4194,\"state\":\"CA\"},\"isUserMemberOfDomain\":true,\"latitude\":37.7749,\"longitude\":-122.4194,\"object\":\"User\",\"organizationId\":\"dbdfcf7b-64e7-463c-9126-6c6e078923db\",\"os\":\"Windows 10\",\"property\":\"\",\"result\":\"Success\",\"site\":\"NA3\",\"source\":\"Web\",\"state\":\"CA\",\"timestamp\":\"2026-12-06T08:15:42.123Z\",\"userAgent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\",\"userAgentClientInfo\":{\"browser\":{\"family\":\"Chrome\",\"version\":{\"major\":\"131\",\"minor\":\"0\",\"patch\":\"0\"}},\"device\":{\"brand\":null,\"family\":\"Other\",\"model\":null},\"os\":{\"family\":\"Windows\",\"version\":{\"major\":\"10\",\"minor\":null,\"patch\":null}}},\"userId\":\"a95de5ab-2a3d-4c18-9e34-101505cbb3ae\"}",
@@ -448,17 +448,17 @@ An example event for `users` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-06T23:56:30.745Z",
+    "@timestamp": "2026-12-07T03:15:19.281Z",
     "agent": {
-        "ephemeral_id": "a167c195-38e7-465f-80f0-a78d2b9ea4ad",
-        "id": "c79fcbc4-e1fb-4305-8905-573ebe73f4bd",
-        "name": "elastic-agent-70655",
+        "ephemeral_id": "bf21bdcf-3453-4280-9c42-96b439a1b63e",
+        "id": "1ab95995-ecff-462e-a8aa-6860456bd4c1",
+        "name": "elastic-agent-19912",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "docusign.users",
-        "namespace": "25268",
+        "namespace": "27746",
         "type": "logs"
     },
     "docusign": {
@@ -488,13 +488,13 @@ An example event for `users` looks as following:
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "c79fcbc4-e1fb-4305-8905-573ebe73f4bd",
+        "id": "1ab95995-ecff-462e-a8aa-6860456bd4c1",
         "snapshot": true,
         "version": "9.6.0"
     },
     "entity": {
         "id": "25f76297-6280-4a5c-beaf-2637d62d60be",
-        "last_seen_timestamp": "2026-12-06T23:56:30.745Z",
+        "last_seen_timestamp": "2026-12-07T03:15:19.281Z",
         "name": "Alice Example",
         "source": "docusign",
         "sub_type": "CompanyUser",
@@ -508,7 +508,7 @@ An example event for `users` looks as following:
             "iam"
         ],
         "dataset": "docusign.users",
-        "ingested": "2026-12-06T23:56:34Z",
+        "ingested": "2026-12-07T03:15:23Z",
         "kind": "asset",
         "module": "docusign",
         "original": "{\"account\":{\"account_id\":\"59aea9fd-ac35-4ff9-a6cb-0f52a6009492\",\"account_name\":\"Example Corp\",\"base_uri\":\"https://demo.docusign.net\",\"is_default\":true},\"company\":\"Example Corp\",\"createdDateTime\":\"2024-03-11T09:15:27.3600000Z\",\"defaultAccountId\":\"59aea9fd-ac35-4ff9-a6cb-0f52a6009492\",\"email\":\"alice@example.com\",\"firstName\":\"Alice\",\"isAdmin\":\"True\",\"isNAREnabled\":\"false\",\"jobTitle\":\"IT Administrator\",\"lastName\":\"Example\",\"permissionProfileId\":\"10868123\",\"permissionProfileName\":\"Account Administrator\",\"uri\":\"/users/25f76297-6280-4a5c-beaf-2637d62d60be\",\"userAddedToAccountDateTime\":\"2024-03-11T09:15:27.3600000Z\",\"userId\":\"25f76297-6280-4a5c-beaf-2637d62d60be\",\"userName\":\"Alice Example\",\"userProfileLastModifiedDate\":\"2026-10-02T14:22:05.1830000Z\",\"userStatus\":\"Active\",\"userType\":\"CompanyUser\"}",
@@ -519,6 +519,9 @@ An example event for `users` looks as following:
     },
     "input": {
         "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
     },
     "related": {
         "user": [
@@ -607,17 +610,17 @@ An example event for `accounts` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-06T23:54:49.374Z",
+    "@timestamp": "2026-12-07T03:13:40.090Z",
     "agent": {
-        "ephemeral_id": "1ea6f956-0b02-4b7c-8263-417e1e51855d",
-        "id": "2ec88b38-8d13-4a4e-ab86-fd0baee35379",
-        "name": "elastic-agent-32835",
+        "ephemeral_id": "fab41d16-ffbe-47d9-9d29-267abae65d08",
+        "id": "086f9044-b504-4706-b81d-4a833984d7f1",
+        "name": "elastic-agent-45806",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "docusign.accounts",
-        "namespace": "21454",
+        "namespace": "28422",
         "type": "logs"
     },
     "docusign": {
@@ -691,13 +694,13 @@ An example event for `accounts` looks as following:
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "2ec88b38-8d13-4a4e-ab86-fd0baee35379",
+        "id": "086f9044-b504-4706-b81d-4a833984d7f1",
         "snapshot": true,
         "version": "9.6.0"
     },
     "entity": {
         "id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
-        "last_seen_timestamp": "2026-12-06T23:54:49.374Z",
+        "last_seen_timestamp": "2026-12-07T03:13:40.090Z",
         "name": "Example Corp",
         "source": "docusign",
         "type": [
@@ -707,7 +710,7 @@ An example event for `accounts` looks as following:
     "event": {
         "agent_id_status": "verified",
         "dataset": "docusign.accounts",
-        "ingested": "2026-12-06T23:54:53Z",
+        "ingested": "2026-12-07T03:13:44Z",
         "kind": "asset",
         "module": "docusign",
         "original": "{\"external_account_id\":18452367,\"id\":\"59aea9fd-ac35-4ff9-a6cb-0f52a6009492\",\"name\":\"Example Corp\",\"organization\":{\"created_by\":\"03343a6d-1821-4f46-afad-b7a440c74917\",\"created_on\":\"2024-03-11T09:15:27.36Z\",\"default_account_id\":\"59aea9fd-ac35-4ff9-a6cb-0f52a6009492\",\"default_permission_profile_id\":\"289b36ab-ded9-473d-a2bc-ea1f4a1814dd\",\"description\":\"Example Corp organization\",\"id\":\"dbdfcf7b-64e7-463c-9126-6c6e078923db\",\"identity_providers\":[{\"auto_provision_users\":true,\"friendly_name\":\"Example Corp SSO\",\"id\":\"110f9886-9ff0-4761-a8a1-222c9eb1ec32\",\"links\":[{\"href\":\"https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/identity_providers/110f9886-9ff0-4761-a8a1-222c9eb1ec32\",\"rel\":\"self\"}],\"saml_20\":{\"allow_saml_requests\":true,\"binding_type\":\"post\",\"issuer\":\"https://sso.example.com/saml2\",\"logout_uri\":\"https://sso.example.com/saml2/logout\",\"sign_authn_request\":true,\"sign_out_requests\":false,\"sign_out_responses\":false},\"type\":\"saml_20\"}],\"last_modified_by\":\"25f76297-6280-4a5c-beaf-2637d62d60be\",\"last_modified_on\":\"2026-10-02T14:22:05.183Z\",\"links\":[{\"href\":\"https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db\",\"rel\":\"self\"}],\"name\":\"Example Corp\",\"reserved_domains\":[{\"host_name\":\"example.com\",\"id\":\"996f6137-e037-4972-a5ae-bbaaf29c1035\",\"identity_provider_id\":\"110f9886-9ff0-4761-a8a1-222c9eb1ec32\",\"links\":[{\"href\":\"https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/reserved_domains/996f6137-e037-4972-a5ae-bbaaf29c1035\",\"rel\":\"self\"}],\"settings\":[{\"key\":\"auto_activate_memberships\",\"value\":\"true\"}],\"status\":\"active\",\"txt_token\":\"docusign=82e9eb3d-bf81-4d2b-9f18-d6e8ce5e58e1\"}]},\"site_id\":1}",
@@ -717,6 +720,9 @@ An example event for `accounts` looks as following:
     },
     "input": {
         "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
     },
     "organization": {
         "id": "dbdfcf7b-64e7-463c-9126-6c6e078923db",

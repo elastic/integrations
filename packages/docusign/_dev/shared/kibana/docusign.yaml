@@ -60,12 +60,6 @@
   - field: data_stream.dataset
     equals: docusign.monitor
 
-.mixed_filters: &mixed_filters
-  - field: data_stream.dataset
-    in:
-      - docusign.monitor
-      - docusign.users
-
 .control_account: &control_account
   type: options
   label: Account ID
@@ -117,10 +111,9 @@ dashboards:
     description: >-
       Overview of DocuSign Monitor activity: event volume and outcomes, top
       actions, users and source addresses, Monitor alerts, envelope and
-      document activity, and the current number of users and administrators
-      from the user inventory.
+      document activity.
     settings: *settings
-    filters: *mixed_filters
+    filters: *monitor_filters
     controls:
       - *control_account
       - *control_user
@@ -129,7 +122,7 @@ dashboards:
       - *nav
       - title: ''
         hide_title: true
-        size: {w: 6, h: 5}
+        size: {w: 8, h: 5}
         esql:
           type: metric
           query: |
@@ -141,7 +134,7 @@ dashboards:
             label: Events
       - title: ''
         hide_title: true
-        size: {w: 6, h: 5}
+        size: {w: 8, h: 5}
         esql:
           type: metric
           query: |
@@ -153,7 +146,7 @@ dashboards:
             label: Alerts fired
       - title: ''
         hide_title: true
-        size: {w: 6, h: 5}
+        size: {w: 8, h: 5}
         esql:
           type: metric
           query: |
@@ -165,7 +158,7 @@ dashboards:
             label: Failed events
       - title: ''
         hide_title: true
-        size: {w: 6, h: 5}
+        size: {w: 8, h: 5}
         esql:
           type: metric
           query: |
@@ -177,7 +170,7 @@ dashboards:
             label: Envelopes sent
       - title: ''
         hide_title: true
-        size: {w: 6, h: 5}
+        size: {w: 8, h: 5}
         esql:
           type: metric
           query: |
@@ -189,7 +182,7 @@ dashboards:
             label: Envelopes signed
       - title: ''
         hide_title: true
-        size: {w: 6, h: 5}
+        size: {w: 8, h: 5}
         esql:
           type: metric
           query: |
@@ -199,41 +192,6 @@ dashboards:
           primary:
             field: downloads
             label: Documents downloaded
-      - title: ''
-        hide_title: true
-        description: >-
-          Distinct active users in the user inventory. The Account ID and
-          Source IP controls do not apply to the inventory, so this tile shows
-          0 when either is set.
-        size: {w: 6, h: 5}
-        esql:
-          type: metric
-          time_field: ''
-          query: |
-            FROM logs-docusign_latest.users
-            | WHERE docusign.users.status == "Active"
-            | STATS users = COUNT_DISTINCT(user.id)
-          primary:
-            field: users
-            label: Active users
-      - title: ''
-        hide_title: true
-        description: >-
-          Distinct active users who are an administrator of at least one
-          account, from the user inventory. The Account ID and Source IP
-          controls do not apply to the inventory, so this tile shows 0 when
-          either is set.
-        size: {w: 6, h: 5}
-        esql:
-          type: metric
-          time_field: ''
-          query: |
-            FROM logs-docusign_latest.users
-            | WHERE docusign.users.status == "Active" AND docusign.users.is_admin == true
-            | STATS admins = COUNT_DISTINCT(user.id)
-          primary:
-            field: admins
-            label: Active administrators
 
       - title: Trends over time
         section:

@@ -47,8 +47,8 @@ inputs:
                 // in a single request.
                 state.with(
                   request("GET", state.url.trim_right("/") + "/Management/v2/organizations").do_request().as(resp,
-                    (resp.StatusCode == 200) ?
-                      resp.Body.decode_json().as(body,
+                    resp.Body.decode_json().as(body,
+                      (resp.StatusCode == 200 && !is_error(body)) ?
                         {
                           // One event per account, with its organization attached. The copy
                           // of the organization leaves out its accounts, which are the
@@ -62,18 +62,27 @@ inputs:
                           ).flatten(),
                           "want_more": false,
                         }
-                      )
-                    :
-                      {
-                        "events": {
-                          "error": {
-                            "code": string(resp.StatusCode),
-                            "id": string(resp.Status),
-                            "message": "GET /Management/v2/organizations: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                      :
+                        // A failed request, or a response that is not JSON, such as an
+                        // HTML page from a proxy.
+                        {
+                          "events": {
+                            "error": {
+                              "code": string(resp.StatusCode),
+                              "id": resp.Status,
+                              "message": "GET /Management/v2/organizations: " + (
+                                (resp.StatusCode == 200) ?
+                                  "the response is not valid JSON: " + try(body)
+                                : (size(resp.Body) != 0) ?
+                                  string(resp.Body)
+                                :
+                                  resp.Status
+                              ),
+                            },
                           },
-                        },
-                        "want_more": false,
-                      }
+                          "want_more": false,
+                        }
+                    )
                   )
                 )
             )
