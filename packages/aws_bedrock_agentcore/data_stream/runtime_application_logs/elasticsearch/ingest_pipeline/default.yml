@@ -145,6 +145,16 @@ processors:
       value: invoke_agent
 
   - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      copy_from: aws.bedrock_agentcore.provider_name
+
+  - set:
+      tag: set_gen_ai_operation_name
+      field: gen_ai.operation.name
+      copy_from: aws.bedrock_agentcore.operation_name
+
+  - set:
       tag: set_conversation_id
       field: aws.bedrock_agentcore.conversation_id
       copy_from: aws.bedrock_agentcore.session_id
@@ -182,6 +192,84 @@ processors:
       ignore_failure: true
       ignore_missing: true
       if: ctx.service?.name != null
+
+  - set:
+      tag: set_gen_ai_agent_name
+      field: gen_ai.agent.name
+      copy_from: aws.bedrock_agentcore.agent_name
+      if: ctx.aws?.bedrock_agentcore?.agent_name instanceof String && ctx.aws.bedrock_agentcore.agent_name != ''
+
+  - script:
+      tag: map_gen_ai_messages
+      description: >-
+        Build gen_ai input and output messages from the agent prompt and
+        response. A string prompt becomes one user text part. Object and
+        array prompts keep role and text content.
+      lang: painless
+      source: |
+        void addText(List out, def role, def content) {
+          if (!(role instanceof String) || role.length() == 0) {
+            return;
+          }
+          if (!(content instanceof String) || content.length() == 0) {
+            return;
+          }
+          Map part = new HashMap();
+          part.type = 'text';
+          part.content = content;
+          List parts = new ArrayList();
+          parts.add(part);
+          Map message = new HashMap();
+          message.role = role;
+          message.parts = parts;
+          out.add(message);
+        }
+        if (!(ctx.gen_ai instanceof Map)) {
+          ctx.gen_ai = new HashMap();
+        }
+        def agentcore = ctx.aws != null ? ctx.aws.bedrock_agentcore : null;
+        def prompt = null;
+        if (agentcore != null && agentcore.request_payload != null && agentcore.request_payload.prompt != null) {
+          prompt = agentcore.request_payload.prompt;
+        } else if (agentcore != null && agentcore.request_payload_object != null && agentcore.request_payload_object.prompt != null) {
+          prompt = agentcore.request_payload_object.prompt;
+        }
+        List input = new ArrayList();
+        if (prompt instanceof String) {
+          addText(input, 'user', prompt);
+        } else if (prompt instanceof Map) {
+          addText(input, prompt.role, prompt.content);
+        } else if (prompt instanceof List) {
+          for (def item : prompt) {
+            if (item instanceof Map) {
+              addText(input, item.role, item.content);
+            }
+          }
+        }
+        if (!input.isEmpty()) {
+          if (!(ctx.gen_ai.input instanceof Map)) {
+            ctx.gen_ai.input = new HashMap();
+          }
+          ctx.gen_ai.input.messages = input;
+        }
+        def response = agentcore != null ? agentcore.response_payload_object : null;
+        List output = new ArrayList();
+        if (response instanceof Map && response.text instanceof String) {
+          addText(output, 'assistant', response.text);
+        } else if (response instanceof List) {
+          for (def item : response) {
+            if (item instanceof Map) {
+              def role = item.role instanceof String && item.role.length() > 0 ? item.role : 'assistant';
+              addText(output, role, item.content);
+            }
+          }
+        }
+        if (!output.isEmpty()) {
+          if (!(ctx.gen_ai.output instanceof Map)) {
+            ctx.gen_ai.output = new HashMap();
+          }
+          ctx.gen_ai.output.messages = output;
+        }
 
   - remove:
       tag: remove_unused_fields

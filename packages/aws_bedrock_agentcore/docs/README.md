@@ -321,6 +321,30 @@ An example event for `runtime_application` looks as following:
         "dataset": "aws_bedrock_agentcore.runtime_application_logs",
         "outcome": "success"
     },
+    "gen_ai": {
+        "agent": {
+            "name": "customersupport"
+        },
+        "input": {
+            "messages": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "type": "text",
+                            "content": "Summarize my previous conversation"
+                        }
+                    ]
+                }
+            ]
+        },
+        "operation": {
+            "name": "invoke_agent"
+        },
+        "provider": {
+            "name": "aws_bedrock_agentcore"
+        }
+    },
     "aws": {
         "bedrock_agentcore": {
             "conversation_id": "76d5c1a5-df2d-4299-b536-9f0302e344ab",
@@ -377,6 +401,11 @@ An example event for `runtime_application` looks as following:
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| gen_ai.agent.name | Name of the AgentCore agent. | keyword |
+| gen_ai.input.messages | Input messages from the agent request. Text content is kept. | flattened |
+| gen_ai.operation.name | Name of the agent operation. | keyword |
+| gen_ai.output.messages | Output messages from the agent response. Text content is kept. | flattened |
+| gen_ai.provider.name | Generative AI provider name. | keyword |
 | host.containerized | If the host is a container. | boolean |
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |
@@ -533,6 +562,18 @@ An example event for `gateway_application` looks as following:
         "ephemeral_id": "d5a1fd3e-1411-4730-8b9a-e237d8000186",
         "version": "8.19.0"
     },
+    "gen_ai": {
+        "operation": {
+            "name": "invoke_gateway"
+        },
+        "provider": {
+            "name": "aws_bedrock_agentcore"
+        },
+        "tool": {
+            "name": "LambdaUsingSDK___check_warranty_status",
+            "type": "function"
+        }
+    },
     "log": {
         "file": {
             "path": "arn:aws:logs:us-east-1:627286350134:log-group:/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/customersupport-gw-jwccmpq8xm/BedrockAgentCoreGateway_ApplicationLogs"
@@ -591,6 +632,10 @@ An example event for `gateway_application` looks as following:
                 "request_id": "03901c2c-3343-4312-a7b3-333ce99c90e4",
                 "resource_arn": "arn:aws:bedrock-agentcore:us-east-1:627286350134:gateway/customersupport-gw-jwccmpq8xm",
                 "severity_number": 9,
+                "target": "SYAKFOFFNO",
+                "tool": {
+                    "name": "LambdaUsingSDK___check_warranty_status"
+                },
                 "payload_object": {
                     "isError": false,
                     "log": "Executing tool LambdaUsingSDK___check_warranty_status from target SYAKFOFFNO",
@@ -625,6 +670,10 @@ An example event for `gateway_application` looks as following:
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| gen_ai.operation.name | Name of the gateway operation. | keyword |
+| gen_ai.provider.name | Generative AI provider name. | keyword |
+| gen_ai.tool.name | Name of the tool invoked by the gateway. | keyword |
+| gen_ai.tool.type | Type of the tool invoked by the gateway. | keyword |
 | host.containerized | If the host is a container. | boolean |
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |
