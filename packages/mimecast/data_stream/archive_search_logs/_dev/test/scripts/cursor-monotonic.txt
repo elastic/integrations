@@ -6,11 +6,21 @@
 # processed, so after the first cycle it persisted 2020-01-02T00:00:01Z and
 # the next cycle requested start=2020-01-02T00:00:01Z, re-opening the archive.
 #
-# The "regressed cursor" rule in the mock answers ONLY that start value with
-# an extra, distinct "regression-sentinel" record. With the monotonic-cursor
-# fix the next cycle requests start=2024-11-12T16:22:16Z (the newest time seen),
-# never matches that rule, and exactly 4 unique documents are collected. Before
-# the fix a 5th (sentinel) document appears, failing the exact-count assertion.
+# The "regressed cursor" rule in the mock answers ANY start older than the
+# newest record (bravo 2024-11-12T16:22:01Z, or either 2020 page-2 time) with
+# an extra, distinct "regression-sentinel" record, so a cursor that moves back
+# to any earlier record's time is caught, not just the oldest page's max. With
+# the monotonic-cursor fix the next cycle requests start=2024-11-12T16:22:16Z
+# (the newest time seen), never matches that rule, and exactly 4 unique
+# documents are collected. Before the fix a 5th (sentinel) document appears,
+# failing the exact-count assertion.
+#
+# Limitation: a regression to a near-"now" start cannot be distinguished at the
+# mock layer from the legitimate first poll (start=now-initial_interval, also
+# ~now), and the script-test harness reads indexed documents rather than the
+# agent's request-trace file, so the next poll's exact start is not asserted
+# directly. This rule covers the realistic failure space for this bug: the
+# cursor moving back to an already-seen, older record time.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -33,7 +43,7 @@ get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 60s -timeout 10
 cp stdout got_docs.json
 
 # The regression sentinel must never be collected (it only appears if the
-# cursor regressed to the oldest page's timestamp).
+# cursor regressed to any older record's timestamp).
 exec jq '[.hits.hits[]._source | select(.mimecast.search_details.text == "regression-sentinel")] | length' got_docs.json
 stdout '^0$'
 
@@ -97,13 +107,15 @@ rules:
         body: |-
           {"access_token":"test-archive-token","token_type":"Bearer","expires_in":1799,"scope":""}
 
-  # Regressed-cursor sentinel: matched ONLY when the program requests
-  # start=2020-01-02T00:00:01Z, i.e. the max createTime of the oldest page.
-  # A correct monotonic cursor sends start=2024-11-12T16:22:16Z and never
-  # reaches this rule. Returns one extra, distinct record with no next page.
+  # Regressed-cursor sentinel: matched when the program requests a start equal
+  # to any record time OLDER than the newest (bravo 2024-11-12T16:22:01Z, or the
+  # oldest-page times 2020-01-02T00:00:01Z / 2020-01-02T00:00:00Z). A correct
+  # monotonic cursor sends start=2024-11-12T16:22:16Z (the newest time seen) and
+  # never reaches this rule. Returns one extra, distinct record with no next
+  # page, so any backward cursor move to a seen record surfaces as a 5th document.
   - path: /api/archive/get-archive-search-logs
     methods: ["POST"]
-    request_body: /"start":"2020-01-02T00:00:01Z"/
+    request_body: /"start":"(2024-11-12T16:22:01Z|2020-01-02T00:00:01Z|2020-01-02T00:00:00Z)"/
     request_headers:
       authorization: ["Bearer test-archive-token"]
     responses:
