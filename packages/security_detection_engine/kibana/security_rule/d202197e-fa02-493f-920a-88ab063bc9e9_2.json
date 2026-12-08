@@ -1,0 +1,124 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a failed or elevated-severity OpenShell configuration event involving a sandbox security control. OpenShell configuration events report policy, Landlock, TLS, provider, and settings state. Failures or degraded enforcement can leave filesystem, network, credential, or transport protections weaker than intended.",
+        "false_positives": [
+            "Policy development, sandbox image incompatibilities, unavailable optional paths, and approved TLS or provider maintenance can generate configuration warnings. Confirm whether OpenShell continued in a degraded mode and whether the affected control was required for the workload."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.action",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "observer.hostname",
+                "observer.version",
+                "openshell.ocsf.activity_name",
+                "openshell.ocsf.state",
+                "openshell.ocsf.status",
+                "openshell.ocsf.unmapped",
+                "message"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Security Control Configuration Degraded",
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Security Control Configuration Degraded\n\nOpenShell emits OCSF Device Config State Change events when it loads or reloads policy, applies Landlock filesystem\nrestrictions, configures TLS and providers, or changes runtime settings. This rule focuses on failed configuration\nevents and medium-or-higher events that name a security-sensitive control.\n\n### Possible investigation steps\n\n- Review `message`, `event.reason`, `event.outcome`, `event.severity`, `openshell.ocsf.state`, and\n  `openshell.ocsf.status` to identify the affected control and whether OpenShell continued in degraded mode.\n- Identify the sandbox and supervisor using `container.name`, `container.id`, and `observer.hostname`.\n- For Landlock events, determine which path was skipped and whether compatibility was configured as `best_effort` or\n  `hard_requirement`.\n- For policy events, compare the previous and current policy revision or hash and identify the operator or automation\n  responsible for the change.\n- Correlate subsequent network, process, and Detection Finding events to determine whether the degraded control was\n  followed by suspicious activity.\n\n### False positive analysis\n\n- Best-effort filesystem policy can intentionally skip unavailable paths. Confirm that the path is non-sensitive and\n  that the resulting sandbox permissions still match the security requirement.\n\n### Response and remediation\n\n- Stop or isolate the sandbox when a required control failed or the resulting enforcement state is unknown.\n- Restore the intended policy or configuration, restart the affected component when required, and verify a successful\n  configuration event.\n- Preserve the failed event and change context, and investigate unauthorized configuration changes as possible defense\n  evasion.",
+        "query": "FROM logs-openshell.ocsf-* METADATA _id, _version, _index\n| WHERE data_stream.dataset == \"openshell.ocsf\"\n  AND event.code == \"5019\"\n  AND MV_CONTAINS(event.category, \"configuration\")\n  AND MV_CONTAINS(event.type, \"change\")\n  AND (\n    event.outcome == \"failure\"\n    OR openshell.ocsf.status == \"Failure\"\n    OR (\n      event.severity >= 3\n      AND TO_LOWER(message) LIKE (\n        \"*landlock*\", \"*policy*\", \"*tls*\", \"*credential*\", \"*provider*\"\n      )\n    )\n  )\n| KEEP _id, _version, _index, @timestamp, data_stream.namespace, event.action, event.outcome, event.reason,\n    event.severity, container.name, container.id, observer.hostname, observer.version,\n    openshell.ocsf.activity_name, openshell.ocsf.state, openshell.ocsf.status, openshell.ocsf.unmapped, message\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": ">=0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.severity",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "message",
+                "type": "match_only_text"
+            },
+            {
+                "ecs": false,
+                "name": "openshell.ocsf.status",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "d202197e-fa02-493f-920a-88ab063bc9e9",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in OpenShell, make `/var/log/openshell-ocsf.YYYY-MM-DD.jsonl` readable by Elastic Agent, and\nconfigure the integration to collect that path into the `logs-openshell.ocsf-*` data stream.",
+        "severity": "medium",
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Rule Type: ES|QL",
+            "Resources: Investigation Guide",
+            "Tactic: Defense Impairment"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0112",
+                    "name": "Defense Impairment",
+                    "reference": "https://attack.mitre.org/tactics/TA0112/"
+                },
+                "technique": [
+                    {
+                        "id": "T1685",
+                        "name": "Disable or Modify Tools",
+                        "reference": "https://attack.mitre.org/techniques/T1685/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 2
+    },
+    "id": "d202197e-fa02-493f-920a-88ab063bc9e9_2",
+    "type": "security-rule"
+}

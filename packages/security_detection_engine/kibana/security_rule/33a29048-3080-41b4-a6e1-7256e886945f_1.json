@@ -1,0 +1,126 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies an OpenShell Sandbox Supervisor application lifecycle stop with a failure outcome. An unexpected supervisor failure can remove policy enforcement and audit visibility for the affected sandbox, interrupt workloads, or indicate resource exhaustion, configuration errors, or deliberate attempts to impair the sandbox security control.",
+        "false_positives": [
+            "Failed upgrades, port conflicts, resource exhaustion, or operator troubleshooting can stop the supervisor unexpectedly. Correlate the failure message with approved maintenance and host-level service logs."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "observer.hostname",
+                "observer.version",
+                "openshell.ocsf.activity_name",
+                "openshell.ocsf.status",
+                "openshell.ocsf.app.name",
+                "openshell.ocsf.app.version",
+                "message"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Supervisor Unexpected Failure",
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Supervisor Unexpected Failure\n\nThe OpenShell Sandbox Supervisor enforces network policy, injects provider credentials, and records security activity.\nThis rule detects an application lifecycle stop that OpenShell reports as failed. A failed supervisor can interrupt the\nsandbox or create a visibility and enforcement gap that requires immediate review.\n\n### Possible investigation steps\n\n- Review `message`, `event.reason`, `event.outcome`, and `openshell.ocsf.status` for the reported failure.\n- Identify the sandbox and supervisor host using `container.name`, `container.id`, and `observer.hostname`.\n- Check for configuration changes (`event.code: \"5019\"`), resource pressure, port conflicts, upgrades, or process\n  termination events immediately before the failure.\n- Determine whether the sandbox continued running and whether any network activity occurred after the supervisor stopped.\n- Review host, container-runtime, and OpenShell gateway logs for crashes, out-of-memory termination, or administrative\n  actions.\n\n### False positive analysis\n\n- Approved upgrades and troubleshooting can produce lifecycle failures. Confirm the maintenance window and verify that\n  policy enforcement and OCSF logging resumed promptly.\n\n### Response and remediation\n\n- Isolate or stop the affected sandbox until the supervisor is healthy and policy enforcement is confirmed.\n- Restart the supervisor through the approved OpenShell operational procedure and verify fresh OCSF events arrive.\n- Investigate repeated failures as possible tampering or denial of service, and preserve host and supervisor logs.",
+        "query": "FROM logs-openshell.ocsf-* METADATA _id, _version, _index\n| WHERE data_stream.dataset == \"openshell.ocsf\"\n  AND event.code == \"6002\"\n  AND MV_CONTAINS(event.category, \"process\")\n  AND MV_CONTAINS(event.type, \"end\")\n  AND event.outcome == \"failure\"\n  AND openshell.ocsf.activity_name == \"Stop\"\n  AND openshell.ocsf.status == \"Failure\"\n| KEEP _id, _version, _index, @timestamp, data_stream.namespace, event.outcome, event.reason, event.severity,\n    container.name, container.id, observer.hostname, observer.version, openshell.ocsf.activity_name,\n    openshell.ocsf.status, openshell.ocsf.app.name, openshell.ocsf.app.version, message\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": ">=0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "openshell.ocsf.activity_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "openshell.ocsf.status",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "33a29048-3080-41b4-a6e1-7256e886945f",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in OpenShell, make `/var/log/openshell-ocsf.YYYY-MM-DD.jsonl` readable by Elastic Agent, and\nconfigure the integration to collect that path into the `logs-openshell.ocsf-*` data stream.",
+        "severity": "high",
+        "severity_mapping": [
+            {
+                "field": "event.severity",
+                "operator": "equals",
+                "severity": "critical",
+                "value": "5"
+            }
+        ],
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Tactic: Impact",
+            "Rule Type: ES|QL",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0040",
+                    "name": "Impact",
+                    "reference": "https://attack.mitre.org/tactics/TA0040/"
+                },
+                "technique": [
+                    {
+                        "id": "T1489",
+                        "name": "Service Stop",
+                        "reference": "https://attack.mitre.org/techniques/T1489/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "33a29048-3080-41b4-a6e1-7256e886945f_1",
+    "type": "security-rule"
+}
