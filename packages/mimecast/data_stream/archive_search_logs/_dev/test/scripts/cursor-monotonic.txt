@@ -1,0 +1,143 @@
+# Regression test for the shared Mimecast API 2.0 CEL cursor (issue #22554).
+#
+# archive_search_logs returns records newest-first. The mock serves a
+# newest-first, two-page response: page 1 (2024) then page 2 (2020, the last
+# page). The old cursor logic kept only the max createTime of the LAST page
+# processed, so after the first cycle it persisted 2020-01-02T00:00:01Z and
+# the next cycle requested start=2020-01-02T00:00:01Z, re-opening the archive.
+#
+# The "regressed cursor" rule in the mock answers ONLY that start value with
+# an extra, distinct "regression-sentinel" record. With the monotonic-cursor
+# fix the next cycle requests start=2024-11-12T16:22:16Z (the newest time seen),
+# never matches that rule, and exactly 4 unique documents are collected. Before
+# the fix a 5th (sentinel) document appears, failing the exact-count assertion.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+# 1. Connect to the stack and install an agent.
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# 2. Start the mock Mimecast API.
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} archive-mock
+
+# 3. Install the package and create a policy pointing at the mock.
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# 4. Assert exactly 4 unique documents across multiple polling cycles.
+#    -confirm holds past the 30s interval so a regressed cursor (which would
+#    add the sentinel on the following cycle) is caught as a 5th document.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 60s -timeout 10m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# The regression sentinel must never be collected (it only appears if the
+# cursor regressed to the oldest page's timestamp).
+exec jq '[.hits.hits[]._source | select(.mimecast.search_details.text == "regression-sentinel")] | length' got_docs.json
+stdout '^0$'
+
+# Exactly the 4 real records are present, each stored once.
+exec jq '.hits.hits | length' got_docs.json
+stdout '^4$'
+
+# 5. Clean up.
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down archive-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  api_url: http://svc-archive-mock:8080
+  client_id: test-archive-client-id
+  client_secret: test-archive-client-secret
+data_stream:
+  vars:
+    interval: 30s
+    initial_interval: 1h
+    batch_size: 2
+    preserve_original_event: true
+    enable_request_tracer: false
+
+-- archive-mock/docker-compose.yml --
+version: '2.3'
+services:
+  archive-mock:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: archive-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+
+-- archive-mock/config.yml --
+rules:
+  # OAuth token exchange.
+  - path: /oauth/token
+    methods: ["POST"]
+    query_params:
+      client_id: test-archive-client-id
+      client_secret: test-archive-client-secret
+      grant_type: client_credentials
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"test-archive-token","token_type":"Bearer","expires_in":1799,"scope":""}
+
+  # Regressed-cursor sentinel: matched ONLY when the program requests
+  # start=2020-01-02T00:00:01Z, i.e. the max createTime of the oldest page.
+  # A correct monotonic cursor sends start=2024-11-12T16:22:16Z and never
+  # reaches this rule. Returns one extra, distinct record with no next page.
+  - path: /api/archive/get-archive-search-logs
+    methods: ["POST"]
+    request_body: /"start":"2020-01-02T00:00:01Z"/
+    request_headers:
+      authorization: ["Bearer test-archive-token"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"meta":{"pagination":{"pageSize":2,"totalCount":1},"status":200},"data":[{"logs":[{"createTime":"2021-06-06T06:06:06+0000","emailAddr":"sentinel@example.net","source":"archive","searchText":"regression-sentinel","searchReason":"","description":"Regression Sentinel"}]}],"fail":[]}
+
+  # Page 2 (oldest). Returned for the pageToken issued by page 1. No next page.
+  - path: /api/archive/get-archive-search-logs
+    methods: ["POST"]
+    request_body: /"pageToken":"token2"/
+    request_headers:
+      authorization: ["Bearer test-archive-token"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"meta":{"pagination":{"pageSize":2,"totalCount":4},"status":200},"data":[{"logs":[{"createTime":"2020-01-02T00:00:01+0000","emailAddr":"userc@example.net","source":"archive","searchText":"charlie","searchReason":"","description":"Message Tracking Search"},{"createTime":"2020-01-02T00:00:00+0000","emailAddr":"userd@example.net","source":"archive","searchText":"delta","searchReason":"","description":"Message Tracking Search"}]}],"fail":[]}
+
+  # Page 1 (newest). Fresh request with no pageToken. Issues next=token2.
+  - path: /api/archive/get-archive-search-logs
+    methods: ["POST"]
+    request_body: /"pageSize":2\}\}/
+    request_headers:
+      authorization: ["Bearer test-archive-token"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"meta":{"pagination":{"pageSize":2,"totalCount":4,"next":"token2"},"status":200},"data":[{"logs":[{"createTime":"2024-11-12T16:22:16+0000","emailAddr":"usera@example.net","source":"archive","searchText":"alpha","searchReason":"","description":"Message Tracking Search"},{"createTime":"2024-11-12T16:22:01+0000","emailAddr":"userb@example.net","source":"archive","searchText":"bravo","searchReason":"","description":"Message Tracking Search"}]}],"fail":[]}

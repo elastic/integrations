@@ -1,0 +1,109 @@
+# Regression test for the archive_search_logs content fingerprint (issue #22554).
+#
+# Archive-search records have no `id`, so the old pipeline fingerprinted a
+# non-existent `mimecast.id` (a no-op) and every record got a random `_id` —
+# nothing deduplicated. The fix hashes the record's content fields
+# (createTime, emailAddr, description, source, searchText, searchReason,
+# searchPath) into `_id`, so byte-identical records collapse to one document.
+#
+# This test isolates the fingerprint from the cursor logic: the mock returns a
+# SINGLE page containing two byte-identical records (no `next` page), so no
+# pagination or cursor behaviour is involved. With the fix both records hash to
+# the same `_id` and exactly one document is indexed; before the fix each gets a
+# random `_id` and two (then more, as cycles re-fetch) documents land, failing
+# the exact-count assertion.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+# 1. Connect to the stack and install an agent.
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# 2. Start the mock Mimecast API.
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} archive-mock
+
+# 3. Install the package and create a policy pointing at the mock.
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# 4. Assert exactly 1 document across multiple polling cycles. The mock serves
+#    two byte-identical records every cycle; only the content fingerprint keeps
+#    the count at 1. -confirm holds past the 30s interval so a non-deduplicating
+#    pipeline (which would add fresh random-_id copies each cycle) is caught.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 60s -timeout 10m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# Exactly one document exists — the two identical records collapsed to one _id.
+exec jq '.hits.hits | length' got_docs.json
+stdout '^1$'
+
+# 5. Clean up.
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down archive-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  api_url: http://svc-archive-mock:8080
+  client_id: test-archive-client-id
+  client_secret: test-archive-client-secret
+data_stream:
+  vars:
+    interval: 30s
+    initial_interval: 1h
+    batch_size: 2
+    preserve_original_event: true
+    enable_request_tracer: false
+
+-- archive-mock/docker-compose.yml --
+version: '2.3'
+services:
+  archive-mock:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: archive-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+
+-- archive-mock/config.yml --
+rules:
+  # OAuth token exchange.
+  - path: /oauth/token
+    methods: ["POST"]
+    query_params:
+      client_id: test-archive-client-id
+      client_secret: test-archive-client-secret
+      grant_type: client_credentials
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"test-archive-token","token_type":"Bearer","expires_in":1799,"scope":""}
+
+  # Single page with two byte-identical records and no `next` page. Both records
+  # share every content field, so the fingerprint maps them to the same `_id`.
+  - path: /api/archive/get-archive-search-logs
+    methods: ["POST"]
+    request_headers:
+      authorization: ["Bearer test-archive-token"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"meta":{"pagination":{"pageSize":2,"totalCount":2},"status":200},"data":[{"logs":[{"createTime":"2024-11-12T16:22:16+0000","emailAddr":"usere@example.net","source":"archive","searchText":"echo","searchReason":"","description":"Message Tracking Search"},{"createTime":"2024-11-12T16:22:16+0000","emailAddr":"usere@example.net","source":"archive","searchText":"echo","searchReason":"","description":"Message Tracking Search"}]}],"fail":[]}
