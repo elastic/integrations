@@ -43,7 +43,7 @@ The cursors are kept in the agent's registry, so a restart continues where it st
 
 [Transforms](https://www.elastic.co/docs/explore-analyze/transforms) keep the latest version of every alarm (`logs-threatmon_latest.alert`), CVE (`logs-threatmon_latest.vulnerability`) and asset (`logs-threatmon_latest.asset`). Use them for the current state. An asset that is not in the inventory for 3 days is removed from the latest index. The Digital Footprint data stream keeps 30 days of daily snapshots (one document per asset and day); the other data streams use the default retention of your cluster.
 
-All connections are outbound HTTPS from the agent to `external.threatmonit.io` on port 443. The External API allows 10 requests per 10 seconds per key. The data streams share that budget, so together they never send more than one request per second: alarms 0.3, Digital Footprint 0.4, and risk, vulnerability intelligence and sandbox 0.1 requests per second each.
+All connections are outbound HTTPS from the agent to `external.threatmonit.io` on port 443. The External API allows 10 requests per 10 seconds per key. The data streams share that budget, so together they never send more than one request per second: alarms 0.3, Digital Footprint 0.4, and risk, vulnerability intelligence and sandbox 0.1 requests per second each. Each data stream has an advanced **Request Rate** setting for these values. A rate limit (HTTP 429) is retried with backoff, and the next interval continues where the previous one stopped.
 
 ## What data does this integration collect?
 
@@ -139,7 +139,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 2. Search for **ThreatMon** and select it.
 3. Select **Add ThreatMon**.
 4. Paste the **External API Key**.
-5. MSSP accounts: enter the **Customer Name**. Add one integration policy per customer.
+5. MSSP accounts: enter the **Customer Name**. Add one integration policy per customer. All customer policies use the same API key and share its budget, so divide the **Request Rate** of each data stream (advanced options) by the number of customer policies; for example with four customers, alarms 0.075 and Digital Footprint 0.1.
 6. Turn off the data streams of the ThreatMon modules that are not in your subscription.
 7. Keep the default intervals, or adjust them. For vulnerability intelligence, choose the **CVE Source** (`subscribed` or `all`) and, optionally, a **CVSS Severity**. For Digital Footprint, you can limit the **Asset Types**. For alarms, the advanced settings filter by **Severities**, **Categories**, **Excluded Categories**, **Subcategories** and **Statuses** (names are not case-sensitive). Leave **Statuses** empty if you use the workflows: with a filter, Elastic does not see an alarm that is closed in ThreatMon.
 8. Save the integration.

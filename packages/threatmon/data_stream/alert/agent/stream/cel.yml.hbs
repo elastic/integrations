@@ -3,8 +3,9 @@ resource.url: {{url}}
 resource.timeout: {{http_client_timeout}}
 # The External API allows 10 requests per 10 seconds per key and sends no Retry-After. The five
 # ThreatMon data streams share that budget: alert 0.3, asset 0.4, risk, vulnerability and sandbox
-# 0.1 requests per second each.
-resource.rate_limit.limit: 0.3
+# 0.1 requests per second each by default (Request Rate setting; MSSP policies that share a key
+# divide it).
+resource.rate_limit.limit: {{rate_limit}}
 resource.rate_limit.burst: 1
 resource.retry.max_attempts: 5
 resource.retry.wait_min: 2s
@@ -132,20 +133,12 @@ program: |-
         resp.Body.decode_json().as(body,
           {
             "rows": body.?data.orValue([]).filter(r,
-              (
-                state.?categories.orValue([]).size() == 0 ||
-                state.categories.exists(c, c.to_lower() == string(r.?category.orValue("")).to_lower())
-              ) &&
+              (state.?categories.orValue([]).size() == 0 || state.categories.exists(c, c.to_lower() == string(r.?category.orValue("")).to_lower())) &&
               !state.?exclude_categories.orValue([]).exists(c, c.to_lower() == string(r.?category.orValue("")).to_lower()) &&
+              (state.?subcategories.orValue([]).size() == 0 || state.subcategories.exists(c, c.to_lower() == string(r.?subCategory.orValue("")).to_lower())) &&
               (
-                state.?subcategories.orValue([]).size() == 0 ||
-                state.subcategories.exists(c, c.to_lower() == string(r.?subCategory.orValue("")).to_lower())
-              ) &&
-              (
-                state.?statuses.orValue([]).size() == 0 ||
-                state.statuses.exists(c,
-                  c.to_lower().replace_all(" ", "").replace_all("_", "") ==
-                  string(r.?status.orValue("")).to_lower().replace_all(" ", "").replace_all("_", "")
+                state.?statuses.orValue([]).size() == 0 || state.statuses.exists(c,
+                  c.to_lower().replace_all(" ", "").replace_all("_", "") == string(r.?status.orValue("")).to_lower().replace_all(" ", "").replace_all("_", "")
                 )
               )
             ),

@@ -3,8 +3,9 @@ resource.url: {{url}}
 resource.timeout: {{http_client_timeout}}
 # The External API allows 10 requests per 10 seconds per key and sends no Retry-After. The five
 # ThreatMon data streams share that budget: alert 0.3, asset 0.4, risk, vulnerability and sandbox
-# 0.1 requests per second each.
-resource.rate_limit.limit: 0.1
+# 0.1 requests per second each by default (Request Rate setting; MSSP policies that share a key
+# divide it).
+resource.rate_limit.limit: {{rate_limit}}
 resource.rate_limit.burst: 1
 resource.retry.max_attempts: 5
 resource.retry.wait_min: 2s
@@ -142,19 +143,24 @@ program: |-
                     "error": {
                       "code": string(resp.StatusCode),
                       "id": string(resp.Status),
-                      "message": "GET /v1/sandbox/submission/" + string(job.sid) + "/results: " + ((size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)),
+                      "message": "GET /v1/sandbox/submission/" + string(job.sid) + "/results: " + (
+                        (size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)
+                      ),
                     },
                   },
                 ],
-                // A rate limit or server error is retried at the next interval, up to 3 times. Then,
-                // or on any other error, the submission is skipped; when it was the last one, the
-                // watermark is saved so the window is not listed again.
-                "cursor": (
-                  (resp.StatusCode == 429 || resp.StatusCode >= 500) && int(job.?tries.orValue(0)) < 2
-                ) ?
+                // A rate limit is retried at the next interval, without limit. A server error is
+                // retried too, for 24 intervals (6 hours at the default interval), so a submission
+                // whose results the server cannot return does not hold the queue forever. The job
+                // goes to the end of the queue, so the other submissions are read meanwhile. Any
+                // other error skips the submission (its ID is in the error event); when it was the
+                // last one, the watermark is saved so the window is not listed again.
+                "cursor": (resp.StatusCode == 429 || resp.StatusCode >= 500 && int(job.?tries.orValue(0)) < 23) ?
                   state.cursor.with(
                     {
-                      "queue": [job.with({"tries": int(job.?tries.orValue(0)) + 1})] + state.cursor.queue.filter(x, x.sid != job.sid),
+                      "queue": state.cursor.queue.filter(x, x.sid != job.sid) + [
+                        job.with({"tries": int(job.?tries.orValue(0)) + ((resp.StatusCode == 429) ? 0 : 1)}),
+                      ],
                     }
                   )
                 : (state.cursor.queue.size() == 1 && !state.cursor.?listing.orValue(false)) ?
