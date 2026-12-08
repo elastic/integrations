@@ -1,13 +1,12 @@
 # Mock for jamf_pro mdm_command.
 #
-# Round 1 is the initial lookback. The system test and mito state set
-# initial_interval to 17520h so the RSQL since falls in 2024 or 2025.
-# Round 2 is the cursor resume: since is about one minute ago, so the
-# filter year is 2026 or 2027. That rule returns one old command on the
-# first request and an empty page after that. The command is outside the
-# open window, so it is not published. A second hit on the 2024/2025
-# page-0 rule is the regression guard (cursor cleared, initial window
-# requested again).
+# Round 1 is the initial lookback. The system test sets initial_interval
+# to 876000h (100 years), so the RSQL since is in the 1900s. Round 2 is
+# the cursor resume: since is about one minute ago, so the filter year is
+# 20xx. That rule returns one old command on the first request and an
+# empty page after that. The command is outside the open window, so it is
+# not published. A second hit on the 19xx page-0 rule is the regression
+# guard (cursor cleared, initial window requested again).
 #
 # page-size is 2 in the test config. Pagination stops on an empty page,
 # a short page, or (page+1)*page-size >= totalCount.
@@ -30,7 +29,7 @@ rules:
       page: "1"
       page-size: "2"
       sort: "dateSent:asc,uuid:asc"
-      filter: "{filter:.*dateSent=gt=202[45]-.*}"
+      filter: "{filter:.*dateSent=gt=19.*}"
     responses:
       - status_code: 200
         headers:
@@ -77,7 +76,7 @@ rules:
       page: "0"
       page-size: "2"
       sort: "dateSent:asc,uuid:asc"
-      filter: "{filter:.*dateSent=gt=202[45]-.*}"
+      filter: "{filter:.*dateSent=gt=19.*}"
     responses:
       - status_code: 200
         headers:
@@ -170,17 +169,17 @@ rules:
               }
             ]
           }
-  # Round 2 cursor resume. The first request for a 2026/2027 since returns
+  # Round 2 cursor resume. The first request for a 20xx since returns
   # one historical command. Later requests for that window are empty so a
   # poll cannot see the same command again. The command's dates are before
-  # a November 30 since, so the CEL window drops it.
+  # the resume window, so the CEL window drops it.
   - path: /api/v2/mdm/commands
     methods: ["GET"]
     query_params:
       page: "0"
       page-size: "2"
       sort: "dateSent:asc,uuid:asc"
-      filter: "{filter:.*dateSent=gt=202[67]-.*}"
+      filter: "{filter:.*dateSent=gt=20.*}"
     responses:
       - status_code: 200
         headers:

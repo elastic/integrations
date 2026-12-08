@@ -273,6 +273,19 @@ processors:
       value: Jamf Pro
       tag: set_observer_product
 
+  - fingerprint:
+      fields:
+        - event.id
+        - jamf_pro.mdm_command.command_state
+        - event.end
+      ignore_missing: true
+      if: ctx.event?.id != null && ctx.jamf_pro?.mdm_command?.command_state != null
+      tag: fingerprint_command_id
+      target_field: _id
+      description: >-
+        Deduplicate a replay of the same command state. Pending and final states
+        stay separate because the state and completion time are part of the id.
+
   - remove:
       field:
         - json

@@ -1155,7 +1155,6 @@ The following non-ECS fields are used in MDM command documents:
 | jamf_pro.mdm_command.issuer.audit_event | Computer history record paired to the command. Wipe commands use the audit log, for example Issued Wipe Computer Command. Device lock uses management command history, for example DeviceLock. | keyword |
 | jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when a computer history audit or management command was paired to dateSent within 10 seconds, no_match when history was read and nothing paired, lookup_failed when inventory or history could not be read. | keyword |
 | jamf_pro.mdm_command.profile_id | Profile id when the command is scoped to a configuration profile. | long |
-| log.offset | Log offset. | long |
 | observer.product | The product name of the observer. | constant_keyword |
 | observer.vendor | Vendor name of the observer. | constant_keyword |
 | related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |

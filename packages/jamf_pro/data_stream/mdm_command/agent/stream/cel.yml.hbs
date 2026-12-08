@@ -108,7 +108,8 @@ program: |-
             }
           :
             try(resp.Body.decode_json()).as(body,
-              is_error(body) ?
+              // try() turns a decode error into a string, so is_error() is not usable here.
+              type(body) != type({}) ?
                 {
                   "failed": true,
                   "raw": [],
@@ -152,10 +153,11 @@ program: |-
               [try(string(cmd.?dateSent.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(sent,
                 // Open window (since, until]. A real completion (not the 1970
                 // epoch) qualifies on its own, so a later completion is kept.
-                !is_error(sent) && sent > win.since_ts && sent <= win.until_ts ||
+                // A failed parse is a string, not a CEL error.
+                type(sent) == type(win.since_ts) && sent > win.since_ts && sent <= win.until_ts ||
                 cmd.?dateCompleted.orValue(null) != null && !string(cmd.dateCompleted).has_prefix("1970-01-01T00:00:00") &&
                 [try(string(cmd.dateCompleted).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(done,
-                  !is_error(done) && done > win.since_ts && done <= win.until_ts
+                  type(done) == type(win.since_ts) && done > win.since_ts && done <= win.until_ts
                 )[0]
               )[0]
             ).map(cmd,
@@ -167,7 +169,7 @@ program: |-
                   (mgmt == "") ?
                     win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
                   :
-                    request(
+                    try(request(
                       "GET",
                       state.url.trim_right("/") + "/api/v4/computers-inventory?" + {
                         "filter": ["general.managementId==" + mgmt],
@@ -178,17 +180,26 @@ program: |-
                       {
                         "Header": {"Accept": ["application/json"]},
                       }
-                    ).do_request().as(inv,
-                      [try((inv.StatusCode == 200) ? inv.Body.decode_json() : {"results": []})].map(inv_body,
+                    ).do_request()
+                  ).as(inv,
+                      (type(inv) != type({}) || inv.?StatusCode.orValue(0) != 200) ?
+                        win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
+                      :
+                      [try(inv.Body.decode_json())].map(inv_body,
                         [
                           (
-                            inv.StatusCode != 200 || is_error(inv_body) || size(inv_body.?results.orValue([])) == 0 ||
+                            type(inv_body) != type({}) || size(inv_body.?results.orValue([])) == 0 ||
                             string(inv_body.results[0].?general.managementId.orValue("")) != mgmt
                           ) ?
                             ""
                           :
-                            [try(string(int(inv_body.results[0].id)))].map(id_try,
-                              is_error(id_try) ? string(inv_body.results[0].?id.orValue("")) : id_try
+                            [try(string(int(inv_body.results[0].?id.orValue(0))))].map(id_try,
+                              (type(id_try) == type("") && id_try.matches("^[0-9]+$") && id_try != "0") ?
+                                id_try
+                              :
+                                [string(inv_body.results[0].?id.orValue(""))].map(raw_id,
+                                  raw_id.matches("^[0-9]+$") ? raw_id : ""
+                                )[0]
                             )[0],
                         ].map(comp_id,
                           (comp_id == "") ?
@@ -221,20 +232,23 @@ program: |-
               (row.resolution != "pending_audit") ?
                 row
               :
-                request(
+                try(request(
                   "GET",
                   state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Audits"
                 ).with(
                   {
                     "Header": {"Accept": ["application/json"]},
                   }
-                ).do_request().as(aud,
-                  [try((aud.StatusCode == 200) ? aud.Body.decode_json() : {})].map(aud_body,
-                    (aud.StatusCode != 200 || is_error(aud_body)) ?
+                ).do_request()).as(aud,
+                  (type(aud) != type({}) || aud.?StatusCode.orValue(0) != 200) ?
+                    row.with({"resolution": "lookup_failed"})
+                  :
+                  [try(aud.Body.decode_json())].map(aud_body,
+                    (type(aud_body) != type({})) ?
                       row.with({"resolution": "lookup_failed"})
                     :
                       [try(int(string(row.cmd.dateSent).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]) - win.epoch) / 1000000)].map(sent_ms,
-                        is_error(sent_ms) ?
+                        (type(sent_ms) != type(1) && type(sent_ms) != type(1.0)) ?
                           row.with({"resolution": "no_match"})
                         :
                           [
@@ -305,17 +319,20 @@ program: |-
                                     )[0]
                                   )[0]
                                 :
-                                  request(
+                                  try(request(
                                     "GET",
                                     state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Commands"
                                   ).with(
                                     {
                                       "Header": {"Accept": ["application/json"]},
                                     }
-                                  ).do_request().as(cmd_resp,
-                                    [try((cmd_resp.StatusCode == 200) ? cmd_resp.Body.decode_json() : {})].map(cmd_body,
-                                      (cmd_resp.StatusCode != 200 || is_error(cmd_body)) ?
-                                        row.with({"resolution": "no_match"})
+                                  ).do_request()).as(cmd_resp,
+                                    (type(cmd_resp) != type({}) || cmd_resp.?StatusCode.orValue(0) != 200) ?
+                                      row.with({"resolution": "lookup_failed"})
+                                    :
+                                    [try(cmd_resp.Body.decode_json())].map(cmd_body,
+                                      (type(cmd_body) != type({})) ?
+                                        row.with({"resolution": "lookup_failed"})
                                       :
                                         [
                                           (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
@@ -406,7 +423,7 @@ program: |-
                 (state.?issuer_clients.orValue(null) != null) ?
                   {"ok": true, "clients": state.issuer_clients}
                 : rows.exists(row, row.uuid_user) ?
-                  request(
+                  try(request(
                     "GET",
                     state.url.trim_right("/") + "/api/v1/api-integrations?" + {
                       "page": ["0"],
@@ -416,23 +433,73 @@ program: |-
                     {
                       "Header": {"Accept": ["application/json"]},
                     }
-                  ).do_request().as(api,
-                    (api.StatusCode != 200) ?
+                  ).do_request()).as(api,
+                    (type(api) != type({}) || api.?StatusCode.orValue(0) != 200) ?
                       {"ok": false, "clients": []}
                     :
                       [try(api.Body.decode_json())].map(api_body,
-                        is_error(api_body) ?
+                        (type(api_body) != type({})) ?
                           {"ok": false, "clients": []}
                         :
                           {
-                            "ok": true,
+                            "total": api_body.?totalCount.orValue(null),
                             "clients": api_body.?results.orValue([]).map(r,
                               {
                                 "clientId": string(r.?clientId.orValue("")),
                                 "displayName": string(r.?displayName.orValue("")),
                               }
                             ),
-                          }
+                          }.as(first,
+                            (
+                              (first.total != null && int(first.total) <= size(first.clients)) ||
+                              (first.total == null && size(first.clients) < 200)
+                            ) ?
+                              {"ok": true, "clients": first.clients}
+                            :
+                              [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(n,
+                                first.total != null && n * 200 < int(first.total) && int(first.total) <= 2000
+                              ).map(n,
+                                try(request(
+                                  "GET",
+                                  state.url.trim_right("/") + "/api/v1/api-integrations?" + {
+                                    "page": [string(n)],
+                                    "page-size": ["200"],
+                                  }.format_query()
+                                ).with(
+                                  {
+                                    "Header": {"Accept": ["application/json"]},
+                                  }
+                                ).do_request()).as(page_resp,
+                                  (type(page_resp) != type({}) || page_resp.?StatusCode.orValue(0) != 200) ?
+                                    {"ok": false, "clients": []}
+                                  :
+                                    [try(page_resp.Body.decode_json())].map(page_body,
+                                      (type(page_body) != type({})) ?
+                                        {"ok": false, "clients": []}
+                                      :
+                                        {
+                                          "ok": true,
+                                          "clients": page_body.?results.orValue([]).map(r,
+                                            {
+                                              "clientId": string(r.?clientId.orValue("")),
+                                              "displayName": string(r.?displayName.orValue("")),
+                                            }
+                                          ),
+                                        }
+                                    )[0]
+                                )
+                              ).as(rest,
+                                (size(rest) == 0 || rest.exists(p, !p.ok)) ?
+                                  {"ok": false, "clients": first.clients}
+                                :
+                                  (first.clients + rest.map(p, p.clients).flatten()).as(all_clients,
+                                    {
+                                      "ok": first.total != null && size(all_clients) >= int(first.total),
+                                      "clients": all_clients,
+                                    }
+                                  )
+                              )
+                          )
                       )[0]
                   )
                 :
@@ -505,7 +572,7 @@ program: |-
                     :
                       {"since": win.until},
                     "url": state.url,
-                  }.with(cat.ok ? {"issuer_clients": cat.clients} : {})
+                  }.with((cat.ok && page.want_more) ? {"issuer_clients": cat.clients} : {})
                 )[0]
               )
             )
