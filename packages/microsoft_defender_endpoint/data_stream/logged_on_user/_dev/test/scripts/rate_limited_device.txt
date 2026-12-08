@@ -1,0 +1,102 @@
+# A device whose logon users request gets HTTP 429 with Retry-After. The
+# input's HTTP client retries the request after the indicated time, before the
+# CEL program sees the response, so the user is indexed and no error document
+# is created. Runs repeat every 5s; later runs on the same UTC day send the same
+# record with the same document ID, so exactly one document stays indexed.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} mde-logon-users-rate-limit-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[0]._source | .event.kind, .user.name, (.error // "no error" | tostring)' got_docs.json
+stdout '^asset$'
+stdout '^alice$'
+stdout '^no error$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down mde-logon-users-rate-limit-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://mde-logon-users-rate-limit-mock:8090
+  login_url: http://mde-logon-users-rate-limit-mock:8090
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-rate-limit
+data_stream:
+  vars:
+    interval: 5s
+    page_size: 2
+    enable_request_tracer: false
+-- mde-logon-users-rate-limit-mock/docker-compose.yml --
+version: '3.0'
+services:
+  mde-logon-users-rate-limit-mock:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: mde-logon-users-rate-limit-mock
+    ports:
+      - 8090
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- mde-logon-users-rate-limit-mock/config.yml --
+rules:
+  - path: /tenant-rate-limit/oauth2/v2.0/token
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type": "Bearer", "expires_in": 3599, "ext_expires_in": 3599, "access_token": "test-rate-limit-token"}
+  # One device.
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "2"
+      $skip: "0"
+    request_headers:
+      Authorization:
+        - "Bearer test-rate-limit-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": "0101010101010101010101010101010101010101", "computerDnsName": "ws-example-01.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}]}
+  # Responses are served in turn: the first request is rate limited with Retry-After, the next one succeeds.
+  - path: /api/machines/0101010101010101010101010101010101010101/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-rate-limit-token"
+    responses:
+      - status_code: 429
+        headers:
+          Content-Type:
+            - "application/json"
+          Retry-After:
+            - "2"
+        body: |-
+          {"error": {"code": "TooManyRequests", "message": "Rate limit is exceeded."}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": "example\\alice", "accountName": "alice", "accountDomain": "example", "accountSid": null, "firstSeen": "2026-12-01T08:00:00Z", "lastSeen": "2026-12-07T08:00:00Z", "logonTypes": "Interactive", "isDomainAdmin": false, "isOnlyNetworkUser": null}]}

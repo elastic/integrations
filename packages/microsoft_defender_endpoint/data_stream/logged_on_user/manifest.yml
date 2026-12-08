@@ -1,0 +1,76 @@
+title: Collect Microsoft Defender for Endpoint logged-on users from API
+type: logs
+ilm_policy: logs-microsoft_defender_endpoint.logged_on_user-default_policy
+streams:
+  - input: cel
+    title: Microsoft Defender Endpoint Logged-On Users
+    description: Collect the users that have logged on to each device from the Microsoft Defender for Endpoint Get machine logon users API. Requires the Machine.Read.All and User.Read.All API permissions.
+    enabled: false
+    template_path: cel.yml.hbs
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: Duration between collection runs. Each run lists the devices seen within the lookback period and reads the logged-on users of each device. A later run that starts on the same UTC day is deduplicated. Keep the interval at 24h or less, because the `latest_user` transform deletes users that have not been reported for 50 hours. Supported units for this parameter are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 24h
+      - name: lookback_days
+        type: integer
+        title: Device Lookback (Days)
+        description: Only devices that Microsoft Defender for Endpoint has seen within this number of days are queried. Each device needs one API call. To stay within the API limits of 100 calls per minute and 1,500 per hour, the data stream reads about 1,440 devices per hour. With more than about 34,000 devices in this period a run takes longer than 24 hours, and with more than about 72,000 the `latest_user` transform deletes users before they are read again, so lower this value on large estates.
+        multi: false
+        required: true
+        show_user: true
+        default: 30
+      - name: page_size
+        type: integer
+        title: Device Page Size
+        description: Number of devices returned per page when listing devices. Maximum is 10000.
+        multi: false
+        required: true
+        show_user: false
+        default: 10000
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_filename) for details.
+        multi: false
+        default: false
+        required: false
+        show_user: false
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field event.original.
+        multi: false
+        required: false
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags for the data-stream.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - microsoft_defender_endpoint-logged_on_user
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported time units are ns, us, ms, s, m, h.
+        multi: false
+        required: true
+        show_user: false
+        default: 1m
+      - name: processors
+        type: yaml
+        title: Processors
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed.

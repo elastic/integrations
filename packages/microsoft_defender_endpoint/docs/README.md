@@ -2,7 +2,7 @@
 
 This integration is for [Microsoft Defender for Endpoint](https://docs.microsoft.com/en-us/microsoft-365/security/defender-endpoint/microsoft-defender-endpoint?view=o365-worldwide) logs.
 
-Microsoft Defender for Endpoint integration collects data for Alert, Baseline, Configuration, Information Gathering, Machine, Machine Action and Vulnerability logs using REST API.
+Microsoft Defender for Endpoint integration collects data for Alert, Baseline, Configuration, Information Gathering, Logged-On Users, Machine, Machine Action and Vulnerability logs using REST API.
 
 For a demo, refer to the following video (click to view).
 
@@ -16,6 +16,7 @@ This integration collects the following logs:
 - **[Baseline](https://learn.microsoft.com/en-us/defender-endpoint/api/export-security-baseline-assessment)** - Retrieves security baseline compliance assessment snapshots per device, profile, and configuration.
 - **[Configuration](https://learn.microsoft.com/en-us/defender-endpoint/api/get-assessment-secure-config)** - Retrieves secure configuration assessment snapshots per device from the SecureConfigurationsAssessmentByMachine API.
 - **[Information Gathering](https://learn.microsoft.com/en-us/defender-endpoint/api/get-assessment-information-gathering)** - Retrieves per-device TVM information gathering posture snapshots (AV health, emerging threat mitigations, and attack surface telemetry) via the InfoGatheringExport API.
+- **[Logged-On Users](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machine-log-on-users)** - Retrieves the accounts that logged on to each device in the past 30 days, with their logon types and whether they are domain administrators. The [List machines](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines) API provides the devices seen within a configurable lookback period, and the logged-on users are requested once for each device.
 - **[Machine](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines?view=o365-worldwide)** - Retrieves machines that have communicated with Microsoft Defender for Endpoint.
 - **[Machine Action](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machineactions-collection?view=o365-worldwide)** - Retrieves logs of actions carried out on machines.
 - **[Vulnerability](https://learn.microsoft.com/en-us/defender-endpoint/api/get-assessment-software-vulnerabilities)** - Retrieves vulnerability change events (new, updated, and fixed) using the delta API.
@@ -39,7 +40,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 To allow the integration to ingest data from the Microsoft Defender API, you need to create a new application on your Azure domain. The procedure to create an application is found on the [Create a new Azure Application](https://docs.microsoft.com/en-us/windows/security/threat-protection/microsoft-defender-atp/exposed-apis-create-app-webapp) documentation page.
 
-When the application is granted the API permissions listed in the table below, it will receive only the necessary access to collect logs nothing more within the Azure domain.
+When the application is granted the API permissions listed in the following table, it receives only the access it needs to collect logs, and nothing more, within the Azure domain.
 
 | Data stream           | API Permissions  |
 | ----------------------| ---------------- |
@@ -47,6 +48,7 @@ When the application is granted the API permissions listed in the table below, i
 | Baseline              | SecurityBaselinesAssessment.Read.All |
 | Configuration         | Vulnerability.Read.All, Vulnerability.Read |
 | Information Gathering | Vulnerability.Read.All, Vulnerability.Read |
+| Logged-On Users       | Machine.Read.All, User.Read.All |
 | Machine               | Machine.Read.All |
 | Machine Action        | Machine.Read.All |
 | Vulnerability         | Vulnerability.Read.All, Vulnerability.Read |
@@ -67,15 +69,40 @@ These values are:
 4. Add all the required integration configuration parameters, including the Client ID, Client Secret, Tenant ID to enable data collection.
 5. Select "Save and continue" to save the integration.
 
+### Logged-on users collection
+
+The [Get machine logon users](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machine-log-on-users) API returns the users of one device per request, and Microsoft provides no API that returns them for all devices at once. Each run of the `logged_on_user` data stream therefore lists the devices that Microsoft Defender for Endpoint has seen within the **Device Lookback (Days)** period (default 30), and then requests the logged-on users of each device.
+
+Both APIs allow 100 calls per minute and 1,500 calls per hour, and Microsoft counts these limits per API, tenant and application. The data stream sends its first 50 requests without waiting and then 0.4 requests per second, which stays within both limits (at most 74 requests in any minute and 1,490 in any hour). A tenant with up to about 50 devices is read in seconds, and larger tenants are read at about 1,440 devices per hour. If Microsoft still responds with HTTP 429, for example because another tool uses the same application, Elastic Agent waits as the `Retry-After` header asks and repeats the request, so collection slows down instead of skipping devices. Microsoft sends `Retry-After` for both limits. Elastic Agent also retries `5xx` responses. These retries are not counted in the request rate.
+
+The API returns the accounts that logged on to a device in the past 30 days, the same list as the device page in the Microsoft Defender portal ([Investigate devices](https://learn.microsoft.com/en-us/defender-endpoint/investigate-machines)), so a document does not mean that the account is logged on now. The most recent time that Microsoft Defender for Endpoint saw the account on the device is in `microsoft_defender_endpoint.logged_on_user.last_seen`. In testing, the API returned regular accounts, including accounts that run services or scheduled tasks (`Service` or `Batch` logon type) and computer accounts (names ending in `$`), but not built-in accounts such as `SYSTEM`, per-service virtual accounts (`NT SERVICE\…`), or the Window Manager (`DWM-`) and Font Driver Host (`UMFD-`) sessions. Devices for which the API returns no users produce no documents.
+
+The number of devices within the lookback period limits how often each device is read:
+
+- Up to about 34,000 devices, a run finishes within 24 hours, so at the default 24h interval every device is read once a day.
+- With more devices, a run takes longer than the interval and the next run starts as soon as it ends, so each device is read about every N ÷ 1,440 hours, where N is the number of devices.
+- With more than about 72,000 devices, a run takes longer than 50 hours, so the `latest_user` transform deletes users before their device is read again, and the latest state is never complete.
+
+On large estates, lower the **Device Lookback (Days)** so that fewer devices are read.
+
+Each document describes one account on one device: `user.name`, `user.domain` and, when the API returns it, the account SID in `user.id`, the logon types (`microsoft_defender_endpoint.logged_on_user.logon_types`), whether the account is a domain administrator, and when it was first and last seen on the device. The device's name, OS, IP address, device group and tags come from the [List machines](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines) API. The data stream does not collect individual logon events with their times and source addresses; for those, use the [`DeviceLogonEvents`](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicelogonevents-table) table, for example through the event data stream of the [Microsoft Defender XDR integration](https://www.elastic.co/docs/reference/integrations/m365_defender).
+
+### Latest logged-on users transform
+
+Each run of the `logged_on_user` data stream reads the logged-on users of every device again, because the API returns the full list and documents no incremental filter. A run indexes each account on each device once, and a later run that starts on the same UTC day, for example a run started again after an agent restart or a second run when the **Interval** is shorter than 24h, is deduplicated. Deduplication works within one backing index of the data stream, so if the data stream rolls over between two such runs, the second run indexes another copy. This happens at most once per rollover, and the latest state is not affected. The `latest_user` transform keeps the most recent copy of each account on each device, which you can query through the `logs-microsoft_defender_endpoint_latest.logged_on_user` alias. An account that is not reported for a device for 50 hours, because the API no longer returns it, is deleted from the transform's destination index. Keep the **Interval** of the `logged_on_user` data stream at 24h or less so that users are reported within that window. If collection fails for longer, users drop out of the latest state until the next successful run restores them. The history in the `logged_on_user` data stream is not affected. If the data stream stops receiving documents altogether, the latest state keeps its last content until collection resumes, as described in the troubleshooting section for the logged-on users data stream.
+
 ### Data retention
 
-The `vulnerability` data stream collects vulnerability change events from the `SoftwareVulnerabilityChangesByMachine` delta API, resuming from a saved `sinceTime` cursor. Every change to a vulnerability on a machine is a new document, so the source stream grows with change volume rather than with the size of the estate, and the `latest_cdr_vuln` transform maintains the current state of each vulnerability. The other data streams collect incrementally and follow the default lifecycle for their destination indices.
+The `vulnerability` data stream collects vulnerability change events from the `SoftwareVulnerabilityChangesByMachine` delta API, resuming from a saved `sinceTime` cursor. Every change to a vulnerability on a machine is a new document, so the source stream grows with change volume rather than with the size of the estate, and the `latest_cdr_vuln` transform maintains the current state of each vulnerability. The `logged_on_user` data stream reads the logged-on users of every device on every run and normally indexes each account on each device once per day. These copies record, for each day within the retention period, which accounts had logged on to a device in the preceding 30 days, and the `latest_user` transform maintains the current state.
 
-The package bounds the growth of these source data streams with a retention that depends on the deployment type:
+The other data streams collect incrementally and follow the default lifecycle for their destination indices.
+
+The package bounds the growth of the `vulnerability` and `logged_on_user` source data streams with a retention that depends on the deployment type:
 
 | Data stream | Self-managed and Elastic Cloud Hosted (ILM policy) | Serverless (data stream lifecycle) |
 |---|---|---|
 | `logs-microsoft_defender_endpoint.vulnerability-*` | `logs-microsoft_defender_endpoint.vulnerability-default_policy`: roll over after 7d, delete 7d after rollover | delete 7d after rollover |
+| `logs-microsoft_defender_endpoint.logged_on_user-*` | `logs-microsoft_defender_endpoint.logged_on_user-default_policy`: roll over after 7d or at a 50gb primary shard size, delete 30d after rollover | delete 30d after rollover |
 
 On self-managed and Elastic Cloud Hosted deployments the ILM policy applies. The data stream lifecycle shipped with the package is not used there. ILM counts the delete age from the rollover of a backing index, so a document can remain for up to the rollover age plus the delete age. On Serverless, ILM is not available and the data stream lifecycle applies instead. It also works per backing index: Elasticsearch [rolls the write index over automatically](https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/data-stream-lifecycle-settings#cluster-lifecycle-default-rollover) on age, size, or document count, and [deletes a backing index once the retention has passed since it rolled over](https://www.elastic.co/docs/manage-data/lifecycle/data-stream#data-streams-lifecycle-how-it-works). A document therefore stays for the retention plus up to one rollover interval. The rollover age is derived from the retention and is an implementation detail that Elasticsearch may change. Where the package installs a transform, the transform's destination indices are not affected by either.
 
@@ -137,6 +164,20 @@ NOT vulnerability.status: fixed
 ```
 
 This is equivalent to showing only currently active vulnerabilities.
+
+### Logged-on users data stream: Latest logged-on users are empty, incomplete, or out of date
+
+The `latest_user` transform deletes accounts that have not been reported for 50 hours, and it reads only source documents with `event.kind: asset`. A record with a field that could not be parsed, such as an invalid last-seen date, keeps `event.kind: asset` and is included without that field, which is named in its `error.message`. If the `logs-microsoft_defender_endpoint_latest.logged_on_user` alias is empty or is missing devices or users, check that:
+
+- the `latest_user` transform, with the ID `logs-microsoft_defender_endpoint.latest_user-default-<version>` (`<version>` is the transform version, currently `0.1.0`, not the package version), is **Healthy** under **Stack Management → Transforms**,
+- the `logged_on_user` data stream has indexed documents in the last 50 hours,
+- those documents have `event.kind: asset`. Documents without it are collection or pipeline errors, and their `error.message` field describes the failure,
+- the device was seen within the **Device Lookback (Days)** period, and
+- the **Interval** of the `logged_on_user` data stream is 24h or less, and a run finishes within it.
+
+When the request for one device fails after the agent's retries, for example with a `5xx` response, a connection error, or a response that is not a JSON object with a list of users, a collection error document is indexed in the `logged_on_user` data stream, the integration is briefly reported as **Degraded** in Fleet, and the run continues with the next device. A `401` or `403` response, a `429` response that remains after the agent has retried it as `Retry-After` asks, or failures for five devices in a row, end the run, keep the integration **Degraded** until the next successful request, and the next run starts with a new device list. A failed request for the device list also ends the run. The `error.code` and `error.message` fields of the collection error document contain the HTTP status and the API response, for example `403` when the application does not have the `User.Read.All` permission.
+
+If the Logged-On Users Overview dashboard shows no users but the `logs-microsoft_defender_endpoint_latest.logged_on_user` alias still returns users, or the alias returns users that the API stopped reporting more than 50 hours ago, check whether the `logged_on_user` data stream has indexed any documents recently. The transform deletes users only when it processes new documents, so while the agent is offline or the data stream is turned off, the latest state keeps its last content until collection resumes. The dashboard shows only users reported in the last 50 hours, so it does not show this outdated state.
 
 ## Logs Reference
 
@@ -1147,6 +1188,149 @@ An example event for `information_gathering` looks as following:
 | microsoft_defender_endpoint.information_gathering.last_seen | Last seen datetime of the device when the information gathering snapshot was collected. | date |
 | microsoft_defender_endpoint.information_gathering.os_platform | Platform of the operating system running on the device. | keyword |
 | microsoft_defender_endpoint.information_gathering.rbac_group_id | Device group ID that this machine belongs to. | keyword |
+| observer.product | The product name of the observer. | constant_keyword |
+| observer.vendor | Vendor name of the observer. | constant_keyword |
+
+
+### Logged-On Users
+
+This is the `logged_on_user` dataset.
+
+#### Example
+
+An example event for `logged_on_user` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-09T12:11:09.160Z",
+    "agent": {
+        "ephemeral_id": "7a2d6eb9-445c-4276-b39b-886dce8e84ad",
+        "id": "f5037650-68f6-4d48-8a6f-eb542697aad7",
+        "name": "elastic-agent-84138",
+        "type": "filebeat",
+        "version": "9.4.1"
+    },
+    "data_stream": {
+        "dataset": "microsoft_defender_endpoint.logged_on_user",
+        "namespace": "94968",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "f5037650-68f6-4d48-8a6f-eb542697aad7",
+        "snapshot": false,
+        "version": "9.4.1"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "iam"
+        ],
+        "dataset": "microsoft_defender_endpoint.logged_on_user",
+        "ingested": "2026-12-09T12:11:12Z",
+        "kind": "asset",
+        "module": "microsoft_defender_endpoint",
+        "original": "{\"accountDomain\":\"example\",\"accountName\":\"alice\",\"accountSid\":\"S-1-5-21-1004336348-1177238915-682003330-1104\",\"collection_started\":\"2026-12-09T12:11:09Z\",\"firstSeen\":\"2026-11-10T08:02:54Z\",\"id\":\"example\\\\alice\",\"isDomainAdmin\":true,\"isOnlyNetworkUser\":false,\"lastSeen\":\"2026-12-07T17:41:12Z\",\"leastPrevalentMachineId\":\"5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c\",\"logOnMachinesCount\":2,\"logonTypes\":\"Network, Interactive, RemoteInteractive\",\"machine\":{\"computerDnsName\":\"ws-example-01.example.com\",\"id\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"lastIpAddress\":\"192.0.2.21\",\"machineTags\":[\"Finance\"],\"osPlatform\":\"Windows11\",\"rbacGroupName\":\"Example-Workstations\",\"version\":\"24H2\"},\"mostPrevalentMachineId\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\"}",
+        "type": [
+            "info",
+            "user"
+        ]
+    },
+    "host": {
+        "hostname": "ws-example-01.example.com",
+        "id": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+        "ip": [
+            "192.0.2.21"
+        ],
+        "name": "ws-example-01.example.com",
+        "os": {
+            "platform": "Windows11",
+            "type": "windows",
+            "version": "24H2"
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
+    },
+    "microsoft_defender_endpoint": {
+        "logged_on_user": {
+            "first_seen": "2026-11-10T08:02:54.000Z",
+            "id": "example\\alice",
+            "is_domain_admin": true,
+            "is_only_network_user": false,
+            "last_seen": "2026-12-07T17:41:12.000Z",
+            "least_prevalent_machine_id": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c",
+            "log_on_machines_count": 2,
+            "logon_types": [
+                "Interactive",
+                "Network",
+                "RemoteInteractive"
+            ],
+            "machine_tags": [
+                "Finance"
+            ],
+            "most_prevalent_machine_id": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+            "rbac_group_name": "Example-Workstations"
+        }
+    },
+    "observer": {
+        "product": "Microsoft Defender for Endpoint",
+        "vendor": "Microsoft"
+    },
+    "related": {
+        "hosts": [
+            "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+            "ws-example-01.example.com"
+        ],
+        "ip": [
+            "192.0.2.21"
+        ],
+        "user": [
+            "alice",
+            "S-1-5-21-1004336348-1177238915-682003330-1104"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "microsoft_defender_endpoint-logged_on_user"
+    ],
+    "user": {
+        "domain": "example",
+        "id": "S-1-5-21-1004336348-1177238915-682003330-1104",
+        "name": "alice"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of Filebeat input. | keyword |
+| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| microsoft_defender_endpoint.logged_on_user.first_seen | First time the account was seen on the device. | date |
+| microsoft_defender_endpoint.logged_on_user.id | Account identifier in the form DOMAIN\name, as returned by the API (id). When the API leaves it out, it is built from accountDomain and accountName, or is accountName alone when there is no domain. | keyword |
+| microsoft_defender_endpoint.logged_on_user.is_domain_admin | Whether the account is a domain administrator, as reported by the API (isDomainAdmin). | boolean |
+| microsoft_defender_endpoint.logged_on_user.is_only_network_user | Whether the account is a network-only user, as reported by the API (isOnlyNetworkUser). Can be absent. | boolean |
+| microsoft_defender_endpoint.logged_on_user.last_seen | Last time the account was seen on the device. | date |
+| microsoft_defender_endpoint.logged_on_user.least_prevalent_machine_id | Least prevalent device ID for the account (leastPrevalentMachineId). The API returns this field but does not document it, and it can be absent. | keyword |
+| microsoft_defender_endpoint.logged_on_user.log_on_machines_count | Number of devices for the account (logOnMachinesCount). The API returns this field but does not document it, and it can be absent. | long |
+| microsoft_defender_endpoint.logged_on_user.logon_types | Logon types of the account on the device, for example Interactive, RemoteInteractive, Network, Batch or Service. The API returns them as one comma-separated string; it is split into a sorted array of distinct values. | keyword |
+| microsoft_defender_endpoint.logged_on_user.machine_tags | Tags of the device, from the List machines API. Added by the collector, not part of the logon users API response. | keyword |
+| microsoft_defender_endpoint.logged_on_user.most_prevalent_machine_id | Most prevalent device ID for the account (mostPrevalentMachineId). The API returns this field but does not document it, and it can be absent. | keyword |
+| microsoft_defender_endpoint.logged_on_user.rbac_group_name | Device group (RBAC group) of the device, from the List machines API. Added by the collector, not part of the logon users API response. | keyword |
 | observer.product | The product name of the observer. | constant_keyword |
 | observer.vendor | Vendor name of the observer. | constant_keyword |
 
