@@ -140,7 +140,7 @@
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.currency_code \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.currency_code \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
                                             }
                                         }
                                     }
@@ -149,7 +149,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.currency_code \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.currency_code \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
                             },
                             "visualization": {
                                 "breakdownByAccessor": "aws_billing.cur.line_item.currency_code",
@@ -168,7 +168,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.currency_code \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.currency_code \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -236,19 +236,19 @@
                                                     }
                                                 },
                                                 {
-                                                    "columnId": "aws_billing.cur.bill.billing_period_start_date",
+                                                    "columnId": "billing_month",
                                                     "customLabel": true,
-                                                    "fieldName": "aws_billing.cur.bill.billing_period_start_date",
-                                                    "label": "Month",
+                                                    "fieldName": "billing_month",
+                                                    "label": "Billing Month",
                                                     "meta": {
-                                                        "esType": "date",
-                                                        "type": "date"
+                                                        "esType": "keyword",
+                                                        "type": "string"
                                                     }
                                                 }
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.bill.billing_period_start_date \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.bill.billing_period_start_date \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
                                             }
                                         }
                                     }
@@ -257,7 +257,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.bill.billing_period_start_date \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.bill.billing_period_start_date \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -302,7 +302,7 @@
                                         "layerId": "c88446fb-a0b9-4fb5-822e-aa0a555d4f8f",
                                         "layerType": "data",
                                         "seriesType": "line",
-                                        "xAccessor": "aws_billing.cur.bill.billing_period_start_date"
+                                        "xAccessor": "billing_month"
                                     }
                                 ],
                                 "legend": {
@@ -328,7 +328,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.bill.billing_period_start_date \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.bill.billing_period_start_date \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Total Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -445,14 +445,14 @@
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         },
                                         "ab0c001c-83c3-469b-a48b-94c500c217ba": {
                                             "columns": [],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         }
                                     }
@@ -461,7 +461,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                             },
                             "visualization": {
                                 "layers": [
@@ -511,7 +511,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code \n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -588,14 +588,14 @@
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         },
                                         "7dc228c6-b397-45d2-b7f7-7e30d530102d": {
                                             "columns": [],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         }
                                     }
@@ -604,7 +604,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                             },
                             "visualization": {
                                 "layers": [
@@ -654,7 +654,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months) AND aws_billing.cur.line_item.type == \"Usage\"\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost \u003e= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.bill.billing_period_start_date <= NOW() AND aws_billing.cur.line_item.type == \"Usage\"\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.product.region_code\n| WHERE sum_line_item_unblended_cost >= 0\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -703,19 +703,11 @@
                                                 {
                                                     "columnId": "1daf6eb8-6442-45e6-8b5e-1bce0c545b55",
                                                     "customLabel": true,
-                                                    "fieldName": "aws_billing.cur.bill.billing_period_start_date",
-                                                    "label": "Month",
+                                                    "fieldName": "billing_month",
+                                                    "label": "Billing Month",
                                                     "meta": {
-                                                        "esType": "date",
-                                                        "sourceParams": {
-                                                            "appliedTimeRange": {
-                                                                "from": "now-15m",
-                                                                "to": "now",
-                                                                "type": "timerange"
-                                                            },
-                                                            "params": {}
-                                                        },
-                                                        "type": "date"
+                                                        "esType": "keyword",
+                                                        "type": "string"
                                                     }
                                                 },
                                                 {
@@ -749,7 +741,7 @@
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         }
                                     }
@@ -758,7 +750,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -830,7 +822,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.product_code, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -879,19 +871,11 @@
                                                 {
                                                     "columnId": "efcbdecd-ab6f-44b2-a786-22c45626e14f",
                                                     "customLabel": true,
-                                                    "fieldName": "aws_billing.cur.bill.billing_period_start_date",
-                                                    "label": "Month",
+                                                    "fieldName": "billing_month",
+                                                    "label": "Billing Month",
                                                     "meta": {
-                                                        "esType": "date",
-                                                        "sourceParams": {
-                                                            "appliedTimeRange": {
-                                                                "from": "now-15m",
-                                                                "to": "now",
-                                                                "type": "timerange"
-                                                            },
-                                                            "params": {}
-                                                        },
-                                                        "type": "date"
+                                                        "esType": "keyword",
+                                                        "type": "string"
                                                     }
                                                 },
                                                 {
@@ -925,7 +909,7 @@
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.usage_account_name, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.usage_account_name, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         }
                                     }
@@ -934,7 +918,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.usage_account_name, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.usage_account_name, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -1006,7 +990,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.usage_account_name, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.line_item.usage_account_name, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
@@ -1082,19 +1066,19 @@
                                                     }
                                                 },
                                                 {
-                                                    "columnId": "aws_billing.cur.bill.billing_period_start_date",
+                                                    "columnId": "billing_month",
                                                     "customLabel": true,
-                                                    "fieldName": "aws_billing.cur.bill.billing_period_start_date",
-                                                    "label": "Month",
+                                                    "fieldName": "billing_month",
+                                                    "label": "Billing Month",
                                                     "meta": {
-                                                        "esType": "date",
-                                                        "type": "date"
+                                                        "esType": "keyword",
+                                                        "type": "string"
                                                     }
                                                 }
                                             ],
                                             "index": "e65c8b0bfe6b4a0aebad76d709d8666b7812bb7a07da7ac7ce8d2af692bce544",
                                             "query": {
-                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.resource_tags.aws_created_by, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.resource_tags.aws_created_by, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                                             }
                                         }
                                     }
@@ -1103,7 +1087,7 @@
                             "filters": [],
                             "needsRefresh": false,
                             "query": {
-                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.resource_tags.aws_created_by, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                                "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.resource_tags.aws_created_by, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -1149,7 +1133,7 @@
                                         "layerType": "data",
                                         "seriesType": "bar_stacked",
                                         "splitAccessor": "aws_billing.cur.resource_tags.aws_created_by",
-                                        "xAccessor": "aws_billing.cur.bill.billing_period_start_date"
+                                        "xAccessor": "billing_month"
                                     }
                                 ],
                                 "legend": {
@@ -1175,7 +1159,7 @@
                     },
                     "filters": [],
                     "query": {
-                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date \u003e= DATE_TRUNC(1 month, NOW() - 2 months)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.resource_tags.aws_created_by, aws_billing.cur.bill.billing_period_start_date  \n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
+                        "esql": "FROM aws_billing.cur_latest\n| WHERE aws_billing.cur.line_item.type == \"Usage\" and aws_billing.cur.bill.billing_period_start_date <= NOW()\n| INLINESTATS all_bps = VALUES(aws_billing.cur.bill.billing_period_start_date)\n| EVAL sorted_bps = MV_SORT(all_bps, \"DESC\"), top_n = MV_SLICE(sorted_bps, 0, 3)\n| WHERE MV_CONTAINS(top_n, aws_billing.cur.bill.billing_period_start_date)\n| STATS sum_line_item_unblended_cost = SUM(aws_billing.cur.line_item.unblended_cost) by aws_billing.cur.resource_tags.aws_created_by, aws_billing.cur.bill.billing_period_start_date  \n| EVAL billing_month = DATE_FORMAT(\"yyyy-MM\", aws_billing.cur.bill.billing_period_start_date)\n| SORT sum_line_item_unblended_cost DESC\n| rename sum_line_item_unblended_cost as `Unblended Cost`"
                     },
                     "syncColors": false,
                     "syncCursor": true,
