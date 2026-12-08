@@ -1,23 +1,23 @@
 config_version: 2
-interval: {{interval}}
+interval: {{escape_string interval}}
 resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
 {{/if}}
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
-resource.url: {{url}}
+resource.url: {{escape_string url}}
 state:
-  feed_path: {{feed_path}}
+  feed_path: {{escape_string feed_path}}
 {{#if api_key}}
-  api_key: {{api_key}}
+  api_key: {{escape_string api_key}}
 {{/if}}
 redact:
   fields:
@@ -68,14 +68,14 @@ program: |
 fields_under_root: true
 fields:
   _conf:
-    ioc_expiration_duration: {{ioc_expiration_duration}}
+    ioc_expiration_duration: {{escape_string ioc_expiration_duration}}
 {{/if}}
 tags:
 {{#if preserve_original_event}}
   - preserve_original_event
 {{/if}}
 {{#each tags as |tag|}}
-  - {{tag}}
+  - {{escape_string tag}}
 {{/each}}
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true

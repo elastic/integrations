@@ -62,33 +62,56 @@ processors:
       target_field: threat.indicator.name
       ignore_missing: true
   # The feed writes each URL in Safe-IOC form (draft-grimminck-safe-ioc-sharing):
-  # the scheme in brackets, and [.], [@] and [:] in the host part. Every token is
-  # reversible, so the URL is restored for indicator match rules; event.original
-  # keeps the published form.
-  - gsub:
-      tag: gsub_safe_ioc_scheme_threat_indicator_name_1b7d3f9a
-      field: threat.indicator.name
-      pattern: '^\[([A-Za-z][A-Za-z0-9+.\-]*)\]:'
-      replacement: '$1:'
-      ignore_missing: true
-  - gsub:
-      tag: gsub_safe_ioc_dot_threat_indicator_name_8e2c6a4f
-      field: threat.indicator.name
-      pattern: '\[\.\]'
-      replacement: '.'
-      ignore_missing: true
-  - gsub:
-      tag: gsub_safe_ioc_at_threat_indicator_name_3f9b1d7e
-      field: threat.indicator.name
-      pattern: '\[@\]'
-      replacement: '@'
-      ignore_missing: true
-  - gsub:
-      tag: gsub_safe_ioc_colon_threat_indicator_name_6a4e8c2b
-      field: threat.indicator.name
-      pattern: '\[:\]'
-      replacement: ':'
-      ignore_missing: true
+  # the scheme in brackets, and [.], [@] and [:] in the authority (Steps 1 to 3).
+  # The path, query and fragment are never bracketed wholesale; only indicators
+  # nested in them (a URI with a scheme, a mailto: URI, an email address or an
+  # IPv4 address) are obfuscated in place (Step 4). The script reverses the
+  # tokens in exactly those places, so the URL is restored for indicator match
+  # rules and a literal [@] or [:] elsewhere in the path or query is kept. A
+  # value that does not start with a bracketed scheme is not in Safe-IOC form
+  # and is left as it is. event.original keeps the published form.
+  - script:
+      tag: script_safe_ioc_threat_indicator_name_1b7d3f9a
+      lang: painless
+      description: Reverses the Safe-IOC tokens in the authority and in nested indicators of threat.indicator.name.
+      if: ctx.threat?.indicator?.name instanceof String && ctx.threat.indicator.name.startsWith('[')
+      source: |
+        String bare(String t) {
+          if (t.indexOf('[') == -1) {
+            return t;
+          }
+          t = t.replaceAll(/[A-Za-z0-9._%+\-]+\[@\][A-Za-z0-9\-]+(?:\[\.\][A-Za-z0-9\-]+)+/, m -> m.group().replace('[@]', '@').replace('[.]', '.'));
+          return t.replaceAll(/(?<![0-9\]])[0-9]{1,3}(?:\[\.\][0-9]{1,3}){3}(?![0-9]|\[\.\])/, m -> m.group().replace('[.]', '.'));
+        }
+        String uri(String s) {
+          Matcher m = /^\[([A-Za-z][A-Za-z0-9+.\-]*)\]:/.matcher(s);
+          if (!m.find()) {
+            return s;
+          }
+          String scheme = m.group(1);
+          String rest = s.substring(m.end());
+          boolean hier = rest.startsWith('//');
+          if (hier) {
+            rest = rest.substring(2);
+          }
+          int cut = rest.length();
+          for (String c : (hier ? ['/', '?', '#'] : ['?', '#'])) {
+            int j = rest.indexOf(c);
+            if (j != -1 && j < cut) {
+              cut = j;
+            }
+          }
+          String auth = rest.substring(0, cut).replace('[.]', '.').replace('[@]', '@').replace('[:]', ':');
+          String tail = rest.substring(cut);
+          Matcher n = /\[[A-Za-z][A-Za-z0-9+.\-]*\]:\/\/|\[mailto\]:/.matcher(tail);
+          if (n.find()) {
+            tail = bare(tail.substring(0, n.start())) + uri(tail.substring(n.start()));
+          } else {
+            tail = bare(tail);
+          }
+          return scheme + ':' + (hier ? '//' : '') + auth + tail;
+        }
+        ctx.threat.indicator.name = uri(ctx.threat.indicator.name);
   - date:
       tag: date_temp_first_seen_to_threat_indicator_first_seen_9d3b7f1c
       field: _temp_.indicator.first_seen
@@ -172,6 +195,18 @@ processors:
       target_field: threat.indicator.url
       keep_original: true
       if: ctx.threat?.indicator?.name != null
+  # uri_parts writes the userinfo to user_info, which ECS does not define, and
+  # splits it into username and password only when it holds a colon.
+  - rename:
+      tag: rename_threat_indicator_url_user_info_to_username_9e5b1d7a
+      field: threat.indicator.url.user_info
+      target_field: threat.indicator.url.username
+      ignore_missing: true
+      if: ctx.threat?.indicator?.url?.username == null
+  - remove:
+      tag: remove_threat_indicator_url_user_info_9e5b1d7a
+      field: threat.indicator.url.user_info
+      ignore_missing: true
   - set:
       tag: set_threat_indicator_url_full_3a7e9c5b
       field: threat.indicator.url.full
@@ -302,7 +337,7 @@ on_failure:
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
   - append:
       tag: append_tags_preserve_original_event_8a4c2e6f
