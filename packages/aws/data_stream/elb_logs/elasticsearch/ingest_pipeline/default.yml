@@ -254,8 +254,13 @@ processors:
         if (parts.length != 2) {
           return;
         }
+        if (ctx.tls == null) {
+          ctx.tls = new HashMap();
+        }
         if (parts[1].contains(".")) {
           ctx.tls.version = parts[1];
+        } else if (parts[1].length() == 1) {
+          ctx.tls.version = parts[1] + ".0";
         } else {
           ctx.tls.version = parts[1].substring(0,1) + "." + parts[1].substring(1);
         }
