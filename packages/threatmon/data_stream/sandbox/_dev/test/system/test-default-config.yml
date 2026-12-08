@@ -1,0 +1,14 @@
+wait_for_data_timeout: 1m
+input: cel
+service: threatmon-external
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_key: test-key
+data_stream:
+  vars:
+    interval: 10s
+    initial_interval: 720h
+    preserve_original_event: true
+assert:
+  # Two completed submissions with one analysed file each. Later intervals find nothing newer.
+  hit_count: 2

@@ -1,0 +1,112 @@
+interval: {{interval}}
+resource.url: {{url}}
+resource.timeout: {{http_client_timeout}}
+# The External API allows 10 requests per 10 seconds per key and sends no Retry-After. The five
+# ThreatMon data streams share that budget: alert 0.3, asset 0.4, risk, vulnerability and sandbox
+# 0.1 requests per second each.
+resource.rate_limit.limit: 0.1
+resource.rate_limit.burst: 1
+resource.retry.max_attempts: 5
+resource.retry.wait_min: 2s
+resource.retry.wait_max: 60s
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
+{{#if customer_name}}
+fields_under_root: true
+fields:
+  _conf:
+    customer_name: {{escape_string customer_name}}
+{{/if}}
+redact:
+  fields:
+    - api_key
+state:
+  url: {{url}}
+  api_key: {{escape_string api_key}}
+{{#if customer_name}}
+  customer_name: {{escape_string customer_name}}
+{{/if}}
+  user_agent: "Elastic-threatmon/0.1.0"
+# How it works
+# - One snapshot per interval: GET /v1/ciso/dashboard and the three alarm statistics
+#   (/v1/alarm/status, /v1/alarm/severity, /v1/alarm/total) are combined into one event.
+# - A failed request produces one error event; the next interval tries again.
+program: |-
+  ["/v1/ciso/dashboard", "/v1/alarm/status", "/v1/alarm/severity", "/v1/alarm/total"].as(paths,
+    paths.map(p,
+      request(
+        "GET",
+        state.url.trim_right("/") + p + ((state.?customer_name.orValue("") != "") ? ("?" + {"customerName": [state.customer_name]}.format_query()) : "")
+      ).with(
+        {
+          "Header": {
+            "X-COMPANY-API-KEY": [state.api_key],
+            "Accept": ["application/json"],
+            "User-Agent": [state.user_agent],
+          },
+        }
+      ).do_request()
+    ).as(r,
+      [0, 1, 2, 3].filter(i, r[i].StatusCode != 200).as(bad,
+        state.with(
+          {
+            "events": (size(bad) > 0) ?
+              dyn(
+                [
+                  {
+                    "error": {
+                      "code": string(r[bad[0]].StatusCode),
+                      "id": string(r[bad[0]].Status),
+                      "message": "GET " + paths[bad[0]] + ": " + (
+                        (r[bad[0]].StatusCode == 401) ?
+                          "unknown path or missing key: the External API URL must not end with /v1. "
+                        : (r[bad[0]].StatusCode == 403) ?
+                          (string(r[bad[0]].Body).contains("<title>403 Forbidden</title>") ? "the public IP address of this agent is not allowlisted for the ThreatMon External API: send it to support@threatmonit.io. " : (string(r[bad[0]].Body).contains("1010") ? "the request was blocked by Cloudflare (error 1010). If a proxy rewrites requests, let it pass them unchanged, otherwise contact support@threatmonit.io. " : (((state.?customer_name.orValue("") != "") ? "the External API Key was rejected, or the Customer Name is not a customer of this account (it is case-sensitive). " : "the External API Key was rejected. ") + "Check the key in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the IOC/Feed API Key). ")))
+                        :
+                          ""
+                      ) + ((size(r[bad[0]].Body) != 0 && !string(r[bad[0]].Body).contains("<html")) ? string(r[bad[0]].Body) : string(r[bad[0]].Status)),
+                    },
+                  },
+                ]
+              )
+            :
+              dyn(
+                [
+                  {
+                    "message": {
+                      "ciso": r[0].Body.decode_json(),
+                      "alarm_status": r[1].Body.decode_json(),
+                      "alarm_severity": r[2].Body.decode_json(),
+                      "alarm_category": r[3].Body.decode_json(),
+                    }.encode_json(),
+                  },
+                ]
+              ),
+            "want_more": false,
+          }
+        )
+      )
+    )
+  )

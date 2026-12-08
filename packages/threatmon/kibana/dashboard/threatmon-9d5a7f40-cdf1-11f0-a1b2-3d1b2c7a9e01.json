@@ -1,0 +1,2429 @@
+{
+    "attributes": {
+        "description": "ThreatMon Digital Footprint: the current external attack surface inventory (IP addresses, domains, subdomains, websites, certificates, technologies, DNS records and cloud buckets), where it is hosted, and the certificates and domains that expire first.",
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "threatmon.asset"
+                            },
+                            "type": "phrase",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "threatmon.asset"
+                            }
+                        }
+                    }
+                ],
+                "query": {
+                    "language": "kuery",
+                    "query": ""
+                }
+            }
+        },
+        "optionsJSON": {
+            "hidePanelTitles": false,
+            "syncColors": false,
+            "syncCursor": true,
+            "syncTooltips": false,
+            "useMargins": true
+        },
+        "panelsJSON": [
+            {
+                "type": "lens",
+                "title": "Assets",
+                "panelIndex": "all",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "all",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-all",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "all": {
+                                            "columnOrder": [
+                                                "all-m"
+                                            ],
+                                            "columns": {
+                                                "all-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Assets",
+                                                    "operationType": "unique_count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "entity.id"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "all",
+                                "layerType": "data",
+                                "metricAccessor": "all-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "IP addresses",
+                "panelIndex": "ip",
+                "gridData": {
+                    "x": 8,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "ip",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-ip",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "ip": {
+                                            "columnOrder": [
+                                                "ip-m"
+                                            ],
+                                            "columns": {
+                                                "ip-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "IP addresses",
+                                                    "operationType": "unique_count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "entity.id"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : (\"ip\" or \"cloud_ip\")"
+                            },
+                            "visualization": {
+                                "layerId": "ip",
+                                "layerType": "data",
+                                "metricAccessor": "ip-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Domains and subdomains",
+                "panelIndex": "dom",
+                "gridData": {
+                    "x": 16,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "dom",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-dom",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "dom": {
+                                            "columnOrder": [
+                                                "dom-m"
+                                            ],
+                                            "columns": {
+                                                "dom-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Domains and subdomains",
+                                                    "operationType": "unique_count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "entity.id"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : (\"domain\" or \"subdomain\" or \"cloud_subdomain\")"
+                            },
+                            "visualization": {
+                                "layerId": "dom",
+                                "layerType": "data",
+                                "metricAccessor": "dom-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Websites",
+                "panelIndex": "web",
+                "gridData": {
+                    "x": 24,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "web",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-web",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "web": {
+                                            "columnOrder": [
+                                                "web-m"
+                                            ],
+                                            "columns": {
+                                                "web-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Websites",
+                                                    "operationType": "unique_count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "entity.id"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"website\""
+                            },
+                            "visualization": {
+                                "layerId": "web",
+                                "layerType": "data",
+                                "metricAccessor": "web-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Certificates",
+                "panelIndex": "ssl",
+                "gridData": {
+                    "x": 32,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "ssl",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-ssl",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "ssl": {
+                                            "columnOrder": [
+                                                "ssl-m"
+                                            ],
+                                            "columns": {
+                                                "ssl-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Certificates",
+                                                    "operationType": "unique_count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "entity.id"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"ssl\""
+                            },
+                            "visualization": {
+                                "layerId": "ssl",
+                                "layerType": "data",
+                                "metricAccessor": "ssl-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Cloud buckets and files",
+                "panelIndex": "bucket",
+                "gridData": {
+                    "x": 40,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "bucket",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-bucket",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "bucket": {
+                                            "columnOrder": [
+                                                "bucket-m"
+                                            ],
+                                            "columns": {
+                                                "bucket-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Cloud buckets and files",
+                                                    "operationType": "unique_count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "entity.id"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : (\"bucket\" or \"bucket_file\")"
+                            },
+                            "visualization": {
+                                "layerId": "bucket",
+                                "layerType": "data",
+                                "metricAccessor": "bucket-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Asset kind",
+                "panelIndex": "kind",
+                "gridData": {
+                    "x": 0,
+                    "y": 6,
+                    "w": 16,
+                    "h": 12,
+                    "i": "kind",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-kind",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "kind": {
+                                            "columnOrder": [
+                                                "kind-b",
+                                                "kind-m"
+                                            ],
+                                            "columns": {
+                                                "kind-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Asset kind",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "kind-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": true,
+                                                        "size": 12
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.kind"
+                                                },
+                                                "kind-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "shape": "donut",
+                                "layers": [
+                                    {
+                                        "layerId": "kind",
+                                        "layerType": "data",
+                                        "categoryDisplay": "default",
+                                        "legendDisplay": "show",
+                                        "numberDisplay": "value",
+                                        "metrics": [
+                                            "kind-m"
+                                        ],
+                                        "primaryGroups": [
+                                            "kind-b"
+                                        ],
+                                        "nestedLegend": false
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsPie"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Top technologies",
+                "panelIndex": "tech",
+                "gridData": {
+                    "x": 16,
+                    "y": 6,
+                    "w": 16,
+                    "h": 12,
+                    "i": "tech",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-tech",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "tech": {
+                                            "columnOrder": [
+                                                "tech-b",
+                                                "tech-m"
+                                            ],
+                                            "columns": {
+                                                "tech-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Top technologies",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "tech-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.product"
+                                                },
+                                                "tech-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"technology\""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "tech",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "tech-b",
+                                        "accessors": [
+                                            "tech-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Top hosting countries",
+                "panelIndex": "country",
+                "gridData": {
+                    "x": 32,
+                    "y": 6,
+                    "w": 16,
+                    "h": 12,
+                    "i": "country",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-country",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "country": {
+                                            "columnOrder": [
+                                                "country-b",
+                                                "country-m"
+                                            ],
+                                            "columns": {
+                                                "country-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Top hosting countries",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "country-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.country"
+                                                },
+                                                "country-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "country",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "country-b",
+                                        "accessors": [
+                                            "country-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Top hosting organizations",
+                "panelIndex": "org",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 16,
+                    "h": 12,
+                    "i": "org",
+                    "sectionId": "s-host"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-org",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "org": {
+                                            "columnOrder": [
+                                                "org-b",
+                                                "org-m"
+                                            ],
+                                            "columns": {
+                                                "org-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Top hosting organizations",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "org-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.organization"
+                                                },
+                                                "org-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "org",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "org-b",
+                                        "accessors": [
+                                            "org-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Cloud providers",
+                "panelIndex": "cloud",
+                "gridData": {
+                    "x": 16,
+                    "y": 0,
+                    "w": 16,
+                    "h": 12,
+                    "i": "cloud",
+                    "sectionId": "s-host"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-cloud",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "cloud": {
+                                            "columnOrder": [
+                                                "cloud-b",
+                                                "cloud-m"
+                                            ],
+                                            "columns": {
+                                                "cloud-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Cloud providers",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "cloud-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.cloud_name"
+                                                },
+                                                "cloud-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "cloud",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "cloud-b",
+                                        "accessors": [
+                                            "cloud-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Certificate grade",
+                "panelIndex": "grade",
+                "gridData": {
+                    "x": 32,
+                    "y": 0,
+                    "w": 16,
+                    "h": 12,
+                    "i": "grade",
+                    "sectionId": "s-host"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-grade",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "grade": {
+                                            "columnOrder": [
+                                                "grade-b",
+                                                "grade-m"
+                                            ],
+                                            "columns": {
+                                                "grade-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Certificate grade",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "grade-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": true,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.grade"
+                                                },
+                                                "grade-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"ssl\""
+                            },
+                            "visualization": {
+                                "shape": "donut",
+                                "layers": [
+                                    {
+                                        "layerId": "grade",
+                                        "layerType": "data",
+                                        "categoryDisplay": "default",
+                                        "legendDisplay": "show",
+                                        "numberDisplay": "value",
+                                        "metrics": [
+                                            "grade-m"
+                                        ],
+                                        "primaryGroups": [
+                                            "grade-b"
+                                        ],
+                                        "nestedLegend": false,
+                                        "colorMapping": {
+                                            "assignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "A"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#54B399"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "B"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#9DC275"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "C"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#D6BF57"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "D"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#F5A700"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "E"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#E7664C"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "F"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#BD271E"
+                                                    },
+                                                    "touched": true
+                                                }
+                                            ],
+                                            "specialAssignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "other"
+                                                    },
+                                                    "color": {
+                                                        "type": "loop"
+                                                    },
+                                                    "touched": false
+                                                }
+                                            ],
+                                            "paletteId": "eui_amsterdam_color_blind",
+                                            "colorMode": {
+                                                "type": "categorical"
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsPie"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Website status codes",
+                "panelIndex": "status",
+                "gridData": {
+                    "x": 0,
+                    "y": 12,
+                    "w": 16,
+                    "h": 12,
+                    "i": "status",
+                    "sectionId": "s-host"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-status",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "status": {
+                                            "columnOrder": [
+                                                "status-b",
+                                                "status-m"
+                                            ],
+                                            "columns": {
+                                                "status-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Website status codes",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "status-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.status_code"
+                                                },
+                                                "status-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"website\""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "status",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "status-b",
+                                        "accessors": [
+                                            "status-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "DNS record types",
+                "panelIndex": "rec",
+                "gridData": {
+                    "x": 16,
+                    "y": 12,
+                    "w": 16,
+                    "h": 12,
+                    "i": "rec",
+                    "sectionId": "s-host"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-rec",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "rec": {
+                                            "columnOrder": [
+                                                "rec-b",
+                                                "rec-m"
+                                            ],
+                                            "columns": {
+                                                "rec-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "DNS record types",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "rec-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.record_type"
+                                                },
+                                                "rec-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"dns_record\""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "rec",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "rec-b",
+                                        "accessors": [
+                                            "rec-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Bucket types",
+                "panelIndex": "btype",
+                "gridData": {
+                    "x": 32,
+                    "y": 12,
+                    "w": 16,
+                    "h": 12,
+                    "i": "btype",
+                    "sectionId": "s-host"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-btype",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "btype": {
+                                            "columnOrder": [
+                                                "btype-b",
+                                                "btype-m"
+                                            ],
+                                            "columns": {
+                                                "btype-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Bucket types",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "btype-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.bucket_type"
+                                                },
+                                                "btype-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : (\"bucket\" or \"bucket_file\")"
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "btype",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "btype-b",
+                                        "accessors": [
+                                            "btype-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Certificates by expiry date",
+                "panelIndex": "cert",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 24,
+                    "h": 14,
+                    "i": "cert",
+                    "sectionId": "s-exp"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-cert",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "cert": {
+                                            "columnOrder": [
+                                                "cert-r",
+                                                "cert-v0",
+                                                "cert-v1",
+                                                "cert-v2",
+                                                "cert-v3",
+                                                "cert-v4"
+                                            ],
+                                            "columns": {
+                                                "cert-r": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Certificate",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "cert-v0",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "asc",
+                                                        "otherBucket": false,
+                                                        "size": 50
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "entity.name"
+                                                },
+                                                "cert-v0": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": false,
+                                                    "label": "Expires",
+                                                    "operationType": "min",
+                                                    "scale": "ratio",
+                                                    "sourceField": "tls.server.x509.not_after"
+                                                },
+                                                "cert-v1": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Issuer",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"tls.server.x509.issuer.common_name\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "tls.server.x509.issuer.common_name"
+                                                },
+                                                "cert-v2": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Grade",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.asset.grade\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.grade"
+                                                },
+                                                "cert-v3": {
+                                                    "customLabel": true,
+                                                    "dataType": "boolean",
+                                                    "isBucketed": false,
+                                                    "label": "Vulnerable",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.asset.vulnerable\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.asset.vulnerable"
+                                                },
+                                                "cert-v4": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Protocols",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.asset.protocols\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.protocols"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"ssl\""
+                            },
+                            "visualization": {
+                                "layerId": "cert",
+                                "layerType": "data",
+                                "columns": [
+                                    {
+                                        "columnId": "cert-r",
+                                        "width": 230
+                                    },
+                                    {
+                                        "columnId": "cert-v0",
+                                        "width": 215
+                                    },
+                                    {
+                                        "columnId": "cert-v1"
+                                    },
+                                    {
+                                        "columnId": "cert-v2",
+                                        "width": 60
+                                    },
+                                    {
+                                        "columnId": "cert-v3",
+                                        "width": 90
+                                    },
+                                    {
+                                        "columnId": "cert-v4"
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsDatatable"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Domains by expiry date",
+                "panelIndex": "whois",
+                "gridData": {
+                    "x": 24,
+                    "y": 0,
+                    "w": 24,
+                    "h": 14,
+                    "i": "whois",
+                    "sectionId": "s-exp"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-whois",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "whois": {
+                                            "columnOrder": [
+                                                "whois-r",
+                                                "whois-v0",
+                                                "whois-v1"
+                                            ],
+                                            "columns": {
+                                                "whois-r": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Domain",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "whois-v0",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "asc",
+                                                        "otherBucket": false,
+                                                        "size": 50
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "entity.name"
+                                                },
+                                                "whois-v0": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": false,
+                                                    "label": "Expires",
+                                                    "operationType": "min",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.asset.expiration_date"
+                                                },
+                                                "whois-v1": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Registrant",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.asset.registrant_name\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.asset.registrant_name"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.asset.kind : \"whois\""
+                            },
+                            "visualization": {
+                                "layerId": "whois",
+                                "layerType": "data",
+                                "columns": [
+                                    {
+                                        "columnId": "whois-r"
+                                    },
+                                    {
+                                        "columnId": "whois-v0",
+                                        "width": 215
+                                    },
+                                    {
+                                        "columnId": "whois-v1"
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsDatatable"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "search",
+                "title": "All assets: select a row to see the whole asset",
+                "panelIndex": "list",
+                "panelRefName": "panel_list",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 22,
+                    "i": "list",
+                    "sectionId": "s-all"
+                },
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    }
+                }
+            },
+            {
+                "type": "search",
+                "title": "Requests to ThreatMon that failed (empty while the integration works)",
+                "panelIndex": "errors",
+                "panelRefName": "panel_errors",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 10,
+                    "i": "errors",
+                    "sectionId": "s-errors"
+                },
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    }
+                }
+            }
+        ],
+        "sections": [
+            {
+                "title": "Inventory",
+                "collapsed": false,
+                "gridData": {
+                    "y": 0,
+                    "i": "s-now"
+                }
+            },
+            {
+                "title": "Hosting and exposure",
+                "collapsed": false,
+                "gridData": {
+                    "y": 1,
+                    "i": "s-host"
+                }
+            },
+            {
+                "title": "Expiring first",
+                "collapsed": false,
+                "gridData": {
+                    "y": 2,
+                    "i": "s-exp"
+                }
+            },
+            {
+                "title": "All assets",
+                "collapsed": false,
+                "gridData": {
+                    "y": 3,
+                    "i": "s-all"
+                }
+            },
+            {
+                "title": "Collection errors",
+                "collapsed": false,
+                "gridData": {
+                    "y": 4,
+                    "i": "s-errors"
+                }
+            }
+        ],
+        "controlGroupInput": {
+            "chainingSystem": "HIERARCHICAL",
+            "controlStyle": "oneLine",
+            "ignoreParentSettingsJSON": "{\"ignoreFilters\": false, \"ignoreQuery\": false, \"ignoreTimerange\": false, \"ignoreValidations\": false}",
+            "panelsJSON": "{\"c-kind\": {\"order\": 0, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-kind\", \"fieldName\": \"threatmon.asset.kind\", \"title\": \"Asset kind\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-country\": {\"order\": 1, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-country\", \"fieldName\": \"threatmon.asset.country\", \"title\": \"Country\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-cust\": {\"order\": 2, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-cust\", \"fieldName\": \"threatmon.asset.customer_name\", \"title\": \"Customer\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}}",
+            "showApplySelections": false
+        },
+        "timeRestore": true,
+        "timeFrom": "now-30d",
+        "timeTo": "now",
+        "title": "[Logs ThreatMon] Digital Footprint",
+        "version": 3
+    },
+    "coreMigrationVersion": "8.8.0",
+    "id": "threatmon-9d5a7f40-cdf1-11f0-a1b2-3d1b2c7a9e01",
+    "references": [
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "all:indexpattern-datasource-layer-all",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "ip:indexpattern-datasource-layer-ip",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "dom:indexpattern-datasource-layer-dom",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "web:indexpattern-datasource-layer-web",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "ssl:indexpattern-datasource-layer-ssl",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "bucket:indexpattern-datasource-layer-bucket",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "kind:indexpattern-datasource-layer-kind",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "tech:indexpattern-datasource-layer-tech",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "country:indexpattern-datasource-layer-country",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "org:indexpattern-datasource-layer-org",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "cloud:indexpattern-datasource-layer-cloud",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "grade:indexpattern-datasource-layer-grade",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "status:indexpattern-datasource-layer-status",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "rec:indexpattern-datasource-layer-rec",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "btype:indexpattern-datasource-layer-btype",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "cert:indexpattern-datasource-layer-cert",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "whois:indexpattern-datasource-layer-whois",
+            "type": "index-pattern"
+        },
+        {
+            "id": "threatmon-906c2e80-d4f1-11f0-b3c4-3d1b2c7a9e01",
+            "name": "list:panel_list",
+            "type": "search"
+        },
+        {
+            "id": "threatmon-e5b172d0-d5a1-11f0-b3c4-3d1b2c7a9e01",
+            "name": "errors:panel_errors",
+            "type": "search"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-kind:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-country:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-cust:optionsListDataView",
+            "type": "index-pattern"
+        }
+    ],
+    "type": "dashboard",
+    "typeMigrationVersion": "10.2.0"
+}

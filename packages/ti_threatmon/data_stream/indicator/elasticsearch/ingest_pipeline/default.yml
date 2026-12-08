@@ -1,0 +1,628 @@
+---
+description: Pipeline for ThreatMon STIX 2.1 indicators read from the ThreatMon TAXII 2.1 server.
+processors:
+  # CEL error events carry error.message and no indicator.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: Error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.3.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: json
+  - fail:
+      tag: fail_not_an_indicator
+      if: ctx.json?.type != 'indicator'
+      message: "The STIX object is not an indicator: {{{json.type}}}."
+
+  # One document per indicator version. The same indicator read again (lookback,
+  # or from another collection) gets the same _id, so it is not stored twice.
+  - fingerprint:
+      tag: fingerprint_indicator
+      fields:
+        - json.id
+        - json.modified
+        - json.valid_until
+        - json.x_threatmon_last_seen
+        - json.x_threatmon_status
+        - json.x_threatmon_score
+        - json.x_threatmon_severity
+      target_field: _id
+      ignore_missing: true
+
+  #################
+  # Event fields  #
+  #################
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: enrichment
+  - append:
+      tag: set_event_category
+      field: event.category
+      value: [threat]
+      allow_duplicates: false
+  - append:
+      tag: set_event_type
+      field: event.type
+      value: [indicator]
+      allow_duplicates: false
+  - set:
+      tag: set_threat_feed_name
+      field: threat.feed.name
+      value: ThreatMon
+  - set:
+      tag: set_threat_feed_description
+      field: threat.feed.description
+      value: ThreatMon threat intelligence indicators, read from the ThreatMon TAXII 2.1 server.
+  - set:
+      tag: set_threat_feed_reference
+      field: threat.feed.reference
+      value: https://threatmonit.io/
+  - set:
+      tag: set_threat_feed_dashboard_id
+      field: threat.feed.dashboard_id
+      value: ti_threatmon-0b6c1f30-cc4f-11f0-9f5e-3d1b2c7a9e01
+
+  ############################
+  # ThreatMon STIX properties #
+  ############################
+  - rename:
+      tag: rename_id
+      field: json.id
+      target_field: threatmon.indicator.id
+  - set:
+      tag: set_event_id
+      field: event.id
+      copy_from: threatmon.indicator.id
+  - rename:
+      tag: rename_name_to_threat_indicator_name
+      field: json.name
+      target_field: threat.indicator.name
+      ignore_missing: true
+  - rename:
+      tag: rename_pattern
+      field: json.pattern
+      target_field: threatmon.indicator.pattern
+      ignore_missing: true
+  - rename:
+      tag: rename_pattern_type
+      field: json.pattern_type
+      target_field: threatmon.indicator.pattern_type
+      ignore_missing: true
+  - rename:
+      tag: rename_pattern_version
+      field: json.pattern_version
+      target_field: threatmon.indicator.pattern_version
+      ignore_missing: true
+  - rename:
+      tag: rename_spec_version
+      field: json.spec_version
+      target_field: threatmon.indicator.spec_version
+      ignore_missing: true
+  - rename:
+      tag: rename_indicator_types
+      field: json.indicator_types
+      target_field: threatmon.indicator.indicator_types
+      ignore_missing: true
+  - rename:
+      tag: rename_labels
+      field: json.labels
+      target_field: threatmon.indicator.labels
+      ignore_missing: true
+  - foreach:
+      tag: foreach_labels_to_tags
+      field: threatmon.indicator.labels
+      if: ctx.threatmon?.indicator?.labels instanceof List
+      processor:
+        append:
+          tag: append_label_to_tags
+          field: tags
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - convert:
+      tag: convert_x_threatmon_score_to_event_risk_score
+      field: json.x_threatmon_score
+      target_field: event.risk_score
+      type: float
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_invalid_x_threatmon_score
+            field: json.x_threatmon_score
+  - rename:
+      tag: rename_x_threatmon_severity
+      field: json.x_threatmon_severity
+      target_field: threatmon.indicator.severity
+      ignore_missing: true
+  - lowercase:
+      tag: lowercase_severity
+      field: threatmon.indicator.severity
+      ignore_missing: true
+  - script:
+      tag: script_event_severity
+      lang: painless
+      if: ctx.threatmon?.indicator?.severity != null
+      description: Elastic Security severity scale.
+      params:
+        low: 21
+        medium: 47
+        high: 73
+        critical: 99
+      source: |
+        def s = params.get(ctx.threatmon.indicator.severity);
+        if (s != null) {
+          if (ctx.event == null) { ctx.event = new HashMap(); }
+          ctx.event.severity = s;
+        }
+  - rename:
+      tag: rename_x_threatmon_confidence_level
+      field: json.x_threatmon_confidence_level
+      target_field: threatmon.indicator.confidence_level
+      ignore_missing: true
+  - rename:
+      tag: rename_confidence
+      field: json.confidence
+      target_field: threatmon.indicator.confidence
+      ignore_missing: true
+  - script:
+      tag: script_threat_indicator_confidence
+      lang: painless
+      description: STIX 2.1 confidence scale (None/Low/Medium/High).
+      source: |
+        if (ctx.threat?.indicator == null) {
+          if (ctx.threat == null) { ctx.threat = new HashMap(); }
+          ctx.threat.indicator = new HashMap();
+        }
+        def c = ctx.threatmon?.indicator?.confidence;
+        if (!(c instanceof Number)) {
+          ctx.threat.indicator.confidence = 'Not Specified';
+        } else if (c == 0) {
+          ctx.threat.indicator.confidence = 'None';
+        } else if (c < 30) {
+          ctx.threat.indicator.confidence = 'Low';
+        } else if (c < 70) {
+          ctx.threat.indicator.confidence = 'Medium';
+        } else if (c <= 100) {
+          ctx.threat.indicator.confidence = 'High';
+        } else {
+          ctx.threat.indicator.confidence = 'Not Specified';
+        }
+  - rename:
+      tag: rename_x_threatmon_status
+      field: json.x_threatmon_status
+      target_field: threatmon.indicator.status
+      ignore_missing: true
+  - lowercase:
+      tag: lowercase_status
+      field: threatmon.indicator.status
+      ignore_missing: true
+  - rename:
+      tag: rename_x_threatmon_source_to_threat_indicator_provider
+      field: json.x_threatmon_source
+      target_field: threat.indicator.provider
+      ignore_missing: true
+  - rename:
+      tag: rename_x_threatmon_categories
+      field: json.x_threatmon_categories
+      target_field: threatmon.indicator.categories
+      ignore_missing: true
+  - rename:
+      tag: rename_x_threatmon_isp_to_threat_indicator_as_organization_name
+      field: json.x_threatmon_isp
+      target_field: threat.indicator.as.organization.name
+      ignore_missing: true
+  - rename:
+      tag: rename_x_threatmon_geo_location_to_threat_indicator_geo_country_iso_code
+      field: json.x_threatmon_geo_location
+      target_field: threat.indicator.geo.country_iso_code
+      ignore_missing: true
+  - rename:
+      tag: rename_x_threatmon_resolved_ips
+      field: json.x_threatmon_resolved_ips
+      target_field: threatmon.indicator.resolved_ips
+      ignore_missing: true
+  - rename:
+      tag: rename_x_threatmon_port
+      field: json.x_threatmon_port
+      target_field: threatmon.indicator.port
+      ignore_missing: true
+  - convert:
+      tag: convert_port_to_long
+      field: threatmon.indicator.port
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_invalid_port
+            field: threatmon.indicator.port
+  - rename:
+      tag: rename_threatmon_collection_id
+      field: threatmon.collection.id
+      target_field: threatmon.indicator.collection.id
+      ignore_missing: true
+  - remove:
+      tag: remove_threatmon_collection
+      field: threatmon.collection
+      ignore_missing: true
+  - script:
+      tag: script_collection_name
+      lang: painless
+      description: Sets the title of the TAXII collection the indicator was read from.
+      if: ctx.threatmon?.indicator?.collection?.id != null
+      params:
+        91a7b528-80eb-42ed-a74d-c6fbd5a26116: All Threat Indicators
+        f438912e-d4a2-46cd-9c95-a36d62a07ef9: IP Address Indicators
+        f438912e-d367-43cd-1295-l98d62a07ef9: IP Address Indicators with Ports
+        e8832f1d-938e-4033-bafa-90ed74ec305d: URL Indicators
+        2d9083b6-7662-467a-852f-df25f739227f: Domain Name Indicators
+        c51fc32b-7eee-4ac4-9a61-feb151a1c99e: File Hash Indicators
+        3f6872bf-f561-4b6a-9eb3-d6fe71d109a1: C2 Server Indicators
+      source: |
+        def name = params.get(ctx.threatmon.indicator.collection.id);
+        if (name != null) {
+          ctx.threatmon.indicator.collection.name = name;
+        }
+
+  #########
+  # Dates #
+  #########
+  - date:
+      tag: date_created_to_threat_indicator_first_seen
+      field: json.created
+      target_field: threat.indicator.first_seen
+      formats: [ISO8601]
+      if: ctx.json?.created != null && ctx.json.created != ''
+  - date:
+      tag: date_modified
+      field: json.modified
+      target_field: threat.indicator.modified_at
+      formats: [ISO8601]
+      if: ctx.json?.modified != null && ctx.json.modified != ''
+  - date:
+      tag: date_valid_from
+      field: json.valid_from
+      target_field: threatmon.indicator.valid_from
+      formats: [ISO8601]
+      if: ctx.json?.valid_from != null && ctx.json.valid_from != ''
+  - date:
+      tag: date_valid_until
+      field: json.valid_until
+      target_field: threatmon.indicator.valid_until
+      formats: [ISO8601]
+      if: ctx.json?.valid_until != null && ctx.json.valid_until != ''
+  - date:
+      tag: date_last_seen
+      field: json.x_threatmon_last_seen
+      target_field: threat.indicator.last_seen
+      formats: [ISO8601]
+      if: ctx.json?.x_threatmon_last_seen != null && ctx.json.x_threatmon_last_seen != ''
+  - set:
+      tag: set_timestamp_from_last_seen
+      field: '@timestamp'
+      copy_from: threat.indicator.last_seen
+      if: ctx.threat?.indicator?.last_seen != null
+  - set:
+      tag: set_timestamp_from_modified
+      field: '@timestamp'
+      copy_from: threat.indicator.modified_at
+      if: ctx.threat?.indicator?.last_seen == null && ctx.threat?.indicator?.modified_at != null
+
+  #################################
+  # Traffic Light Protocol (TLP)  #
+  #################################
+  - rename:
+      tag: rename_object_marking_refs
+      field: json.object_marking_refs
+      target_field: threatmon.indicator.object_marking_refs
+      ignore_missing: true
+  - script:
+      tag: script_tlp
+      lang: painless
+      if: ctx.threatmon?.indicator?.object_marking_refs instanceof List
+      description: Standard STIX 2.1 TLP marking definitions (TLP 1.0 and TLP 2.0).
+      params:
+        marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9: [WHITE, '1.0']
+        marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da: [GREEN, '1.0']
+        marking-definition--f88d31f6-486f-44da-b317-01333bde0b82: [AMBER, '1.0']
+        marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed: [RED, '1.0']
+        marking-definition--94868c89-83c2-464b-929b-a1a8aa3c8487: [CLEAR, '2.0']
+        marking-definition--bab4a63c-aed9-4cf5-a766-dfca5abac2bb: [GREEN, '2.0']
+        marking-definition--55d920b0-5e8b-4f79-9ee9-91f868d9b421: [AMBER, '2.0']
+        marking-definition--939a9414-2ddd-4d32-a0cd-375ea402b003: [AMBER+STRICT, '2.0']
+        marking-definition--e828b379-4e03-4974-9ac4-e53a884c97c1: [RED, '2.0']
+      source: |
+        for (def ref : ctx.threatmon.indicator.object_marking_refs) {
+          def m = params.get(ref);
+          if (m != null) {
+            if (ctx.threat.indicator.marking == null) { ctx.threat.indicator.marking = new HashMap(); }
+            ctx.threat.indicator.marking.tlp = m[0];
+            ctx.threat.indicator.marking.tlp_version = m[1];
+            break;
+          }
+        }
+
+  ######################################
+  # Indicator value from the pattern  #
+  ######################################
+  - grok:
+      tag: grok_pattern
+      field: threatmon.indicator.pattern
+      patterns:
+        - "^\\[%{DATA:_tmp.object}:%{DATA:_tmp.property} = '%{GREEDYDATA:_tmp.value}'\\]$"
+      ignore_missing: true
+      on_failure:
+        - append:
+            tag: append_unparsed_pattern_error
+            field: error.message
+            value: 'Unsupported STIX pattern: {{{threatmon.indicator.pattern}}}'
+  - script:
+      tag: script_indicator_value
+      lang: painless
+      if: ctx._tmp?.value != null
+      description: >-
+        Sets the ECS indicator fields from the pattern. ThreatMon sends some IP addresses, IP:port pairs, URLs and
+        cryptocurrency wallets as domain-name objects; they are classified by their value.
+      source: |
+        String obj = ctx._tmp.object;
+        String prop = ctx._tmp.property;
+        String v = ctx._tmp.value.trim().replace('[.]', '.');
+        ctx.threatmon.indicator.value = v;
+        def ti = ctx.threat.indicator;
+        boolean isIpv4 = v ==~ /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$/;
+        def ipPort = /^((?:[0-9]{1,3}\.){3}[0-9]{1,3}):([0-9]{1,5})$/.matcher(v);
+        if (obj == 'ipv4-addr' || obj == 'ipv6-addr') {
+          ti.type = obj;
+          ti.ip = v;
+        } else if (obj == 'domain-name') {
+          if (isIpv4) {
+            ti.type = 'ipv4-addr';
+            ti.ip = v;
+          } else if (ipPort.matches()) {
+            ti.type = 'ipv4-addr';
+            ti.ip = ipPort.group(1);
+            ti.port = Long.parseLong(ipPort.group(2));
+          } else if (v.contains('://')) {
+            ti.type = 'url';
+            ti.url = ['original': v, 'full': v];
+          } else if (v ==~ /^0x[0-9a-fA-F]{40}$/) {
+            // No ECS indicator type for wallets: the value stays in threatmon.indicator.value.
+            ctx.threatmon.indicator.value_type = 'cryptocurrency-wallet';
+          } else {
+            ti.type = 'domain-name';
+            ti.url = ['domain': v.toLowerCase()];
+          }
+        } else if (obj == 'url') {
+          ti.type = 'url';
+          ti.url = ['original': v, 'full': v];
+        } else if (obj == 'file') {
+          ti.type = 'file';
+          String algo = prop.replace('hashes.', '').replace("'", '').replace('-', '').toLowerCase();
+          if (algo == 'md5' || algo == 'sha1' || algo == 'sha256' || algo == 'sha512' || algo == 'sha384') {
+            ti.file = ['hash': [algo: v.toLowerCase()]];
+          }
+        } else if (obj == 'email-addr') {
+          ti.type = 'email-addr';
+          ti.email = ['address': v];
+        } else {
+          ctx.threatmon.indicator.value_type = obj;
+        }
+        if (ti.port == null && ctx.threatmon.indicator.port != null) {
+          ti.port = ctx.threatmon.indicator.port;
+        }
+  - convert:
+      tag: convert_threat_indicator_ip
+      field: threat.indicator.ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_invalid_threat_indicator_ip
+            field: threat.indicator.ip
+        - append:
+            tag: append_invalid_ip_error
+            field: error.message
+            value: 'Invalid IP address in indicator: {{{threatmon.indicator.value}}}'
+  - uri_parts:
+      tag: uri_parts_threat_indicator_url
+      field: threat.indicator.url.original
+      target_field: threat.indicator.url
+      keep_original: true
+      if: ctx.threat?.indicator?.type == 'url'
+      ignore_failure: true
+  - set:
+      tag: set_threat_indicator_url_full
+      field: threat.indicator.url.full
+      copy_from: threat.indicator.url.original
+      if: ctx.threat?.indicator?.type == 'url'
+      ignore_empty_value: true
+  - foreach:
+      tag: foreach_resolved_ips_convert
+      field: threatmon.indicator.resolved_ips
+      if: ctx.threatmon?.indicator?.resolved_ips instanceof List
+      ignore_failure: true
+      processor:
+        convert:
+          tag: convert_resolved_ip
+          field: _ingest._value
+          type: ip
+          ignore_failure: true
+
+  ###########
+  # related #
+  ###########
+  - append:
+      tag: append_related_ip
+      field: related.ip
+      value: '{{{threat.indicator.ip}}}'
+      allow_duplicates: false
+      if: ctx.threat?.indicator?.ip != null
+  - foreach:
+      tag: foreach_related_resolved_ips
+      field: threatmon.indicator.resolved_ips
+      if: ctx.threatmon?.indicator?.resolved_ips instanceof List
+      processor:
+        append:
+          tag: append_related_resolved_ip
+          field: related.ip
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      tag: append_related_hosts
+      field: related.hosts
+      value: '{{{threat.indicator.url.domain}}}'
+      allow_duplicates: false
+      if: ctx.threat?.indicator?.url?.domain != null
+  - script:
+      tag: script_related_hash
+      lang: painless
+      description: Adds the file hashes of the indicator to related.hash.
+      if: ctx.threat?.indicator?.file?.hash instanceof Map
+      source: |
+        if (ctx.related == null) { ctx.related = new HashMap(); }
+        if (ctx.related.hash == null) { ctx.related.hash = new ArrayList(); }
+        for (def h : ctx.threat.indicator.file.hash.values()) {
+          if (!ctx.related.hash.contains(h)) { ctx.related.hash.add(h); }
+        }
+
+  ##############
+  # Expiration #
+  ##############
+  - set:
+      tag: set_tmp_now
+      field: _tmp.now
+      value: '{{{_ingest.timestamp}}}'
+  - script:
+      tag: script_expiration_date
+      lang: painless
+      description: >-
+        Inactive indicators expire now. Otherwise the STIX valid_until is used, or the last seen time (else the
+        modified time) plus the configured IOC expiration duration.
+      source: |
+        ZonedDateTime exp = null;
+        String status = ctx.threatmon?.indicator?.status;
+        if (status == 'inactive') {
+          exp = ZonedDateTime.parse(ctx._tmp.now);
+        } else if (ctx.threatmon?.indicator?.valid_until != null) {
+          exp = ZonedDateTime.parse(ctx.threatmon.indicator.valid_until);
+        } else {
+          def base = ctx.threat?.indicator?.last_seen;
+          if (base == null) { base = ctx.threat?.indicator?.modified_at; }
+          if (base == null) { base = ctx.threat?.indicator?.first_seen; }
+          // The configured duration, e.g. 90d, 12h, 30m, 2w; anything unparsable means 90d.
+          long minutes = 90L * 24 * 60;
+          String d = ctx._conf?.ioc_expiration_duration;
+          if (d != null) {
+            String v = d.trim().toLowerCase().replace(' ', '');
+            if (v.length() > 1) {
+              char unit = v.charAt(v.length() - 1);
+              String num = v.substring(0, v.length() - 1);
+              boolean digits = num.length() > 0 && num.length() < 10;
+              for (int k = 0; k < num.length(); k++) {
+                if (!Character.isDigit(num.charAt(k))) { digits = false; }
+              }
+              if (digits) {
+                long amount = Long.parseLong(num);
+                if (unit == (char)'w') { minutes = amount * 7 * 24 * 60; }
+                else if (unit == (char)'d') { minutes = amount * 24 * 60; }
+                else if (unit == (char)'h') { minutes = amount * 60; }
+                else if (unit == (char)'m') { minutes = amount; }
+                else if (unit == (char)'s') { minutes = amount / 60; if (minutes < 1) { minutes = 1; } }
+              }
+            }
+          }
+          if (base != null) {
+            exp = ZonedDateTime.parse(base).plusMinutes(minutes);
+          }
+        }
+        if (exp != null) {
+          ctx.threatmon.indicator.expiration_date = exp.toString();
+        }
+      on_failure:
+        - append:
+            tag: append_expiration_error
+            field: error.message
+            value: 'Cannot compute the expiration date: {{{_ingest.on_failure_message}}}'
+
+  ###########
+  # Cleanup #
+  ###########
+  - remove:
+      tag: remove_tmp_fields
+      field:
+        - json
+        - _tmp
+        - _conf
+      ignore_missing: true
+  - script:
+      tag: script_remove_nulls
+      lang: painless
+      description: Removes null and empty values.
+      source: |
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - set:
+      tag: set_event_kind_pipeline_error_when_error
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_when_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

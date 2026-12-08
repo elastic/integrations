@@ -1,0 +1,271 @@
+---
+description: Pipeline for ThreatMon sandbox analysis results.
+processors:
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: Error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.5.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: json
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: event
+  - append:
+      tag: set_event_category
+      field: event.category
+      value: [malware, file]
+      allow_duplicates: false
+  - append:
+      tag: set_event_type
+      field: event.type
+      value: [info]
+      allow_duplicates: false
+  - set:
+      tag: set_observer_vendor
+      field: observer.vendor
+      value: ThreatMon
+  - set:
+      tag: set_observer_product
+      field: observer.product
+      value: ThreatMon Sandbox
+  - rename:
+      tag: rename_conf_customer_name
+      field: _conf.customer_name
+      target_field: threatmon.sandbox.customer_name
+      ignore_missing: true
+  - fail:
+      tag: fail_missing_submission
+      if: ctx.json?.submission == null
+      message: The sandbox event has no submission.
+  - script:
+      tag: script_sandbox
+      lang: painless
+      description: >-
+        Maps the submission and, when present, the analysed file: file.* and the hashes, the rating, the verdict, the
+        MITRE ATT&CK techniques (threat.technique.*, threat.tactic.name) and the behaviour analysis.
+      params:
+        severity:
+          malicious: 73
+          suspicious: 47
+          clean: 1
+      source: |
+        String str(def v) {
+          if (v == null) { return null; }
+          String s = v.toString().trim();
+          return (s.length() == 0 || s == 'N/A') ? null : s;
+        }
+        def sb = ctx.json.submission;
+        def sub = new HashMap();
+        if (sb.id != null) { sub.id = sb.id.toString(); }
+        if (str(sb.sid) != null) { sub.sid = str(sb.sid); }
+        if (str(sb.originalFileName) != null) { sub.file_name = str(sb.originalFileName); }
+        if (sb.fileSize instanceof Number) { sub.file_size = sb.fileSize; }
+        if (sb.status != null) { sub.status = sb.status.toString(); }
+        if (sb.totalJobs instanceof Number) { sub.total_jobs = sb.totalJobs; }
+        if (str(sb.overallRating) != null) { sub.overall_rating = str(sb.overallRating); }
+        if (str(sb.createdAt) != null) { sub.created_at = str(sb.createdAt); }
+        if (str(sb.updatedAt) != null) { sub.updated_at = str(sb.updatedAt); }
+        def t = ctx.threatmon;
+        if (t == null) { t = new HashMap(); ctx.threatmon = t; }
+        if (t.sandbox == null) { t.sandbox = new HashMap(); }
+        def s = t.sandbox;
+        s.submission = sub;
+        def file = new HashMap();
+        def hash = new HashMap();
+        String rating = sub.overall_rating;
+        def r = ctx.json.result;
+        if (r instanceof Map) {
+          def res = new HashMap();
+          if (r.id != null) { res.id = r.id.toString(); }
+          if (str(r.rating) != null) { res.rating = str(r.rating); rating = res.rating; }
+          if (r.score instanceof Number) { res.score = r.score; }
+          if (str(r.malwareName) != null) { res.malware_name = str(r.malwareName); }
+          if (str(r.ratingSource) != null) { res.rating_source = str(r.ratingSource); }
+          if (str(r.fileType) != null) { res.file_type = str(r.fileType); file.extension = res.file_type.toLowerCase(); }
+          if (str(r.createdAt) != null) { res.created_at = str(r.createdAt); }
+          if (str(r.fileName) != null) { file.name = str(r.fileName); }
+          if (str(r.sha256) != null) { hash.sha256 = str(r.sha256).toLowerCase(); }
+          if (str(r.sha1) != null) { hash.sha1 = str(r.sha1).toLowerCase(); }
+          s.result = res;
+          def b = r.behaviorData;
+          if (b instanceof Map) {
+            if (b.verdict instanceof Map) {
+              def v = new HashMap();
+              for (def k : [['score', 'score'], ['ai_score', 'ai_score'], ['category', 'category'], ['severity', 'severity'],
+                            ['recommended_action', 'recommended_action'], ['is_malicious', 'is_malicious']]) {
+                if (b.verdict.get(k[0]) != null) { v.put(k[1], b.verdict.get(k[0])); }
+              }
+              if (v.size() > 0) { s.verdict = v; }
+            }
+            // The behavior file details describe the same file only when the SHA-256 matches.
+            if (b.file instanceof Map && (str(b.file.sha256) == null || hash.sha256 == null ||
+                str(b.file.sha256).toLowerCase() == hash.sha256)) {
+              if (str(b.file.md5) != null) { hash.md5 = str(b.file.md5).toLowerCase(); }
+              if (b.file.size_bytes instanceof Number) { file.size = b.file.size_bytes; }
+              if (b.file.is_signed instanceof Boolean) { file.code_signature = ['exists': b.file.is_signed]; }
+            }
+            def ids = new ArrayList();
+            def names = new ArrayList();
+            def tactics = new ArrayList();
+            if (b.mitre instanceof Map) {
+              for (def m : b.mitre.values()) {
+                if (!(m instanceof Map)) { continue; }
+                if (str(m.technique_id) != null && !ids.contains(str(m.technique_id))) { ids.add(str(m.technique_id)); }
+                if (str(m.name) != null && !names.contains(str(m.name))) { names.add(str(m.name)); }
+                if (str(m.tactic) != null && !tactics.contains(str(m.tactic))) { tactics.add(str(m.tactic)); }
+              }
+            }
+            if (ids.size() > 0) {
+              ctx.threat = ['technique': ['id': ids, 'name': names]];
+              if (tactics.size() > 0) { ctx.threat.tactic = ['name': tactics]; }
+            }
+            s.behavior = b;
+          }
+        }
+        if (file.size == null && sub.file_size != null && r == null) { file.size = sub.file_size; }
+        if (file.name == null && sub.file_name != null) { file.name = sub.file_name; }
+        if (hash.size() > 0) {
+          file.hash = hash;
+          ctx.related = ['hash': new ArrayList(hash.values())];
+        }
+        if (file.size() > 0) { ctx.file = file; }
+        if (rating != null) {
+          s.rating = rating;
+          def sev = params.severity.get(rating.toLowerCase());
+          if (sev != null) { ctx.event.severity = sev; }
+        }
+  - date:
+      tag: date_result_created_at
+      field: threatmon.sandbox.result.created_at
+      target_field: threatmon.sandbox.result.created_at
+      formats: [ISO8601]
+      timezone: UTC
+      if: ctx.threatmon?.sandbox?.result?.created_at != null
+      on_failure:
+        - remove:
+            tag: remove_unparsable_result_created_at
+            field: threatmon.sandbox.result.created_at
+  - date:
+      tag: date_submission_created_at
+      field: threatmon.sandbox.submission.created_at
+      target_field: threatmon.sandbox.submission.created_at
+      formats: [ISO8601]
+      timezone: UTC
+      if: ctx.threatmon?.sandbox?.submission?.created_at != null
+      on_failure:
+        - remove:
+            tag: remove_unparsable_submission_created_at
+            field: threatmon.sandbox.submission.created_at
+  - date:
+      tag: date_submission_updated_at
+      field: threatmon.sandbox.submission.updated_at
+      target_field: threatmon.sandbox.submission.updated_at
+      formats: [ISO8601]
+      timezone: UTC
+      if: ctx.threatmon?.sandbox?.submission?.updated_at != null
+      on_failure:
+        - remove:
+            tag: remove_unparsable_submission_updated_at
+            field: threatmon.sandbox.submission.updated_at
+  - set:
+      tag: set_timestamp_from_result
+      field: '@timestamp'
+      copy_from: threatmon.sandbox.result.created_at
+      if: ctx.threatmon?.sandbox?.result?.created_at != null
+  - set:
+      tag: set_timestamp_from_submission
+      field: '@timestamp'
+      copy_from: threatmon.sandbox.submission.updated_at
+      if: ctx.threatmon?.sandbox?.result?.created_at == null && ctx.threatmon?.sandbox?.submission?.updated_at != null
+  # One document per analysed file and submission version.
+  - fingerprint:
+      tag: fingerprint_sandbox
+      fields:
+        - threatmon.sandbox.submission.sid
+        - threatmon.sandbox.submission.updated_at
+        - threatmon.sandbox.result.id
+        - threatmon.sandbox.rating
+        - threatmon.sandbox.customer_name
+      target_field: _id
+      ignore_missing: true
+  - remove:
+      tag: remove_tmp_fields
+      field:
+        - json
+        - _conf
+      ignore_missing: true
+  - script:
+      tag: script_remove_nulls
+      lang: painless
+      description: Removes null and empty values.
+      source: |
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - set:
+      tag: set_event_kind_pipeline_error_when_error
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_when_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

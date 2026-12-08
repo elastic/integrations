@@ -1,0 +1,100 @@
+{
+    "attributes": {
+        "columns": [
+            "event.id",
+            "rule.name",
+            "threatmon.alert.severity",
+            "threatmon.alert.status",
+            "rule.ruleset",
+            "rule.category",
+            "related.hosts",
+            "threatmon.alert.last_update_date"
+        ],
+        "description": "",
+        "grid": {},
+        "hideChart": true,
+        "isTextBasedQuery": false,
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "threatmon.alert"
+                            },
+                            "type": "phrase",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "threatmon.alert"
+                            }
+                        }
+                    },
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "labels.is_transform_source",
+                            "negate": false,
+                            "params": {
+                                "query": "false"
+                            },
+                            "type": "phrase",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "labels.is_transform_source": "false"
+                            }
+                        }
+                    }
+                ],
+                "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index",
+                "query": {
+                    "language": "kuery",
+                    "query": ""
+                }
+            }
+        },
+        "sort": [
+            [
+                "threatmon.alert.last_update_date",
+                "desc"
+            ]
+        ],
+        "timeRestore": false,
+        "title": "[Logs ThreatMon] All alarms: select a row to see the whole alarm (findings, mitigation, screenshots)"
+    },
+    "coreMigrationVersion": "8.8.0",
+    "id": "threatmon-6d3f9b50-d4f1-11f0-b3c4-3d1b2c7a9e01",
+    "references": [
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index",
+            "type": "index-pattern"
+        }
+    ],
+    "type": "search",
+    "typeMigrationVersion": "10.5.0"
+}

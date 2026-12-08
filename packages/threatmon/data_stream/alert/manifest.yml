@@ -1,0 +1,132 @@
+title: ThreatMon alarms
+type: logs
+streams:
+  - input: cel
+    title: ThreatMon alarms
+    description: Collect ThreatMon alarms and their changes (status, approval) from the ThreatMon External API.
+    template_path: cel.yml.hbs
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: How often to ask ThreatMon for new and changed alarms. Supported units are h, m and s.
+        multi: false
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: >-
+          On the first run, read the alarms changed in this period. Supported units are h, m and s. The default (8760h) reads the alarms of the last year.
+        multi: false
+        required: true
+        show_user: true
+        default: 8760h
+      - name: lookback
+        type: text
+        title: Lookback
+        description: >-
+          Each run re-reads the alarms changed in this window before the last change it has seen, because ThreatMon publishes changes with a delay of a few minutes. Alarms read again without a change are stored once. Supported units are h, m and s.
+        multi: false
+        required: true
+        show_user: false
+        default: 30m
+      - name: severities
+        type: text
+        title: Severities
+        description: Optional. Collect only alarms of these severities (Critical, High, Medium, Low, Information). Leave empty for all.
+        multi: true
+        required: false
+        show_user: false
+      - name: categories
+        type: text
+        title: Categories
+        description: >-
+          Optional. Collect only alarms of these categories, for example Fraud Intelligence, Dark Web Intelligence, Attack Surface Intelligence, Surface Web Intelligence, Strategic Intelligence or VIP Intelligence. Not case-sensitive. Leave empty for all.
+        multi: true
+        required: false
+        show_user: false
+      - name: exclude_categories
+        type: text
+        title: Excluded Categories
+        description: Optional. Skip the alarms of these categories. Not case-sensitive.
+        multi: true
+        required: false
+        show_user: false
+      - name: subcategories
+        type: text
+        title: Subcategories
+        description: >-
+          Optional. Collect only alarms of these subcategories, for example Botnet Monitoring, Phishing Monitoring or Executive Monitoring. Not case-sensitive. Leave empty for all.
+        multi: true
+        required: false
+        show_user: false
+      - name: statuses
+        type: text
+        title: Statuses
+        description: >-
+          Optional. Collect only alarms with these statuses (Open, In Progress, Resolved, Ignore). Leave empty for all. With a filter, Elastic does not see an alarm that changes to another status, so the workflow "Alarm status to case" cannot close its case.
+        multi: true
+        required: false
+        show_user: false
+      - name: mask_secrets
+        type: bool
+        secret: false
+        title: Mask secrets in findings
+        description: >-
+          Masks passwords, tokens, cookies, API keys, CVV codes and card numbers found in leak and stealer alarms before they leave the agent, also in `event.original`. Turn it off only if you need the full values in Elasticsearch.
+        multi: false
+        required: true
+        show_user: true
+        default: true
+      - name: max_executions
+        type: integer
+        title: Maximum Pages Per Interval
+        description: The maximum number of requests (10 alarms each) in one interval. The rest is read in the next interval.
+        multi: false
+        required: true
+        show_user: false
+        default: 1000
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+        multi: false
+        required: true
+        show_user: false
+        default: 60s
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: >-
+          The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - threatmon-alert
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
