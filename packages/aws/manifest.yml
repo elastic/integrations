@@ -1,7 +1,7 @@
 format_version: 3.6.4
 name: aws
 title: AWS
-version: 8.21.2
+version: 8.22.0
 description: Collect logs and metrics from Amazon Web Services (AWS) with Elastic Agent.
 type: integration
 categories:
@@ -73,6 +73,14 @@ vars:
     multi: false
     required: false
     show_user: false
+  - name: external_id
+    type: text
+    title: External ID
+    multi: false
+    required: false
+    show_user: false
+    secret: true
+    description: External ID to use when assuming a role in another account, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html)
   - name: assume_role_duration
     type: duration
     title: Assume Role Duration
@@ -131,6 +139,10 @@ var_groups:
         title: Assume Role
         vars: [role_arn]
         hide_in_deployment_modes: [agentless]
+      - name: assume_role_external_id
+        title: Assume Role with External ID
+        vars: [role_arn, external_id]
+        hide_in_deployment_modes: [agentless]
       - name: shared_credentials
         title: Shared Credentials
         vars: [shared_credential_file, credential_profile_name]
@@ -153,6 +165,22 @@ policy_templates:
         title: Collect AWS Health metrics (experimental)
         description: Collect AWS Health metrics (experimental).
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -185,6 +213,22 @@ policy_templates:
         title: Collect billing metrics
         description: Collect billing metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -217,10 +261,42 @@ policy_templates:
         title: Collect CloudTrail logs from S3
         description: Collecting logs from CloudTrail using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect CloudTrail logs from CloudWatch
         description: Collecting logs from CloudTrail using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     icons:
       - src: /img/logo_cloudtrail.svg
         title: AWS Cloudtrail logo
@@ -245,10 +321,42 @@ policy_templates:
         title: Collect logs from CloudWatch
         description: Collecting logs using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws/metrics
         title: Collect metrics from CloudWatch
         description: Collecting metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -285,6 +393,22 @@ policy_templates:
       - type: cel
         title: Collect AWS Config logs via API
         description: Collecting AWS Config logs via API.
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     icons:
       - src: /img/logo-aws-config.svg
         title: AWS Config logo
@@ -308,6 +432,22 @@ policy_templates:
         title: Collect dynamodb metrics
         description: Collect dynamodb metrics
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -341,6 +481,22 @@ policy_templates:
         title: Collect EBS metrics
         description: Collect EBS metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -374,14 +530,62 @@ policy_templates:
         title: Collect EC2 logs from S3
         description: Collecting logs from EC2 using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect EC2 logs from CloudWatch
         description: Collecting logs from EC2 using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws/metrics
         title: Collect EC2 metrics
         description: Collecting EC2 metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -414,6 +618,22 @@ policy_templates:
         title: Collect ECS metrics
         description: Collecting ECS metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -448,6 +668,22 @@ policy_templates:
             permissions:
               - name: logs:DescribeLogGroups
               - name: logs:FilterLogEvents
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -476,14 +712,62 @@ policy_templates:
         title: Collect ELB logs from S3
         description: Collecting logs from ELB using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect ELB logs from CloudWatch
         description: Collecting logs from ELB using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws/metrics
         title: Collect ELB metrics
         description: Collecting ELB metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -536,10 +820,42 @@ policy_templates:
         title: Collect Lambda metrics
         description: Collect Lambda metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect lambda logs from CloudWatch
         description: Collecting AWS lambda logs using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -576,6 +892,22 @@ policy_templates:
         title: Collect NATGateway metrics
         description: Collect NATGateway metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -606,15 +938,63 @@ policy_templates:
         description: Collecting logs from Network Firewall using aws-s3 input
         input_group: logs
         deployment_modes: ["default"]
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect Network Firewall logs from CloudWatch
         description: Collecting logs from Network Firewall using aws-cloudwatch input
         input_group: logs
         deployment_modes: ["default"]
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws/metrics
         title: Collect Network Firewall metrics
         description: Collecting AWS Network Firewall metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -659,6 +1039,22 @@ policy_templates:
         title: Collect RDS metrics
         description: Collect RDS metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -694,10 +1090,42 @@ policy_templates:
         title: Collect S3 access logs from S3
         description: Collecting S3 access logs using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws/metrics
         title: Collect S3 metrics
         description: Collecting S3 metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -733,6 +1161,22 @@ policy_templates:
         title: Collect S3 Storage Lens metrics
         description: Collect S3 Storage Lens metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -766,6 +1210,22 @@ policy_templates:
         title: Collect SNS metrics
         description: Collect SNS metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -798,6 +1258,22 @@ policy_templates:
         title: Collect SQS metrics
         description: Collect SQS metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -830,6 +1306,22 @@ policy_templates:
         title: Collect Transit Gateway metrics
         description: Collect Transit Gateway metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -857,6 +1349,22 @@ policy_templates:
         title: Collect Usage metrics
         description: Collect Usage metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -885,10 +1393,42 @@ policy_templates:
         title: Collect VPC flow logs from S3
         description: Collecting VPC Flow logs using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect VPC flow logs from CloudWatch
         description: Collecting VPC Flow logs using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     icons:
       - src: /img/logo_vpcflow.svg
         title: AWS VPC logo
@@ -907,6 +1447,22 @@ policy_templates:
         title: Collect VPN metrics
         description: Collect VPN metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -935,10 +1491,42 @@ policy_templates:
         title: Collect WAF logs from S3
         description: Collecting WAF logs using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect WAF logs from CloudWatch
         description: Collecting WAF logs using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     icons:
       - src: /img/logo_waf.svg
         title: AWS VPC logo
@@ -963,10 +1551,42 @@ policy_templates:
         title: Collect Route53 logs
         description: Collecting Route53 logs using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-s3
         title: Collect Route53 logs
         description: Collecting Route53 logs using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     icons:
       - src: /img/logo_route53.svg
         title: AWS Route53 logo
@@ -985,6 +1605,22 @@ policy_templates:
         title: Collect CloudFront logs
         description: Collecting CloudFront logs using aws-s3 input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     icons:
       - src: /img/logo_cloudfront.svg
         title: AWS CloudFront logo
@@ -1003,6 +1639,22 @@ policy_templates:
         title: Collect Amazon Redshift metrics
         description: Collect Amazon Redshift metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -1036,6 +1688,22 @@ policy_templates:
         title: Collect Amazon Kinesis Data Stream metrics
         description: Collect Amazon Kinesis Data Stream metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -1086,6 +1754,22 @@ policy_templates:
             permissions:
               - name: securityhub:GetFindings
               - name: securityhub:GetInsights
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     screenshots:
       - src: /img/securityhub_cspm_findings_insights_dashboard.png
         title: Security Hub CSPM Findings and Insights dashboard screenshot
@@ -1122,6 +1806,22 @@ policy_templates:
       - type: httpjson
         title: Collect Amazon Inspector logs via API
         description: Collecting Amazon Inspector logs via API.
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     screenshots:
       - src: /img/inspector-findings-overview-dashboard.png
         title: Inspector Findings Overview dashboard
@@ -1164,9 +1864,41 @@ policy_templates:
       - type: httpjson
         title: Collect Amazon GuardDuty logs via API
         description: Collecting Amazon GuardDuty logs via API.
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-s3
         title: Collect Amazon GuardDuty logs via AWS S3 or SQS
         description: Collecting Amazon GuardDuty logs via AWS S3 or SQS input.
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     screenshots:
       - src: /img/guardduty-findings-overview.png
         title: GuardDuty Findings Overview dashboard screenshot
@@ -1198,15 +1930,63 @@ policy_templates:
         title: Collect API Gateway metrics
         description: Collect API Gateway metrics using AWS CloudWatch.
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-s3
         title: Collect API Gateway logs from S3
         description: Collecting API Gateway logs using aws-s3 input
         input_group: logs
         deployment_modes: ["default"]
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect API Gateway logs from CloudWatch
         description: Collecting API Gateway logs using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -1244,15 +2024,63 @@ policy_templates:
         title: Collect EMR metrics
         description: Collect EMR metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-s3
         title: Collect EMR logs from S3
         description: Collecting logs from EMR using aws-s3 input
         input_group: logs
         deployment_modes: ["default"]
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
       - type: aws-cloudwatch
         title: Collect EMR logs from CloudWatch
         description: Collecting logs from EMR using aws-cloudwatch input
         input_group: logs
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
@@ -1285,6 +2113,22 @@ policy_templates:
         title: Collect Amazon MSK metrics
         description: Collect Amazon MSK metrics using AWS CloudWatch
         input_group: metrics
+        vars:
+          - name: role_arn
+            type: text
+            title: Role ARN
+            multi: false
+            required: false
+            show_user: false
+            description: Role to assume for this input. Overrides the package-level Role ARN.
+          - name: external_id
+            type: text
+            title: External ID
+            multi: false
+            required: false
+            show_user: false
+            secret: true
+            description: External ID to use when assuming the role for this input, see [the AWS documentation for use of external IDs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html). Overrides the package-level External ID. Ignored when Setup Access is set to Identity Federation (agentless deployments only).
     deployment_modes:
       default:
         enabled: true
