@@ -1,0 +1,295 @@
+---
+description: Pipeline for parsing Pethost project metric events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.3.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+  - set:
+      field: '@timestamp'
+      tag: set_timestamp_from_ingest
+      description: Falls back to the ingest time only when the document has no timestamp, so the CEL input's collection time is kept for buffered or replayed events.
+      copy_from: _ingest.timestamp
+      override: false
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: metric
+  - rename:
+      field: json.project_id
+      target_field: pethost.project.id
+      ignore_missing: true
+      tag: rename_project_id
+  - rename:
+      field: json.uid
+      target_field: pethost.project.uid
+      ignore_missing: true
+      tag: rename_uid
+  - rename:
+      field: json.metadata.name
+      target_field: pethost.project.name
+      ignore_missing: true
+      tag: rename_metadata_name
+  - rename:
+      field: json.url
+      target_field: pethost.project.url
+      ignore_missing: true
+      tag: rename_url
+  - rename:
+      field: json.hosts
+      target_field: pethost.project.hosts
+      ignore_missing: true
+      tag: rename_hosts
+  - rename:
+      field: json.pinned
+      target_field: pethost.project.pinned
+      ignore_missing: true
+      tag: rename_pinned
+  - rename:
+      field: json.cpu_used_cores
+      target_field: pethost.project.cpu.used.cores
+      ignore_missing: true
+      tag: rename_cpu_used_cores
+  - rename:
+      field: json.memory_used_bytes
+      target_field: pethost.project.memory.used.bytes
+      ignore_missing: true
+      tag: rename_memory_used_bytes
+  - rename:
+      field: json.disk_used_bytes
+      target_field: pethost.project.disk.used.bytes
+      ignore_missing: true
+      tag: rename_disk_used_bytes
+  - rename:
+      field: json.http_traffic_last_day.request_count
+      target_field: pethost.project.http.last_day.requests.count
+      ignore_missing: true
+      tag: rename_http_traffic_last_day_request_count
+  - rename:
+      field: json.http_traffic_last_day.server_error_count
+      target_field: pethost.project.http.last_day.server_errors.count
+      ignore_missing: true
+      tag: rename_http_traffic_last_day_server_error_count
+  - rename:
+      field: json.http_traffic_last_day.latency_p50_ms
+      target_field: pethost.project.http.last_day.latency.p50.ms
+      ignore_missing: true
+      tag: rename_http_traffic_last_day_latency_p50_ms
+  - rename:
+      field: json.http_traffic_last_day.latency_p95_ms
+      target_field: pethost.project.http.last_day.latency.p95.ms
+      ignore_missing: true
+      tag: rename_http_traffic_last_day_latency_p95_ms
+  - rename:
+      field: json.database.major_version
+      target_field: pethost.project.database.major_version
+      ignore_missing: true
+      tag: rename_database_major_version
+  - rename:
+      field: json.database.server_version
+      target_field: pethost.project.database.server_version
+      ignore_missing: true
+      tag: rename_database_server_version
+  - rename:
+      field: json.database.data_bytes
+      target_field: pethost.project.database.data.bytes
+      ignore_missing: true
+      tag: rename_database_data_bytes
+  - rename:
+      field: json.database.memory_limit_bytes
+      target_field: pethost.project.database.memory_limit.bytes
+      ignore_missing: true
+      tag: rename_database_memory_limit_bytes
+  - rename:
+      field: json.workspace.workspace_id
+      target_field: pethost.workspace.id
+      ignore_missing: true
+      tag: rename_workspace_workspace_id
+  - rename:
+      field: json.workspace.name
+      target_field: pethost.workspace.name
+      ignore_missing: true
+      tag: rename_workspace_name
+  - date:
+      field: json.deploy_time
+      target_field: pethost.project.deploy_time
+      formats:
+        - ISO8601
+      if: ctx.json?.deploy_time != null
+      tag: date_deploy_time
+  - script:
+      tag: script_project_lists
+      lang: painless
+      description: >-
+        Summarises the lists of the API's answer: the services' names and states, the problems'
+        kinds, services and messages (most urgent first, as the API orders them) and the kinds of
+        the operations in progress. An enum is written lower-cased without its prefix, e.g.
+        `restarting`.
+      if: ctx.json != null
+      source: |-
+        def project = ctx.pethost.project;
+        def services = ctx.json.services instanceof List ? ctx.json.services : [];
+        def names = new ArrayList();
+        def states = new ArrayList();
+        for (def service : services) {
+          if (service instanceof Map) {
+            if (service.service instanceof String) {
+              names.add(service.service);
+            }
+            if (service.state instanceof String) {
+              states.add(service.state.replace('SERVICE_STATE_', '').toLowerCase());
+            }
+          }
+        }
+        project.services = ['count': names.size(), 'names': names, 'states': states];
+        def problems = ctx.json.problems instanceof List ? ctx.json.problems : [];
+        def kinds = new ArrayList();
+        def problemServices = new ArrayList();
+        def messages = new ArrayList();
+        for (def problem : problems) {
+          if (problem instanceof Map) {
+            if (problem.kind instanceof String) {
+              kinds.add(problem.kind.replace('PROJECT_PROBLEM_KIND_', '').toLowerCase());
+            }
+            if (problem.service instanceof String && problem.service != '') {
+              problemServices.add(problem.service);
+            }
+            if (problem.problem_message instanceof String) {
+              messages.add(problem.problem_message);
+            }
+          }
+        }
+        project.problems = ['count': problems.size(), 'kinds': kinds, 'services': problemServices, 'messages': messages];
+        def operations = ctx.json.running_operations instanceof List ? ctx.json.running_operations : [];
+        def operationKinds = new ArrayList();
+        for (def operation : operations) {
+          if (operation instanceof Map && operation.kind instanceof String) {
+            operationKinds.add(operation.kind.replace('OPERATION_KIND_', '').toLowerCase());
+          }
+        }
+        project.running_operations = ['count': operations.size(), 'kinds': operationKinds];
+        if (ctx.json.database instanceof Map && ctx.json.database.engine instanceof String) {
+          if (!(project.database instanceof Map)) {
+            project.database = new HashMap();
+          }
+          project.database.engine = ctx.json.database.engine.replace('DATABASE_ENGINE_', '').toLowerCase();
+        }
+  - convert:
+      field: pethost.project.memory.used.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_project_memory_used_bytes
+  - convert:
+      field: pethost.project.disk.used.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_project_disk_used_bytes
+  - convert:
+      field: pethost.project.http.last_day.requests.count
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_project_http_last_day_requests_count
+  - convert:
+      field: pethost.project.http.last_day.server_errors.count
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_project_http_last_day_server_errors_count
+  - convert:
+      field: pethost.project.database.data.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_project_database_data_bytes
+  - convert:
+      field: pethost.project.database.memory_limit.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_project_database_memory_limit_bytes
+  - script:
+      tag: script_project_zeros
+      lang: painless
+      description: >-
+        The API leaves out a figure that is zero (an idle service, a day without requests), so a
+        missing usage or traffic figure is written as 0. Latency stays absent without requests.
+      if: ctx.pethost?.project != null
+      source: |-
+        def project = ctx.pethost.project;
+        if (project.cpu == null) {
+          project.cpu = ['used': ['cores': 0]];
+        }
+        if (project.memory == null) {
+          project.memory = ['used': ['bytes': 0]];
+        }
+        if (project.disk == null) {
+          project.disk = ['used': ['bytes': 0]];
+        }
+        if (project.http == null) {
+          project.http = ['last_day': new HashMap()];
+        }
+        def day = project.http.last_day;
+        if (day.requests == null) {
+          day.requests = ['count': 0];
+        }
+        if (day.server_errors == null) {
+          day.server_errors = ['count': 0];
+        }
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_tag
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

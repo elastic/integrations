@@ -1,0 +1,106 @@
+- name: pethost.workspace.id
+  type: keyword
+  description: "Id of the workspace: what one Pethost plan buys, with its machine."
+- name: pethost.workspace.name
+  type: keyword
+  description: Name the person gave the workspace.
+- name: pethost.project.id
+  type: keyword
+  description: The project's id, unique on its machine.
+- name: pethost.project.uid
+  type: keyword
+  description: The project's id that stays unique when it moves between workspaces.
+- name: pethost.project.name
+  type: keyword
+  description: The name people see. Absent when the project has none.
+- name: pethost.project.url
+  type: keyword
+  description: The first route's host as a URL. Absent when the project has no route.
+- name: pethost.project.hosts
+  type: keyword
+  description: Every host the project's routes use.
+- name: pethost.project.pinned
+  type: boolean
+  description: Whether a GitHub project stays on its commit.
+- name: pethost.project.deploy_time
+  type: date
+  description: When the project was last deployed.
+- name: pethost.project.services.count
+  type: long
+  metric_type: gauge
+  description: Services (containers) the project declares.
+- name: pethost.project.services.names
+  type: keyword
+  description: The services' names, in the order of services.states.
+- name: pethost.project.services.states
+  type: keyword
+  description: "Each service's state: not_created, starting, running, healthy, unhealthy, restarting, stopped or exited."
+- name: pethost.project.problems.count
+  type: long
+  metric_type: gauge
+  description: Problems that need attention. 0 means nothing is wrong.
+- name: pethost.project.problems.kinds
+  type: keyword
+  description: Kinds of the problems, most urgent first, e.g. deploy_failed, service_restarting, site_down, http_errors.
+- name: pethost.project.problems.services
+  type: keyword
+  description: Services the problems are about.
+- name: pethost.project.problems.messages
+  type: match_only_text
+  description: One sentence for people per problem, most urgent first.
+- name: pethost.project.running_operations.count
+  type: long
+  metric_type: gauge
+  description: "Operations in progress: deploys, backups, restores."
+- name: pethost.project.running_operations.kinds
+  type: keyword
+  description: Kinds of the operations in progress.
+- name: pethost.project.cpu.used.cores
+  type: double
+  metric_type: gauge
+  description: CPU used by the project's services, in cores.
+- name: pethost.project.memory.used.bytes
+  type: long
+  unit: byte
+  metric_type: gauge
+  description: Memory used by the project's services.
+- name: pethost.project.disk.used.bytes
+  type: long
+  unit: byte
+  metric_type: gauge
+  description: Disk used by the project's volumes, files, images and what its containers wrote. Measured every few minutes.
+- name: pethost.project.http.last_day.requests.count
+  type: long
+  metric_type: gauge
+  description: HTTP requests to the project's hosts in the last day.
+- name: pethost.project.http.last_day.server_errors.count
+  type: long
+  metric_type: gauge
+  description: 5xx responses in the last day.
+- name: pethost.project.http.last_day.latency.p50.ms
+  type: long
+  metric_type: gauge
+  description: Median response time in the last day, in milliseconds. Absent without requests.
+- name: pethost.project.http.last_day.latency.p95.ms
+  type: long
+  metric_type: gauge
+  description: 95th percentile response time in the last day, in milliseconds. Absent without requests.
+- name: pethost.project.database.engine
+  type: keyword
+  description: "For a database project: its engine, postgres, mariadb or valkey."
+- name: pethost.project.database.major_version
+  type: long
+  description: "For a database project: its engine's major version."
+- name: pethost.project.database.server_version
+  type: keyword
+  description: "For a database project: the version the server reports."
+- name: pethost.project.database.data.bytes
+  type: long
+  unit: byte
+  metric_type: gauge
+  description: "For a database project: the size of its data."
+- name: pethost.project.database.memory_limit.bytes
+  type: long
+  unit: byte
+  metric_type: gauge
+  description: "For a database project: its memory limit."

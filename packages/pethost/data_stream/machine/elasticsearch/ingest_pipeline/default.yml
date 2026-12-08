@@ -1,0 +1,359 @@
+---
+description: Pipeline for parsing Pethost machine metric events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.3.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+  - set:
+      field: '@timestamp'
+      tag: set_timestamp_from_ingest
+      description: Falls back to the ingest time only when the document has no timestamp, so the CEL input's collection time is kept for buffered or replayed events.
+      copy_from: _ingest.timestamp
+      override: false
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: metric
+  - rename:
+      field: json.machine.name
+      target_field: pethost.machine.plan
+      ignore_missing: true
+      tag: rename_machine_name
+  - rename:
+      field: json.machine.location
+      target_field: pethost.machine.location
+      ignore_missing: true
+      tag: rename_machine_location
+  - rename:
+      field: json.machine.hostname
+      target_field: pethost.machine.hostname
+      ignore_missing: true
+      tag: rename_machine_hostname
+  - rename:
+      field: json.machine.apps_domain
+      target_field: pethost.machine.apps_domain
+      ignore_missing: true
+      tag: rename_machine_apps_domain
+  - rename:
+      field: json.machine.daemon_version
+      target_field: pethost.machine.daemon.version
+      ignore_missing: true
+      tag: rename_machine_daemon_version
+  - rename:
+      field: json.machine.docker_version
+      target_field: pethost.machine.docker.version
+      ignore_missing: true
+      tag: rename_machine_docker_version
+  - rename:
+      field: json.machine.backups_enabled
+      target_field: pethost.machine.backups.enabled
+      ignore_missing: true
+      tag: rename_machine_backups_enabled
+  - rename:
+      field: json.machine.acme_enabled
+      target_field: pethost.machine.acme.enabled
+      ignore_missing: true
+      tag: rename_machine_acme_enabled
+  - rename:
+      field: json.machine.cpu_used_cores
+      target_field: pethost.machine.cpu.used.cores
+      ignore_missing: true
+      tag: rename_machine_cpu_used_cores
+  - rename:
+      field: json.machine.cpu_total_cores
+      target_field: pethost.machine.cpu.total.cores
+      ignore_missing: true
+      tag: rename_machine_cpu_total_cores
+  - rename:
+      field: json.machine.memory_used_bytes
+      target_field: pethost.machine.memory.used.bytes
+      ignore_missing: true
+      tag: rename_machine_memory_used_bytes
+  - rename:
+      field: json.machine.memory_total_bytes
+      target_field: pethost.machine.memory.total.bytes
+      ignore_missing: true
+      tag: rename_machine_memory_total_bytes
+  - rename:
+      field: json.machine.memory_limits_bytes
+      target_field: pethost.machine.memory.limits.bytes
+      ignore_missing: true
+      tag: rename_machine_memory_limits_bytes
+  - rename:
+      field: json.machine.disk_used_bytes
+      target_field: pethost.machine.disk.used.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_used_bytes
+  - rename:
+      field: json.machine.disk_total_bytes
+      target_field: pethost.machine.disk.total.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_total_bytes
+  - rename:
+      field: json.machine.disk_usage.images_bytes
+      target_field: pethost.machine.disk.images.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_images_bytes
+  - rename:
+      field: json.machine.disk_usage.build_cache_bytes
+      target_field: pethost.machine.disk.build_cache.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_build_cache_bytes
+  - rename:
+      field: json.machine.disk_usage.volumes_bytes
+      target_field: pethost.machine.disk.volumes.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_volumes_bytes
+  - rename:
+      field: json.machine.disk_usage.container_layers_bytes
+      target_field: pethost.machine.disk.container_layers.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_container_layers_bytes
+  - rename:
+      field: json.machine.disk_usage.project_files_bytes
+      target_field: pethost.machine.disk.project_files.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_project_files_bytes
+  - rename:
+      field: json.machine.disk_usage.container_logs_bytes
+      target_field: pethost.machine.disk.container_logs.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_container_logs_bytes
+  - rename:
+      field: json.machine.disk_usage.http_traffic_bytes
+      target_field: pethost.machine.disk.http_traffic.bytes
+      ignore_missing: true
+      tag: rename_machine_disk_usage_http_traffic_bytes
+  - rename:
+      field: json.project_count
+      target_field: pethost.machine.projects.count
+      ignore_missing: true
+      tag: rename_project_count
+  - rename:
+      field: json.projects_with_problems
+      target_field: pethost.machine.projects.with_problems.count
+      ignore_missing: true
+      tag: rename_projects_with_problems
+  - rename:
+      field: json.workspace.workspace_id
+      target_field: pethost.workspace.id
+      ignore_missing: true
+      tag: rename_workspace_workspace_id
+  - rename:
+      field: json.workspace.name
+      target_field: pethost.workspace.name
+      ignore_missing: true
+      tag: rename_workspace_name
+  - date:
+      field: json.machine.sample_time
+      target_field: pethost.machine.sample_time
+      formats:
+        - ISO8601
+      if: ctx.json?.machine?.sample_time != null
+      tag: date_machine_sample_time
+  - date:
+      field: json.machine.boot_time
+      target_field: pethost.machine.boot_time
+      formats:
+        - ISO8601
+      if: ctx.json?.machine?.boot_time != null
+      tag: date_machine_boot_time
+  - date:
+      field: json.machine.restart_required_time
+      target_field: pethost.machine.restart.required_time
+      formats:
+        - ISO8601
+      if: ctx.json?.machine?.restart_required_time != null
+      tag: date_machine_restart_required_time
+  - date:
+      field: json.machine.scheduled_restart_time
+      target_field: pethost.machine.restart.scheduled_time
+      formats:
+        - ISO8601
+      if: ctx.json?.machine?.scheduled_restart_time != null
+      tag: date_machine_scheduled_restart_time
+  - script:
+      tag: script_machine_counts_and_channels
+      lang: painless
+      description: >-
+        Counts the open sessions and lists the alert channels' kinds, lower-cased without the
+        enum's prefix, e.g. `telegram`.
+      if: ctx.json?.machine instanceof Map
+      source: |-
+        def machine = ctx.json.machine;
+        ctx.pethost.machine.sessions = ['count': machine.sessions instanceof List ? machine.sessions.size() : 0];
+        if (machine.alert_channels instanceof List) {
+          def kinds = new ArrayList();
+          for (def channel : machine.alert_channels) {
+            if (channel instanceof Map && channel.kind instanceof String) {
+              kinds.add(channel.kind.replace('ALERT_CHANNEL_KIND_', '').toLowerCase());
+            }
+          }
+          ctx.pethost.machine.alert_channels = kinds;
+        }
+  - convert:
+      field: pethost.machine.memory.used.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_memory_used_bytes
+  - convert:
+      field: pethost.machine.memory.total.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_memory_total_bytes
+  - convert:
+      field: pethost.machine.memory.limits.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_memory_limits_bytes
+  - convert:
+      field: pethost.machine.disk.used.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_used_bytes
+  - convert:
+      field: pethost.machine.disk.total.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_total_bytes
+  - convert:
+      field: pethost.machine.disk.images.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_images_bytes
+  - convert:
+      field: pethost.machine.disk.build_cache.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_build_cache_bytes
+  - convert:
+      field: pethost.machine.disk.volumes.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_volumes_bytes
+  - convert:
+      field: pethost.machine.disk.container_layers.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_container_layers_bytes
+  - convert:
+      field: pethost.machine.disk.project_files.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_project_files_bytes
+  - convert:
+      field: pethost.machine.disk.container_logs.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_container_logs_bytes
+  - convert:
+      field: pethost.machine.disk.http_traffic.bytes
+      type: long
+      ignore_missing: true
+      tag: convert_pethost_machine_disk_http_traffic_bytes
+  - script:
+      tag: script_machine_zeros_and_ratios
+      lang: painless
+      description: >-
+        The API leaves out a figure that is zero (an idle CPU, no volumes), so a missing usage figure
+        is written as 0. The build cache is left absent, which the API uses for "not known". Then the share of CPU, memory and disk used, as a fraction (1 means
+        100%), where the total is known.
+      if: ctx.pethost?.machine != null
+      params:
+        usage:
+          - cpu.used.cores
+          - memory.used.bytes
+          - memory.limits.bytes
+          - disk.used.bytes
+          - disk.images.bytes
+          - disk.volumes.bytes
+          - disk.container_layers.bytes
+          - disk.project_files.bytes
+          - disk.container_logs.bytes
+          - disk.http_traffic.bytes
+      source: |-
+        def machine = ctx.pethost.machine;
+        for (def path : params.usage) {
+          def parts = path.splitOnToken('.');
+          def node = machine;
+          for (int i = 0; i < parts.length - 1; i++) {
+            if (!(node[parts[i]] instanceof Map)) {
+              node[parts[i]] = new HashMap();
+            }
+            node = node[parts[i]];
+          }
+          if (node[parts[parts.length - 1]] == null) {
+            node[parts[parts.length - 1]] = 0;
+          }
+        }
+        if (machine.cpu?.total?.cores instanceof Number && machine.cpu.total.cores > 0) {
+          machine.cpu.used.pct = machine.cpu.used.cores / (double) machine.cpu.total.cores;
+        }
+        if (machine.memory?.total?.bytes instanceof Number && machine.memory.total.bytes > 0) {
+          machine.memory.used.pct = machine.memory.used.bytes / (double) machine.memory.total.bytes;
+        }
+        if (machine.disk?.total?.bytes instanceof Number && machine.disk.total.bytes > 0) {
+          machine.disk.used.pct = machine.disk.used.bytes / (double) machine.disk.total.bytes;
+        }
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_tag
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

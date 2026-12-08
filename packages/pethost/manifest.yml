@@ -1,0 +1,58 @@
+format_version: 3.4.2
+name: pethost
+title: "Pethost"
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: "Collect machine resource use and each project's health, problems and HTTP traffic from the Pethost API."
+type: integration
+categories:
+  - custom
+  - monitoring
+conditions:
+  kibana:
+    version: "^8.19.0 || ^9.1.0"
+  elastic:
+    subscription: "basic"
+icons:
+  - src: /img/pethost-logo.svg
+    title: Pethost logo
+    size: 128x128
+    type: image/svg+xml
+screenshots:
+  - src: /img/pethost-overview.png
+    title: Pethost overview dashboard
+    size: 1600x1777
+    type: image/png
+policy_templates:
+  - name: pethost
+    title: Pethost
+    description: Collect machine and project metrics from the Pethost API.
+    inputs:
+      - type: cel
+        title: Collect Pethost metrics via the Pethost API
+        description: Poll the Pethost API (GetMachine) for the machine's resource use and each project's state.
+        vars:
+          - name: url
+            type: text
+            title: Pethost API URL
+            description: Base URL of the Pethost API.
+            default: https://console.pethost.dev
+            required: true
+            show_user: true
+          - name: api_token
+            type: password
+            title: API token
+            description: A Pethost API token (`pth_...`), made in the panel's Settings. It only needs to read.
+            required: true
+            show_user: true
+            secret: true
+          - name: workspace
+            type: text
+            title: Workspace
+            description: The workspace to collect from, by id or name. Leave empty when the token reaches one workspace; set it when it reaches several.
+            required: false
+            show_user: true
+owner:
+  github: elastic/integrations-triaging
+  type: community
