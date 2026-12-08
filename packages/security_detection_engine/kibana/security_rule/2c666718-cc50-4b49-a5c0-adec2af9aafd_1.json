@@ -1,0 +1,137 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a network connection attempt from an OpenShell sandbox to a private, link-local, or loopback address (RFC 1918, 169.254.0.0/16, 127.0.0.0/8, fc00::/7, fe80::/10, or ::1). OpenShell sandboxes are designed to reach approved external endpoints only, so a sandboxed agent addressing internal infrastructure indicates reconnaissance of the host network, an attempt to pivot to adjacent services such as the container runtime, gateway, or other sandboxes, or a prompt-injected agent following attacker instructions. OpenShell's own synthetic 198.18.0.0/15 range used for policy-resolved destinations is excluded. Cloud metadata-service destinations are also excluded because a dedicated higher-confidence rule covers them.",
+        "false_positives": [
+            "Sandboxes intentionally configured to reach internal services (for example a private package mirror, an internal model gateway, or host.docker.internal on a developer workstation) will generate allowed connections to private addresses. Baseline those destinations per sandbox and add exceptions for the specific container and destination pair."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.action",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "process.name",
+                "process.executable",
+                "process.command_line",
+                "process.parent.executable",
+                "destination.ip",
+                "destination.domain",
+                "destination.port",
+                "rule.name",
+                "message"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Connection to Private Network Address",
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Connection to Private Network Address\n\nThe OpenShell Sandbox Supervisor evaluates every outbound connection from a sandboxed agent against its network policy and\nrecords the decision as an OCSF network activity event. This rule flags connections whose destination falls in a private,\nlink-local, or loopback range. Because a sandbox is normally confined to a small set of approved public endpoints, an\nagent reaching for internal addresses is most often probing the host network, looking for the container runtime socket,\nthe gateway, or other workloads, or attempting to move laterally after being compromised through prompt injection.\n\n### Possible investigation steps\n\n- Check `event.action` and `event.reason` to see whether the connection was allowed or denied by policy, and review\n  `rule.name` for the policy rule that made the decision.\n- Identify the sandbox (`container.name`, `container.id`) and the calling binary (`process.name`, `process.executable`).\n- Look at `destination.ip` and `destination.port` to understand the targeted service (for example 2375/2376 for the\n  Docker API, 6443 for Kubernetes, 22 for SSH, or 53 for an internal resolver).\n- Pivot on the same `container.id` to determine whether multiple private addresses or ports were tried within a short\n  window, which indicates scanning rather than a single misconfigured client.\n- Correlate with the agent transcript and any recently ingested content to determine whether the behavior was requested by\n  the operator or introduced by untrusted input.\n\n### False positive analysis\n\n- Sandboxes that legitimately depend on internal services (private registries, internal model endpoints,\n  `host.docker.internal`) will produce allowed connections here. Add scoped exceptions by container and destination after\n  confirming the dependency.\n\n### Response and remediation\n\n- If the destination is a sensitive internal service and the connection was allowed, investigate that service for\n  follow-on activity and rotate any credentials it exposes.\n- Stop or isolate the sandbox, preserve supervisor logs and agent transcripts, and review the sandbox's network policy to\n  ensure private ranges are denied by default.\n\nThis rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with **Paths** set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "query": "FROM logs-openshell.ocsf-* METADATA _id, _version, _index\n| WHERE data_stream.dataset == \"openshell.ocsf\"\n  AND MV_CONTAINS(event.category, \"network\")\n  AND network.direction == \"egress\"\n  AND event.code == \"4001\"\n  AND MV_CONTAINS(event.type, \"connection\")\n  AND event.action IN (\"allowed\", \"denied\")\n  AND CIDR_MATCH(\n    destination.ip,\n    \"10.0.0.0/8\", \"127.0.0.0/8\", \"169.254.0.0/16\", \"172.16.0.0/12\",\n    \"192.168.0.0/16\", \"fc00::/7\", \"fe80::/10\", \"::1/128\"\n  )\n  AND NOT CIDR_MATCH(\n    destination.ip,\n    \"169.254.169.254/32\", \"169.254.170.2/32\", \"169.254.170.23/32\",\n    \"fd00:ec2::254/128\", \"fd00:ec2::23/128\", \"198.18.0.0/15\"\n  )\n| KEEP _id, _version, _index, @timestamp, data_stream.namespace, event.action, event.outcome, event.reason,\n    event.severity, container.name, container.id, process.name, process.executable, process.command_line,\n    process.parent.executable, destination.ip, destination.domain, destination.port, rule.name, message\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": "^0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "destination.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.direction",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "2c666718-cc50-4b49-a5c0-adec2af9aafd",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with Paths set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "severity": "medium",
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Tactic: Discovery",
+            "Tactic: Lateral Movement",
+            "Rule Type: ES|QL",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0007",
+                    "name": "Discovery",
+                    "reference": "https://attack.mitre.org/tactics/TA0007/"
+                },
+                "technique": [
+                    {
+                        "id": "T1046",
+                        "name": "Network Service Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1046/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0008",
+                    "name": "Lateral Movement",
+                    "reference": "https://attack.mitre.org/tactics/TA0008/"
+                },
+                "technique": [
+                    {
+                        "id": "T1021",
+                        "name": "Remote Services",
+                        "reference": "https://attack.mitre.org/techniques/T1021/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "2c666718-cc50-4b49-a5c0-adec2af9aafd_1",
+    "type": "security-rule"
+}

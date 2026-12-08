@@ -1,0 +1,136 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies an outbound connection from an OpenShell sandbox that either targets an IP literal with no resolved hostname or uses a destination port other than 80 or 443. Sandboxed agents ordinarily talk to named HTTPS endpoints that are declared in policy; a raw IP destination bypasses the DNS-based policy resolution path, and non-web ports point to protocols such as SSH, SMB, RDP, SMTP, DNS, or custom listeners that are characteristic of tunnelling, reverse shells, and command-and-control channels rather than API access. Both allowed and denied connections are alerted. Cloud metadata-service destinations are excluded because a dedicated higher-confidence rule covers them.",
+        "false_positives": [
+            "Sandboxes with policies that legitimately allow raw TCP endpoints (for example database clients, SSH to a build host, or an internal service on a custom port) will generate allowed connections here. Baseline these per sandbox and add exceptions for the specific container, destination, and port combination."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.action",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "process.name",
+                "process.executable",
+                "process.command_line",
+                "process.parent.executable",
+                "destination.ip",
+                "destination.domain",
+                "destination.port",
+                "rule.name",
+                "message"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Egress to IP Literal or Non-Web Port",
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Egress to IP Literal or Non-Web Port\n\nThe OpenShell Sandbox Supervisor proxies egress from the agent and records each connection decision as an OCSF network\nactivity event containing the destination address, resolved hostname when available, and port. This rule alerts on two\nshapes of egress that fall outside the normal named-HTTPS pattern of an agent workload: a destination that is an IP\nliteral with no associated domain, which sidesteps hostname-based policy and is typical of hard-coded C2 addresses or\nscanner output, and a destination port other than 80 or 443, which implies a non-web protocol such as SSH, SMB, RDP,\nSMTP, or an arbitrary listener used for a reverse shell or tunnel.\n\n### Possible investigation steps\n\n- Check `event.action` and `event.reason` to determine whether the supervisor allowed or denied the connection, and\n  review `rule.name` for the policy rule involved.\n- Examine `destination.ip`, `destination.domain`, and `destination.port` to characterize the target. Look up the IP for\n  ownership and reputation, and map the port to a likely protocol.\n- Identify the calling binary (`process.name`, `process.executable`) and confirm whether it is expected in the sandbox\n  image. Network utilities such as `nc`, `socat`, `openssl s_client`, or scripting interpreters are more concerning than\n  a package manager.\n- Pivot on the same `container.id` to see whether multiple ports or addresses were tried in sequence (scanning) or the\n  same address was contacted repeatedly (beaconing).\n- Review the agent transcript and consumed content for injected instructions.\n\n### False positive analysis\n\n- Policies that intentionally permit raw TCP endpoints (databases, SSH build hosts, custom internal services) will\n  produce allowed events. After validating the dependency, add an exception scoped to the container, destination, and\n  port.\n\n### Response and remediation\n\n- If the destination is unknown or the connection was allowed to an unexpected host, stop or isolate the sandbox and\n  preserve supervisor logs and the agent transcript.\n- Block the destination at the sandbox policy and perimeter, and hunt for the same destination across other sandboxes and\n  hosts.\n- Review how the agent obtained the destination address and remediate the source (poisoned content, compromised\n  dependency, or malicious tool).\n\nThis rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with **Paths** set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "query": "FROM logs-openshell.ocsf-* METADATA _id, _version, _index\n| WHERE data_stream.dataset == \"openshell.ocsf\"\n  AND MV_CONTAINS(event.category, \"network\")\n  AND network.direction == \"egress\"\n  AND event.code == \"4001\"\n  AND MV_CONTAINS(event.type, \"connection\")\n  AND event.action IN (\"allowed\", \"denied\")\n  AND (\n    destination.ip IS NULL\n    OR NOT CIDR_MATCH(\n      destination.ip,\n      \"100.100.100.200/32\", \"169.254.169.254/32\",\n      \"169.254.170.2/32\", \"169.254.170.23/32\",\n      \"fd00:ec2::254/128\", \"fd00:ec2::23/128\"\n    )\n  )\n  AND (\n    destination.domain IS NULL\n    OR destination.domain != \"metadata.google.internal\"\n  )\n  AND (\n    (destination.ip IS NOT NULL AND destination.domain IS NULL)\n    OR (\n      destination.port IS NOT NULL\n      AND destination.port NOT IN (80, 443)\n    )\n  )\n| KEEP _id, _version, _index, @timestamp, data_stream.namespace, event.action, event.outcome, event.reason,\n    event.severity, container.name, container.id, process.name, process.executable, process.command_line,\n    process.parent.executable, destination.ip, destination.domain, destination.port, rule.name, message\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": "^0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "destination.domain",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "destination.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "destination.port",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.direction",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "5057a257-a507-44e1-8a68-450f9670fe9d",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with Paths set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "severity": "medium",
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Rule Type: ES|QL",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1095",
+                        "name": "Non-Application Layer Protocol",
+                        "reference": "https://attack.mitre.org/techniques/T1095/"
+                    },
+                    {
+                        "id": "T1571",
+                        "name": "Non-Standard Port",
+                        "reference": "https://attack.mitre.org/techniques/T1571/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "5057a257-a507-44e1-8a68-450f9670fe9d_1",
+    "type": "security-rule"
+}
