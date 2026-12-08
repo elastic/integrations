@@ -68,8 +68,10 @@ processors:
   # IPv4 address) are obfuscated in place (Step 4). The script reverses the
   # tokens in exactly those places, so the URL is restored for indicator match
   # rules and a literal [@] or [:] elsewhere in the path or query is kept. A
-  # value that does not start with a bracketed scheme is not in Safe-IOC form
-  # and is left as it is. event.original keeps the published form.
+  # nested indicator ends at the next & or #, so the parameters after it stay
+  # part of the outer query. A value that does not start with a bracketed
+  # scheme is not in Safe-IOC form and is left as it is. event.original keeps
+  # the published form.
   - script:
       tag: script_safe_ioc_threat_indicator_name_1b7d3f9a
       lang: painless
@@ -102,14 +104,27 @@ processors:
             }
           }
           String auth = rest.substring(0, cut).replace('[.]', '.').replace('[@]', '@').replace('[:]', ':');
-          String tail = rest.substring(cut);
-          Matcher n = /\[[A-Za-z][A-Za-z0-9+.\-]*\]:\/\/|\[mailto\]:/.matcher(tail);
-          if (n.find()) {
-            tail = bare(tail.substring(0, n.start())) + uri(tail.substring(n.start()));
-          } else {
-            tail = bare(tail);
+          return scheme + ':' + (hier ? '//' : '') + auth + nested(rest.substring(cut));
+        }
+        String nested(String t) {
+          String out = '';
+          while (true) {
+            Matcher n = /\[[A-Za-z][A-Za-z0-9+.\-]*\]:\/\/|\[mailto\]:/.matcher(t);
+            if (!n.find()) {
+              return out + bare(t);
+            }
+            out += bare(t.substring(0, n.start()));
+            t = t.substring(n.start());
+            int end = t.length();
+            for (String c : ['&', '#']) {
+              int j = t.indexOf(c);
+              if (j != -1 && j < end) {
+                end = j;
+              }
+            }
+            out += uri(t.substring(0, end));
+            t = t.substring(end);
           }
-          return scheme + ':' + (hier ? '//' : '') + auth + tail;
         }
         ctx.threat.indicator.name = uri(ctx.threat.indicator.name);
   - date:
@@ -327,10 +342,6 @@ processors:
       allow_duplicates: false
       if: ctx.error?.message != null
 on_failure:
-  - set:
-      tag: set_event_kind_pipeline_error_c3e7a9b5
-      field: event.kind
-      value: pipeline_error
   - append:
       tag: append_error_message_5d1f8b3e
       field: error.message
@@ -339,6 +350,10 @@ on_failure:
         {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_event_kind_pipeline_error_c3e7a9b5
+      field: event.kind
+      value: pipeline_error
   - append:
       tag: append_tags_preserve_original_event_8a4c2e6f
       field: tags
