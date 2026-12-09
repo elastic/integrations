@@ -14,13 +14,312 @@ With 1Password Events Reporting and Elastic SIEM, you can:
 You can set up Events Reporting if you’re an owner or administrator.  
 Ready to get started? [Learn how to set up the Elastic Events Reporting integration](https://support.1password.com/events-reporting).
 
+## Collection options
+
+The integration has two ways to collect events:
+
+- **Collect events from 1Password Events API v3** (recommended). Collects every event type from the 1Password Events API v3 as one stream, using an OAuth application. Refer to [Events API v3](#events-api-v3).
+- **DEPRECATED - Collect events from 1Password Events API**. Collects sign-in attempts, item usages and audit events from the legacy Events API, using a bearer token. This option is deprecated and will be removed in a future release; it continues to be supported until June 30, 2027. Refer to [Legacy Events API](#legacy-events-api-deprecated).
+
+To move from the legacy option to v3, turn on the v3 option alongside the legacy one, wait until events from v3 are arriving, and then turn the legacy option off. Upgrading the integration does not turn on v3 or change the legacy option, so the current collection is not interrupted. For a step-by-step guide, refer to the [1Password migration guide](https://www.1password.dev/events-api/v3/migrate-from-v2).
+
 ## Elastic Managed enabled integration
 
 Elastic Managed integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Elastic Managed integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Elastic Managed integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
 Elastic Managed deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 
-Events
-------
+## Events API v3
+
+The v3 option collects audit events, sign-in attempts and item usages together into the `1password.audit_events_v3` data stream. There are no separate options for each event type. Each event's `onepassword.category` says what kind of event it is, for example `sign-in` for sign-in attempts and `vault-item-usage` for item usages.
+
+### Set up
+
+1. In your 1Password account, create an OAuth application that uses the client credentials grant and has the **View audit events** permission. Keep its client ID and client secret. The [1Password migration guide](https://www.1password.dev/events-api/v3/migrate-from-v2) explains how.
+2. In Kibana, add or edit the 1Password integration and turn on **Collect events from 1Password Events API v3**.
+3. Enter the **1Password API URL** for your account's region, and the **Client ID** and **Client Secret** of the OAuth application.
+
+| Region | 1Password API URL |
+|---|---|
+| 1Password.com | `https://api.1password.com` |
+| 1Password Enterprise (ent.1password.com) | `https://api.ent.1password.com` |
+| 1Password.ca | `https://api.1password.ca` |
+| 1Password.eu | `https://api.1password.eu` |
+
+Enter the URL without a trailing slash; the API paths are added automatically. Events are polled every minute by default, which you can change with the **Interval** setting.
+
+### Which events are collected
+
+The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. After that, it continues from the last event it collected, including after an Elastic Agent restart. Each event is stored with its 1Password event ID as the document ID, so an event collected more than once is stored only once.
+
+While both the v3 and the legacy options are turned on, events are collected twice, once by each option, and appear on both sets of dashboards. Turn the legacy option off once events from v3 are arriving.
+
+### Differences from the legacy Events API
+
+- **Action names** are new, and the v3 action depends on the legacy object type as well as the legacy action. For example, the legacy `disblmfa` action is `account.mfa.disable` in v3 when it applies to an account, and `user.mfa.disable` when it applies to a user. Update any saved searches, alerts or detection rules that filter on `event.action` or `onepassword.object_type`. 1Password's [legacy event mappings](https://www.1password.dev/events-api/v3/data-availability#legacy-event-mappings) list how each legacy action maps to v3.
+- **Some single events became several.** Where one legacy event covered many objects, such as deauthorizing all devices, v3 records one event per object. Adjust rules that count events.
+- **v3 has more events.** Activity from newer features and other 1Password products appears only in v3 and has no legacy equivalent.
+- **Sign-in attempts** are `sign-in.evaluate` events. Successful sign-ins are included as well as failed ones. The result is in `event.outcome` and `onepassword.outcome.result` (`success`, `failure`, `timeout` or `report`), the reason in `event.reason`, and the stage and second factor in `onepassword.sign_in.*`.
+- **Items and vaults** are identified by ID only (`onepassword.item.id`, `onepassword.vault.id`). Events do not include item titles or vault names.
+- **Token events from the integration itself.** The integration's access token lasts 15 minutes, so it requests a new one about every 15 minutes, and each request is recorded by 1Password as an `api-access-token.api.create` event. Expect about 96 of these events a day from the integration's own OAuth application.
+- **Event targets** are listed in `onepassword.targets`, with each target's `type`, `id` and details. Users, groups, vaults, items and sign-in details are also copied to the corresponding ECS and `onepassword.*` fields.
+
+### Dashboards
+
+The v3 option has its own dashboards: **Audit Events v3 [1Password]**, **Sign-in Attempts v3 [1Password]** and **Item Usages v3 [1Password]**. They are installed with the integration alongside the legacy dashboards.
+
+### Troubleshooting
+
+If the integration cannot collect events, it stores an error document in the `1password.audit_events_v3` data stream and marks the integration as degraded on the agent. Error documents appear straight away; search for `error.message: *` in Discover. The agent's health in Fleet can take several minutes to update.
+
+| Error message contains | Likely cause |
+|---|---|
+| `POST /v1/oauth/token` ... `invalid_client` | The client ID or client secret is wrong, or the OAuth application is for an account in another region. |
+| `POST /v1/oauth/token` with a connection, DNS or certificate error | The API URL is wrong, or the agent cannot reach it, for example because of a proxy or firewall. |
+| `GET /v3/accounts/-/audit-events: 401 Unauthorized` | The access token was not accepted, or the Events API v3 is not turned on for the account. Check the client ID, client secret and API URL. |
+| `GET /v3/accounts/-/audit-events: 403 Forbidden` ... `View audit events permission` | The OAuth application does not have the **View audit events** permission. |
+| `response is not a JSON object with a results list` | Something between the agent and 1Password, such as a proxy, returned a page that is not from the Events API. |
+
+*Exported fields*
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| event.dataset | Event dataset | constant_keyword |
+| event.module | Event module | constant_keyword |
+| input.type | Input type | keyword |
+| onepassword.actor.linked_account.domain | The domain of the linked account. | keyword |
+| onepassword.actor.linked_account.id | The ID of the account linked to the actor's account. | keyword |
+| onepassword.actor.linked_account.name | The name of the linked account. | keyword |
+| onepassword.actor.linked_account.state | The state of the linked account. | keyword |
+| onepassword.actor.linked_account.type | The type of the linked account. | keyword |
+| onepassword.actor.type | The type of the actor, such as user or oauth-app. | keyword |
+| onepassword.category | The category of the event, such as vault, user, group, sign-in or vault-item-usage. | keyword |
+| onepassword.context.client.name | The name of the 1Password app used. | keyword |
+| onepassword.context.client.version | The version of the 1Password app used. | keyword |
+| onepassword.context.device.name | The name of the device used. | keyword |
+| onepassword.context.origin | Where the event originated. | keyword |
+| onepassword.context.session.id | The ID of the session used. | keyword |
+| onepassword.context.session.login_time | When the session started. | date |
+| onepassword.correlation_id | The ID shared by events that are part of the same operation. | keyword |
+| onepassword.diff.new_value | The value after the change. | flattened |
+| onepassword.diff.old_value | The value before the change. | flattened |
+| onepassword.diff.type | The type of change. | keyword |
+| onepassword.insert_time | When 1Password stored the event. The event time, create_time, is in @timestamp. | date |
+| onepassword.item.id | The ID of the first vault item target. | keyword |
+| onepassword.item.version | The version of the first vault item target. | long |
+| onepassword.outcome.reason | Why the action had this result, such as firewall-rule-blocked. | keyword |
+| onepassword.outcome.result | The result of the action, one of success, failure, report or timeout. | keyword |
+| onepassword.sign_in.factor | The second factor used at the mfa stage, such as totp, webauthn, duo, email-code or device-secret. | keyword |
+| onepassword.sign_in.firewall_rule_type | The type of the firewall rule that matched, one of ip, continent, country, anonymous or all. | keyword |
+| onepassword.sign_in.firewall_rule_value | The value of the firewall rule that matched, such as a country code or an IP address. | keyword |
+| onepassword.sign_in.stage | The sign-in stage the attempt reached, one of firewall, client-version, credentials, sso or mfa. | keyword |
+| onepassword.targets.id | The ID of the target. | keyword |
+| onepassword.targets.payload | The details of the target. Its fields depend on the target type. | flattened |
+| onepassword.targets.type | The type of the target, such as vault, vault-item, user, group, sign-in or service-account. | keyword |
+| onepassword.vault.id | The ID of the first vault target. | keyword |
+| onepassword.vault.type | The type of the first vault target. | keyword |
+
+
+An example event for `audit_events_v3` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-02T18:36:31.000Z",
+    "agent": {
+        "ephemeral_id": "1edd7fbb-03a9-480e-9af4-11c93fa8c5a7",
+        "id": "b7ddb2d1-048c-4948-87e2-b2ebad8d78de",
+        "name": "elastic-agent-74900",
+        "type": "filebeat",
+        "version": "9.5.3"
+    },
+    "data_stream": {
+        "dataset": "1password.audit_events_v3",
+        "namespace": "79430",
+        "type": "logs"
+    },
+    "device": {
+        "id": "6dcf2qshbtsudgh7boicntzopz",
+        "model": {
+            "name": "149.0.7827.22"
+        }
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "b7ddb2d1-048c-4948-87e2-b2ebad8d78de",
+        "snapshot": false,
+        "version": "9.5.3"
+    },
+    "event": {
+        "action": "vault.access.update",
+        "agent_id_status": "verified",
+        "category": [
+            "configuration"
+        ],
+        "created": "2026-10-28T03:10:27.587Z",
+        "dataset": "1password.audit_events_v3",
+        "id": "77AHJJ6N65LNCKSZ2VDHLQTUAT",
+        "ingested": "2026-10-28T03:10:31Z",
+        "kind": "event",
+        "module": "1password",
+        "original": "{\"action\":\"vault.access.update\",\"actor\":{\"email\":\"alice.johnson@example.com\",\"id\":\"FHZDCDORVIJ47FIAWB7YG7ALGV\",\"name\":\"Alice Johnson\",\"type\":\"user\"},\"category\":\"vault\",\"context\":{\"account\":{\"id\":\"VCPJSNCVKVZT32DXYFI4JTW5N4\",\"name\":\"Example Corp\"},\"client\":{\"name\":\"1Password Extension\",\"version\":\"81224010\"},\"device\":{\"id\":\"6dcf2qshbtsudgh7boicntzopz\",\"model\":\"149.0.7827.22\",\"name\":\"Chrome extension\"},\"location\":{\"city\":\"Toronto\",\"ip_address\":\"192.0.2.10\",\"latitude\":43.65,\"longitude\":-79.38,\"region_code\":\"CA\"},\"origin\":\"password_manager\",\"os\":{\"name\":\"MacOSX\",\"version\":\"26.5.0\"},\"session\":{\"id\":\"DOTGR7LAAXFUK3Q6R6227YNBV5\",\"login_time\":\"2026-11-02T18:29:46.871840158Z\"},\"user_agent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36\"},\"correlation_id\":\"XHWWZ2RPWKZQHUI6M4UJRIYIRZ\",\"create_time\":\"2026-11-02T18:36:31Z\",\"diff\":{\"new_value\":{\"acl\":15730674},\"old_value\":{\"acl\":15730672},\"type\":\"user-vault-access-change\"},\"id\":\"77AHJJ6N65LNCKSZ2VDHLQTUAT\",\"insert_time\":\"2026-11-02T18:36:31.883698939Z\",\"outcome\":{\"reason\":\"\",\"result\":\"success\"},\"targets\":[{\"id\":\"t3wxiekrv5ykjpghityroc5xxc\",\"type\":\"vault\",\"vault\":{\"id\":\"t3wxiekrv5ykjpghityroc5xxc\",\"type\":\"U\",\"type_description\":\"user-created\"}},{\"id\":\"PLTUBKP2TVP52DD44KV7L75GYJ\",\"type\":\"user\",\"user\":{\"email\":\"bob.smith@example.com\",\"id\":\"PLTUBKP2TVP52DD44KV7L75GYJ\",\"name\":\"Bob Smith\"}}]}",
+        "outcome": "success",
+        "type": [
+            "change"
+        ]
+    },
+    "host": {
+        "os": {
+            "name": "MacOSX",
+            "version": "26.5.0"
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "onepassword": {
+        "actor": {
+            "type": "user"
+        },
+        "category": "vault",
+        "context": {
+            "client": {
+                "name": "1Password Extension",
+                "version": "81224010"
+            },
+            "device": {
+                "name": "Chrome extension"
+            },
+            "origin": "password_manager",
+            "session": {
+                "id": "DOTGR7LAAXFUK3Q6R6227YNBV5",
+                "login_time": "2026-11-02T18:29:46.871Z"
+            }
+        },
+        "correlation_id": "XHWWZ2RPWKZQHUI6M4UJRIYIRZ",
+        "diff": {
+            "new_value": {
+                "acl": "15730674"
+            },
+            "old_value": {
+                "acl": "15730672"
+            },
+            "type": "user-vault-access-change"
+        },
+        "insert_time": "2026-11-02T18:36:31.883Z",
+        "outcome": {
+            "result": "success"
+        },
+        "targets": {
+            "id": [
+                "t3wxiekrv5ykjpghityroc5xxc",
+                "PLTUBKP2TVP52DD44KV7L75GYJ"
+            ],
+            "payload": [
+                {
+                    "id": "t3wxiekrv5ykjpghityroc5xxc",
+                    "type": "U",
+                    "type_description": "user-created"
+                },
+                {
+                    "email": "bob.smith@example.com",
+                    "id": "PLTUBKP2TVP52DD44KV7L75GYJ",
+                    "name": "Bob Smith"
+                }
+            ],
+            "type": [
+                "vault",
+                "user"
+            ]
+        },
+        "vault": {
+            "id": "t3wxiekrv5ykjpghityroc5xxc",
+            "type": "U"
+        }
+    },
+    "organization": {
+        "id": "VCPJSNCVKVZT32DXYFI4JTW5N4",
+        "name": "Example Corp"
+    },
+    "related": {
+        "ip": [
+            "192.0.2.10"
+        ],
+        "user": [
+            "FHZDCDORVIJ47FIAWB7YG7ALGV",
+            "alice.johnson@example.com",
+            "Alice Johnson",
+            "PLTUBKP2TVP52DD44KV7L75GYJ",
+            "bob.smith@example.com",
+            "Bob Smith"
+        ]
+    },
+    "source": {
+        "as": {
+            "number": 64500,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Las Vegas",
+            "continent_name": "North America",
+            "country_iso_code": "US",
+            "country_name": "United States",
+            "location": {
+                "coordinates": [
+                    -115.13722007162869,
+                    36.17496999911964
+                ],
+                "type": "Point"
+            },
+            "region_iso_code": "US-NV",
+            "region_name": "Nevada"
+        },
+        "ip": "192.0.2.10"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "1password-audit_events_v3"
+    ],
+    "user": {
+        "email": "alice.johnson@example.com",
+        "full_name": "Alice Johnson",
+        "id": "FHZDCDORVIJ47FIAWB7YG7ALGV",
+        "name": "Alice Johnson",
+        "target": {
+            "email": "bob.smith@example.com",
+            "full_name": "Bob Smith",
+            "id": "PLTUBKP2TVP52DD44KV7L75GYJ",
+            "name": "Bob Smith"
+        }
+    },
+    "user_agent": {
+        "device": {
+            "name": "Mac"
+        },
+        "name": "Chrome",
+        "original": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36",
+        "os": {
+            "full": "Mac OS X 10.15.7",
+            "name": "Mac OS X",
+            "version": "10.15.7"
+        },
+        "version": "149.0.0.0"
+    }
+}
+```
+
+## Legacy Events API (deprecated)
+
+The legacy option collects from the legacy 1Password Events API into three data streams, one per event type. It is deprecated and will be removed in a future release; it continues to be supported until June 30, 2027. Use [Events API v3](#events-api-v3) instead.
 
 ### Sign-in Attempts
 

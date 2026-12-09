@@ -14,13 +14,80 @@ With 1Password Events Reporting and Elastic SIEM, you can:
 You can set up Events Reporting if you’re an owner or administrator.  
 Ready to get started? [Learn how to set up the Elastic Events Reporting integration](https://support.1password.com/events-reporting).
 
+## Collection options
+
+The integration has two ways to collect events:
+
+- **Collect events from 1Password Events API v3** (recommended). Collects every event type from the 1Password Events API v3 as one stream, using an OAuth application. Refer to [Events API v3](#events-api-v3).
+- **DEPRECATED - Collect events from 1Password Events API**. Collects sign-in attempts, item usages and audit events from the legacy Events API, using a bearer token. This option is deprecated and will be removed in a future release; it continues to be supported until June 30, 2027. Refer to [Legacy Events API](#legacy-events-api-deprecated).
+
+To move from the legacy option to v3, turn on the v3 option alongside the legacy one, wait until events from v3 are arriving, and then turn the legacy option off. Upgrading the integration does not turn on v3 or change the legacy option, so the current collection is not interrupted. For a step-by-step guide, refer to the [1Password migration guide](https://www.1password.dev/events-api/v3/migrate-from-v2).
+
 ## Elastic Managed enabled integration
 
 Elastic Managed integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Elastic Managed integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Elastic Managed integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
 Elastic Managed deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 
-Events
-------
+## Events API v3
+
+The v3 option collects audit events, sign-in attempts and item usages together into the `1password.audit_events_v3` data stream. There are no separate options for each event type. Each event's `onepassword.category` says what kind of event it is, for example `sign-in` for sign-in attempts and `vault-item-usage` for item usages.
+
+### Set up
+
+1. In your 1Password account, create an OAuth application that uses the client credentials grant and has the **View audit events** permission. Keep its client ID and client secret. The [1Password migration guide](https://www.1password.dev/events-api/v3/migrate-from-v2) explains how.
+2. In Kibana, add or edit the 1Password integration and turn on **Collect events from 1Password Events API v3**.
+3. Enter the **1Password API URL** for your account's region, and the **Client ID** and **Client Secret** of the OAuth application.
+
+| Region | 1Password API URL |
+|---|---|
+| 1Password.com | `https://api.1password.com` |
+| 1Password Enterprise (ent.1password.com) | `https://api.ent.1password.com` |
+| 1Password.ca | `https://api.1password.ca` |
+| 1Password.eu | `https://api.1password.eu` |
+
+Enter the URL without a trailing slash; the API paths are added automatically. Events are polled every minute by default, which you can change with the **Interval** setting.
+
+### Which events are collected
+
+The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. After that, it continues from the last event it collected, including after an Elastic Agent restart. Each event is stored with its 1Password event ID as the document ID, so an event collected more than once is stored only once.
+
+While both the v3 and the legacy options are turned on, events are collected twice, once by each option, and appear on both sets of dashboards. Turn the legacy option off once events from v3 are arriving.
+
+### Differences from the legacy Events API
+
+- **Action names** are new, and the v3 action depends on the legacy object type as well as the legacy action. For example, the legacy `disblmfa` action is `account.mfa.disable` in v3 when it applies to an account, and `user.mfa.disable` when it applies to a user. Update any saved searches, alerts or detection rules that filter on `event.action` or `onepassword.object_type`. 1Password's [legacy event mappings](https://www.1password.dev/events-api/v3/data-availability#legacy-event-mappings) list how each legacy action maps to v3.
+- **Some single events became several.** Where one legacy event covered many objects, such as deauthorizing all devices, v3 records one event per object. Adjust rules that count events.
+- **v3 has more events.** Activity from newer features and other 1Password products appears only in v3 and has no legacy equivalent.
+- **Sign-in attempts** are `sign-in.evaluate` events. Successful sign-ins are included as well as failed ones. The result is in `event.outcome` and `onepassword.outcome.result` (`success`, `failure`, `timeout` or `report`), the reason in `event.reason`, and the stage and second factor in `onepassword.sign_in.*`.
+- **Items and vaults** are identified by ID only (`onepassword.item.id`, `onepassword.vault.id`). Events do not include item titles or vault names.
+- **Token events from the integration itself.** The integration's access token lasts 15 minutes, so it requests a new one about every 15 minutes, and each request is recorded by 1Password as an `api-access-token.api.create` event. Expect about 96 of these events a day from the integration's own OAuth application.
+- **Event targets** are listed in `onepassword.targets`, with each target's `type`, `id` and details. Users, groups, vaults, items and sign-in details are also copied to the corresponding ECS and `onepassword.*` fields.
+
+### Dashboards
+
+The v3 option has its own dashboards: **Audit Events v3 [1Password]**, **Sign-in Attempts v3 [1Password]** and **Item Usages v3 [1Password]**. They are installed with the integration alongside the legacy dashboards.
+
+### Troubleshooting
+
+If the integration cannot collect events, it stores an error document in the `1password.audit_events_v3` data stream and marks the integration as degraded on the agent. Error documents appear straight away; search for `error.message: *` in Discover. The agent's health in Fleet can take several minutes to update.
+
+| Error message contains | Likely cause |
+|---|---|
+| `POST /v1/oauth/token` ... `invalid_client` | The client ID or client secret is wrong, or the OAuth application is for an account in another region. |
+| `POST /v1/oauth/token` with a connection, DNS or certificate error | The API URL is wrong, or the agent cannot reach it, for example because of a proxy or firewall. |
+| `GET /v3/accounts/-/audit-events: 401 Unauthorized` | The access token was not accepted, or the Events API v3 is not turned on for the account. Check the client ID, client secret and API URL. |
+| `GET /v3/accounts/-/audit-events: 403 Forbidden` ... `View audit events permission` | The OAuth application does not have the **View audit events** permission. |
+| `response is not a JSON object with a results list` | Something between the agent and 1Password, such as a proxy, returned a page that is not from the Events API. |
+
+*Exported fields*
+
+{{fields "audit_events_v3"}}
+
+{{event "audit_events_v3"}}
+
+## Legacy Events API (deprecated)
+
+The legacy option collects from the legacy 1Password Events API into three data streams, one per event type. It is deprecated and will be removed in a future release; it continues to be supported until June 30, 2027. Use [Events API v3](#events-api-v3) instead.
 
 ### Sign-in Attempts
 

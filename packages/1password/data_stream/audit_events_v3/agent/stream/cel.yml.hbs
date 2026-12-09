@@ -1,0 +1,142 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: {{url}}/v1/oauth/token
+state:
+  initial_interval: {{initial_interval}}
+  # Older stacks drop the default User-Agent with auth.oauth2.
+  user_agent: "1Password-Elastic-Filebeat/{{#if _meta.package.version}}{{_meta.package.version}}{{else}}1.40.0{{/if}} (events-api-v3)"
+redact:
+  fields: ~
+program: |-
+  state.?cursor.last_insert_time.orValue(
+    // An invalid initial_interval falls back to the 30-day maximum.
+    try(duration(string(state.initial_interval))).as(d,
+      now - ((type(d) == string) ? duration("720h") : [[d, duration("720h")].min(), duration("0s")].max())
+    ).format(time_layout.RFC3339)
+  ).as(since,
+    state.with(
+      try(
+        request(
+          "GET",
+          state.url.trim_right("/") + "/v3/accounts/-/audit-events?" + (
+            (state.?page_token.orValue("") != "") ?
+              // page_token can't be combined with start_time.
+              {
+                "page_token": [state.page_token],
+                "max_page_size": ["1000"],
+              }
+            :
+              {
+                "start_time": [since],
+                "max_page_size": ["1000"],
+              }
+          ).format_query()
+        ).with(
+          {
+            "Header": {
+              "User-Agent": [state.user_agent],
+            },
+          }
+        ).do_request(),
+        "_transport_error"
+      ).as(resp,
+        resp.?_transport_error.hasValue() ?
+          {
+            "events": {
+              "error": {
+                "message": (string(resp._transport_error).contains("oauth2") || string(resp._transport_error).contains("/v1/oauth/token")) ?
+                  ("POST /v1/oauth/token: " + string(resp._transport_error) + "; check the client ID, client secret and API URL (region)")
+                :
+                  "GET /v3/accounts/-/audit-events: " + string(resp._transport_error),
+              },
+            },
+            "page_token": "",
+            "want_more": false,
+          }
+        : (resp.StatusCode == 200) ?
+          try(resp.Body.decode_json()).as(body,
+            (is_error(body.with({})) || type(body.?results.orValue([])) != list) ?
+              {
+                "events": {
+                  "error": {
+                    "message": "GET /v3/accounts/-/audit-events: response is not a JSON object with a results list",
+                  },
+                },
+                "page_token": "",
+                "want_more": false,
+              }
+            :
+              {
+                "events": body.?results.orValue([]).map(e, {"message": e.encode_json()}),
+                // Fractional digits vary, so compare as timestamps.
+                "cursor": {
+                  "last_insert_time": body.?results[0].hasValue() ?
+                    [
+                      timestamp(since),
+                      timestamp(body.results[size(body.results) - 1].insert_time),
+                    ].max().format(time_layout.RFC3339Nano)
+                  :
+                    since,
+                },
+                "page_token": body.?next_page_token.orValue(""),
+                "want_more": body.?next_page_token.orValue("") != "",
+              }
+          )
+        :
+          string(resp.Body).trim_space().as(resp_body,
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /v3/accounts/-/audit-events: " + (
+                    (resp.StatusCode == 401) ?
+                      (string(resp.Status) + ": " + resp_body + "; check the client ID, client secret and API URL (region), and that the Events API v3 is turned on for the account")
+                    : (resp.StatusCode == 403 && resp_body in ["", "{}"]) ?
+                      (string(resp.Status) + ": access token rejected; check the client ID, client secret and API URL (region)")
+                    : (resp.StatusCode == 403) ?
+                      (string(resp.Status) + ": " + resp_body + "; check that the OAuth application has the View audit events permission")
+                    : (resp_body != "") ?
+                      resp_body
+                    :
+                      string(resp.Status)
+                  ),
+                },
+              },
+              "page_token": "",
+              "want_more": false,
+            }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
