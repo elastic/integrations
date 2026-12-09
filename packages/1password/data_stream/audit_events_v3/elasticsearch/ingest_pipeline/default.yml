@@ -503,24 +503,35 @@ processors:
       value: '{{{user.full_name}}}'
       allow_duplicates: false
       if: ctx.user?.full_name != null
-  - append:
-      tag: append_user_target_id_to_related_user
-      field: related.user
-      value: '{{{user.target.id}}}'
-      allow_duplicates: false
-      if: ctx.user?.target?.id != null
-  - append:
-      tag: append_user_target_email_to_related_user
-      field: related.user
-      value: '{{{user.target.email}}}'
-      allow_duplicates: false
-      if: ctx.user?.target?.email != null
-  - append:
-      tag: append_user_target_full_name_to_related_user
-      field: related.user
-      value: '{{{user.target.full_name}}}'
-      allow_duplicates: false
-      if: ctx.user?.target?.full_name != null
+  - script:
+      tag: script_append_user_targets_to_related_user
+      lang: painless
+      if: ctx.onepassword?.targets instanceof List
+      source: |-
+        for (def t : ctx.onepassword.targets) {
+          if (t.type != 'user') {
+            continue;
+          }
+          List values = [t.id];
+          if (t.payload instanceof Map) {
+            values.add(t.payload.email);
+            values.add(t.payload.name);
+          }
+          for (def v : values) {
+            if (!(v instanceof String) || v.isEmpty()) {
+              continue;
+            }
+            if (ctx.related == null) {
+              ctx.related = new HashMap();
+            }
+            if (!(ctx.related.user instanceof List)) {
+              ctx.related.user = new ArrayList();
+            }
+            if (!ctx.related.user.contains(v)) {
+              ctx.related.user.add(v);
+            }
+          }
+        }
   - append:
       tag: append_source_ip_to_related_ip
       field: related.ip
