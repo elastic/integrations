@@ -159,6 +159,55 @@ processors:
       value: '{{{microsoft_defender_endpoint.machine_action.cancellation_requestor}}}'
       allow_duplicates: false
       if: ctx.microsoft_defender_endpoint?.machine_action?.cancellation_requestor != null
+  - foreach:
+      field: json.commands
+      tag: foreach_json_commands_rename_command_status_8d2b5f1a
+      if: ctx.json?.commands instanceof List
+      ignore_missing: true
+      processor:
+        rename:
+          field: _ingest._value.commandStatus
+          tag: rename_commands_commandStatus_6c1f0a4b
+          target_field: _ingest._value.command_status
+          ignore_missing: true
+  - foreach:
+      field: json.commands
+      tag: foreach_json_commands_date_start_time_2a7e9c33
+      if: ctx.json?.commands instanceof List
+      ignore_missing: true
+      processor:
+        date:
+          field: _ingest._value.startTime
+          tag: date_commands_startTime_4f8b1d20
+          target_field: _ingest._value.start_time
+          formats:
+            - strict_date_optional_time_nanos
+          ignore_failure: true
+  - foreach:
+      field: json.commands
+      tag: foreach_json_commands_date_end_time_5e0c6a18
+      if: ctx.json?.commands instanceof List
+      ignore_missing: true
+      processor:
+        date:
+          field: _ingest._value.endTime
+          tag: date_commands_endTime_9a2f4c67
+          target_field: _ingest._value.end_time
+          formats:
+            - strict_date_optional_time_nanos
+          ignore_failure: true
+  - foreach:
+      field: json.commands
+      tag: foreach_json_commands_remove_original_date_fields_3f2b9c74
+      if: ctx.json?.commands instanceof List
+      ignore_missing: true
+      processor:
+        remove:
+          field:
+            - _ingest._value.startTime
+            - _ingest._value.endTime
+          tag: remove_commands_original_date_fields_7d1e5a28
+          ignore_missing: true
   - rename:
       field: json.commands
       tag: rename_commands_fbcd3dfb
