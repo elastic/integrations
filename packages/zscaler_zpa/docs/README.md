@@ -1,7 +1,7 @@
 # Zscaler ZPA
 
-This integration is for Zscaler Private Access logs. It can be used
-to receive logs sent by LSS Log Receiver on respective TCP ports.
+This integration is for Zscaler Private Access logs and metrics. It can be used
+to receive logs and metrics sent by LSS Log Receiver on respective TCP ports.
 
 The log message is expected to be in JSON format. The data is mapped to
 ECS fields where applicable and the remaining fields are written under
@@ -22,6 +22,14 @@ For detailed docs on setting up the ZPA log receiver, refer to the Zscaler docum
 
 **Domain or IP**: Use the IP address/hostname of the Elastic Agent  
 **TCP port**: Use the listening port of the Elastic Agent
+
+With the default **Listen Address** of `localhost`, only an App Connector on the same host as the Elastic Agent can deliver logs. Set it to `0.0.0.0`, or to the address of a specific interface, to accept logs from other hosts.
+
+Use one log receiver per log type, pointed at the listening port of the matching data stream. LSS can resend up to 15 minutes of logs after a connection outage, so duplicate records are possible.
+
+### Log templates with `version` and `sourcetype` keys
+
+Data streams whose response format starts with `version` and `sourcetype` keys have an advanced **Require Strict Field/Version Check** setting, which is off by default. When it is on, a record gets an `error.message` if its `version` or `sourcetype` is missing or doesn't match the data stream. Such records are still indexed.
 
 ## Compatibility
 
@@ -110,6 +118,138 @@ Sample Response:
 ```json
 {"LogTimestamp":"Fri May 31 17:34:48 2019","Customer":"Customer XYZ","Username":"ZPA LSS Client","SessionID":"vkczUERSLl88Y+ytH8v5","SessionStatus":"ZPN_STATUS_AUTHENTICATED","Version":"19.12.0-36-g87dad18","ZEN":"broker2b.pdx","CertificateCN":"loggerz2x.pde.zpabeta.net","PrivateIP":"","PublicIP":"81.2.69.144","Latitude":45,"Longitude":-119,"CountryCode":"US","TimestampAuthentication":"2019-05-29T21:18:38.000Z","TimestampUnAuthentication":"","TotalBytesRx":31274866,"TotalBytesTx":25424152,"Idp":"IDP Config","Hostname":"DESKTOP-99HCSJ1","Platform":"windows","ClientType":"zpn_client_type_zapp","TrustedNetworks":"TN1_stc1","TrustedNetworksNames":"145248739466696953","SAMLAttributes":"myname:user,myemail:user@zscaler.com","PosturesHit":"sm-posture1,sm-posture2","PosturesMiss":"sm-posture11,sm-posture12","ZENLatitude":47,"ZENLongitude":-122,"ZENCountryCode":""}
 ```
+
+### AppProtection Logs
+
+Default port: _9020_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-appprotection-log-fields
+
+Zscaler AppProtection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.app_protection","LogTimestamp": %j{LogTimestamp:time},"Customer": %j{Customer},"ConnectionID": %j{ConnectionID},"UserID": %j{UserID},"AssistantID": %j{AssistantID},"ExchangeSequenceIndex": %d{ExchangeSequenceIndex},"TimestampRequestReceiveStart": %d{TimestampRequestReceiveStart},"TimestampRequestReceiveHeaderFinish": %d{TimestampRequestReceiveHeaderFinish},"TimestampRequestReceiveFinish": %d{TimestampRequestReceiveFinish},"TimestampRequestTransmitStart": %d{TimestampRequestTransmitStart},"TimestampRequestTransmitFinish": %d{TimestampRequestTransmitFinish},"TimestampResponseReceiveStart": %d{TimestampResponseReceiveStart},"TimestampResponseReceiveFinish": %d{TimestampResponseReceiveFinish},"TimestampResponseTransmitStart": %d{TimestampResponseTransmitStart},"TimestampResponseTransmitFinish": %d{TimestampResponseTransmitFinish},"TotalTimeRequestReceive": %d{TotalTimeRequestReceive},"TotalTimeRequestTransmit": %d{TotalTimeRequestTransmit},"TotalTimeResponseReceive": %d{TotalTimeResponseReceive},"TotalTimeResponseTransmit": %d{TotalTimeResponseTransmit},"Domain": %j{Domain},"Method": %j{Method},"Protocol": %j{Protocol},"ProtocolVersion": %j{ProtocolVersion},"ContentType": %j{ContentType},"ContentEncoding": %j{ContentEncoding},"TransferEncoding": %j{TransferEncoding},"Host": %j{Host},"Destination": %j{Destination},"OriginDomain": %j{OriginDomain},"URL": %j{URL},"UserAgent": %j{UserAgent},"HTTPError": %j{HTTPError},"ClientPublicIp": %j{ClientPublicIp},"ClientPort": %d{ClientPort},"UpgradeHeaderPresent": %d{UpgradeHeaderPresent},"StatusCode": %d{StatusCode},"RequestHdrSize": %d{RequestHdrSize},"ResponseHdrSize": %d{ResponseHdrSize},"RequestBodySize": %d{RequestBodySize},"ResponseBodySize": %d{ResponseBodySize},"Application": %d{Application},"ApplicationGroup": %d{ApplicationGroup},"InspectionPolicy": %d{InspectionPolicy},"InspectionProfile": %d{InspectionProfile},"ParanoiaLevel": %d{ParanoiaLevel},"InspectionControlsHitCount": %d{InspectionControlsHitCount},"InspectionRuleProcessingTime": %d{InspectionRuleProcessingTime},"InspectionReqHeadersProcessingTime": %d{InspectionReqHeadersProcessingTime},"InspectionReqBodyProcessingTime": %d{InspectionReqBodyProcessingTime},"InspectionRespHeadersProcessingTime": %d{InspectionRespHeadersProcessingTime},"InspectionRespBodyProcessingTime": %d{InspectionRespBodyProcessingTime},"CertificateId": %d{CertificateId},"DoubleEncryption": %d{DoubleEncryption},"SSLInspection": %d{SSLInspection},"TotalBytesProcessed": %d{TotalBytesProcessed},"InspectionControls": [%j(,){InspectionControlArray}],"InspectionControlTypes": [%j(,){ControlTypeArray}],"InspectionControlCategories": [%j(,){InspectionControlCategories}],"Actions": [%j(,){Actions}],"Severities": [%j(,){SeveritiesArray}],"Descriptions": [%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.app_protection","LogTimestamp": "Mon Nov  2 15:32:26 2026","Customer": "Example Corp","ConnectionID": "q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","UserID": "10000001","AssistantID": "Example Connector-1700000000001","ExchangeSequenceIndex": 0,"TimestampRequestReceiveStart": 1793633546400202,"TimestampRequestReceiveHeaderFinish": 1793633546400227,"TimestampRequestReceiveFinish": 1793633546401233,"TimestampRequestTransmitStart": 0,"TimestampRequestTransmitFinish": 0,"TimestampResponseReceiveStart": 1793633546404520,"TimestampResponseReceiveFinish": 1793633546404612,"TimestampResponseTransmitStart": 0,"TimestampResponseTransmitFinish": 1793633546404684,"TotalTimeRequestReceive": 0,"TotalTimeRequestTransmit": 0,"TotalTimeResponseReceive": 92,"TotalTimeResponseTransmit": 0,"Domain": "dvwa.example.com","Method": "GET","Protocol": "HTTP","ProtocolVersion": "1.1","ContentType": "","ContentEncoding": "","TransferEncoding": "","Host": "dvwa.example.com","Destination": "dvwa.example.com","OriginDomain": "","URL": "/","UserAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36","HTTPError": "success","ClientPublicIp": "203.0.113.11","ClientPort": 80,"UpgradeHeaderPresent": 0,"StatusCode": 302,"RequestHdrSize": 364,"ResponseHdrSize": 405,"RequestBodySize": 0,"ResponseBodySize": 0,"Application": 216172782113784001,"ApplicationGroup": 216172782113783942,"InspectionPolicy": 216172782113784010,"InspectionProfile": 216172782113784008,"ParanoiaLevel": 4,"InspectionControlsHitCount": 0,"InspectionRuleProcessingTime": 2798,"InspectionReqHeadersProcessingTime": 964,"InspectionReqBodyProcessingTime": 1758,"InspectionRespHeadersProcessingTime": 34,"InspectionRespBodyProcessingTime": 42,"CertificateId": 0,"DoubleEncryption": 0,"SSLInspection": 0,"TotalBytesProcessed": 0,"InspectionControls": [],"InspectionControlTypes": [],"InspectionControlCategories": [],"Actions": [],"Severities": [],"Descriptions": []}
+```
+
+**Note: AppProtection logs are only produced when the ZPA AppProtection add-on is in use. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9020.**
+
+### Microsegmentation Flow Logs
+
+Default port: _9021_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-microsegmentation-flow-log-fields
+
+Zscaler Microsegmentation Flow response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.microsegmentation_flow","LogTimestamp": %j{LogTimestamp:time},"Customer": %j{Customer},"AgentID": %j{AgentID},"AgentName": %j{AgentName},"ResourceID": %j{ResourceID},"ResourceName": %j{ResourceName},"AppZoneID": %j{AppZoneID},"AppZoneName": %j{AppZoneName},"ConnectionStartTime": %j{ConnectionStartTime:iso8601},"SourceIP": %j{SourceIP},"DestinationIP": %j{DestinationIP},"SourcePorts": [%d(,){SourcePorts}],"DestinationPort": %d{DestinationPort},"Protocol": %d{Protocol},"AppName": [%j(,){AppName}],"AppExecutablePath": [%j(,){AppExecutablePath}],"Direction": %j{Direction},"PolicyID": %j{PolicyID},"PolicyName": %j{PolicyName},"EnforcementReason": %j{EnforcementReason},"EnforcementAction": %j{EnforcementAction},"EnforcementDisposition": %j{EnforcementDisposition}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.microsegmentation_flow","LogTimestamp": "Mon Nov  2 15:40:18 2026","Customer": "Example Corp","AgentID": "71234567890123456-98032e15dee3d704713d9a8368a2c50f","AgentName": "srv-app-01.example.com-98032e15dee3d704713d9a8368a2c50f","ResourceID": "71234567890123456-8fe5a00c3ad21356fc301228968e970c","ResourceName": "srv-app-01.example.com","AppZoneID": "71234567890123456-6547eeb570535a78db73d4b2c59cdc01","AppZoneName": "example-zone-app","ConnectionStartTime": "2026-11-02T15:40:13.463Z","SourceIP": "192.0.2.10","DestinationIP": "192.0.2.20","SourcePorts": [45566,45568,45582,45584,45586],"DestinationPort": 1443,"Protocol": 6,"AppName": ["ncat"],"AppExecutablePath": ["/usr/bin/ncat"],"Direction": "OUTBOUND","PolicyID": "71234567890123456-b435222fdcaa2795a9ff0032c27e9181","PolicyName": "example_app_to_api_allow","EnforcementReason": "RULE","EnforcementAction": "ALLOW","EnforcementDisposition": "CONNECTED"}
+```
+
+**Note: Microsegmentation Flow logs are only produced when Zscaler Microsegmentation is provisioned for the tenant. This data stream is enabled by default, so upgrading adds a listener on port 9021.**
+
+### Private Service Edge Status Logs
+
+Default port: _9022_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-private-service-edge-status-log-fields
+
+Zscaler Private Service Edge Status response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_status","LogTimestamp": %j{LogTimestamp:time},"Customer": %j{Customer},"SessionID": %j{SessionID},"SessionType": %j{SessionType},"SessionStatus": %j{SessionStatus},"Version": %j{Version},"PackageVersion": %j{PackageVersion},"Platform": %j{Platform},"ZEN": %j{ZEN},"ServiceEdge": %j{ServiceEdge},"ServiceEdgeGroup": %j{ServiceEdgeGroup},"PrivateIP": %j{PrivateIP},"PublicIP": %j{PublicIP},"Latitude": %f{Latitude},"Longitude": %f{Longitude},"CountryCode": %j{CountryCode},"TimestampAuthentication": %j{TimestampAuthentication:iso8601},"TimestampUnAuthentication": %j{TimestampUnAuthentication:iso8601},"CPUUtilization": %d{CPUUtilization},"MemUtilization": %d{MemUtilization},"InterfaceDefRoute": %j{InterfaceDefRoute},"DefRouteGW": %j{DefRouteGW},"PrimaryDNSResolver": %j{PrimaryDNSResolver},"HostUpTime": %j{HostUpTime},"ServiceEdgeStartTime": %j{ServiceEdgeStartTime},"NumOfInterfaces": %d{NumOfInterfaces},"BytesRxInterface": %d{BytesRxInterface},"PacketsRxInterface": %d{PacketsRxInterface},"ErrorsRxInterface": %d{ErrorsRxInterface},"DiscardsRxInterface": %d{DiscardsRxInterface},"BytesTxInterface": %d{BytesTxInterface},"PacketsTxInterface": %d{PacketsTxInterface},"ErrorsTxInterface": %d{ErrorsTxInterface},"DiscardsTxInterface": %d{DiscardsTxInterface},"TotalBytesRx": %d{TotalBytesRx},"TotalBytesTx": %d{TotalBytesTx},"MicroTenantID": %j{MicroTenantID}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_status","LogTimestamp": "Wed Dec  1 10:38:41 2021","Customer": "Example Corp","SessionID": "Xk3pQ9vLm2Rt7bNc4WzA","SessionType": "ZPN_TUNNEL_CONTROL","SessionStatus": "ZPN_STATUS_AUTHENTICATED","Version": "21.268.1-341-g71d6f30","PackageVersion": "","Platform": "el7","ZEN": "US-CA-1001","ServiceEdge": "Example PSE-1700000000001","ServiceEdgeGroup": "Example PSE Group","PrivateIP": "10.10.20.15","PublicIP": "198.51.100.40","Latitude": 0.000000,"Longitude": 0.000000,"CountryCode": "","TimestampAuthentication": "2021-12-01T10:34:42.067Z","TimestampUnAuthentication": "","CPUUtilization": 0,"MemUtilization": 3,"InterfaceDefRoute": "","DefRouteGW": "10.10.20.1","PrimaryDNSResolver": "10.10.0.2","HostUpTime": "1636416451","ServiceEdgeStartTime": "1638354879","NumOfInterfaces": 2,"BytesRxInterface": 15435341381,"PacketsRxInterface": 144152768,"ErrorsRxInterface": 0,"DiscardsRxInterface": 2058,"BytesTxInterface": 22304497040,"PacketsTxInterface": 149703945,"ErrorsTxInterface": 0,"DiscardsTxInterface": 0,"TotalBytesRx": 5257,"TotalBytesTx": 7543,"MicroTenantID": "216172782113784200"}
+```
+
+**Note: Private Service Edge Status logs are only produced for Private Service Edges deployed in your environment. This data stream is enabled by default, so upgrading adds a listener on port 9022.**
+
+### Private Cloud Controller Status Logs
+
+Default port: _9023_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-private-cloud-controller-status-log-fields
+
+Zscaler Private Cloud Controller Status response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_status","LogTimestamp": %j{LogTimestamp:time},"Customer": %j{Customer},"SessionID": %j{SessionID},"SessionType": %j{SessionType},"SessionStatus": %j{SessionStatus},"Version": %j{Version},"PackageVersion": %j{PackageVersion},"Platform": %j{Platform},"ZEN": %j{ZEN},"PrivateCloudController": %j{SiteController},"PrivateCloudControllerGroup": %j{SiteControllerGroup},"PrivateIP": %j{PrivateIP},"PublicIP": %j{PublicIP},"Latitude": %f{Latitude},"Longitude": %f{Longitude},"CountryCode": %j{CountryCode},"TimestampAuthentication": %j{TimestampAuthentication:iso8601},"TimestampUnAuthentication": %j{TimestampUnAuthentication:iso8601},"CPUUtilization": %d{CPUUtilization},"MemUtilization": %d{MemUtilization},"InterfaceDefRoute": %j{InterfaceDefRoute},"DefRouteGW": %j{DefRouteGW},"PrimaryDNSResolver": %j{PrimaryDNSResolver},"HostUpTime": %j{HostUpTime},"PrivateCloudControllerStartTime": %j{SiteControllerStartTime},"NumOfInterfaces": %d{NumOfInterfaces},"BytesRxInterface": %d{BytesRxInterface},"PacketsRxInterface": %d{PacketsRxInterface},"ErrorsRxInterface": %d{ErrorsRxInterface},"DiscardsRxInterface": %d{DiscardsRxInterface},"BytesTxInterface": %d{BytesTxInterface},"PacketsTxInterface": %d{PacketsTxInterface},"ErrorsTxInterface": %d{ErrorsTxInterface},"DiscardsTxInterface": %d{DiscardsTxInterface},"TotalBytesRx": %d{TotalBytesRx},"TotalBytesTx": %d{TotalBytesTx},"MicroTenantID": %j{MicroTenantID}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_status","LogTimestamp": "Wed Aug 21 09:23:34 2024","Customer": "Example Corp","SessionID": "Qm8sTz2Lw5Yc1Hn6Ve0B","SessionType": "ZPN_TUNNEL_CONTROL","SessionStatus": "ZPN_STATUS_AUTHENTICATED","Version": "24.353.4-230-g1d191f1abe","PackageVersion": "","Platform": "el7","ZEN": "unset","PrivateCloudController": "Example PCC-1","PrivateCloudControllerGroup": "Example PCC Group","PrivateIP": "10.18.11.214","PublicIP": "10.18.11.214","Latitude": 12.971599,"Longitude": 77.594563,"CountryCode": "IN","TimestampAuthentication": "2024-08-21T09:23:34.903Z","TimestampUnAuthentication": "","CPUUtilization": 7,"MemUtilization": 4,"InterfaceDefRoute": "eth0","DefRouteGW": "10.18.0.1","PrimaryDNSResolver": "10.18.0.2","HostUpTime": "1718277251","PrivateCloudControllerStartTime": "1724232211","NumOfInterfaces": 5,"BytesRxInterface": 65413384825,"PacketsRxInterface": 654880671,"ErrorsRxInterface": 0,"DiscardsRxInterface": 0,"BytesTxInterface": 59824288939,"PacketsTxInterface": 652135932,"ErrorsTxInterface": 0,"DiscardsTxInterface": 0,"TotalBytesRx": 1835,"TotalBytesTx": 0,"MicroTenantID": "0"}
+```
+
+**Note: Private Cloud Controller Status logs are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9023.**
+
+### App Connector Metrics
+
+Default port: _9024_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-app-connector-metrics-log-fields
+
+Zscaler App Connector Metrics response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","log_timestamp":%j{LogTimestamp:time},"connector":%j{Connector},"cpu_utilization":%j{CPUUtilization},"system_memory_utilization":%j{SystemMemoryUtilization},"process_memory_utilization":%j{ProcessMemoryUtilization},"app_count":%j{AppCount},"service_count":%j{ServiceCount},"target_count":%j{TargetCount},"alive_target_count":%j{AliveTargetCount},"active_connections_to_public_se":%j{ActiveConnectionsToPublicSE},"disconnected_connections_to_public_se":%j{DisconnectedConnectionsToPublicSE},"active_connections_to_private_se":%j{ActiveConnectionsToPrivateSE},"disconnected_connections_to_private_se":%j{DisconnectedConnectionsToPrivateSE},"transmitted_bytes_to_public_se":%j{TransmittedBytesToPublicSE},"received_bytes_from_public_se":%j{ReceivedBytesFromPublicSE},"transmitted_bytes_to_private_se":%j{TransmittedBytesToPrivateSE},"received_bytes_from_private_se":%j{ReceivedBytesFromPrivateSE},"app_connections_created":%j{AppConnectionsCreated},"app_connections_cleared":%j{AppConnectionsCleared},"app_connections_active":%j{AppConnectionsActive},"used_tcp_ports_ipv4":%j{UsedTCPPortsIPv4},"used_udp_ports_ipv4":%j{UsedUDPPortsIPv4},"used_tcp_ports_ipv6":%j{UsedTCPPortsIPv6},"used_udp_ports_ipv6":%j{UsedUDPPortsIPv6},"available_ports":%j{AvailablePorts},"system_maximum_file_descriptors":%j{SystemMaximumFileDescriptors},"system_used_file_descriptors":%j{SystemUsedFileDescriptors},"process_maximum_file_descriptors":%j{ProcessMaximumFileDescriptors},"process_used_file_descriptors":%j{ProcessUsedFileDescriptors},"available_disk_bytes":%j{AvailableDiskBytes},"micro_tenant_id": %j{MicroTenantID}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.app_connector_metrics","log_timestamp":"Thu Oct  7 10:40:00 2021","connector":"Example Connector-1700000000001","cpu_utilization":"1","system_memory_utilization":"9","process_memory_utilization":"4","app_count":"129","service_count":"67","target_count":"67","alive_target_count":"62","active_connections_to_public_se":"1","disconnected_connections_to_public_se":"0","active_connections_to_private_se":"0","disconnected_connections_to_private_se":"0","transmitted_bytes_to_public_se":"121350","received_bytes_from_public_se":"27150","transmitted_bytes_to_private_se":"0","received_bytes_from_private_se":"0","app_connections_created":"300","app_connections_cleared":"300","app_connections_active":"0","used_tcp_ports_ipv4":"11","used_udp_ports_ipv4":"4","used_tcp_ports_ipv6":"1","used_udp_ports_ipv6":"5","available_ports":"28232","system_maximum_file_descriptors":"960344","system_used_file_descriptors":"1280","process_maximum_file_descriptors":"512000","process_used_file_descriptors":"152","available_disk_bytes":"261886394368","micro_tenant_id": "216172782113784200"}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: This data stream is enabled by default, so upgrading adds a listener on port 9024.**
+
+### Private Service Edge Metrics
+
+Default port: _9025_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-private-service-edge-metrics-log-fields
+
+Zscaler Private Service Edge Metrics response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","log_timestamp":%j{LogTimestamp:time},"private_se":%j{PrivateSE},"cpu_utilization":%j{CPUUtilization},"system_memory_utilization":%j{SystemMemoryUtilization},"process_memory_utilization":%j{ProcessMemoryUtilization},"used_tcp_ports_ipv4":%j{UsedTCPPortsIPv4},"used_udp_ports_ipv4":%j{UsedUDPPortsIPv4},"used_tcp_ports_ipv6":%j{UsedTCPPortsIPv6},"used_udp_ports_ipv6":%j{UsedUDPPortsIPv6},"available_ports":%j{AvailablePorts},"system_maximum_file_descriptors":%j{SystemMaximumFileDescriptors},"system_used_file_descriptors":%j{SystemUsedFileDescriptors},"process_maximum_file_descriptors":%j{ProcessMaximumFileDescriptors},"process_used_file_descriptors":%j{ProcessUsedFileDescriptors},"available_disk_bytes":%j{AvailableDiskBytes},"micro_tenant_id":%j{MicroTenantID}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.private_service_edge_metrics","log_timestamp":"Fri May  6 11:40:00 2022","private_se":"Example PSE-1700000000001","cpu_utilization":"1","system_memory_utilization":"9","process_memory_utilization":"4","used_tcp_ports_ipv4":"1","used_udp_ports_ipv4":"4","used_tcp_ports_ipv6":"1","used_udp_ports_ipv6":"5","available_ports":"28223","system_maximum_file_descriptors":"960344","system_used_file_descriptors":"1211","process_maximum_file_descriptors":"421000","process_used_file_descriptors":"122","available_disk_bytes":"261886394368","micro_tenant_id":"216172782113784200"}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: Private Service Edge Metrics records are only produced for Private Service Edges deployed in your environment. This data stream is enabled by default, so upgrading adds a listener on port 9025.**
+
+### Private Cloud Controller Metrics
+
+Default port: _9026_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-private-cloud-controller-metrics-log-fields
+
+Zscaler Private Cloud Controller Metrics response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","log_timestamp":%j{LogTimestamp:time},"private_cloud_controller":%j{SiteController},"cpu_utilization":%j{CPUUtilization},"system_memory_utilization":%j{SystemMemoryUtilization},"process_memory_utilization":%j{ProcessMemoryUtilization},"used_tcp_ports_ipv4":%j{UsedTCPPortsIPv4},"used_udp_ports_ipv4":%j{UsedUDPPortsIPv4},"used_tcp_ports_ipv6":%j{UsedTCPPortsIPv6},"used_udp_ports_ipv6":%j{UsedUDPPortsIPv6},"available_ports":%j{AvailablePorts},"system_maximum_file_descriptors":%j{SystemMaximumFileDescriptors},"system_used_file_descriptors":%j{SystemUsedFileDescriptors},"process_maximum_file_descriptors":%j{ProcessMaximumFileDescriptors},"process_used_file_descriptors":%j{ProcessUsedFileDescriptors},"available_disk_bytes":%j{AvailableDiskBytes}}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.private_cloud_controller_metrics","log_timestamp":"Wed Aug 21 17:25:00 2024","private_cloud_controller":"Example PCC-1","cpu_utilization":"1","system_memory_utilization":"3","process_memory_utilization":"1","used_tcp_ports_ipv4":"34","used_udp_ports_ipv4":"4","used_tcp_ports_ipv6":"5","used_udp_ports_ipv6":"5","available_ports":"28232","system_maximum_file_descriptors":"6492083","system_used_file_descriptors":"3008","process_maximum_file_descriptors":"102400","process_used_file_descriptors":"374","available_disk_bytes":"200186118144"}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: Private Cloud Controller Metrics records are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9026.**
 
 ## Fields and Sample Event
 
@@ -296,7 +436,7 @@ An example event for `app_connector_status` looks as following:
 }
 ```
 
-## Audit Logs
+### Audit Logs
 
 **Exported fields**
 
@@ -424,7 +564,7 @@ An example event for `audit` looks as following:
 }
 ```
 
-## Browser Access Logs
+### Browser Access Logs
 
 **Exported fields**
 
@@ -635,7 +775,7 @@ An example event for `browser_access` looks as following:
 }
 ```
 
-## User Activity Logs
+### User Activity Logs
 
 **Exported fields**
 
@@ -870,7 +1010,7 @@ An example event for `user_activity` looks as following:
 }
 ```
 
-## User Status Logs
+### User Status Logs
 
 **Exported fields**
 
@@ -1043,6 +1183,1057 @@ An example event for `user_status` looks as following:
             "zen": {
                 "domain": "broker2b.pdx"
             }
+        }
+    }
+}
+```
+
+### AppProtection Logs
+
+**Exported fields**
+
+| Field | Description | Type | Unit |
+|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
+| input.type | Type of filebeat input. | keyword |  |
+| log.offset | Log offset. | long |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |
+| zscaler_zpa.app_protection.actions | The inspection control actions. | keyword |  |
+| zscaler_zpa.app_protection.application | The application. | keyword |  |
+| zscaler_zpa.app_protection.application_group | The application group. | keyword |  |
+| zscaler_zpa.app_protection.assistant_id | The App Connector ID. | keyword |  |
+| zscaler_zpa.app_protection.certificate_id | The certificate ID. | keyword |  |
+| zscaler_zpa.app_protection.client_port | The port of the client. | long |  |
+| zscaler_zpa.app_protection.connection_id | The application connection ID. | keyword |  |
+| zscaler_zpa.app_protection.content_encoding | The value of the content encoding within the HTTP header. | keyword |  |
+| zscaler_zpa.app_protection.content_type | The content type. | keyword |  |
+| zscaler_zpa.app_protection.double_encryption | The double encryption status. | boolean |  |
+| zscaler_zpa.app_protection.exchange_sequence_index | The HTTP exchange sequence index within the TCP connection. | long |  |
+| zscaler_zpa.app_protection.http_error | The HTTP error. | keyword |  |
+| zscaler_zpa.app_protection.inspection_control_types | The inspection control types. | keyword |  |
+| zscaler_zpa.app_protection.inspection_controls_hit_count | The number of AppProtection control hits. | long |  |
+| zscaler_zpa.app_protection.inspection_policy | The AppProtection policy. | keyword |  |
+| zscaler_zpa.app_protection.inspection_profile | The AppProtection profile. | keyword |  |
+| zscaler_zpa.app_protection.inspection_req_body_processing_time | The time in microseconds taken for processing the AppProtection request body. | long | micros |
+| zscaler_zpa.app_protection.inspection_req_headers_processing_time | The time in microseconds taken for processing the AppProtection request headers. | long | micros |
+| zscaler_zpa.app_protection.inspection_resp_body_processing_time | The time in microseconds taken for processing the AppProtection response body. | long | micros |
+| zscaler_zpa.app_protection.inspection_resp_headers_processing_time | The time in microseconds taken for processing the AppProtection response headers. | long | micros |
+| zscaler_zpa.app_protection.inspection_rule_processing_time | The time in microseconds taken for processing the AppProtection rule. | long | micros |
+| zscaler_zpa.app_protection.origin_domain | The value of the origin header in the cross-origin HTTP header. | keyword |  |
+| zscaler_zpa.app_protection.paranoia_level | The OWASP predefined paranoia level. | long |  |
+| zscaler_zpa.app_protection.protocol | The protocol. | keyword |  |
+| zscaler_zpa.app_protection.request_hdr_size | The size of the request header. | long | byte |
+| zscaler_zpa.app_protection.response_hdr_size | The size of the response header. | long | byte |
+| zscaler_zpa.app_protection.severities | The inspection control severities. | keyword |  |
+| zscaler_zpa.app_protection.ssl_inspection | Whether the HTTPS traffic inspected was terminated. | boolean |  |
+| zscaler_zpa.app_protection.timestamp_request_receive_finish | The timestamp when the received request was finished. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_request_receive_header_finish | The timestamp when the received request header was finished. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_request_receive_start | The timestamp when the received request was started. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_request_transmit_finish | The timestamp when the transmitted request was finished. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_request_transmit_start | The timestamp when the transmitted request was started. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_response_receive_finish | The timestamp when the received response was finished. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_response_receive_start | The timestamp when the received response was started. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_response_transmit_finish | The timestamp when the transmitted response was finished. | date_nanos |  |
+| zscaler_zpa.app_protection.timestamp_response_transmit_start | The timestamp when the transmitted response was started. | date_nanos |  |
+| zscaler_zpa.app_protection.total_bytes_processed | The total bytes processed. | long | byte |
+| zscaler_zpa.app_protection.total_time_request_receive | The total time taken in microseconds for the request to be received. | long | micros |
+| zscaler_zpa.app_protection.total_time_request_transmit | The total time taken in microseconds for the request to be transmitted. | long | micros |
+| zscaler_zpa.app_protection.total_time_response_receive | The total time taken in microseconds for the response to be received. | long | micros |
+| zscaler_zpa.app_protection.total_time_response_transmit | The total time taken in microseconds for the response to be transmitted. | long | micros |
+| zscaler_zpa.app_protection.transfer_encoding | The value of the transfer encoding within the HTTP header. | keyword |  |
+| zscaler_zpa.app_protection.upgrade_header_present | Whether the upgrade header is present. | boolean |  |
+
+
+An example event for `app_protection` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-02T15:32:26.000Z",
+    "agent": {
+        "ephemeral_id": "879dfe66-8ca1-4210-bf58-029f95d8cf91",
+        "id": "ea7af754-2cee-4f10-9d6b-fe8ad7502ce7",
+        "name": "elastic-agent-65958",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "client": {
+        "as": {
+            "number": 64502,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
+            "location": {
+                "lat": 40.41639,
+                "lon": -3.7025
+            },
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
+        },
+        "ip": "203.0.113.11"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.app_protection",
+        "namespace": "71296",
+        "type": "logs"
+    },
+    "destination": {
+        "address": "dvwa.example.com",
+        "domain": "dvwa.example.com"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "ea7af754-2cee-4f10-9d6b-fe8ad7502ce7",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "web"
+        ],
+        "dataset": "zscaler_zpa.app_protection",
+        "duration": 4482000,
+        "end": "2026-11-02T15:32:26.404684Z",
+        "ingested": "2026-11-18T11:43:03Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.app_protection\",\"LogTimestamp\": \"Mon Nov  2 15:32:26 2026\",\"Customer\": \"Example Corp\",\"ConnectionID\": \"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n\",\"UserID\": \"10000001\",\"AssistantID\": \"Example Connector-1700000000001\",\"ExchangeSequenceIndex\": 0,\"TimestampRequestReceiveStart\": 1793633546400202,\"TimestampRequestReceiveHeaderFinish\": 1793633546400227,\"TimestampRequestReceiveFinish\": 1793633546401233,\"TimestampRequestTransmitStart\": 0,\"TimestampRequestTransmitFinish\": 0,\"TimestampResponseReceiveStart\": 1793633546404520,\"TimestampResponseReceiveFinish\": 1793633546404612,\"TimestampResponseTransmitStart\": 0,\"TimestampResponseTransmitFinish\": 1793633546404684,\"TotalTimeRequestReceive\": 0,\"TotalTimeRequestTransmit\": 0,\"TotalTimeResponseReceive\": 92,\"TotalTimeResponseTransmit\": 0,\"Domain\": \"dvwa.example.com\",\"Method\": \"GET\",\"Protocol\": \"HTTP\",\"ProtocolVersion\": \"1.1\",\"ContentType\": \"\",\"ContentEncoding\": \"\",\"TransferEncoding\": \"\",\"Host\": \"dvwa.example.com\",\"Destination\": \"dvwa.example.com\",\"OriginDomain\": \"\",\"URL\": \"/\",\"UserAgent\": \"Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36\",\"HTTPError\": \"success\",\"ClientPublicIp\": \"203.0.113.11\",\"ClientPort\": 80,\"UpgradeHeaderPresent\": 0,\"StatusCode\": 302,\"RequestHdrSize\": 364,\"ResponseHdrSize\": 405,\"RequestBodySize\": 0,\"ResponseBodySize\": 0,\"Application\": 216172782113784001,\"ApplicationGroup\": 216172782113783942,\"InspectionPolicy\": 216172782113784010,\"InspectionProfile\": 216172782113784008,\"ParanoiaLevel\": 4,\"InspectionControlsHitCount\": 0,\"InspectionRuleProcessingTime\": 2798,\"InspectionReqHeadersProcessingTime\": 964,\"InspectionReqBodyProcessingTime\": 1758,\"InspectionRespHeadersProcessingTime\": 34,\"InspectionRespBodyProcessingTime\": 42,\"CertificateId\": 0,\"DoubleEncryption\": 0,\"SSLInspection\": 0,\"TotalBytesProcessed\": 0,\"InspectionControls\": [],\"InspectionControlTypes\": [],\"InspectionControlCategories\": [],\"Actions\": [],\"Severities\": [],\"Descriptions\": []}",
+        "start": "2026-11-02T15:32:26.400202Z",
+        "type": [
+            "access"
+        ]
+    },
+    "http": {
+        "request": {
+            "body": {
+                "bytes": 0
+            },
+            "method": "GET"
+        },
+        "response": {
+            "body": {
+                "bytes": 0
+            },
+            "status_code": 302
+        },
+        "version": "1.1"
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:56904"
+        }
+    },
+    "network": {
+        "protocol": "http"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "related": {
+        "hosts": [
+            "dvwa.example.com"
+        ],
+        "ip": [
+            "203.0.113.11"
+        ],
+        "user": [
+            "10000001"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-app_protection"
+    ],
+    "url": {
+        "domain": "dvwa.example.com",
+        "original": "/",
+        "path": "/"
+    },
+    "user": {
+        "name": "10000001"
+    },
+    "user_agent": {
+        "device": {
+            "name": "Other"
+        },
+        "name": "Chrome",
+        "original": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "os": {
+            "full": "Windows 10",
+            "name": "Windows",
+            "version": "10"
+        },
+        "version": "126.0.0.0"
+    },
+    "zscaler_zpa": {
+        "app_protection": {
+            "application": "216172782113784001",
+            "application_group": "216172782113783942",
+            "assistant_id": "Example Connector-1700000000001",
+            "certificate_id": "0",
+            "client_port": 80,
+            "connection_id": "q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n",
+            "double_encryption": false,
+            "exchange_sequence_index": 0,
+            "http_error": "success",
+            "inspection_controls_hit_count": 0,
+            "inspection_policy": "216172782113784010",
+            "inspection_profile": "216172782113784008",
+            "inspection_req_body_processing_time": 1758,
+            "inspection_req_headers_processing_time": 964,
+            "inspection_resp_body_processing_time": 42,
+            "inspection_resp_headers_processing_time": 34,
+            "inspection_rule_processing_time": 2798,
+            "paranoia_level": 4,
+            "protocol": "HTTP",
+            "request_hdr_size": 364,
+            "response_hdr_size": 405,
+            "ssl_inspection": false,
+            "timestamp_request_receive_finish": "2026-11-02T15:32:26.401233Z",
+            "timestamp_request_receive_header_finish": "2026-11-02T15:32:26.400227Z",
+            "timestamp_request_receive_start": "2026-11-02T15:32:26.400202Z",
+            "timestamp_response_receive_finish": "2026-11-02T15:32:26.404612Z",
+            "timestamp_response_receive_start": "2026-11-02T15:32:26.404520Z",
+            "timestamp_response_transmit_finish": "2026-11-02T15:32:26.404684Z",
+            "total_bytes_processed": 0,
+            "total_time_request_receive": 0,
+            "total_time_request_transmit": 0,
+            "total_time_response_receive": 92,
+            "total_time_response_transmit": 0,
+            "upgrade_header_present": false
+        }
+    }
+}
+```
+
+### Microsegmentation Flow Logs
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |
+| zscaler_zpa.microsegmentation_flow.agent_id | The Microsegmentation agent ID. | keyword |
+| zscaler_zpa.microsegmentation_flow.agent_name | The Microsegmentation agent name. | keyword |
+| zscaler_zpa.microsegmentation_flow.app_zone_id | The AppZone identifier the agent generating the flow log belongs to. | keyword |
+| zscaler_zpa.microsegmentation_flow.app_zone_name | The AppZone name the agent generating the flow log belongs to or is a member of. | keyword |
+| zscaler_zpa.microsegmentation_flow.direction | The connection direction. | keyword |
+| zscaler_zpa.microsegmentation_flow.enforcement_action | The policy enforcement action configured on the connection (`ALLOW`, `BLOCK` or `SIMBLOCK`). | keyword |
+| zscaler_zpa.microsegmentation_flow.enforcement_disposition | The policy enforcement decision on the connection (`UNKNOWN`, `CONNECTED`, `REJECTED` or `DROPPED`). | keyword |
+| zscaler_zpa.microsegmentation_flow.source_ports | The source port used in the connection. In the case of multiple connections between the same endpoints (same source, destination address, protocol and destination port), this becomes an aggregated source port list. | long |
+
+
+An example event for `microsegmentation_flow` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-02T15:40:18.000Z",
+    "agent": {
+        "ephemeral_id": "615bc3ab-4cca-4500-983f-41b5ad1654c7",
+        "id": "e19566e9-c5e0-470e-b81b-b6fbe3e1dc1d",
+        "name": "elastic-agent-39008",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.microsegmentation_flow",
+        "namespace": "57742",
+        "type": "logs"
+    },
+    "destination": {
+        "ip": "192.0.2.20",
+        "port": 1443
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "e19566e9-c5e0-470e-b81b-b6fbe3e1dc1d",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "action": "allow",
+        "agent_id_status": "verified",
+        "category": [
+            "network"
+        ],
+        "dataset": "zscaler_zpa.microsegmentation_flow",
+        "ingested": "2026-11-18T11:44:55Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.microsegmentation_flow\",\"LogTimestamp\": \"Mon Nov  2 15:40:18 2026\",\"Customer\": \"Example Corp\",\"AgentID\": \"71234567890123456-98032e15dee3d704713d9a8368a2c50f\",\"AgentName\": \"srv-app-01.example.com-98032e15dee3d704713d9a8368a2c50f\",\"ResourceID\": \"71234567890123456-8fe5a00c3ad21356fc301228968e970c\",\"ResourceName\": \"srv-app-01.example.com\",\"AppZoneID\": \"71234567890123456-6547eeb570535a78db73d4b2c59cdc01\",\"AppZoneName\": \"example-zone-app\",\"ConnectionStartTime\": \"2026-11-02T15:40:13.463Z\",\"SourceIP\": \"192.0.2.10\",\"DestinationIP\": \"192.0.2.20\",\"SourcePorts\": [45566,45568,45582,45584,45586],\"DestinationPort\": 1443,\"Protocol\": 6,\"AppName\": [\"ncat\"],\"AppExecutablePath\": [\"/usr/bin/ncat\"],\"Direction\": \"OUTBOUND\",\"PolicyID\": \"71234567890123456-b435222fdcaa2795a9ff0032c27e9181\",\"PolicyName\": \"example_app_to_api_allow\",\"EnforcementReason\": \"RULE\",\"EnforcementAction\": \"ALLOW\",\"EnforcementDisposition\": \"CONNECTED\"}",
+        "outcome": "success",
+        "reason": "RULE",
+        "start": "2026-11-02T15:40:13.463Z",
+        "type": [
+            "connection",
+            "allowed"
+        ]
+    },
+    "host": {
+        "id": "71234567890123456-8fe5a00c3ad21356fc301228968e970c",
+        "name": "srv-app-01.example.com"
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:56016"
+        }
+    },
+    "network": {
+        "direction": "egress",
+        "iana_number": "6",
+        "transport": "tcp"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "process": {
+        "executable": [
+            "/usr/bin/ncat"
+        ],
+        "name": [
+            "ncat"
+        ]
+    },
+    "related": {
+        "hosts": [
+            "srv-app-01.example.com"
+        ],
+        "ip": [
+            "192.0.2.10",
+            "192.0.2.20"
+        ]
+    },
+    "rule": {
+        "id": "71234567890123456-b435222fdcaa2795a9ff0032c27e9181",
+        "name": "example_app_to_api_allow"
+    },
+    "source": {
+        "ip": "192.0.2.10"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-microsegmentation_flow"
+    ],
+    "zscaler_zpa": {
+        "microsegmentation_flow": {
+            "agent_id": "71234567890123456-98032e15dee3d704713d9a8368a2c50f",
+            "agent_name": "srv-app-01.example.com-98032e15dee3d704713d9a8368a2c50f",
+            "app_zone_id": "71234567890123456-6547eeb570535a78db73d4b2c59cdc01",
+            "app_zone_name": "example-zone-app",
+            "enforcement_action": "ALLOW",
+            "enforcement_disposition": "CONNECTED",
+            "source_ports": [
+                45566,
+                45568,
+                45582,
+                45584,
+                45586
+            ]
+        }
+    }
+}
+```
+
+### Private Service Edge Status Logs
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |
+| zscaler_zpa.private_service_edge_status.bytes_rx_interface | The bytes received on the interface. | long |
+| zscaler_zpa.private_service_edge_status.bytes_tx_interface | The bytes transmitted on the interface. | long |
+| zscaler_zpa.private_service_edge_status.def_route_gw | The IP address of the gateway to default route. | ip |
+| zscaler_zpa.private_service_edge_status.discards_rx_interface | The discards received on the interface. | long |
+| zscaler_zpa.private_service_edge_status.discards_tx_interface | The discards transmitted on the interface. | long |
+| zscaler_zpa.private_service_edge_status.errors_rx_interface | The errors received on the interface. | long |
+| zscaler_zpa.private_service_edge_status.errors_tx_interface | The errors transmitted on the interface. | long |
+| zscaler_zpa.private_service_edge_status.host_up_time | The time at which the host was started. | date |
+| zscaler_zpa.private_service_edge_status.interface_def_route | The name of the interface to default route. | keyword |
+| zscaler_zpa.private_service_edge_status.mem_utilization | The memory utilization in %. | long |
+| zscaler_zpa.private_service_edge_status.micro_tenant_id | The Microtenant ID of the Private Service Edge. | keyword |
+| zscaler_zpa.private_service_edge_status.num_of_interfaces | The number of interfaces on the Private Service Edge host. | long |
+| zscaler_zpa.private_service_edge_status.package_version | The Private Service Edge package version. | keyword |
+| zscaler_zpa.private_service_edge_status.packets_rx_interface | The packets received on the interface. | long |
+| zscaler_zpa.private_service_edge_status.packets_tx_interface | The packets transmitted on the interface. | long |
+| zscaler_zpa.private_service_edge_status.primary_dns_resolver | The IP address of the primary DNS resolver. | ip |
+| zscaler_zpa.private_service_edge_status.private_ip | The private IP address of the Private Service Edge. | ip |
+| zscaler_zpa.private_service_edge_status.public_ip | The public IP address of the Private Service Edge. | ip |
+| zscaler_zpa.private_service_edge_status.service_edge_group | The Service Edge group name. | keyword |
+| zscaler_zpa.private_service_edge_status.service_edge_start_time | The time at which the Private Service Edge was started. | date |
+| zscaler_zpa.private_service_edge_status.session_id | The TLS session ID. | keyword |
+| zscaler_zpa.private_service_edge_status.session_status | The status of the session: `ZPN_STATUS_AUTHENTICATED` (the Private Service Edge successfully authenticated), `ZPN_STATUS_AUTH_FAILED` (the Private Service Edge failed to authenticate) or `ZPN_STATUS_DISCONNECTED` (the Private Service Edge disconnected from a Service Edge). | keyword |
+| zscaler_zpa.private_service_edge_status.session_type | The type of session, such as `ZPN_TUNNEL_CONTROL` for the session from the Private Service Edge toward the closest Public Service Edge. | keyword |
+| zscaler_zpa.private_service_edge_status.timestamp_authentication | The timestamp when the Private Service Edge was authenticated. | date |
+| zscaler_zpa.private_service_edge_status.timestamp_un_authentication | The timestamp when the Private Service Edge was unauthenticated. | date |
+| zscaler_zpa.private_service_edge_status.total_bytes_rx | The total bytes received. | long |
+| zscaler_zpa.private_service_edge_status.total_bytes_tx | The total bytes transmitted. | long |
+| zscaler_zpa.private_service_edge_status.zen | The Public Service Edge that was selected for the connection. | keyword |
+
+
+An example event for `private_service_edge_status` looks as following:
+
+```json
+{
+    "@timestamp": "2021-12-01T10:38:41.000Z",
+    "agent": {
+        "ephemeral_id": "ca04ebb8-1205-4da7-930f-dd7e0aaf0be8",
+        "id": "c71d92d5-bdb7-4676-935e-107b542fac99",
+        "name": "elastic-agent-74174",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.private_service_edge_status",
+        "namespace": "50893",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "c71d92d5-bdb7-4676-935e-107b542fac99",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "action": "zpn_status_authenticated",
+        "agent_id_status": "verified",
+        "category": [
+            "host"
+        ],
+        "dataset": "zscaler_zpa.private_service_edge_status",
+        "ingested": "2026-11-30T15:48:52Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_service_edge_status\",\"LogTimestamp\": \"Wed Dec  1 10:38:41 2021\",\"Customer\": \"Example Corp\",\"SessionID\": \"Xk3pQ9vLm2Rt7bNc4WzA\",\"SessionType\": \"ZPN_TUNNEL_CONTROL\",\"SessionStatus\": \"ZPN_STATUS_AUTHENTICATED\",\"Version\": \"21.268.1-341-g71d6f30\",\"PackageVersion\": \"\",\"Platform\": \"el7\",\"ZEN\": \"US-CA-1001\",\"ServiceEdge\": \"Example PSE-1700000000001\",\"ServiceEdgeGroup\": \"Example PSE Group\",\"PrivateIP\": \"10.10.20.15\",\"PublicIP\": \"198.51.100.40\",\"Latitude\": 0.000000,\"Longitude\": 0.000000,\"CountryCode\": \"\",\"TimestampAuthentication\": \"2021-12-01T10:34:42.067Z\",\"TimestampUnAuthentication\": \"\",\"CPUUtilization\": 0,\"MemUtilization\": 3,\"InterfaceDefRoute\": \"\",\"DefRouteGW\": \"10.10.20.1\",\"PrimaryDNSResolver\": \"10.10.0.2\",\"HostUpTime\": \"1636416451\",\"ServiceEdgeStartTime\": \"1638354879\",\"NumOfInterfaces\": 2,\"BytesRxInterface\": 15435341381,\"PacketsRxInterface\": 144152768,\"ErrorsRxInterface\": 0,\"DiscardsRxInterface\": 2058,\"BytesTxInterface\": 22304497040,\"PacketsTxInterface\": 149703945,\"ErrorsTxInterface\": 0,\"DiscardsTxInterface\": 0,\"TotalBytesRx\": 5257,\"TotalBytesTx\": 7543,\"MicroTenantID\": \"216172782113784200\"}",
+        "outcome": "success",
+        "type": [
+            "info"
+        ]
+    },
+    "host": {
+        "cpu": {
+            "usage": 0
+        }
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:55782"
+        }
+    },
+    "observer": {
+        "ip": [
+            "10.10.20.15",
+            "198.51.100.40"
+        ],
+        "name": "Example PSE-1700000000001",
+        "os": {
+            "platform": "el7"
+        },
+        "product": "Private Service Edge",
+        "vendor": "Zscaler",
+        "version": "21.268.1-341-g71d6f30"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "related": {
+        "ip": [
+            "10.10.20.15",
+            "198.51.100.40",
+            "10.10.20.1",
+            "10.10.0.2"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-private_service_edge_status"
+    ],
+    "zscaler_zpa": {
+        "private_service_edge_status": {
+            "bytes_rx_interface": 15435341381,
+            "bytes_tx_interface": 22304497040,
+            "def_route_gw": "10.10.20.1",
+            "discards_rx_interface": 2058,
+            "discards_tx_interface": 0,
+            "errors_rx_interface": 0,
+            "errors_tx_interface": 0,
+            "host_up_time": "2021-11-09T00:07:31.000Z",
+            "mem_utilization": 3,
+            "micro_tenant_id": "216172782113784200",
+            "num_of_interfaces": 2,
+            "packets_rx_interface": 144152768,
+            "packets_tx_interface": 149703945,
+            "primary_dns_resolver": "10.10.0.2",
+            "private_ip": "10.10.20.15",
+            "public_ip": "198.51.100.40",
+            "service_edge_group": "Example PSE Group",
+            "service_edge_start_time": "2021-12-01T10:34:39.000Z",
+            "session_id": "Xk3pQ9vLm2Rt7bNc4WzA",
+            "session_status": "ZPN_STATUS_AUTHENTICATED",
+            "session_type": "ZPN_TUNNEL_CONTROL",
+            "timestamp_authentication": "2021-12-01T10:34:42.067Z",
+            "total_bytes_rx": 5257,
+            "total_bytes_tx": 7543,
+            "zen": "US-CA-1001"
+        }
+    }
+}
+```
+
+### Private Cloud Controller Status Logs
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |
+| zscaler_zpa.private_cloud_controller_status.bytes_rx_interface | The bytes received on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.bytes_tx_interface | The bytes transmitted on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.def_route_gw | The IP address of the gateway to default route. | ip |
+| zscaler_zpa.private_cloud_controller_status.discards_rx_interface | The discards received on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.discards_tx_interface | The discards transmitted on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.errors_rx_interface | The errors received on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.errors_tx_interface | The errors transmitted on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.host_up_time | The time at which the host was started. | date |
+| zscaler_zpa.private_cloud_controller_status.interface_def_route | The name of the interface to default route. | keyword |
+| zscaler_zpa.private_cloud_controller_status.mem_utilization | The memory utilization in %. | long |
+| zscaler_zpa.private_cloud_controller_status.micro_tenant_id | The Microtenant ID of the Private Cloud Controller. | keyword |
+| zscaler_zpa.private_cloud_controller_status.num_of_interfaces | The number of interfaces on the Private Cloud Controller host. | long |
+| zscaler_zpa.private_cloud_controller_status.package_version | The package version. | keyword |
+| zscaler_zpa.private_cloud_controller_status.packets_rx_interface | The packets received on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.packets_tx_interface | The packets transmitted on the interface. | long |
+| zscaler_zpa.private_cloud_controller_status.primary_dns_resolver | The IP address of the primary DNS resolver. | ip |
+| zscaler_zpa.private_cloud_controller_status.private_cloud_controller_group | The Private Cloud Controller group name. | keyword |
+| zscaler_zpa.private_cloud_controller_status.private_cloud_controller_start_time | The time at which the Private Cloud Controller was started. | date |
+| zscaler_zpa.private_cloud_controller_status.private_ip | The private IP address of the Private Cloud Controller. | ip |
+| zscaler_zpa.private_cloud_controller_status.public_ip | The public IP address of the Private Cloud Controller. | ip |
+| zscaler_zpa.private_cloud_controller_status.session_id | The TLS session ID. | keyword |
+| zscaler_zpa.private_cloud_controller_status.session_status | The status of the session: `ZPN_STATUS_AUTHENTICATED` (the Private Cloud Controller successfully authenticated), `ZPN_STATUS_AUTH_FAILED` (the Private Cloud Controller failed to authenticate) or `ZPN_STATUS_DISCONNECTED` (the Private Cloud Controller disconnected from a Service Edge). | keyword |
+| zscaler_zpa.private_cloud_controller_status.session_type | The type of session, such as `ZPN_TUNNEL_CONTROL` for the session from the Private Cloud Controller toward the closest Public Service Edge. | keyword |
+| zscaler_zpa.private_cloud_controller_status.timestamp_authentication | The timestamp when the Private Cloud Controller was authenticated. | date |
+| zscaler_zpa.private_cloud_controller_status.timestamp_un_authentication | The timestamp when the Private Cloud Controller was unauthenticated. | date |
+| zscaler_zpa.private_cloud_controller_status.total_bytes_rx | The total bytes received. | long |
+| zscaler_zpa.private_cloud_controller_status.total_bytes_tx | The total bytes transmitted. | long |
+| zscaler_zpa.private_cloud_controller_status.zen | The Public Service Edge that was selected for the connection. | keyword |
+
+
+An example event for `private_cloud_controller_status` looks as following:
+
+```json
+{
+    "@timestamp": "2024-08-21T09:23:34.000Z",
+    "agent": {
+        "ephemeral_id": "2f2f9286-1fc7-46ea-a4e8-a25e5c6d423b",
+        "id": "dfad2b91-4808-437a-9434-52dcc396eda6",
+        "name": "elastic-agent-78337",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.private_cloud_controller_status",
+        "namespace": "63026",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "dfad2b91-4808-437a-9434-52dcc396eda6",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "action": "zpn_status_authenticated",
+        "agent_id_status": "verified",
+        "category": [
+            "host"
+        ],
+        "dataset": "zscaler_zpa.private_cloud_controller_status",
+        "ingested": "2026-11-30T15:46:54Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_cloud_controller_status\",\"LogTimestamp\": \"Wed Aug 21 09:23:34 2024\",\"Customer\": \"Example Corp\",\"SessionID\": \"Qm8sTz2Lw5Yc1Hn6Ve0B\",\"SessionType\": \"ZPN_TUNNEL_CONTROL\",\"SessionStatus\": \"ZPN_STATUS_AUTHENTICATED\",\"Version\": \"24.353.4-230-g1d191f1abe\",\"PackageVersion\": \"\",\"Platform\": \"el7\",\"ZEN\": \"unset\",\"PrivateCloudController\": \"Example PCC-1\",\"PrivateCloudControllerGroup\": \"Example PCC Group\",\"PrivateIP\": \"10.18.11.214\",\"PublicIP\": \"10.18.11.214\",\"Latitude\": 12.971599,\"Longitude\": 77.594563,\"CountryCode\": \"IN\",\"TimestampAuthentication\": \"2024-08-21T09:23:34.903Z\",\"TimestampUnAuthentication\": \"\",\"CPUUtilization\": 7,\"MemUtilization\": 4,\"InterfaceDefRoute\": \"eth0\",\"DefRouteGW\": \"10.18.0.1\",\"PrimaryDNSResolver\": \"10.18.0.2\",\"HostUpTime\": \"1718277251\",\"PrivateCloudControllerStartTime\": \"1724232211\",\"NumOfInterfaces\": 5,\"BytesRxInterface\": 65413384825,\"PacketsRxInterface\": 654880671,\"ErrorsRxInterface\": 0,\"DiscardsRxInterface\": 0,\"BytesTxInterface\": 59824288939,\"PacketsTxInterface\": 652135932,\"ErrorsTxInterface\": 0,\"DiscardsTxInterface\": 0,\"TotalBytesRx\": 1835,\"TotalBytesTx\": 0,\"MicroTenantID\": \"0\"}",
+        "outcome": "success",
+        "type": [
+            "info"
+        ]
+    },
+    "host": {
+        "cpu": {
+            "usage": 0.07
+        }
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:44486"
+        }
+    },
+    "observer": {
+        "geo": {
+            "country_iso_code": "IN",
+            "location": {
+                "lat": 12.971599,
+                "lon": 77.594563
+            }
+        },
+        "ip": [
+            "10.18.11.214"
+        ],
+        "name": "Example PCC-1",
+        "os": {
+            "platform": "el7"
+        },
+        "product": "Private Cloud Controller",
+        "vendor": "Zscaler",
+        "version": "24.353.4-230-g1d191f1abe"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "related": {
+        "ip": [
+            "10.18.11.214",
+            "10.18.0.1",
+            "10.18.0.2"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-private_cloud_controller_status"
+    ],
+    "zscaler_zpa": {
+        "private_cloud_controller_status": {
+            "bytes_rx_interface": 65413384825,
+            "bytes_tx_interface": 59824288939,
+            "def_route_gw": "10.18.0.1",
+            "discards_rx_interface": 0,
+            "discards_tx_interface": 0,
+            "errors_rx_interface": 0,
+            "errors_tx_interface": 0,
+            "host_up_time": "2024-06-13T11:14:11.000Z",
+            "interface_def_route": "eth0",
+            "mem_utilization": 4,
+            "micro_tenant_id": "0",
+            "num_of_interfaces": 5,
+            "packets_rx_interface": 654880671,
+            "packets_tx_interface": 652135932,
+            "primary_dns_resolver": "10.18.0.2",
+            "private_cloud_controller_group": "Example PCC Group",
+            "private_cloud_controller_start_time": "2024-08-21T09:23:31.000Z",
+            "private_ip": "10.18.11.214",
+            "public_ip": "10.18.11.214",
+            "session_id": "Qm8sTz2Lw5Yc1Hn6Ve0B",
+            "session_status": "ZPN_STATUS_AUTHENTICATED",
+            "session_type": "ZPN_TUNNEL_CONTROL",
+            "timestamp_authentication": "2024-08-21T09:23:34.903Z",
+            "total_bytes_rx": 1835,
+            "total_bytes_tx": 0,
+            "zen": "unset"
+        }
+    }
+}
+```
+
+### App Connector Metrics
+
+**Exported fields**
+
+| Field | Description | Type | Unit | Metric Type |
+|---|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
+| input.type | Type of filebeat input. | keyword |  |  |
+| log.offset | Log offset. | long |  |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |  |
+| zscaler_zpa.app_connector_metrics.active_connections_to_private_se | The number of active M-Tunnel connections to Private Service Edges. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.active_connections_to_public_se | The number of active M-Tunnel connections to Public Service Edges. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.alive_target_count | The number of targets that are alive. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.app_connections_active | The number of active application M-Tunnel connections. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.app_connections_cleared | The number of application M-Tunnel connections cleared. | long |  | counter |
+| zscaler_zpa.app_connector_metrics.app_connections_created | The number of application M-Tunnel connections created. | long |  | counter |
+| zscaler_zpa.app_connector_metrics.app_count | The number of applications configured for access via this App Connector. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.available_disk_bytes | The free disk space available. | long | byte | gauge |
+| zscaler_zpa.app_connector_metrics.available_ports | The number of usable ports. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.cpu_utilization | The maximum CPU usage in the past 5 minutes. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.disconnected_connections_to_private_se | The number of disconnected M-Tunnel connections to Private Service Edges. | long |  |  |
+| zscaler_zpa.app_connector_metrics.disconnected_connections_to_public_se | The number of disconnected M-Tunnel connections to Public Service Edges. | long |  |  |
+| zscaler_zpa.app_connector_metrics.micro_tenant_id | The Microtenant ID of the App Connector. | keyword |  |  |
+| zscaler_zpa.app_connector_metrics.process_maximum_file_descriptors | The total number of process file descriptors. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.process_memory_utilization | The memory utilization of the App Connector process. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.process_used_file_descriptors | The number of used process file descriptors. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.received_bytes_from_private_se | The bytes received by the App Connector from Private Service Edges. | long | byte |  |
+| zscaler_zpa.app_connector_metrics.received_bytes_from_public_se | The bytes received by the App Connector from Public Service Edges. | long | byte |  |
+| zscaler_zpa.app_connector_metrics.service_count | The number of services configured for access via this App Connector. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.system_maximum_file_descriptors | The total number of system file descriptors. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.system_memory_utilization | The memory utilization of the entire VM. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.system_used_file_descriptors | The number of used system file descriptors. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.target_count | The number of targets configured for access via this App Connector. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.transmitted_bytes_to_private_se | The bytes transmitted by the App Connector to Private Service Edges. | long | byte |  |
+| zscaler_zpa.app_connector_metrics.transmitted_bytes_to_public_se | The bytes transmitted by the App Connector to Public Service Edges. | long | byte |  |
+| zscaler_zpa.app_connector_metrics.used_tcp_ports_ipv4 | The number of used IPv4 TCP ports. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.used_tcp_ports_ipv6 | The number of used IPv6 TCP ports. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.used_udp_ports_ipv4 | The number of used IPv4 UDP ports. | long |  | gauge |
+| zscaler_zpa.app_connector_metrics.used_udp_ports_ipv6 | The number of used IPv6 UDP ports. | long |  | gauge |
+
+
+An example event for `app_connector` looks as following:
+
+```json
+{
+    "@timestamp": "2021-10-07T10:40:00.000Z",
+    "agent": {
+        "ephemeral_id": "4744ee7c-409c-4834-8d2f-7e7d63b503f9",
+        "id": "4b97f016-0c79-439b-b315-30f78375d618",
+        "name": "elastic-agent-98418",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.app_connector_metrics",
+        "namespace": "97652",
+        "type": "metrics"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "4b97f016-0c79-439b-b315-30f78375d618",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "host"
+        ],
+        "dataset": "zscaler_zpa.app_connector_metrics",
+        "ingested": "2026-12-03T16:45:03Z",
+        "kind": "metric",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.app_connector_metrics\",\"log_timestamp\":\"Thu Oct  7 10:40:00 2021\",\"connector\":\"Example Connector-1700000000001\",\"cpu_utilization\":\"1\",\"system_memory_utilization\":\"9\",\"process_memory_utilization\":\"4\",\"app_count\":\"129\",\"service_count\":\"67\",\"target_count\":\"67\",\"alive_target_count\":\"62\",\"active_connections_to_public_se\":\"1\",\"disconnected_connections_to_public_se\":\"0\",\"active_connections_to_private_se\":\"0\",\"disconnected_connections_to_private_se\":\"0\",\"transmitted_bytes_to_public_se\":\"121350\",\"received_bytes_from_public_se\":\"27150\",\"transmitted_bytes_to_private_se\":\"0\",\"received_bytes_from_private_se\":\"0\",\"app_connections_created\":\"300\",\"app_connections_cleared\":\"300\",\"app_connections_active\":\"0\",\"used_tcp_ports_ipv4\":\"11\",\"used_udp_ports_ipv4\":\"4\",\"used_tcp_ports_ipv6\":\"1\",\"used_udp_ports_ipv6\":\"5\",\"available_ports\":\"28232\",\"system_maximum_file_descriptors\":\"960344\",\"system_used_file_descriptors\":\"1280\",\"process_maximum_file_descriptors\":\"512000\",\"process_used_file_descriptors\":\"152\",\"available_disk_bytes\":\"261886394368\",\"micro_tenant_id\": \"216172782113784200\"}",
+        "type": [
+            "info"
+        ]
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.15.3:59748"
+        }
+    },
+    "observer": {
+        "name": "Example Connector-1700000000001",
+        "product": "App Connector",
+        "vendor": "Zscaler"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-app_connector_metrics"
+    ],
+    "zscaler_zpa": {
+        "app_connector_metrics": {
+            "active_connections_to_private_se": 0,
+            "active_connections_to_public_se": 1,
+            "alive_target_count": 62,
+            "app_connections_active": 0,
+            "app_connections_cleared": 300,
+            "app_connections_created": 300,
+            "app_count": 129,
+            "available_disk_bytes": 261886394368,
+            "available_ports": 28232,
+            "cpu_utilization": 1,
+            "disconnected_connections_to_private_se": 0,
+            "disconnected_connections_to_public_se": 0,
+            "micro_tenant_id": "216172782113784200",
+            "process_maximum_file_descriptors": 512000,
+            "process_memory_utilization": 4,
+            "process_used_file_descriptors": 152,
+            "received_bytes_from_private_se": 0,
+            "received_bytes_from_public_se": 27150,
+            "service_count": 67,
+            "system_maximum_file_descriptors": 960344,
+            "system_memory_utilization": 9,
+            "system_used_file_descriptors": 1280,
+            "target_count": 67,
+            "transmitted_bytes_to_private_se": 0,
+            "transmitted_bytes_to_public_se": 121350,
+            "used_tcp_ports_ipv4": 11,
+            "used_tcp_ports_ipv6": 1,
+            "used_udp_ports_ipv4": 4,
+            "used_udp_ports_ipv6": 5
+        }
+    }
+}
+```
+
+### Private Service Edge Metrics
+
+**Exported fields**
+
+| Field | Description | Type | Unit | Metric Type |
+|---|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
+| input.type | Type of filebeat input. | keyword |  |  |
+| log.offset | Log offset. | long |  |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |  |
+| zscaler_zpa.private_service_edge_metrics.available_disk_bytes | The free disk space available. | long | byte | gauge |
+| zscaler_zpa.private_service_edge_metrics.available_ports | The number of usable ports. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.cpu_utilization | The maximum CPU usage in the past 5 minutes. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.micro_tenant_id | The Microtenant ID of the Private Service Edge. | keyword |  |  |
+| zscaler_zpa.private_service_edge_metrics.process_maximum_file_descriptors | The total number of process file descriptors. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.process_memory_utilization | The memory utilization of the Private Service Edge process. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.process_used_file_descriptors | The number of used process file descriptors. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.system_maximum_file_descriptors | The total number of system file descriptors. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.system_memory_utilization | The memory utilization of the entire VM. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.system_used_file_descriptors | The number of used system file descriptors. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.used_tcp_ports_ipv4 | The number of used IPv4 TCP ports. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.used_tcp_ports_ipv6 | The number of used IPv6 TCP ports. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.used_udp_ports_ipv4 | The number of used IPv4 UDP ports. | long |  | gauge |
+| zscaler_zpa.private_service_edge_metrics.used_udp_ports_ipv6 | The number of used IPv6 UDP ports. | long |  | gauge |
+
+
+An example event for `private_service_edge` looks as following:
+
+```json
+{
+    "@timestamp": "2022-05-06T11:40:00.000Z",
+    "agent": {
+        "ephemeral_id": "2b044bee-90c7-4cfe-9f11-9778a6053532",
+        "id": "fd118423-7886-44ac-a5b6-7db4bfc3d367",
+        "name": "elastic-agent-79992",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.private_service_edge_metrics",
+        "namespace": "63669",
+        "type": "metrics"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "fd118423-7886-44ac-a5b6-7db4bfc3d367",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "host"
+        ],
+        "dataset": "zscaler_zpa.private_service_edge_metrics",
+        "ingested": "2026-12-03T16:47:01Z",
+        "kind": "metric",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_service_edge_metrics\",\"log_timestamp\":\"Fri May  6 11:40:00 2022\",\"private_se\":\"Example PSE-1700000000001\",\"cpu_utilization\":\"1\",\"system_memory_utilization\":\"9\",\"process_memory_utilization\":\"4\",\"used_tcp_ports_ipv4\":\"1\",\"used_udp_ports_ipv4\":\"4\",\"used_tcp_ports_ipv6\":\"1\",\"used_udp_ports_ipv6\":\"5\",\"available_ports\":\"28223\",\"system_maximum_file_descriptors\":\"960344\",\"system_used_file_descriptors\":\"1211\",\"process_maximum_file_descriptors\":\"421000\",\"process_used_file_descriptors\":\"122\",\"available_disk_bytes\":\"261886394368\",\"micro_tenant_id\":\"216172782113784200\"}",
+        "type": [
+            "info"
+        ]
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.15.3:60748"
+        }
+    },
+    "observer": {
+        "name": "Example PSE-1700000000001",
+        "product": "Private Service Edge",
+        "vendor": "Zscaler"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-private_service_edge_metrics"
+    ],
+    "zscaler_zpa": {
+        "private_service_edge_metrics": {
+            "available_disk_bytes": 261886394368,
+            "available_ports": 28223,
+            "cpu_utilization": 1,
+            "micro_tenant_id": "216172782113784200",
+            "process_maximum_file_descriptors": 421000,
+            "process_memory_utilization": 4,
+            "process_used_file_descriptors": 122,
+            "system_maximum_file_descriptors": 960344,
+            "system_memory_utilization": 9,
+            "system_used_file_descriptors": 1211,
+            "used_tcp_ports_ipv4": 1,
+            "used_tcp_ports_ipv6": 1,
+            "used_udp_ports_ipv4": 4,
+            "used_udp_ports_ipv6": 5
+        }
+    }
+}
+```
+
+### Private Cloud Controller Metrics
+
+**Exported fields**
+
+| Field | Description | Type | Unit | Metric Type |
+|---|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
+| input.type | Type of filebeat input. | keyword |  |  |
+| log.offset | Log offset. | long |  |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |  |
+| zscaler_zpa.private_cloud_controller_metrics.available_disk_bytes | The free disk space available. | long | byte | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.available_ports | The number of usable ports. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.cpu_utilization | The maximum CPU usage in the past 5 minutes. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.process_maximum_file_descriptors | The total number of process file descriptors. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.process_memory_utilization | The memory utilization of the Private Cloud Controller process. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.process_used_file_descriptors | The number of used process file descriptors. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.system_maximum_file_descriptors | The total number of system file descriptors. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.system_memory_utilization | The memory utilization of the entire VM. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.system_used_file_descriptors | The number of used system file descriptors. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.used_tcp_ports_ipv4 | The number of used IPv4 TCP ports. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.used_tcp_ports_ipv6 | The number of used IPv6 TCP ports. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.used_udp_ports_ipv4 | The number of used IPv4 UDP ports. | long |  | gauge |
+| zscaler_zpa.private_cloud_controller_metrics.used_udp_ports_ipv6 | The number of used IPv6 UDP ports. | long |  | gauge |
+
+
+An example event for `private_cloud_controller` looks as following:
+
+```json
+{
+    "@timestamp": "2024-08-21T17:25:00.000Z",
+    "agent": {
+        "ephemeral_id": "a99582ac-a784-4df9-982c-31c4bb4e8fa4",
+        "id": "37f6e0d6-121a-4c0a-a13e-7ebed23f540d",
+        "name": "elastic-agent-28315",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.private_cloud_controller_metrics",
+        "namespace": "77185",
+        "type": "metrics"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "37f6e0d6-121a-4c0a-a13e-7ebed23f540d",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "host"
+        ],
+        "dataset": "zscaler_zpa.private_cloud_controller_metrics",
+        "ingested": "2026-12-03T16:46:00Z",
+        "kind": "metric",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.private_cloud_controller_metrics\",\"log_timestamp\":\"Wed Aug 21 17:25:00 2024\",\"private_cloud_controller\":\"Example PCC-1\",\"cpu_utilization\":\"1\",\"system_memory_utilization\":\"3\",\"process_memory_utilization\":\"1\",\"used_tcp_ports_ipv4\":\"34\",\"used_udp_ports_ipv4\":\"4\",\"used_tcp_ports_ipv6\":\"5\",\"used_udp_ports_ipv6\":\"5\",\"available_ports\":\"28232\",\"system_maximum_file_descriptors\":\"6492083\",\"system_used_file_descriptors\":\"3008\",\"process_maximum_file_descriptors\":\"102400\",\"process_used_file_descriptors\":\"374\",\"available_disk_bytes\":\"200186118144\"}",
+        "type": [
+            "info"
+        ]
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.15.3:40866"
+        }
+    },
+    "observer": {
+        "name": "Example PCC-1",
+        "product": "Private Cloud Controller",
+        "vendor": "Zscaler"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-private_cloud_controller_metrics"
+    ],
+    "zscaler_zpa": {
+        "private_cloud_controller_metrics": {
+            "available_disk_bytes": 200186118144,
+            "available_ports": 28232,
+            "cpu_utilization": 1,
+            "process_maximum_file_descriptors": 102400,
+            "process_memory_utilization": 1,
+            "process_used_file_descriptors": 374,
+            "system_maximum_file_descriptors": 6492083,
+            "system_memory_utilization": 3,
+            "system_used_file_descriptors": 3008,
+            "used_tcp_ports_ipv4": 34,
+            "used_tcp_ports_ipv6": 5,
+            "used_udp_ports_ipv4": 4,
+            "used_udp_ports_ipv6": 5
         }
     }
 }
