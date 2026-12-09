@@ -149,13 +149,19 @@ program: |-
                     },
                   },
                 ],
-                // A rate limit is retried at the next interval, without limit. A server error is
-                // retried too, for 24 intervals (6 hours at the default interval), so a submission
-                // whose results the server cannot return does not hold the queue forever. The job
-                // goes to the end of the queue, so the other submissions are read meanwhile. Any
-                // other error skips the submission (its ID is in the error event); when it was the
-                // last one, the watermark is saved so the window is not listed again.
-                "cursor": (resp.StatusCode == 429 || resp.StatusCode >= 500 && int(job.?tries.orValue(0)) < 23) ?
+                // A rate limit is retried at the next interval, without limit. A server error, a
+                // rejected key (401) or a refused access (403, for example a renewed key or an agent
+                // IP address that left the allowlist) is retried for 96 intervals (one day at the
+                // default interval), so the results can be read once the configuration is fixed,
+                // and a submission whose results cannot be returned does not hold the queue forever.
+                // The job goes to the end of the queue, so the other submissions are read meanwhile.
+                // Any other error skips the submission (its ID is in the error event); when it was
+                // the last one, the watermark is saved so the window is not listed again.
+                "cursor": (
+                  resp.StatusCode == 429 || (
+                    resp.StatusCode >= 500 || resp.StatusCode == 401 || resp.StatusCode == 403
+                  ) && int(job.?tries.orValue(0)) < 95
+                ) ?
                   state.cursor.with(
                     {
                       "queue": state.cursor.queue.filter(x, x.sid != job.sid) + [
