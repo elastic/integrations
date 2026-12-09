@@ -46,7 +46,7 @@ ThreatMon sends some IP addresses, IP:port pairs and URLs as STIX `domain-name` 
 
 ### Supported use cases
 
-- Detect connections to known malicious IP addresses, domains and URLs, and known malicious files, with the Elastic Security prebuilt rules **Threat Intel IP Address Indicator Match**, **Threat Intel URL Indicator Match**, **Threat Intel Hash Indicator Match** and **Threat Intel Windows Registry Indicator Match**, or with your own indicator match rules.
+- Detect connections to known malicious IP addresses and URLs, and known malicious files, with the Elastic Security prebuilt rules **Threat Intel IP Address Indicator Match**, **Threat Intel URL Indicator Match** and **Threat Intel Hash Indicator Match**. For domains, create your own indicator match rule that compares a field such as `destination.domain` or `dns.question.name` with `threat.indicator.url.domain`. ThreatMon sends no registry indicators, so the Windows Registry rule does not apply.
 - Enrich alerts with ThreatMon context in the **Threat Intelligence** tab of the alert details.
 - Review the indicators in the **[Logs ThreatMon Threat Feed] Indicators Overview** dashboard.
 
