@@ -75,7 +75,7 @@ To add the integration to your Elastic Agent policy, follow these steps:
 #### UDP input configuration
 
 This input collects logs over a UDP socket. Configure the following settings:
-- **Listen Address**: The interface address to bind the UDP listener. Set to `0.0.0.0` to listen on all interfaces. Default: `localhost`.
+- **Listen Address**: The interface address to bind the UDP listener. Set to `0.0.0.0` to listen on all interfaces. Default: `0.0.0.0`.
 - **Listen Port**: The UDP port number to receive syslog traffic. Default: `9028`.
 - **Preserve original event**: If enabled, this preserves a raw copy of the original event in the `event.original` field. Default: `false`.
 - **Tags**: Custom tags for the event. Default: `forwarded`, `efficientip-log`.
