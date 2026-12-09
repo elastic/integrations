@@ -10,7 +10,7 @@ The EfficientIP integration for Elastic collects and parses logs from [Efficient
 
 This integration is tested with EfficientIP version 8.4.7e.
 
-This integration requires Kibana and Elastic Agent 9.3.0 or later.
+This integration requires Kibana and Elastic Agent 9.4.0 or later.
 
 This integration requires an active Elastic Agent enrolled in a Fleet policy.
 
