@@ -33,7 +33,7 @@ An alarm read again in the lookback window gets the same document ID and is stor
 
 **Risk posture** (`risk`), every hour by default: reads the CISO dashboard and the alarm statistics, and stores one snapshot.
 
-**Vulnerability intelligence** (`vulnerability`), every 6 hours by default: reads the CVEs updated since the last run (the first run reads the **Initial Interval**, 90 days by default). With the **subscribed** source it reads the CVEs of your subscribed products, by publication date over the **Update Window** (30 days by default), because ThreatMon filters them by publication date only. With the **all** source it reads every CVE that changed. A CVE that did not change is stored once.
+**Vulnerability intelligence** (`vulnerability`), every 6 hours by default: reads the CVEs updated since the last run (the first run reads the **Initial Interval**, 90 days by default). With the **subscribed** source it reads the CVEs of your subscribed products, by publication date over the **Update Window** (30 days by default), because ThreatMon filters them by publication date only. With the **all** source it reads every CVE that changed. A CVE that did not change is stored once a day at most; the latest index always holds its current version.
 
 **Digital Footprint** (`asset`), every 24 hours by default: reads the full inventory of every asset type, page by page, and stores each asset as an entity (`event.kind: asset`).
 
