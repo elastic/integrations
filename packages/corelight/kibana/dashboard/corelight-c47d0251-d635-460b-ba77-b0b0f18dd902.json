@@ -1010,7 +1010,7 @@
                                             ],
                                             "index": "83720062-21d7-43af-8877-53af7c879348",
                                             "query": {
-                                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| GROK net_perf.reply_rate \"\"\"(?\u003crep_r\u003e\\d+)/(?\u003csent_r\u003e\\d+)\"\"\"\r\n| EVAL reply_ratio = CASE(\r\n    rep_r IS NOT NULL AND TO_DOUBLE(sent_r) \u003e 0,\r\n    TO_DOUBLE(rep_r) / TO_DOUBLE(sent_r),\r\n    NULL\r\n  )\r\n| STATS avg_reply_coverage = AVG(reply_ratio) BY bucket = BUCKET(@timestamp, 15 minutes)\r\n| SORT bucket ASC\r\n| KEEP bucket, avg_reply_coverage\r\n"
+                                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| GROK net_perf.reply_rate \"\"\"(?\u003crep_r\u003e\\d+)/(?\u003csent_r\u003e\\d+)\"\"\"\r\n| EVAL reply_ratio = CASE(\r\n    rep_r IS NOT NULL AND TO_DOUBLE(sent_r) \u003e 0,\r\n    TO_DOUBLE(rep_r) / TO_DOUBLE(sent_r),\r\n    NULL\r\n  )\r\n| STATS avg_reply_coverage = AVG(reply_ratio) BY bucket = BUCKET(@timestamp, 15 minutes)\r\n| EVAL avg_reply_coverage = ROUND(avg_reply_coverage * 100, 1)\r\n| SORT bucket ASC\r\n| KEEP bucket, avg_reply_coverage\r\n"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -1019,7 +1019,7 @@
                             },
                             "filters": [],
                             "query": {
-                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| GROK net_perf.reply_rate \"\"\"(?\u003crep_r\u003e\\d+)/(?\u003csent_r\u003e\\d+)\"\"\"\r\n| EVAL reply_ratio = CASE(\r\n    rep_r IS NOT NULL AND TO_DOUBLE(sent_r) \u003e 0,\r\n    TO_DOUBLE(rep_r) / TO_DOUBLE(sent_r),\r\n    NULL\r\n  )\r\n| STATS avg_reply_coverage = AVG(reply_ratio) BY bucket = BUCKET(@timestamp, 15 minutes)\r\n| SORT bucket ASC\r\n| KEEP bucket, avg_reply_coverage\r\n"
+                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| GROK net_perf.reply_rate \"\"\"(?\u003crep_r\u003e\\d+)/(?\u003csent_r\u003e\\d+)\"\"\"\r\n| EVAL reply_ratio = CASE(\r\n    rep_r IS NOT NULL AND TO_DOUBLE(sent_r) \u003e 0,\r\n    TO_DOUBLE(rep_r) / TO_DOUBLE(sent_r),\r\n    NULL\r\n  )\r\n| STATS avg_reply_coverage = AVG(reply_ratio) BY bucket = BUCKET(@timestamp, 15 minutes)\r\n| EVAL avg_reply_coverage = ROUND(avg_reply_coverage * 100, 1)\r\n| SORT bucket ASC\r\n| KEEP bucket, avg_reply_coverage\r\n"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -1988,17 +1988,17 @@
                                                 },
                                                 {
                                                     "columnId": "4b4c3ff2-ef5e-47b9-a8fb-3d37fff977c1",
-                                                    "fieldName": "Sent",
+                                                    "fieldName": "Sent (MB)",
                                                     "meta": {
-                                                        "esType": "long",
+                                                        "esType": "double",
                                                         "type": "number"
                                                     }
                                                 },
                                                 {
                                                     "columnId": "e808351f-74c2-4833-afe3-a7b191714177",
-                                                    "fieldName": "Received",
+                                                    "fieldName": "Received (MB)",
                                                     "meta": {
-                                                        "esType": "long",
+                                                        "esType": "double",
                                                         "type": "number"
                                                     }
                                                 },
@@ -2021,7 +2021,7 @@
                                             ],
                                             "index": "f867cf9b43b7b305946a75d10e40fa2956f9031b90de42b1c67fd3b409524c16",
                                             "query": {
-                                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == true\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| SORT sent_b DESC\r\n| LIMIT 25\r\n| RENAME host_ip AS `Internal host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_b AS `Sent`,\r\n         recv_b AS `Received`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `Internal host`, `Heavy-volume windows`, `Total observations`, `Sent`, `Received`, `Crossing rate`, `Last seen`\r\n"
+                                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == true\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| EVAL sent_mb = ROUND(TO_DOUBLE(sent_b) / 1048576, 2)\r\n| EVAL recv_mb = ROUND(TO_DOUBLE(recv_b) / 1048576, 2)\r\n| SORT sent_b DESC\r\n| LIMIT 25\r\n| RENAME host_ip AS `Internal host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_mb AS `Sent (MB)`,\r\n         recv_mb AS `Received (MB)`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `Internal host`, `Heavy-volume windows`, `Total observations`, `Sent (MB)`, `Received (MB)`, `Crossing rate`, `Last seen`\r\n"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -2030,7 +2030,7 @@
                             },
                             "filters": [],
                             "query": {
-                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == true\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| SORT sent_b DESC\r\n| LIMIT 25\r\n| RENAME host_ip AS `Internal host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_b AS `Sent`,\r\n         recv_b AS `Received`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `Internal host`, `Heavy-volume windows`, `Total observations`, `Sent`, `Received`, `Crossing rate`, `Last seen`\r\n"
+                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == true\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| EVAL sent_mb = ROUND(TO_DOUBLE(sent_b) / 1048576, 2)\r\n| EVAL recv_mb = ROUND(TO_DOUBLE(recv_b) / 1048576, 2)\r\n| SORT sent_b DESC\r\n| LIMIT 25\r\n| RENAME host_ip AS `Internal host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_mb AS `Sent (MB)`,\r\n         recv_mb AS `Received (MB)`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `Internal host`, `Heavy-volume windows`, `Total observations`, `Sent (MB)`, `Received (MB)`, `Crossing rate`, `Last seen`\r\n"
                             },
                             "visualization": {
                                 "columns": [
@@ -2870,18 +2870,18 @@
                                                 },
                                                 {
                                                     "columnId": "8f3028c7-ad6a-44b4-ae2e-13615783a3fd",
-                                                    "fieldName": "Sent",
+                                                    "fieldName": "Sent (MB)",
                                                     "meta": {
-                                                        "esType": "keyword",
-                                                        "type": "string"
+                                                        "esType": "double",
+                                                        "type": "number"
                                                     }
                                                 },
                                                 {
                                                     "columnId": "94cc5cce-7672-42a3-90fa-1f538a621efe",
-                                                    "fieldName": "Received",
+                                                    "fieldName": "Received (MB)",
                                                     "meta": {
-                                                        "esType": "keyword",
-                                                        "type": "string"
+                                                        "esType": "double",
+                                                        "type": "number"
                                                     }
                                                 },
                                                 {
@@ -2903,7 +2903,7 @@
                                             ],
                                             "index": "f867cf9b43b7b305946a75d10e40fa2956f9031b90de42b1c67fd3b409524c16",
                                             "query": {
-                                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == false\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| EVAL sent_mb = ROUND(TO_DOUBLE(sent_b) / 1048576, 2)\r\n| EVAL recv_mb = ROUND(TO_DOUBLE(recv_b) / 1048576, 2)\r\n| SORT recv_mb DESC\r\n| LIMIT 25\r\n| EVAL sent_mb = CONCAT(TO_STRING(sent_mb), \" MB\")\r\n| EVAL recv_mb = CONCAT(TO_STRING(recv_mb), \" MB\")\r\n| RENAME host_ip AS `External host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_mb AS `Sent`,\r\n         recv_mb AS `Received`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `External host`, `Heavy-volume windows`, `Total observations`, `Sent`, `Received`, `Crossing rate`, `Last seen`\r\n"
+                                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == false\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| EVAL sent_mb = ROUND(TO_DOUBLE(sent_b) / 1048576, 2)\r\n| EVAL recv_mb = ROUND(TO_DOUBLE(recv_b) / 1048576, 2)\r\n| SORT recv_mb DESC\r\n| LIMIT 25\r\n| RENAME host_ip AS `External host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_mb AS `Sent (MB)`,\r\n         recv_mb AS `Received (MB)`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `External host`, `Heavy-volume windows`, `Total observations`, `Sent (MB)`, `Received (MB)`, `Crossing rate`, `Last seen`\r\n"
                                             },
                                             "timeField": "@timestamp"
                                         }
@@ -2912,7 +2912,7 @@
                             },
                             "filters": [],
                             "query": {
-                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == false\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| EVAL sent_mb = ROUND(TO_DOUBLE(sent_b) / 1048576, 2)\r\n| EVAL recv_mb = ROUND(TO_DOUBLE(recv_b) / 1048576, 2)\r\n| SORT recv_mb DESC\r\n| LIMIT 25\r\n| EVAL sent_mb = CONCAT(TO_STRING(sent_mb), \" MB\")\r\n| EVAL recv_mb = CONCAT(TO_STRING(recv_mb), \" MB\")\r\n| RENAME host_ip AS `External host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_mb AS `Sent`,\r\n         recv_mb AS `Received`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `External host`, `Heavy-volume windows`, `Total observations`, `Sent`, `Received`, `Crossing rate`, `Last seen`\r\n"
+                                "esql": "FROM logs-corelight.various-*\r\n| WHERE event.dataset == \"net_perf\"\r\n| WHERE net_perf.trigger == \"B\" AND net_perf.local_entity == false\r\n| EVAL host_ip = CASE(host.ip IS NOT NULL AND TO_STRING(host.ip) != \"-\", TO_STRING(host.ip), \"unknown\")\r\n| STATS crossings = SUM(crossings),\r\n        total = SUM(net_perf.total),\r\n        sent_b = SUM(net_perf.sent_bytes),\r\n        recv_b = SUM(net_perf.recv_bytes),\r\n        latest_ts = MAX(@timestamp)\r\n        BY host_ip\r\n| EVAL crossing_rate = ROUND(TO_DOUBLE(crossings) / CASE(total \u003e 0, TO_DOUBLE(total), 1.0), 3)\r\n| EVAL sent_mb = ROUND(TO_DOUBLE(sent_b) / 1048576, 2)\r\n| EVAL recv_mb = ROUND(TO_DOUBLE(recv_b) / 1048576, 2)\r\n| SORT recv_mb DESC\r\n| LIMIT 25\r\n| RENAME host_ip AS `External host`,\r\n         crossings AS `Heavy-volume windows`,\r\n         total AS `Total observations`,\r\n         sent_mb AS `Sent (MB)`,\r\n         recv_mb AS `Received (MB)`,\r\n         crossing_rate AS `Crossing rate`,\r\n         latest_ts AS `Last seen`\r\n| KEEP `External host`, `Heavy-volume windows`, `Total observations`, `Sent (MB)`, `Received (MB)`, `Crossing rate`, `Last seen`\r\n"
                             },
                             "visualization": {
                                 "columns": [
