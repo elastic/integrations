@@ -134,7 +134,7 @@ An example event for `log` looks as following:
         "id": "94853842-3f7f-487f-a32c-5fa1786d9315",
         "name": "elastic-agent-27269",
         "type": "filebeat",
-        "version": "9.3.3"
+        "version": "9.4.0"
     },
     "client": {
         "ip": "198.51.100.42",
@@ -171,7 +171,7 @@ An example event for `log` looks as following:
     "elastic_agent": {
         "id": "94853842-3f7f-487f-a32c-5fa1786d9315",
         "snapshot": false,
-        "version": "9.3.3"
+        "version": "9.4.0"
     },
     "event": {
         "agent_id_status": "verified",
