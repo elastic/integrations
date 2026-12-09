@@ -143,9 +143,15 @@ program: |-
                     "error": {
                       "code": string(resp.StatusCode),
                       "id": string(resp.Status),
+                      // Queued results are read before the next listing, so they carry the same advice.
                       "message": "GET /v1/sandbox/submission/" + string(job.sid) + "/results: " + (
-                        (size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)
-                      ),
+                        (resp.StatusCode == 401) ?
+                          "unknown path or missing key: the External API URL must not end with /v1. "
+                        : (resp.StatusCode == 403) ?
+                          (string(resp.Body).contains("<title>403 Forbidden</title>") ? "the public IP address of this agent is not allowlisted for the ThreatMon External API: send it to support@threatmonit.io. " : (string(resp.Body).contains("1010") ? "the request was blocked by Cloudflare (error 1010). If a proxy rewrites requests, let it pass them unchanged, otherwise contact support@threatmonit.io. " : (((state.?customer_name.orValue("") != "") ? "the External API Key was rejected, or the Customer Name is not a customer of this account (it is case-sensitive). " : "the External API Key was rejected. ") + "Check the key in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the IOC/Feed API Key). If only this data stream fails, the Sandbox module may not be in the ThreatMon subscription. ")))
+                        :
+                          ""
+                      ) + ((size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)),
                     },
                   },
                 ],

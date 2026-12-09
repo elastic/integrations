@@ -2,7 +2,7 @@
 
 ## Overview
 
-[ThreatMon](https://threatmonit.io/) is a threat intelligence, digital risk protection and external attack surface management platform. This integration reads ThreatMon indicators of compromise (IP addresses, IP:port pairs, domains, URLs, file hashes and C2 servers) from the ThreatMon TAXII 2.1 server and stores them in Elasticsearch in [Elastic Common Schema (ECS)](https://www.elastic.co/docs/reference/ecs) format, so that Elastic Security can match them against your events.
+[ThreatMon](https://threatmon.io/) is a threat intelligence, digital risk protection and external attack surface management platform. This integration reads ThreatMon indicators of compromise (IP addresses, IP:port pairs, domains, URLs, file hashes and C2 servers) from the ThreatMon TAXII 2.1 server and stores them in Elasticsearch in [Elastic Common Schema (ECS)](https://www.elastic.co/docs/reference/ecs) format, so that Elastic Security can match them against your events.
 
 For ThreatMon alarms (digital risk, brand, dark web and attack surface findings), install the **ThreatMon** integration as well.
 

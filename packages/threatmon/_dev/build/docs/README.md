@@ -2,7 +2,7 @@
 
 ## Overview
 
-[ThreatMon](https://threatmonit.io/) is a threat intelligence, digital risk protection and external attack surface management platform. It monitors your brand, domains, executives and exposed assets on the surface, deep and dark web, and raises an alarm for each finding: phishing domains, fake social media accounts and mobile apps, leaked and stolen credentials, infostealer logs, compromised cards, dark web posts, vulnerabilities and misconfigurations of your assets, and more.
+[ThreatMon](https://threatmon.io/) is a threat intelligence, digital risk protection and external attack surface management platform. It monitors your brand, domains, executives and exposed assets on the surface, deep and dark web, and raises an alarm for each finding: phishing domains, fake social media accounts and mobile apps, leaked and stolen credentials, infostealer logs, compromised cards, dark web posts, vulnerabilities and misconfigurations of your assets, and more.
 
 This integration brings the ThreatMon platform into Elasticsearch, in [Elastic Common Schema (ECS)](https://www.elastic.co/docs/reference/ecs) format:
 

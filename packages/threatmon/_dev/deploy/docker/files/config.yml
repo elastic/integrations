@@ -326,7 +326,14 @@ rules:
     request_headers:
       X-Company-Api-Key:
         - "test-key"
+    # The first read answers the allowlisting 403 page of the External API: the submission stays
+    # queued and is read at the next interval.
     responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - "text/html"
+        body: "<html>\r\n<head><title>403 Forbidden</title></head>\r\n<body>\r\n<center><h1>403 Forbidden</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
       - status_code: 200
         headers:
           Content-Type:
