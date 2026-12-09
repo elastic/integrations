@@ -78,6 +78,30 @@ processors:
       field: group.name
       copy_from: activedirectory.group.sam_account_name
       ignore_empty_value: true
+  # The entity fields below are what make the group a node in the entity store.
+  # entity.id is the only field the generic entity type keys on, so without it
+  # nothing adopts this document and the group identifiers every member already
+  # carries resolve to nothing. The value is the group's SID, which is the same
+  # value the member pipeline writes into user.group.id, so the two sides join
+  # with no translation.
+  # entity.source is deliberately not set: the store derives it from
+  # event.module, which this package already declares as a constant_keyword.
+  # entity.type is deliberately not set either, matching how GitHub teams and
+  # the other generic node types are emitted.
+  - set:
+      tag: set_group_entity_id
+      field: entity.id
+      copy_from: group.id
+      ignore_empty_value: true
+  - set:
+      tag: set_group_entity_name
+      field: entity.name
+      copy_from: group.name
+      ignore_empty_value: true
+  - set:
+      tag: set_group_entity_sub_type
+      field: entity.sub_type
+      value: Active Directory Group
   - gsub:
       tag: gsub_group_dn_2f89f17c
       field: activedirectory.group.distinguished_name
