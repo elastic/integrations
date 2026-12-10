@@ -1,0 +1,120 @@
+---
+description: 'Chargeback Serverless: Materialize winning sub-data-stream attribution collection run lookup rows per day, project, and data stream.'
+processors:
+  - drop:
+      if: "ctx.latest_run == null"
+      tag: drop_missing_latest_run
+  - script:
+      lang: painless
+      tag: extract_winning_sub_attribution_run
+      source: |
+        String winKey = '';
+        long bestTs = -1L;
+        if (ctx.latest_run instanceof Map) {
+          Map lr = (Map)ctx.latest_run;
+          if (lr.get('buckets') instanceof List) {
+            for (def bObj : (List)lr.get('buckets')) {
+              if (!(bObj instanceof Map) || ((Map)bObj).get('key') == null) { continue; }
+              Map bm = (Map)bObj;
+              String k = bm.get('key').toString().trim();
+              if (k == '') { continue; }
+              long ts = 0L;
+              def mv = bm.get('max_ing');
+              if (mv instanceof Number) { ts = Math.round(((Number)mv).doubleValue()); }
+              else if (mv instanceof Map && ((Map)mv).get('value') instanceof Number) { ts = Math.round(((Number)((Map)mv).get('value')).doubleValue()); }
+              if (winKey == '' || ts > bestTs || (ts == bestTs && k.compareTo(winKey) > 0)) {
+                bestTs = ts;
+                winKey = k;
+              }
+            }
+          } else {
+            for (def eObj : lr.entrySet()) {
+              Map.Entry e = (Map.Entry)eObj;
+              if (e.getKey() == null) { continue; }
+              String k = e.getKey().toString().trim();
+              if (k == '') { continue; }
+              long ts = 0L;
+              if (e.getValue() instanceof Map) {
+                def mv = ((Map)e.getValue()).get('max_ing');
+                if (mv instanceof Number) { ts = Math.round(((Number)mv).doubleValue()); }
+                else if (mv instanceof Map && ((Map)mv).get('value') instanceof Number) { ts = Math.round(((Number)((Map)mv).get('value')).doubleValue()); }
+              }
+              if (winKey == '' || ts > bestTs || (ts == bestTs && k.compareTo(winKey) > 0)) {
+                bestTs = ts;
+                winKey = k;
+              }
+            }
+          }
+        }
+        ctx.remove('latest_run');
+        if (winKey == '') {
+          ctx._cb_drop_row = true;
+          return;
+        }
+        ctx.winning_collection_key = winKey;
+        if (ctx.datastream != null && ctx.datastream.toString() != '') {
+          String rawDs = ctx.datastream.toString().trim();
+          def dsPattern = /^(?:partial-|restored-|shrink-.{4}-|downsample-[^-]+-)*\.ds-(.+?)(?:-\d{4}\.\d{2}(?:\.\d{2})?)?(?:-\d+)?$/;
+          def m = dsPattern.matcher(rawDs);
+          if (m.matches()) {
+            rawDs = m.group(1);
+            ctx.datastream = rawDs;
+          }
+        }
+        if (ctx['@timestamp'] != null && ctx.project_id != null) {
+          def rawTs = ctx['@timestamp'];
+          String date = null;
+          if (rawTs instanceof Number) {
+            date = Instant.ofEpochMilli(((Number)rawTs).longValue()).atZone(ZoneOffset.UTC).toLocalDate().toString();
+          } else {
+            String tsStr = rawTs.toString().trim();
+            try {
+              date = ZonedDateTime.parse(tsStr).toInstant().atZone(ZoneOffset.UTC).toLocalDate().toString();
+            } catch (Exception e) {
+              try {
+                date = LocalDate.parse(tsStr).toString();
+              } catch (Exception e2) {}
+            }
+          }
+          if (date != null) {
+            ctx.composite_key = date + '_' + ctx.project_id;
+            if (ctx.datastream != null) {
+              ctx.composite_datastream_key = ctx.composite_key + '_' + ctx.datastream;
+            }
+          }
+        }
+  - drop:
+      if: "ctx._cb_drop_row == true"
+      tag: drop_empty_winning_run_row
+  - remove:
+      field:
+        - _cb_drop_row
+      ignore_missing: true
+      tag: remove_transient_winning_run_fields
+  - set:
+      field: event.ingested
+      value: "{{{_ingest.timestamp}}}"
+      tag: set_event_ingested
+  - pipeline:
+      tag: custom_lookup_pipeline
+      description: '[Fleet] Pipeline for Chargeback Serverless lookup destination rows'
+      ignore_missing_pipeline: true
+      name: logs-chargeback_serverless.lookup@custom
+  - pipeline:
+      tag: custom_sub_attribution_run_lookup_pipeline
+      description: '[Fleet] Pipeline for Chargeback Serverless sub-attribution winning-run lookup destination rows'
+      ignore_missing_pipeline: true
+      name: logs-chargeback_serverless.lookup-lookup_sub_attribution_run@custom
+on_failure:
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: "pipeline_error"
+  - append:
+      tag: append_pipeline_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'

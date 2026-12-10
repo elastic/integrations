@@ -1,4 +1,35 @@
 # later versions go on top
+- version: 0.9.1
+  changes:
+    - description: "Refresh all Chargeback dashboard documentation screenshots in full-height light mode and add screenshots for the AI & Machine Learning, Synthetics, and Tenant & Service Attribution dashboards."
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/22809
+- version: 0.9.0
+  changes:
+    - description: "Add opt-in `chargeback.attribution` CEL data stream (`enabled: false` by default), `cluster_sub_attribution` transform (`chargeback_lookup.cluster_sub_attribution`), and `[Chargeback] Tenant & Service Attribution` dashboard for per-driver sub-data-stream tenant and service cost attribution (`default_tenant_field`, YAML `attribution_rules` exceptions, single-entity `tenant_id` contract, zero-query dedicated `ds_namespace` passthrough, `_field_caps` resolution, paginated `composite` aggregations with `__unattributed__` / `__overflow__` conservation, and `rolling_hub` vs. `live_open` storage modes)."
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/22775
+- version: 0.8.0
+  changes:
+    - description: "Consolidate additive 0.7.0 transforms into their matching primary transforms (`billing_enrichment` into `billing_realized_pool`, `chargeback_currency_lookup` into `chargeback_conf_lookup`, and `usage_deployment_metadata` into `cluster_deployment_contribution`) and bump the consolidated destination indices to `dest_*-2`, reducing total installed transforms from 14 to 11 to avoid synchronous Fleet package installation timeouts on Elastic Cloud Hosted. Because `billing_realized_pool` now processes all billing SKUs, days with only non-data-tier usage (such as AI-only or data-transfer-only days) produce rows with `data_tier_capacity_ecu: 0`. When upgrading from `0.7.x`, stop the three retired transforms immediately after upgrading in Fleet (`usage_deployment_metadata` will otherwise fail on its next checkpoint because Fleet deletes its `0.7.x` pipeline during the upgrade), follow the `Upgrading to 0.8.0` `_reindex` migration steps in the README if you have manual or historical `chargeback_conf` rows or lookup history older than raw ILM retention, recreate any alerting rules created from `0.7.x` templates (or update their queries from the retired aliases to `chargeback_lookup.chargeback_conf`, `chargeback_lookup.billing_realized_pool`, and `chargeback_lookup.cluster_deployment_contribution`), and finally delete the stopped retired transforms and `-1` indices."
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/22773
+- version: 0.7.1
+  changes:
+    - description: "Limit `chargeback_conf_lookup` and `chargeback_currency_lookup` to local Chargeback indices so they no longer require the `remote_cluster_client` role or read access to monitoring indices, and sync configuration every `1m`."
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22774
+- version: 0.7.0
+  changes:
+    - description: "Enable Agentless deployment mode as the default (`is_default: true`, beta) while keeping traditional Elastic Agent deployment enabled, and hide agent-host-only settings (`proxy_url`, `ssl`, `enable_request_tracer`) in Agentless mode."
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/22730
+    - description: "Add AI & Machine Learning FinOps and Synthetics FinOps parity with Chargeback Serverless: harvest optional `_ml/trained_models/_stats`, `_inference`, and `synthetics-*` telemetry in `chargeback.usage`, add `cluster_ai_contrib` and `cluster_synthetics_contrib` transforms (`chargeback_lookup.cluster_ai_model_contribution` and `chargeback_lookup.cluster_synthetics_monitor_contribution`), and ship two new standard Lens ES|QL dashboards (`[Chargeback] AI & Machine Learning` and `[Chargeback] Synthetics`) linked from the shared dashboard navigation bar."
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/22730
+    - description: "Add `currency_symbol` configuration parity (empty by default, derived from `currency_unit`) via `chargeback_currency_lookup` (`chargeback_lookup.chargeback_currency`), isolate new `0.7.0` billing and usage metadata fields in additive `billing_enrichment` and `usage_deployment_metadata` lookups so existing `0.6.0` `dest_*-1` destinations and manual `chargeback_conf` rows remain intact in place on upgrade, add 365-day `retention_policy` to all time-series transforms, and add four FinOps ES|QL alerting rule templates (rolling 30-day total spend budget, deployment daily spend threshold, deployment daily spend spike versus 7-day baseline, and data trust & harvest health)."
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/22730
 - version: 0.6.0
   changes:
     - description: "Add self-contained Elastic Agent CEL data collection streams (billing, usage, node_stats) with actual shard-placement tier resolution, per-index/node/interval legacy collector coexistence, and simultaneous Elastic Cloud ECU and On-Premises mERU rate support (onprem_unit_rate), move currency/credit and allocation/utilization settings (including utilization floor and UTC effective start date) into Fleet UI controls, redesign the Configuration dashboard with freshness-based stream health and separate historical coverage, and add opt-in compatibility fields for stock ESS Billing and Elasticsearch Consumption dashboards."
