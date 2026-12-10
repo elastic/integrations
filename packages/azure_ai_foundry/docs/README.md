@@ -78,9 +78,11 @@ Enable the category `Logs related to ApiManagement Gateway` to stream the logs t
 
 `gen_ai.provider.name` is `azure.ai.inference`. `event.action` keeps the Foundry operation name, such as `ChatCompletions_Create` or `getChatCompletions`. `gen_ai.operation.name` is the OpenTelemetry value for that operation, such as `chat`.
 
-Prompt text, response text, token counts, and tool calls are taken from API Management Gateway logs. RequestResponse logs provide the deployment name and the model name. These logs do not include a caller principal, so `user.name` is not set.
+Prompt text, response text, token counts, and tool calls are taken from API Management Gateway logs. RequestResponse logs provide the deployment name and the model name. Gateway logs do not include a caller principal, so `user.name` is not set. RequestResponse logs record the caller's Microsoft Entra object id in `azure.ai_foundry.properties.object_id`, and the pipeline copies a non-empty value to `user.id`. API-key calls leave that field empty.
 
-When a response contains several tool calls, `gen_ai.tool.name`, `gen_ai.tool.type`, and `gen_ai.tool.call.id` are arrays in the order the model generated them. That pairing exists only in `_source`. Keyword aggregations sort and deduplicate the values. `MV_COUNT(gen_ai.tool.call.id)` counts the calls. Metric documents copy the model and the bucket token totals only.
+API Management logs request and response bodies only when payload logging is on. In API Management, open the API, go to **Settings** > **Diagnostics Logs** > **Azure Monitor**, and set the number of payload bytes to log for the frontend and backend requests and responses. Bodies longer than that size are cut, and the integration cannot parse a cut body.
+
+When a response contains several tool calls, `gen_ai.tool.name`, `gen_ai.tool.type`, and `gen_ai.tool.call.id` are arrays in the order the model generated them. That pairing exists only in `_source`. Keyword aggregations sort and deduplicate the values. `MV_COUNT(gen_ai.tool.call.id)` counts the calls. `gen_ai.tool.definitions` keeps each tool's name, description, and parameter schema as the client sent them. Metric documents copy the deployment name and the bucket token totals only.
 
 ### Metrics
 
@@ -443,7 +445,7 @@ For more details on ECS fields, check the [ECS Field Reference](https://www.elas
 | gen_ai.operation.name | The name of the operation being performed. | keyword |
 | gen_ai.output.messages | Messages returned by the model where each message represents a specific model response (choice, candidate). | flattened |
 | gen_ai.output.type | Represents the content type requested by the client. | keyword |
-| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | constant_keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | gen_ai.request.choice.count | The target number of candidate completions to return. | long |
 | gen_ai.request.encoding_formats | Encodings requested for the response. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560). | keyword |
 | gen_ai.request.frequency_penalty | The frequency penalty setting for the GenAI request. | double |
@@ -463,6 +465,7 @@ For more details on ECS fields, check the [ECS Field Reference](https://www.elas
 | gen_ai.tool.type | Type of the tool utilized by the agent | keyword |
 | gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |
 | gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |
+| user.id | Unique identifier of the user. | keyword |
 
 
 ### Metrics reference
@@ -614,7 +617,7 @@ For more details on ECS fields, check the [ECS Field Reference](https://www.elas
 | dataset.namespace | Dataset namespace. | constant_keyword |  |  |
 | dataset.type | Dataset type. | constant_keyword |  |  |
 | ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |  |  |
-| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | constant_keyword |  |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |  |
 | gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |  |
 | gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |  | gauge |
 | gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |  | gauge |

@@ -46,17 +46,17 @@ processors:
       field: gen_ai.provider.name
       value: azure.ai.inference
   - set:
-      tag: set_gen_ai_request_model_from_model_name
-      field: gen_ai.request.model
-      copy_from: azure.dimensions.model_name
-      ignore_empty_value: true
-      if: ctx.azure?.dimensions?.model_name != null
-  - set:
       tag: set_gen_ai_request_model_from_deployment
       field: gen_ai.request.model
       copy_from: azure.dimensions.model_deployment_name
       ignore_empty_value: true
-      if: ctx.gen_ai?.request?.model == null && ctx.azure?.dimensions?.model_deployment_name != null
+      if: ctx.azure?.dimensions?.model_deployment_name != null
+  - set:
+      tag: set_gen_ai_request_model_from_model_name
+      field: gen_ai.request.model
+      copy_from: azure.dimensions.model_name
+      ignore_empty_value: true
+      if: ctx.gen_ai?.request?.model == null && ctx.azure?.dimensions?.model_name != null
   - convert:
       tag: convert_gen_ai_usage_input_tokens
       field: azure.ai_foundry.input_tokens.total
