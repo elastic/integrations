@@ -36,14 +36,14 @@ program: |-
       "GET",
       state.url.trim_right("/") + "/v1/organization/audit_logs?" +
         "limit=" + string(state.batch_size) +
-        (has(state.next) && state.next != null && has(state.next.after_cursor) ? "&after=" + string(state.next.after_cursor) : "") +
+        (has(state.?next.after_cursor) ? "&after=" + string(state.next.after_cursor) : "") +
         "&effective_at%5Bgte%5D=" + string(int(state.start_time)) + "&effective_at%5Blte%5D=" + string(int(state.end_time))
     ).with({
       "Header": {
         "Authorization": ["Bearer " + string(state.admin_token)]
       }
     }).do_request().as(resp, resp.StatusCode == 200 ?
-      bytes(resp.Body).decode_json().as(body, (
+      resp.Body.decode_json().as(body, (
         [?state.?cursor.last_timestamp, ?state.?newest_timestamp] +
         ((has(body.data) && size(body.data) > 0) ? [body.data[0].effective_at] : [])
       ).as(seen, {
