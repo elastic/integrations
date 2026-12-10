@@ -1,6 +1,9 @@
 - name: o365.audit
   type: group
   fields:
+    - name: APIsCalled
+      type: keyword
+      description: APIs called by a Microsoft Sentinel AI tool run.
     - name: AadAppId
       type: keyword
     - name: Actions
@@ -35,6 +38,18 @@
       type: object
       object_type: keyword
       object_type_mapping_type: '*'
+    - name: AgentBlueprintId
+      type: keyword
+      description: Agent 365 blueprint ID of the agent that performed the operation. On AIInvokeAgent records it is the blueprint of the calling agent, and an all-zeros GUID when a person invoked the agent.
+    - name: AgentId
+      type: keyword
+      description: ID of the Copilot agent involved in the interaction, such as `CopilotStudio.Declarative.<id>`.
+    - name: AgentName
+      type: keyword
+      description: Name of the Copilot agent involved in the interaction.
+    - name: AgentVersion
+      type: keyword
+      description: Version of the Copilot agent involved in the interaction.
     - name: AirAdminActionSource
       type: keyword
     - name: AirAdminActionType
@@ -53,6 +68,9 @@
       object_type_mapping_type: '*'
     - name: AppId
       type: keyword
+    - name: AppIdentity
+      type: keyword
+      description: Copilot or AI app involved in the interaction, as `workloadName.appGroup.appName`, such as `Copilot.MicrosoftCopilot.BizChat`.
     - name: Application
       type: keyword
     - name: ApplicationDisplayName
@@ -83,6 +101,9 @@
           type: keyword
     - name: AuthenticationType
       type: keyword
+    - name: AutomationId
+      type: keyword
+      description: ID that correlates all the activities of one run of a Copilot scheduled prompt.
     - name: AzureActiveDirectoryEventType
       type: keyword
     - name: BCLValue
@@ -91,6 +112,9 @@
       type: keyword
     - name: Category
       type: keyword
+    - name: ChannelName
+      type: keyword
+      description: Surface the Agent 365 agent runs in, such as msteams or outlook.
     - name: ClientAppId
       type: keyword
     - name: ClientApplication
@@ -101,14 +125,155 @@
       type: keyword
     - name: ClientInfoString
       type: keyword
+    - name: ClientRegion
+      type: keyword
+      description: Region of the user when they performed the operation.
     - name: ClientRequestId
       type: keyword
     - name: CmdletVersion
       type: keyword
     - name: Comments
       type: text
+    - name: CompletionTime
+      type: keyword
+      description: Time the Agent 365 operation completed.
     - name: Connector
       type: keyword
+    - name: ConversationId
+      type: keyword
+      description: ID of the conversation the Agent 365 run belongs to.
+    - name: CopilotEventData
+      type: group
+      description: Details of a Copilot or AI app interaction.
+      fields:
+        - name: AISystemPlugin
+          type: group
+          description: Plugins or extensions used during the interaction.
+          fields:
+            - name: Id
+              type: keyword
+              description: Plugin ID. BingWebSearch means that public web search was used for grounding.
+            - name: Name
+              type: keyword
+              description: Plugin name.
+            - name: Version
+              type: keyword
+              description: Plugin version.
+        - name: AccessedResources
+          type: group
+          description: Resources that were accessed to respond to the prompt.
+          fields:
+            - name: Action
+              type: keyword
+              description: Action taken on the resource, such as Read, create or modify.
+            - name: Id
+              type: keyword
+              description: Resource ID.
+            - name: Name
+              type: keyword
+              description: Resource name.
+            - name: PolicyDetails
+              type: flattened
+              description: Policies, such as DLP policies, evaluated against the resource, with their matched rules.
+            - name: SensitivityLabelId
+              type: keyword
+              description: GUID of the sensitivity label applied to the resource.
+            - name: SiteUrl
+              type: keyword
+              description: URL of the accessed resource, either a SharePoint site or the full path of a file.
+            - name: Status
+              type: keyword
+              description: Status of the access to the resource, success or failure.
+            - name: Type
+              type: keyword
+              description: Resource type, such as a file extension (docx, pptx) or a non-file type.
+            - name: XPIADetected
+              type: boolean
+              description: Whether a cross-prompt injection (XPIA) attempt was detected in the resource.
+            - name: listItemUniqueId
+              type: keyword
+              description: Unique ID of the SharePoint list item that holds the resource.
+        - name: AppHost
+          type: keyword
+          description: Application in which the interaction took place, such as Word, Teams, Bing or BizChat.
+        - name: CompletionTime
+          type: keyword
+          description: Time the Agent 365 inference call (AIInferenceCall) completed.
+        - name: Contexts
+          type: group
+          description: Contexts, such as the open file or Teams meeting, in which the interaction took place.
+          fields:
+            - name: ContainerId
+              type: keyword
+              description: ID of the container of the context.
+            - name: Id
+              type: keyword
+              description: Context ID.
+            - name: Type
+              type: keyword
+              description: Context type, such as docx, TeamsMeeting or TeamsChat.
+        - name: ConversationId
+          type: keyword
+          description: ID of the conversation the interaction belongs to.
+        - name: DLPEvaluationDeferred
+          type: long
+          description: Bitmask that indicates whether the DLP evaluation of the interaction was deferred.
+        - name: DLPEvaluationDeferredReason
+          type: keyword
+          description: Reason the DLP evaluation was deferred.
+        - name: ErrorMessage
+          type: keyword
+          description: Error message of a failed Agent 365 inference call (AIInferenceCall).
+        - name: ErrorType
+          type: keyword
+          description: Error category of a failed Agent 365 inference call (AIInferenceCall).
+        - name: GuardrailDetails
+          type: flattened
+          description: Details of the guardrails applied to the interaction.
+        - name: MessageIds
+          type: keyword
+          description: IDs of the messages in the interaction.
+        - name: Messages
+          type: group
+          description: Prompts and responses in the interaction.
+          fields:
+            - name: Id
+              type: keyword
+              description: Message ID.
+            - name: JailbreakDetected
+              type: boolean
+              description: Whether a jailbreak attempt was detected in the message.
+            - name: Size
+              type: long
+              description: Size of the message.
+            - name: isPrompt
+              type: boolean
+              description: Whether the message is a prompt (true) or a response (false).
+        - name: ModelTransparencyDetails
+          type: group
+          description: Generative AI models used to process the interaction.
+          fields:
+            - name: ModelName
+              type: keyword
+              description: Model name.
+            - name: ModelProviderName
+              type: keyword
+              description: Model provider name.
+            - name: ModelVersion
+              type: keyword
+              description: Model version.
+        - name: TargetAgentName
+          type: keyword
+          description: Name of the agent the interaction was sent to.
+        - name: TargetPlatformAgentId
+          type: keyword
+          description: Platform ID of the agent the interaction was sent to.
+        - name: ThreadId
+          type: keyword
+          description: ID of the chat thread the interaction belongs to.
+    - name: CopilotLogVersion
+      type: keyword
+      description: Version of the Copilot audit log format.
     - name: CorrelationId
       type: keyword
     - name: CreationTime
@@ -239,10 +404,16 @@
           type: keyword
         - name: zu
           type: keyword
+    - name: DataScanned
+      type: double
+      description: Data scanned by a Microsoft Sentinel AI tool run, in GB.
     - name: DataType
       type: keyword
     - name: DatabaseType
       type: keyword
+    - name: DatabasesRead
+      type: keyword
+      description: Databases read by a Microsoft Sentinel AI tool run.
     - name: DeepLinkUrl
       type: keyword
     - name: DeliveryAction
@@ -263,12 +434,21 @@
       type: date
     - name: EntityType
       type: keyword
+    - name: ErrorMessage
+      type: keyword
+      description: Error message of a failed Agent 365 operation.
     - name: ErrorNumber
       type: keyword
+    - name: ErrorType
+      type: keyword
+      description: Error category of a failed Agent 365 operation.
     - name: EventData
       type: keyword
     - name: EventDeepLink
       type: keyword
+    - name: EventOccurenceTime
+      type: date
+      description: Time the Microsoft Sentinel AI tool event occurred.
     - name: EventSource
       type: keyword
     - name: ExceptionInfo.*
@@ -340,6 +520,9 @@
           type: keyword
         - name: "*"
           type: long
+    - name: ExecutionDuration
+      type: long
+      description: Duration of a Microsoft Sentinel AI tool run, in milliseconds.
     - name: Experience
       type: keyword
     - name: ExtendedProperties.RequestType
@@ -354,6 +537,9 @@
       object_type_mapping_type: '*'
     - name: ExternalAccess
       type: boolean
+    - name: FailureReason
+      type: keyword
+      description: Reason a Microsoft Sentinel AI tool run failed.
     - name: FileExtension
       type: keyword
     - name: FileSize
@@ -370,6 +556,10 @@
       type: keyword
     - name: IncidentId
       type: keyword
+    - name: InputParameters
+      type: keyword
+      ignore_above: 8191
+      description: Input parameters of a Microsoft Sentinel AI tool, as a string. On tool runs, a JSON object value is also decoded into `gen_ai.tool.call.arguments`.
     - name: InsightData
       type: group
       fields:
@@ -379,6 +569,9 @@
       type: keyword
     - name: InterSystemsId
       type: keyword
+    - name: Interface
+      type: keyword
+      description: Interface through which the Microsoft Sentinel AI tool was used.
     - name: InternalLogonType
       type: keyword
     - name: InternetMessageId
@@ -393,6 +586,9 @@
       type: keyword
     - name: InvestigationUrn
       type: keyword
+    - name: InvokeSource
+      type: keyword
+      description: Identifier of the SDK or service that emitted the Agent 365 telemetry.
     - name: Item.*
       type: object
       object_type: keyword
@@ -527,6 +723,12 @@
       type: keyword
     - name: Platform
       type: keyword
+    - name: PlatformAgentId
+      type: keyword
+      description: ID, in a non-Entra identity system, of the Agent 365 agent that performed the operation.
+    - name: PlatformTargetAgentId
+      type: keyword
+      description: ID, in a non-Entra identity system, of the agent invoked by an Agent 365 AIInvokeAgent operation.
     - name: Policy
       type: keyword
     - name: PolicyAction
@@ -535,6 +737,10 @@
       type: flattened
     - name: PolicyId
       type: keyword
+    - name: PromptText
+      type: keyword
+      ignore_above: 8191
+      description: The Copilot prompt that's run by the LLM in a Copilot scheduled prompt.
     - name: Recipients
       type: keyword
     - name: RecordType
@@ -558,6 +764,9 @@
       type: keyword
     - name: RunningTime
       type: keyword
+    - name: ScenarioType
+      type: keyword
+      description: Name of the automation of a Copilot scheduled prompt.
     - name: SecurityComplianceCenterEventType
       type: keyword
     - name: Sender
@@ -584,8 +793,17 @@
           type: long
         - name: SensitivityLabelId
           type: keyword
+    - name: ServerAddress
+      type: keyword
+      description: Address of the endpoint that the Agent 365 agent service calls.
+    - name: ServerPort
+      type: keyword
+      description: Port of the endpoint that the Agent 365 agent service calls.
     - name: SessionId
       type: keyword
+    - name: SessionIdentity
+      type: keyword
+      description: ID of the session the Agent 365 run belongs to.
     - name: Severity
       type: keyword
     - name: Sha1
@@ -648,6 +866,9 @@
           type: keyword
         - name: Source
           type: keyword
+    - name: TablesRead
+      type: keyword
+      description: Tables read by a Microsoft Sentinel AI tool run.
     - name: Target
       type: group
       fields:
@@ -655,6 +876,18 @@
           type: keyword
         - name: Type
           type: keyword
+    - name: TargetAgentBlueprintID
+      type: keyword
+      description: Blueprint ID of the agent invoked by an Agent 365 AIInvokeAgent operation.
+    - name: TargetAgentId
+      type: keyword
+      description: ID of the agent invoked by an Agent 365 AIInvokeAgent operation.
+    - name: TargetAgentName
+      type: keyword
+      description: Name of the agent invoked by an Agent 365 AIInvokeAgent operation.
+    - name: TargetAgentUserKey
+      type: keyword
+      description: Microsoft Entra object ID of the user account of the agent invoked by an Agent 365 AIInvokeAgent operation.
     - name: TargetContextId
       type: keyword
     - name: TargetFilePath
@@ -675,6 +908,33 @@
       type: keyword
     - name: Timestamp
       type: keyword
+    - name: ToolDescription
+      type: keyword
+      description: Description of the tool run by an Agent 365 AIExecuteTool operation.
+    - name: ToolID
+      type: keyword
+      description: ID of the Microsoft Sentinel AI tool. It identifies the tool, not a call.
+    - name: ToolId
+      type: keyword
+      description: ID of the tool call of an Agent 365 AIExecuteTool operation.
+    - name: ToolName
+      type: keyword
+      description: Name of the tool, on Agent 365 AIExecuteTool and Microsoft Sentinel AI tool records.
+    - name: ToolType
+      type: keyword
+      description: Type of the tool run by an Agent 365 AIExecuteTool operation, such as function, extension, datastore, MCP Server or Power Platform Connector.
+    - name: TotalCpuHours
+      type: double
+      description: CPU hours used by a Microsoft Sentinel AI tool run.
+    - name: TotalRows
+      type: long
+      description: Number of rows returned by a Microsoft Sentinel AI tool run.
+    - name: TotalSCUHours
+      type: double
+      description: Security Compute Unit (SCU) hours used by a Microsoft Sentinel AI tool run.
+    - name: TriggerMode
+      type: keyword
+      description: Schedule of a Copilot scheduled prompt, in cron format.
     - name: UniqueSharingId
       type: keyword
     - name: UserAgent

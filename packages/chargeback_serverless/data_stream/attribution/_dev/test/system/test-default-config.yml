@@ -1,0 +1,46 @@
+input: cel
+service: attribution_mock
+wait_for_data_timeout: 2m
+vars:
+  organization_id: "1111"
+  cloud_api_key: "test-cloud-api-key"
+  currency_unit: "USD"
+  currency_symbol: "$"
+  unit_rate: "1.0"
+  cloud_api_base: "http://{{{Hostname}}}:{{{Port}}}"
+  enable_request_tracer: true
+data_stream:
+  vars:
+    hub_es_url: "http://{{{Hostname}}}:{{{Port}}}/es-hub"
+    hub_es_api_key: "proj-es-1:test-hub-es-api-key"
+    project_api_keys: "proj-obs-1:test-obs-es-key"
+    shared_namespaces:
+      - "default"
+    attribution_rules: |
+      - index_pattern: "traces-apm*"
+        field: "service.name"
+      - index_pattern: "search-catalog-*"
+        field: "tenant.id"
+    lookbehind: 1
+assert:
+  # 1 passthrough (es-hub logs-nginx.access-team_a) + 3 shared composite buckets on es-hub traces-apm-default (checkout-service, payment-service, __unattributed__) + 1 rule-matched composite bucket on es2 search-catalog-v1 (tenant-alpha) + 1 passthrough (obs-remote metrics-host-prod_eu) = 6 documents.
+  hit_count: 6
+  fields_present:
+    - doc_type
+    - project_id
+    - project_name
+    - project_type
+    - datastream
+    - ds_type
+    - ds_dataset
+    - ds_namespace
+    - tenant_id
+    - attribution_field
+    - attribution_source
+    - driver_pass
+    - weight_metric
+    - storage_share_source
+    - query_share_source
+    - run_id
+    - pass_complete
+    - event.ingested
