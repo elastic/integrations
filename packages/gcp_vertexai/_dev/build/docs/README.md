@@ -150,11 +150,11 @@ Refer to [Google Cloud Platform troubleshooting](https://www.elastic.co/guide/en
 
 ## Generative AI fields
 
-`gen_ai.provider.name` is `gcp.vertex_ai`. `event.action` keeps the Vertex method, such as `GenerateContent` or the full audit method name. `gen_ai.operation.name` is `generate_content` for `GenerateContent`, `StreamGenerateContent`, and `BidiGenerateContent`. `CountTokens` and admin audit methods leave the operation unset.
+`gen_ai.provider.name` is `gcp.vertex_ai`. `event.action` keeps the Vertex method, such as `GenerateContent` or the full audit method name. `gen_ai.operation.name` is `generate_content` for `GenerateContent`, `StreamGenerateContent`, and `BidiGenerateContent`, `chat` for `ChatCompletions`, and `embeddings` for `EmbedContent`. `CountTokens`, `RawPredict`, `StreamRawPredict`, and admin audit methods leave the operation unset.
 
-Prompt response logs supply the model, token totals, system instruction, and the message contents. Output tokens include `thoughts_token_count`. A part with `thought: true` is stored as a reasoning part. Metric documents copy the publisher model and the token count for that row's `input` or `output` type. These logs do not include a caller principal, so `user.name` is not set.
+Prompt response logs supply the model, token totals, system instruction, and the message contents. Request-response logging records only the share of calls set by its sampling rate. Output tokens include `thoughts_token_count`. A part with `thought: true` is stored as a reasoning part; Vertex logs these parts only when the caller requests thought summaries (`thinkingConfig.includeThoughts: true`). Metric documents copy the publisher model and the token count for that row's `input` or `output` type. Prompt response logs do not include a caller principal, so `user.name` is not set. In audit logs, the caller is in `client.user.email` and `client.user.id`.
 
-When a response contains several function calls, `gen_ai.tool.name`, `gen_ai.tool.type`, and `gen_ai.tool.call.id` are arrays in the order the model generated them. That pairing exists only in `_source`. `MV_COUNT(gen_ai.tool.call.id)` counts the calls.
+When a response contains several function calls, `gen_ai.tool.name` and `gen_ai.tool.type` are arrays in the order the model generated them. `gen_ai.tool.call.id` is set only when every call in the response has an id, and then `MV_COUNT(gen_ai.tool.call.id)` counts the calls. Keyword doc values (aggregations, ES|QL, ML datafeeds) are sorted and deduplicated, so the pairing of names and ids exists only in `_source`.
 
 ## Metrics reference
 

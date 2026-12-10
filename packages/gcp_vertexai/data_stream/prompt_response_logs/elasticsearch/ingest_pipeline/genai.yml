@@ -134,6 +134,34 @@ processors:
         - append:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      tag: convert_gen_ai_request_presence_penalty
+      field: gcp.vertexai.prompt_response_logs.full_request.generation_config.presence_penalty
+      target_field: gen_ai.request.presence_penalty
+      type: double
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_presence_penalty_on_convert_failure
+            field: gcp.vertexai.prompt_response_logs.full_request.generation_config.presence_penalty
+            ignore_missing: true
+        - append:
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      tag: convert_gen_ai_request_frequency_penalty
+      field: gcp.vertexai.prompt_response_logs.full_request.generation_config.frequency_penalty
+      target_field: gen_ai.request.frequency_penalty
+      type: double
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_frequency_penalty_on_convert_failure
+            field: gcp.vertexai.prompt_response_logs.full_request.generation_config.frequency_penalty
+            ignore_missing: true
+        - append:
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - script:
       tag: script_set_gen_ai_request_stop_sequences
       description: Copy Vertex stopSequences to gen_ai.request.stop_sequences. A string becomes a one-element array.
@@ -226,6 +254,28 @@ processors:
           if (fc.args != null) { p.arguments = fc.args; }
           return p;
         }
+        Map otherPart(Map p) {
+          if (p.inline_data instanceof Map || p.file_data instanceof Map) {
+            Map src = p.inline_data instanceof Map ? p.inline_data : p.file_data;
+            Map out = p.inline_data instanceof Map ? ['type': 'blob'] : ['type': 'uri', 'uri': src.file_uri];
+            if (src.mime_type instanceof String) {
+              String mt = src.mime_type;
+              out.mime_type = mt;
+              out.modality = mt.startsWith('image/') ? 'image' : (mt.startsWith('video/') ? 'video' : (mt.startsWith('audio/') ? 'audio' : 'document'));
+            }
+            return out;
+          }
+          if (p.executable_code instanceof Map) {
+            return ['type': 'server_tool_call', 'name': 'code_execution', 'server_tool_call': p.executable_code];
+          }
+          if (p.code_execution_result instanceof Map) {
+            return ['type': 'server_tool_call_response', 'server_tool_call_response': p.code_execution_result];
+          }
+          for (def k : p.keySet()) {
+            if (k != 'thought' && k != 'thought_signature') { return ['type': k]; }
+          }
+          return null;
+        }
         Map g = ctx.gen_ai instanceof Map ? ctx.gen_ai : new HashMap();
         def req = ctx.gcp?.vertexai?.prompt_response_logs?.full_request;
         def resp = ctx.gcp?.vertexai?.prompt_response_logs?.full_response;
@@ -241,7 +291,12 @@ processors:
             Map d = ['type': 'function', 'name': fd.name];
             if (fd.description != null) { d.description = fd.description; }
             if (fd.parameters != null) { d.parameters = fd.parameters; }
+            else if (fd.parameters_json_schema != null) { d.parameters = fd.parameters_json_schema; }
             defs.add(d);
+          }
+          for (def k : tool.keySet()) {
+            if (k == 'function_declarations') { continue; }
+            defs.add(['type': k == 'retrieval' ? 'datastore' : 'extension', 'name': k]);
           }
         }
         if (!defs.isEmpty()) {
@@ -268,6 +323,9 @@ processors:
               parts.add(['type': 'reasoning', 'content': p.text]);
             } else if (p.text != null) {
               parts.add(['type': 'text', 'content': p.text]);
+            } else {
+              Map o = otherPart(p);
+              if (o != null) { parts.add(o); }
             }
           }
           if (role != null && !parts.isEmpty()) { input.add(['role': role, 'parts': parts]); }
@@ -293,12 +351,15 @@ processors:
               parts.add(['type': 'reasoning', 'content': p.text]);
             } else if (p.text != null) {
               parts.add(['type': 'text', 'content': p.text]);
+            } else {
+              Map o = otherPart(p);
+              if (o != null) { parts.add(o); }
             }
           }
           Map om = ['role': role, 'parts': parts];
           if (cand.finish_reason != null) {
             om.finish_reason = params.finish_reasons.getOrDefault(cand.finish_reason, cand.finish_reason);
-            reasons.add(om.finish_reason);
+            reasons.add(cand.finish_reason);
           }
           output.add(om);
         }
