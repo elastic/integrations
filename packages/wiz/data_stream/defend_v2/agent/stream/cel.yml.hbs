@@ -171,7 +171,7 @@ program: |
         "query": state.query,
         "variables": {
           "first": state.batch_size,
-          "after": state.?end_cursor.value.orValue(null),
+          "after": state.?want_more.orValue(false) ? state.?end_cursor.value.orValue(null) : null,
           "filterBy": {
             "updatedAt": {
               "after": start_time
@@ -191,27 +191,39 @@ program: |
         "User-Agent": [useragent],
       },
     }).do_request().as(resp, resp.StatusCode == 200 ?
-        resp.Body.decode_json().as(body, {
-          "events": body.?data.detections.nodes.orValue([]).map(e, {
-            "message": e.encode_json(),
-          }),
-          "cursor": {
-            ?"last_timestamp": body.?data.detections.nodes.orValue([]).size() > 0 ?
-                optional.of(string(body.?data.detections.nodes.orValue([]).map(e, timestamp(e.updatedAt)).max()))
-              :
-                state.?cursor.last_timestamp,
-          },
-          "start_time": start_time,
-          "end_cursor": {
-            ?"value": body.?data.detections.pageInfo.hasNextPage.orValue(false) &&
-                body.?data.detections.pageInfo.endCursor.orValue(null) != null ?
-                body.?data.detections.pageInfo.endCursor
-              :
-                optional.none()
-          },
-          "want_more": body.?data.detections.pageInfo.hasNextPage.orValue(false) &&
-              body.?data.detections.pageInfo.endCursor.orValue(null) != null,
-        })
+        resp.Body.decode_json().as(body, body.?data.detections.nodes.orValue(null) != null ?
+          {
+            "events": body.?data.detections.nodes.orValue([]).map(e, {
+              "message": e.encode_json(),
+            }),
+            "cursor": {
+              ?"last_timestamp": body.?data.detections.nodes.orValue([]).size() > 0 ?
+                  optional.of(string(body.?data.detections.nodes.orValue([]).map(e, timestamp(e.updatedAt)).max()))
+                :
+                  state.?cursor.last_timestamp,
+            },
+            "start_time": start_time,
+            "end_cursor": {
+              ?"value": body.?data.detections.pageInfo.hasNextPage.orValue(false) &&
+                  body.?data.detections.pageInfo.endCursor.orValue(null) != null ?
+                  body.?data.detections.pageInfo.endCursor
+                :
+                  optional.none()
+            },
+            "want_more": body.?data.detections.pageInfo.hasNextPage.orValue(false) &&
+                body.?data.detections.pageInfo.endCursor.orValue(null) != null,
+          }
+        :
+          {
+            "events": {
+              "error": {
+                "code": "graphql",
+                "message": "POST " + state.url.trim_right("/") + "/graphql: " + string(resp.Body),
+              },
+            },
+            "want_more": false,
+          }
+        )
       :
         {
           "events": {
