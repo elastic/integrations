@@ -235,7 +235,9 @@ Keep the following in mind:
 
 - The Cato Networks API rate limit quota is shared across all integration instances that use the same API credentials, which can impact data collection when running multiple instances simultaneously.
 
-- The Cato Networks AuditFeed API contains certain fields with inconsistent data types across different events. These type conflicts can cause indexing failures in Elasticsearch, resulting in discrepancies between the document count stored in Elasticsearch and the total number of events returned by the API. Users can observe that not all events from the API response are successfully indexed due to these type mapping conflicts.
+- The Cato Networks AuditFeed API returns each changed field through a `fieldsMap` value whose JSON type can vary between events: the same field may be a scalar in one event and an object in another. Values whose JSON type matches the field mapping are indexed as before. A value whose JSON type does not match its mapping — a group field that arrives as a scalar (or a list of scalars), or a scalar field that arrives as an object — along with any unrecognized change key, is moved to `cato_networks.audit.change.omitted` (a `flattened` field, grouped under `after` or `before` and keyed by field path) and the rest of the document is indexed, so the scalar-versus-object type conflicts the API emits no longer cause audit events to be dropped.
+
+- The AuditFeed API has no per-account `errorString` field (unlike EventsFeed). A null `auditFeed` response or a non-200 HTTP status is already reported as an input error so the next interval retries; an empty page with HTTP 200 is a successful poll with no new audit records.
 
 ## Performance and scaling
 
