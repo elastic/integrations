@@ -27,11 +27,15 @@ processors:
       tag: grok_tmp_details
       field: _tmp.details
       patterns:
-        - '^%{SYSLOG_PRI}?%{DEFAULT:_tmp.default}%{WORD:citrix.device_event_class_id} %{DATA:citrix.name} %{INT:event.id} %{INT:event.severity}$'
-        - '^%{SYSLOG_PRI}?%{DEFAULT:_tmp.default}%{WORD:citrix.name} %{INT:event.id} %{INT:event.severity}$'
+        - '^%{SYSLOG_PRI}?%{DEFAULT_PARTITION} %{WORD:citrix.device_event_class_id} %{DATA:citrix.name} %{INT:event.id} %{INT:event.severity}$'
+        - '^%{SYSLOG_PRI}?%{DEFAULT_PARTITION} %{WORD:citrix.name} %{INT:event.id} %{INT:event.severity}$'
+        - '^%{SYSLOG_PRI}?%{PARTITION} %{WORD:citrix.device_event_class_id} %{DATA:citrix.name} %{INT:event.id} %{INT:event.severity}$'
         - '^%{SYSLOG_PRI}?%{WORD:citrix.device_event_class_id} %{DATA:citrix.name} %{INT:event.id} %{INT:event.severity}$'
       pattern_definitions:
-        DEFAULT: 'default '
+        DEFAULT_PARTITION: '(?<citrix.partition>default)'
+        # Admin partition names start with an alphanumeric or underscore and
+        # contain only alphanumerics and _ # . : @ = - (spaces are not supported).
+        PARTITION: '(?<citrix.partition>[A-Za-z0-9_][A-Za-z0-9_#.:@=-]{0,127})'
         SYSLOG_PRI: '<%{NUMBER}>%{SPACE}'
       ignore_missing: true
   - set:
@@ -97,7 +101,7 @@ processors:
       field: citrix.default_class
       tag: set_default_class
       value: true
-      if: ctx._tmp?.default == 'default ' # The trailing space is intended.
+      if: ctx.citrix?.partition == 'default'
   - pipeline:
       name: '{{ IngestPipeline "tcp_and_acl_feature" }}'
       tag: pipeline_tcp_and_acl_feature
