@@ -133,6 +133,8 @@ If the integration is healthy but no data appears: confirm that at least one con
 
 On restart, the integration resumes from its saved position and backfills the missed window. Overlapping events are de-duplicated during ingest, so a resume does not create duplicates. The API retains data for a maximum of 7 days: outages shorter than that backfill automatically, but any window older than 7 days is purged by Microsoft and cannot be recovered.
 
+This applies to agent downtime. If the Management API keeps failing a content listing with `401`, `403`, `429` or `5xx`, the integration retries it once per poll. After `transport_failure_threshold` failures in a row (about 15 minutes with the defaults), it logs the error and skips that listing, so its time window is not backfilled.
+
 #### One tenant stops collecting and reports degraded
 
 If one integration policy reports a degraded status and stops collecting while others on the same agent stay healthy, check the logs for a `persistent transport failure fetching` error naming a URL whose host is not the configured **Base URL of Office Management API** — for example `http://localhost/...`. The API has occasionally returned a content URL built on a miscomputed base URL, which can never be fetched, and because it is saved in the integration's cursor, restarting the agent, re-enabling the integration and editing the policy all leave it in place. Version 3.11.1 rebuilds such URLs before use and repairs an affected cursor on the next poll, so upgrading is enough.
