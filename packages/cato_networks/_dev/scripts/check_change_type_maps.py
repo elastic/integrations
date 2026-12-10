@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Drift guard for the audit change-type sanitizers.
 
-The audit ingest pipeline carries three hand-maintained copies of the
-``cato_networks.audit.change`` field topology:
+The audit ingest pipeline carries two hand-maintained copies of the
+``cato_networks.audit.change`` field topology (plus ``before_types``):
 
-* ``strip_scalar_change_group_fields`` -> ``params.group_paths`` (the ``object``
-  group paths under ``change.after``, snake-cased), used by the early pass to move
-  a group field that arrives as a scalar / list-of-scalars to ``change.omitted``;
-* ``sanitize_polymorphic_change_fields`` -> ``params.types`` (every path under
-  ``change.after`` mapped to ``object`` or ``value``) and ``params.before_types``
-  (the same for ``change.before``), used by the late pass.
+* ``strip_scalar_change_group_fields`` -> ``params.types`` (every path under
+  ``change.after`` mapped to ``object`` or ``value``), used by the early pass to
+  move scalars / mixed lists at object paths and object-shaped values at leaf
+  paths to ``change.omitted`` before convert/date processors run;
+* ``sanitize_polymorphic_change_fields`` -> ``params.types`` (same after map) and
+  ``params.before_types`` (for ``change.before``), used by the late pass after
+  snake_case.
 
 If a field is added, removed, or retyped in ``fields.yml`` but not mirrored in these
 maps, the pipeline would silently divert the value to ``change.omitted`` (or let a new
@@ -22,7 +23,8 @@ Usage (run from the repo root or anywhere; paths are resolved relative to this f
     python3 packages/cato_networks/_dev/scripts/check_change_type_maps.py
 
 Run it whenever ``data_stream/audit/fields/fields.yml`` change.after / change.before
-fields change. Requires PyYAML (``pip install pyyaml``).
+fields change. Requires PyYAML (``pip install pyyaml``). Both sanitizer scripts must
+carry the same ``params.types`` map for ``change.after``.
 """
 
 from __future__ import annotations
@@ -88,7 +90,7 @@ def pipeline_maps():
     early = script_params("strip_scalar_change_group_fields")
     late = script_params("sanitize_polymorphic_change_fields")
     return (
-        sorted(early["group_paths"]),
+        dict(early["types"]),
         dict(late["types"]),
         dict(late["before_types"]),
     )
@@ -116,24 +118,33 @@ def _diff(label, expected, actual):
 
 def main() -> int:
     exp_groups, exp_types, exp_before = expected_maps()
-    pipe_groups, pipe_types, pipe_before = pipeline_maps()
+    early_types, late_types, pipe_before = pipeline_maps()
 
     problems = []
-    problems += _diff("group_paths", exp_groups, pipe_groups)
-    problems += _diff("types", exp_types, pipe_types)
+    problems += _diff("strip_scalar_change_group_fields.types", exp_types, early_types)
+    problems += _diff("sanitize_polymorphic_change_fields.types", exp_types, late_types)
     problems += _diff("before_types", exp_before, pipe_before)
+    # Keep the derived group-path set available in messaging when object paths drift.
+    exp_group_set = set(exp_groups)
+    early_group_set = {p for p, t in early_types.items() if t == "object"}
+    if early_group_set != exp_group_set:
+        problems += _diff(
+            "derived object paths (from early types)",
+            sorted(exp_group_set),
+            sorted(early_group_set),
+        )
 
     if problems:
         print("change-type map drift detected (fields.yml vs ingest pipeline):")
         print("\n".join(problems))
         print(
-            "\nUpdate params.group_paths / params.types / params.before_types in "
+            "\nUpdate params.types / params.before_types on both sanitizer scripts in "
             "default.yml to match fields.yml."
         )
         return 1
 
     print(
-        f"OK: group_paths ({len(pipe_groups)}), types ({len(pipe_types)}), "
+        f"OK: early types ({len(early_types)}), late types ({len(late_types)}), "
         f"before_types ({len(pipe_before)}) match fields.yml."
     )
     return 0
