@@ -15,7 +15,7 @@ inputs:
           data_stream:
             dataset: microsoft_defender_endpoint.logged_on_user
           interval: 12h
-          max_executions: 50000
+          max_executions: 100000
           processors:
             - drop_event.when.equals.retry: true
             - add_fields:
@@ -53,8 +53,8 @@ inputs:
                       }
                     : (resp.StatusCode == 200) ?
                       try(resp.Body.decode_json(), "decode_error").as(body,
-                        (type(body) == map && !has(body.decode_error) && type(body.?value.orValue([])) == list) ?
-                          {"ok": true, "users": body.?value.orValue([]).filter(u, type(u) == map)}
+                        (type(body) == map && !has(body.decode_error) && type(body.?value.orValue(null)) == list) ?
+                          {"ok": true, "users": body.value.filter(u, type(u) == map)}
                         :
                           {
                             "ok": false,
@@ -151,7 +151,7 @@ inputs:
                       },
                     }
                   :
-                    try(resp.Body.decode_json().?value.orValue([]), "decode_error").as(v,
+                    try(resp.Body.decode_json().?value.orValue(null), "decode_error").as(v,
                       (type(v) == list) ?
                         {"rows": v}
                       :

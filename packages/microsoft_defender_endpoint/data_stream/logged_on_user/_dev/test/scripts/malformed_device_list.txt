@@ -1,7 +1,8 @@
 # A malformed device list page, one run (1h interval, page size 1). Page 1
-# lists one device and page 2 returns 200 with an HTML body. The run ends with
-# one error document and drops the partial list, so the device from page 1 is
-# not read in this run and the next run lists the devices again.
+# lists one device and page 2 returns 200 with a JSON object without "value".
+# The run ends with one error document and drops the partial list, so the
+# device from page 1 is not read in this run and the next run lists the devices
+# again.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -80,7 +81,7 @@ rules:
             - "application/json"
         body: |-
           {"value": [{"id": "2121212121212121212121212121212121212121", "computerDnsName": "ws-example-21.example.com", "osPlatform": "Windows11"}]}
-  # Page 2: HTML, for example from a proxy.
+  # Page 2: a JSON object without "value".
   - path: /api/machines
     methods: [GET]
     query_params:
@@ -93,9 +94,9 @@ rules:
       - status_code: 200
         headers:
           Content-Type:
-            - "text/html"
+            - "application/json"
         body: |-
-          <html><body>Proxy error</body></html>
+          {"@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines"}
   # Never requested in this run.
   - path: /api/machines/2121212121212121212121212121212121212121/logonusers
     methods: [GET]

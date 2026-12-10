@@ -34,10 +34,12 @@ state:
   lookback_days: {{lookback_days}}
 redact:
   fields: ~
-# One evaluation per device, plus one per device list page. 50,000 is about
-# 35 hours at 0.4 requests per second; a run that reaches it continues with the
-# remaining devices in the next run.
-max_executions: 50000
+# One evaluation per device, plus one per device list page. 100,000 is about
+# 69 hours at 0.4 requests per second, more than the largest estate the latest
+# state supports (about 72,000 devices, see the README), so a run is not cut
+# short; one that reaches it continues with the remaining devices in the next
+# run.
+max_executions: 100000
 program: |-
   // Phase 1 lists the devices seen within the lookback period from
   // /api/machines, one page per evaluation, into state.pending
@@ -69,8 +71,8 @@ program: |-
             }
           : (resp.StatusCode == 200) ?
             try(resp.Body.decode_json(), "decode_error").as(body,
-              (type(body) == map && !has(body.decode_error) && type(body.?value.orValue([])) == list) ?
-                {"ok": true, "users": body.?value.orValue([]).filter(u, type(u) == map)}
+              (type(body) == map && !has(body.decode_error) && type(body.?value.orValue(null)) == list) ?
+                {"ok": true, "users": body.value.filter(u, type(u) == map)}
               :
                 {
                   "ok": false,
@@ -167,7 +169,7 @@ program: |-
             },
           }
         :
-          try(resp.Body.decode_json().?value.orValue([]), "decode_error").as(v,
+          try(resp.Body.decode_json().?value.orValue(null), "decode_error").as(v,
             (type(v) == list) ?
               {"rows": v}
             :
