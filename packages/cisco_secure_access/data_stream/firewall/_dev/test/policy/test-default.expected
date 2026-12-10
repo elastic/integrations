@@ -1,0 +1,77 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cisco_secure_access
+      name: test-default-cisco_secure_access
+      streams:
+        - data_stream:
+            dataset: cisco_secure_access.firewall
+          decoding.codec.csv:
+            enabled: true
+            fields_names:
+                - timestamp
+                - origin_ids
+                - identities
+                - identity_types
+                - direction
+                - protocol
+                - packet_size
+                - source_ip
+                - source_port
+                - destination_ip
+                - destination_port
+                - data_center
+                - rule_id
+                - action
+                - fqdns
+                - destination_list_ids
+                - first_packet_timestamp
+                - last_packet_timestamp
+                - packets_sent
+                - packets_received
+                - bytes_sent
+                - bytes_received
+                - fw_event_id
+                - destination_country
+                - aws_region
+                - app_id
+                - private_app_group_id
+                - private_flow
+                - posture_id
+                - casi_category_ids
+                - traffic_source
+                - content_category_ids
+                - content_category_list_ids
+                - organization_id
+                - egress_ip
+                - egress
+                - event_correlation_id
+                - destination_sgt_origin_id
+                - fw_block_reason
+                - source_country
+          file_selectors:
+            - regex: firewalllogs/.+
+          number_of_workers: 1
+          publisher_pipeline.disable_host: true
+          tags:
+            - cisco-secure-access
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cisco_secure_access.firewall-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []

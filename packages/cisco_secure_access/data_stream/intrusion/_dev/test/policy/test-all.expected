@@ -1,0 +1,60 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cisco_secure_access
+      name: test-all-cisco_secure_access
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_list_interval: 10m
+          bucket_list_prefix: 1234567_0123456789abcdef0123456789abcdef01234567/
+          credential_profile_name: test-profile
+          data_stream:
+            dataset: cisco_secure_access.intrusion
+          decoding.codec.csv:
+            enabled: true
+          default_region: us-west-1
+          endpoint: https://vpce-0123456789abcdef0-example.s3.us-west-1.vpce.amazonaws.com
+          file_selectors:
+            - regex: intrusionlogs/.+
+          fips_enabled: true
+          number_of_workers: 1
+          processors:
+            - add_fields:
+                fields:
+                    test: policy-test
+                target: ""
+          proxy_url: http://proxy.example.com:8080
+          publisher_pipeline.disable_host: true
+          queue_url: https://sqs.us-west-1.amazonaws.com/123456789012/test-queue
+          region: us-west-1
+          role_arn: arn:aws:iam::123456789012:role/test-role
+          secret_access_key: ${SECRET_1}
+          session_token: ${SECRET_2}
+          shared_credential_file: /etc/elastic-agent/aws/credentials
+          tags:
+            - preserve_original_event
+            - cisco-secure-access
+            - forwarded
+          visibility_timeout: 600s
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cisco_secure_access.intrusion-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
+    - {}
