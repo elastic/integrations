@@ -568,3 +568,24 @@ processors:
             parent.put(leaf, cap(v, 1, params.max_depth));
           }
         }
+  - script:
+      tag: script_stringify_structured_request_input
+      description: >-
+        A keyword field accepts a string or a list of strings. Responses API
+        input can be a list of message objects, and embeddings input can be a
+        token array. Store those values as a JSON string so the document is
+        not rejected.
+      lang: painless
+      if: "ctx.azure?.open_ai?.properties?.backend_request_body instanceof Map && ctx.azure.open_ai.properties.backend_request_body.input != null"
+      source: |
+        boolean stringsOnly(def v) {
+          if (!(v instanceof List)) { return false; }
+          for (def item : v) {
+            if (!(item instanceof String)) { return false; }
+          }
+          return true;
+        }
+        def v = ctx.azure.open_ai.properties.backend_request_body.input;
+        if (!(v instanceof String) && !stringsOnly(v)) {
+          ctx.azure.open_ai.properties.backend_request_body.input = Json.dump(v);
+        }
