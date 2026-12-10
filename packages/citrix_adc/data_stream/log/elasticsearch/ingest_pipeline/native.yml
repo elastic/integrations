@@ -22,6 +22,14 @@ processors:
         HEADER: '(?:<%{NUMBER}>%{SPACE})?%{NATIVE_TIMESTAMP:_tmp.timestamp_native} %{WORD:event.timezone}?%{SPACE}(?:%{SYSLOGHOST:citrix.host} )?%{INT}-PPE-%{INT}'
         NATIVE_TIMESTAMP: '(?:%{MONTHNUM}/%{MONTHDAY}/%{YEAR}|%{YEAR}/%{MONTHNUM}/%{MONTHDAY}|%{MONTHDAY}/%{MONTHNUM}/%{YEAR}):%{HOUR}:%{MINUTE}:%{SECOND}'
         HEADERLESS_DETAILS: '(?:<%{NUMBER}>%{SPACE})?default %{WORD} %{INT} %{INT}'
+  - set:
+      field: _tmp.appname_is_class
+      tag: set_tmp_appname_is_class
+      value: true
+      description: >-
+        Flags RFC5424 headers whose app-name is a known event class. An app-name
+        of "-" (NILVALUE) or an unrelated program name is not an event class.
+      if: ctx._tmp?.appname != null && ['TCP', 'ACL', 'ALG', 'SSLVPN', 'AAATM', 'CI', 'SSLLOG', 'TRANSFORM', 'ICA', 'APPFW', 'CVPN', 'BOT', 'PITBOSS', 'UI', 'CLI', 'GUI', 'API', 'CONSOLE', 'AAA', 'DNS', 'SSLI'].contains(ctx._tmp.appname.toUpperCase())
   - grok:
       description: >-
         Parse out details of RFC5424 messages. The syslog header already supplies the
@@ -34,7 +42,7 @@ processors:
         # Admin partition names start with an alphanumeric or underscore and
         # contain only alphanumerics and _ # . : @ = - (spaces are not supported).
         PARTITION: '(?<citrix.partition>[A-Za-z0-9_][A-Za-z0-9_#.:@=-]{0,127})'
-      if: ctx._tmp?.details != null && ctx._tmp?.appname != null
+      if: ctx._tmp?.details != null && ctx._tmp?.appname_is_class == true && !ctx._tmp.details.toUpperCase().startsWith(ctx._tmp.appname.toUpperCase() + ' ')
       ignore_failure: true
   - grok:
       description: Parse out details.
@@ -57,7 +65,7 @@ processors:
       field: citrix.device_event_class_id
       tag: set_device_event_class_id_from_appname
       copy_from: _tmp.appname
-      if: ctx.citrix?.device_event_class_id == null && ctx._tmp?.appname != null && ['TCP', 'ACL', 'ALG', 'SSLVPN', 'AAATM', 'CI', 'SSLLOG', 'TRANSFORM', 'ICA', 'APPFW', 'CVPN', 'BOT', 'PITBOSS', 'UI', 'CLI', 'GUI', 'API', 'CONSOLE', 'AAA', 'DNS', 'SSLI'].contains(ctx._tmp.appname.toUpperCase())
+      if: ctx.citrix?.device_event_class_id == null && ctx._tmp?.appname_is_class == true
   - set:
       field: citrix.device_event_class_id
       tag: set_device_event_class_id_sslvpn_from_name
