@@ -1,0 +1,702 @@
+---
+description: Pipeline for processing Cisco Secure Access intrusion logs.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+
+  # The agent decodes each CSV row with the aws-s3 CSV codec and JSON-encodes
+  # the column map in `message`. Parse before renaming so a preset
+  # `event.original` (for example a raw CSV copy) does not block parsing.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_parse_json
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  - date:
+      field: json.timestamp
+      tag: date_timestamp
+      target_field: '@timestamp'
+      timezone: UTC
+      formats:
+        - yyyy-MM-dd HH:mm:ss
+        - ISO8601
+      if: ctx.json?.timestamp != null && ctx.json.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_date_timestamp
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  - rename:
+      field: json.identities
+      tag: rename_identities
+      target_field: cisco_secure_access.intrusion.identities
+      ignore_missing: true
+  - rename:
+      field: json.identity_types
+      tag: rename_identity_types
+      target_field: cisco_secure_access.intrusion.identity_types
+      ignore_missing: true
+  - rename:
+      field: json.generator_id
+      tag: rename_generator_id
+      target_field: cisco_secure_access.intrusion.generator_id
+      ignore_missing: true
+  - rename:
+      field: json.signature_id
+      tag: rename_signature_id
+      target_field: rule.id
+      ignore_missing: true
+  - rename:
+      field: json.signature_message
+      tag: rename_signature_message
+      target_field: rule.name
+      ignore_missing: true
+  - set:
+      field: message
+      tag: set_message_from_rule_name
+      copy_from: rule.name
+      if: ctx.rule?.name != null && ctx.rule.name != ''
+  - rename:
+      field: json.signature_list_id
+      tag: rename_signature_list_id
+      target_field: cisco_secure_access.intrusion.signature_list_id
+      ignore_missing: true
+  - rename:
+      field: json.severity
+      tag: rename_severity
+      target_field: cisco_secure_access.intrusion.severity
+      ignore_missing: true
+  - rename:
+      field: json.attack_classification
+      tag: rename_attack_classification
+      target_field: cisco_secure_access.intrusion.classification
+      ignore_missing: true
+  - rename:
+      field: json.session_id
+      tag: rename_session_id
+      target_field: cisco_secure_access.intrusion.session_id
+      ignore_missing: true
+  - rename:
+      field: json.source_ip
+      tag: rename_source_ip
+      target_field: source.address
+      ignore_missing: true
+  - rename:
+      field: json.destination_ip
+      tag: rename_destination_ip
+      target_field: destination.address
+      ignore_missing: true
+  - rename:
+      field: json.operation_mode
+      tag: rename_operation_mode
+      target_field: cisco_secure_access.intrusion.operation_mode
+      ignore_missing: true
+  - rename:
+      field: json.policy_resource_id
+      tag: rename_policy_resource_id
+      target_field: cisco_secure_access.intrusion.policy_resource_id
+      ignore_missing: true
+  - rename:
+      field: json.direction
+      tag: rename_direction
+      target_field: cisco_secure_access.intrusion.direction
+      ignore_missing: true
+  - rename:
+      field: json.firewall_rule_id
+      tag: rename_firewall_rule_id
+      target_field: cisco_secure_access.intrusion.firewall_rule_id
+      ignore_missing: true
+  - rename:
+      field: json.ips_config_type
+      tag: rename_ips_config_type
+      target_field: cisco_secure_access.intrusion.ips_config_type
+      ignore_missing: true
+  - set:
+      field: cloud.provider
+      tag: set_cloud_provider
+      value: aws
+      if: ctx.json?.aws_region != null && ctx.json.aws_region != ''
+  - rename:
+      field: json.aws_region
+      tag: rename_aws_region
+      target_field: cloud.region
+      ignore_missing: true
+      if: ctx.json?.aws_region != null && ctx.json.aws_region != ''
+  - rename:
+      field: json.application_id
+      tag: rename_application_id_to_network_application
+      target_field: network.application
+      ignore_missing: true
+      if: >-
+        ctx.json?.application_id != null && ctx.json.application_id != ''
+        && !/^\d+$/.matcher(ctx.json.application_id).matches()
+  - rename:
+      field: json.application_id
+      tag: rename_application_id
+      target_field: cisco_secure_access.intrusion.application_id
+      ignore_missing: true
+      if: >-
+        ctx.json?.application_id != null && ctx.json.application_id != ''
+        && /^\d+$/.matcher(ctx.json.application_id).matches()
+  - lowercase:
+      field: network.application
+      tag: lowercase_network_application
+      ignore_missing: true
+  - rename:
+      field: json.casi_category_ids
+      tag: rename_casi_category_ids
+      target_field: cisco_secure_access.intrusion.casi_category_ids
+      ignore_missing: true
+  - rename:
+      field: json.data_center
+      tag: rename_data_center
+      target_field: cisco_secure_access.intrusion.data_center
+      ignore_missing: true
+  - rename:
+      field: json.organization_id
+      tag: rename_organization_id
+      target_field: organization.id
+      ignore_missing: true
+  - rename:
+      field: json.enforced_by
+      tag: rename_enforced_by
+      target_field: cisco_secure_access.intrusion.enforced_by
+      ignore_missing: true
+  - rename:
+      field: json.ftd_enforcement_id
+      tag: rename_ftd_enforcement_id
+      target_field: cisco_secure_access.intrusion.ftd_enforcement_id
+      ignore_missing: true
+  - rename:
+      field: json.ftd_enforcement_name
+      tag: rename_ftd_enforcement_name
+      target_field: cisco_secure_access.intrusion.ftd_enforcement_name
+      ignore_missing: true
+  - rename:
+      field: json.event_correlation_id
+      tag: rename_event_correlation_id
+      target_field: cisco_secure_access.intrusion.event_correlation_id
+      ignore_missing: true
+
+  - convert:
+      field: json.source_port
+      tag: convert_source_port
+      target_field: source.port
+      type: long
+      ignore_missing: true
+      if: ctx.json?.source_port != null && ctx.json.source_port != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_source_port
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: json.destination_port
+      tag: convert_destination_port
+      target_field: destination.port
+      type: long
+      ignore_missing: true
+      if: ctx.json?.destination_port != null && ctx.json.destination_port != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_destination_port
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: json.egress
+      tag: convert_egress
+      target_field: cisco_secure_access.intrusion.egress
+      type: boolean
+      ignore_missing: true
+      if: ctx.json?.egress != null && ctx.json.egress != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_egress
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: source.address
+      tag: convert_source_address_to_ip
+      target_field: source.ip
+      type: ip
+      ignore_missing: true
+      if: ctx.source?.address != null && ctx.source.address != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_source_address
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: destination.address
+      tag: convert_destination_address_to_ip
+      target_field: destination.ip
+      type: ip
+      ignore_missing: true
+      if: ctx.destination?.address != null && ctx.destination.address != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_destination_address
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: json.egress_ip
+      tag: convert_egress_ip_to_source_nat_ip
+      target_field: source.nat.ip
+      type: ip
+      ignore_missing: true
+      if: ctx.json?.egress_ip != null && ctx.json.egress_ip != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_egress_ip
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  - script:
+      lang: painless
+      tag: normalize_empty_list_tokens
+      description: Treat vendor empty-list tokens such as [] as empty values before splitting.
+      if: ctx.cisco_secure_access?.intrusion != null
+      params:
+        fields:
+          - identities
+          - identity_types
+          - casi_category_ids
+      source: |-
+        def ips = ctx.cisco_secure_access.intrusion;
+        for (def f : params.fields) {
+          def v = ips[f];
+          if (v instanceof String && v.trim() == '[]') {
+            ips[f] = '';
+          }
+        }
+
+  - split:
+      field: cisco_secure_access.intrusion.identities
+      tag: split_identities
+      separator: '\s*,\s*'
+      if: ctx.cisco_secure_access?.intrusion?.identities instanceof String && ctx.cisco_secure_access.intrusion.identities != ''
+  - split:
+      field: cisco_secure_access.intrusion.identity_types
+      tag: split_identity_types
+      separator: '\s*,\s*'
+      if: ctx.cisco_secure_access?.intrusion?.identity_types instanceof String && ctx.cisco_secure_access.intrusion.identity_types != ''
+  - split:
+      field: cisco_secure_access.intrusion.casi_category_ids
+      tag: split_casi_category_ids
+      separator: '\s*,\s*'
+      if: ctx.cisco_secure_access?.intrusion?.casi_category_ids instanceof String && ctx.cisco_secure_access.intrusion.casi_category_ids != ''
+  - remove:
+      field: json.cves
+      tag: remove_empty_cves_token
+      ignore_missing: true
+      if: ctx.json?.cves instanceof String && ctx.json.cves.trim() == '[]'
+  - split:
+      field: json.cves
+      tag: split_cves
+      separator: '\s*,\s*'
+      if: ctx.json?.cves instanceof String && ctx.json.cves != ''
+  - rename:
+      field: json.cves
+      tag: rename_cves
+      target_field: vulnerability.id
+      ignore_missing: true
+      if: ctx.json?.cves != null && ctx.json.cves != ''
+
+  - script:
+      lang: painless
+      tag: map_protocol
+      description: Map protocol name or IANA number to network.transport and network.iana_number.
+      if: ctx.json?.ip_protocol != null && ctx.json.ip_protocol != ''
+      params:
+        transport:
+          '1': icmp
+          '6': tcp
+          '17': udp
+          icmp: icmp
+          tcp: tcp
+          udp: udp
+        iana:
+          '1': '1'
+          '6': '6'
+          '17': '17'
+          icmp: '1'
+          tcp: '6'
+          udp: '17'
+      source: |-
+        if (ctx.json == null || ctx.json.ip_protocol == null) {
+          return;
+        }
+        String proto = ctx.json.ip_protocol.toString().trim();
+        if (proto.isEmpty()) {
+          return;
+        }
+        String key = proto.toLowerCase();
+        ctx.network = ctx.network ?: [:];
+        def transport = params.transport.get(key);
+        def iana = params.iana.get(key);
+        if (transport != null) {
+          ctx.network.transport = transport;
+        } else if (!/^\d+$/.matcher(proto).matches()) {
+          ctx.network.transport = key;
+        }
+        if (iana != null) {
+          ctx.network.iana_number = iana;
+        } else if (/^\d+$/.matcher(proto).matches()) {
+          ctx.network.iana_number = proto;
+        }
+
+  - set:
+      field: network.direction
+      tag: set_network_direction_inbound
+      value: inbound
+      if: ctx.cisco_secure_access?.intrusion?.direction == 'S2C'
+  - set:
+      field: network.direction
+      tag: set_network_direction_outbound
+      value: outbound
+      if: ctx.cisco_secure_access?.intrusion?.direction == 'C2S'
+  - set:
+      field: network.type
+      tag: set_network_type_ipv4
+      value: ipv4
+      if: ctx.source?.address != null && ctx.source.address.contains('.')
+  - set:
+      field: network.type
+      tag: set_network_type_ipv6
+      value: ipv6
+      if: ctx.source?.address != null && ctx.source.address.contains(':')
+
+  - script:
+      lang: painless
+      tag: map_identities_by_type
+      description: >-
+        Selects the user, host and network identity labels by pairing each
+        identity with its identity type.
+      if: ctx.cisco_secure_access?.intrusion != null
+      params:
+        user_types:
+          - AD Users
+          - Directory Users
+          - Users
+        host_types:
+          - AD Computers
+          - Anyconnect Roaming Client
+          - Roaming Computers
+          - Mobile Devices
+        network_types:
+          - Networks
+          - Internal Networks
+          - Sites
+          - Network Devices
+          - Network Tunnels
+          - CDFW Tunnel Device
+      source: |-
+        def ips = ctx.cisco_secure_access.intrusion;
+        List labels = new ArrayList();
+        List types = new ArrayList();
+        if (ips.identities instanceof List && ips.identity_types instanceof List && ips.identities.size() == ips.identity_types.size()) {
+          labels.addAll(ips.identities);
+          types.addAll(ips.identity_types);
+        } else if (ips.identities instanceof List && ips.identity_types instanceof String) {
+          for (int i = 0; i < ips.identities.size(); i++) {
+            labels.add(ips.identities.get(i));
+            types.add(ips.identity_types);
+          }
+        } else if (ips.identities instanceof String && ips.identity_types instanceof String) {
+          labels.add(ips.identities);
+          types.add(ips.identity_types);
+        }
+        String user = null;
+        String host = null;
+        String network = null;
+        for (int i = 0; i < labels.size(); i++) {
+          def t = types.get(i);
+          if (user == null && params.user_types.contains(t)) {
+            user = labels.get(i);
+          } else if (host == null && params.host_types.contains(t)) {
+            host = labels.get(i);
+          } else if (network == null && params.network_types.contains(t)) {
+            network = labels.get(i);
+          }
+        }
+        if (user != null) {
+          ctx.user = ctx.user ?: [:];
+          ctx.user.name = user;
+        }
+        if (host != null) {
+          ctx.host = ctx.host ?: [:];
+          ctx.host.name = host;
+        }
+        if (network != null) {
+          ctx.network = ctx.network ?: [:];
+          ctx.network.name = network;
+        }
+  - grok:
+      field: user.name
+      tag: grok_user_name
+      if: ctx.user?.name != null
+      patterns:
+        - '^%{DATA:user.full_name} \((?<user.email>%{EMAILLOCALPART:user.name}@%{HOSTNAME})\)$'
+        - '^(?<user.email>%{EMAILLOCALPART:user.name}@%{HOSTNAME})$'
+        - '^%{GREEDYDATA:user.name}$'
+  - lowercase:
+      field: host.name
+      tag: lowercase_host_name
+      ignore_missing: true
+
+  - script:
+      lang: painless
+      tag: map_event_severity
+      description: Script to set event.severity.
+      if: ctx.cisco_secure_access?.intrusion?.severity instanceof String
+      source: |-
+        ctx.event = ctx.event ?: [:];
+        String severity = ctx.cisco_secure_access.intrusion.severity;
+        if (severity.equalsIgnoreCase('low') || severity.equalsIgnoreCase('very low')) {
+          ctx.event.severity = 21;
+        } else if (severity.equalsIgnoreCase('medium')) {
+          ctx.event.severity = 47;
+        } else if (severity.equalsIgnoreCase('high')) {
+          ctx.event.severity = 73;
+        }
+
+  - lowercase:
+      field: json.action
+      tag: lowercase_action
+      target_field: event.action
+      ignore_missing: true
+      if: ctx.json?.action != null && ctx.json.action != ''
+  - gsub:
+      field: event.action
+      tag: gsub_event_action_separators
+      pattern: '[\s-]+'
+      replacement: '_'
+      ignore_missing: true
+      if: ctx.event?.action != null && ctx.event.action != ''
+
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - set:
+      field: observer.type
+      tag: set_observer_type
+      value: idps
+  - append:
+      field: event.category
+      tag: append_event_category_intrusion_detection
+      value: intrusion_detection
+      allow_duplicates: false
+  - append:
+      field: event.category
+      tag: append_event_category_network
+      value: network
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type_info
+      value: info
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type_denied
+      value: denied
+      allow_duplicates: false
+      if: ctx.event?.action == 'block' || ctx.event?.action == 'would_block'
+  - append:
+      field: event.type
+      tag: append_event_type_allowed
+      value: allowed
+      allow_duplicates: false
+      if: ctx.event?.action == 'warn'
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: >-
+        ctx.event?.action == 'block' || ctx.event?.action == 'would_block'
+        || ctx.event?.action == 'warn'
+
+  - geoip:
+      field: source.ip
+      tag: geoip_source_ip
+      target_field: source.geo
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - geoip:
+      field: destination.ip
+      tag: geoip_destination_ip
+      target_field: destination.geo
+      ignore_missing: true
+      if: ctx.destination?.ip != null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      tag: geoip_source_asn
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.nat.ip
+      tag: geoip_source_nat_asn
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.as == null && ctx.source?.nat?.ip != null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: destination.ip
+      tag: geoip_destination_asn
+      target_field: destination.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.destination?.ip != null
+  - rename:
+      field: source.as.asn
+      tag: rename_source_as_asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      field: source.as.organization_name
+      tag: rename_source_as_organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+  - rename:
+      field: destination.as.asn
+      tag: rename_destination_as_asn
+      target_field: destination.as.number
+      ignore_missing: true
+  - rename:
+      field: destination.as.organization_name
+      tag: rename_destination_as_organization_name
+      target_field: destination.as.organization.name
+      ignore_missing: true
+
+  - community_id:
+      ignore_missing: true
+      ignore_failure: true
+      tag: add_community_id
+      if: ctx.source?.ip != null && ctx.destination?.ip != null && ctx.source?.port != null && ctx.destination?.port != null
+
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_ip_to_related_ip
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      field: related.ip
+      tag: append_source_nat_ip_to_related_ip
+      value: '{{{source.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.nat?.ip != null
+  - append:
+      field: related.user
+      tag: append_user_name_to_related_user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.hosts
+      tag: append_host_name_to_related_hosts
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null
+
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+      description: All known fields are mapped; the remaining parsed object is dropped.
+  - script:
+      tag: script_to_drop_null_values
+      lang: painless
+      description: This script processor iterates over the whole document to remove fields with null values.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_pipeline_error
+      value: preserve_original_event
+      allow_duplicates: false
