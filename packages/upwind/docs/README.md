@@ -185,7 +185,7 @@ The `threat_detections` data stream collects runtime threat detections from `GET
 | upwind.threat_detections.evidences | The evidence records behind this detection, each serialized as a JSON string. | match_only_text |
 | upwind.threat_detections.links | Hypermedia links related to this detection. | flattened |
 | upwind.threat_detections.metadata.vendor_name | The vendor that produced this detection. | keyword |
-| upwind.threat_detections.mitre_attack | One MITRE ATT&CK mapping as technique id, technique name, and tactic name, so dashboard aggregations do not cross-product separate multi-valued fields. | keyword |
+| upwind.threat_detections.mitre_attack | One MITRE ATT&CK mapping as technique id, technique name, and tactic name, so dashboard aggregations do not cross-product separate multi-valued fields. Mappings without a technique are omitted; their tactics are in `threat.tactic.\*`. | keyword |
 | upwind.threat_detections.mitre_attacks.links | Links to the MITRE ATT&CK tactic and technique pages. | flattened |
 | upwind.threat_detections.mitre_attacks.tactic_id | The MITRE ATT&CK tactic identifier related to this detection. | keyword |
 | upwind.threat_detections.mitre_attacks.tactic_name | The MITRE ATT&CK tactic name related to this detection. | keyword |
