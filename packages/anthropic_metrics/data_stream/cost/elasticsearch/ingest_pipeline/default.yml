@@ -132,11 +132,27 @@ processors:
       field: gen_ai.request.model
       copy_from: anthropic.cost.model
       if: ctx.anthropic?.cost?.model != null
-  - set:
+  - script:
       tag: set_gen_ai_token_type
-      field: gen_ai.token.type
-      copy_from: anthropic.cost.token_type
-      if: ctx.anthropic?.cost?.token_type != null
+      description: >-
+        Map the vendor token label to the ECS gen_ai.token.type direction.
+        Uncached, cache-read, and cache-creation tokens are input.
+        output_tokens is output. The vendor label stays on anthropic.cost.token_type.
+      lang: painless
+      if: ctx.anthropic?.cost?.token_type instanceof String && ctx.anthropic.cost.token_type != ''
+      source: |
+        def t = ctx.anthropic.cost.token_type;
+        def mapped = null;
+        if (t == 'output_tokens') {
+          mapped = 'output';
+        } else if (t == 'uncached_input_tokens' || t == 'cache_read_input_tokens' || t == 'cache_creation_input_tokens') {
+          mapped = 'input';
+        }
+        if (mapped != null) {
+          if (!(ctx.gen_ai instanceof Map)) { ctx.gen_ai = new HashMap(); }
+          if (!(ctx.gen_ai.token instanceof Map)) { ctx.gen_ai.token = new HashMap(); }
+          ctx.gen_ai.token.type = mapped;
+        }
   - set:
       field: event.kind
       tag: set_event_kind

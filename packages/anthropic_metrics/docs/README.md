@@ -195,7 +195,7 @@ The `cost` data stream collects daily cost data from the Anthropic Cost API.
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | gen_ai.provider.name | Generative AI provider name. | keyword |
 | gen_ai.request.model | Model named on the cost line. | keyword |
-| gen_ai.token.type | Token type named on the cost line. | keyword |
+| gen_ai.token.type | ECS token direction for this cost line. Uncached, cache-read, and cache-creation tokens are input. Output tokens are output. | keyword |
 | input.type | Type of input that generated the event. | keyword |
 
 
