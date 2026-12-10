@@ -1,22 +1,5 @@
-# Test that a page token is not reused after an error response.
-#
-# A page token is only valid within the window that issued it. The calendar
-# program, from the shared Reports API template, kept the token after an
-# error and sent it with the next window.
-#
-# The mock serves page 1 (event 1) with a token for page 2, and answers every
-# request that carries that token with a 400. A request without a token gets
-# page 1 the first time, then a last page with event 2, then empty pages.
-#
-# Expected outcome: event ids 1 and 2 and one error document.
-# Expected failure without the fix: every later window sends the token again
-# and gets another 400, so event 2 never arrives and the errors repeat.
-#
-# This cannot be a system test: the error marks the input as Degraded, which
-# the system test agent log check rejects.
-#
-# The service account key is for testing only. It is generated for each run,
-# is only trusted by the mock server and protects nothing.
+# The page 2 request always fails with a 400. Without the fix every later
+# window resends its token, so event 2 never arrives.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -34,7 +17,7 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} gw-moc
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# The input polls every 10s, so the confirm wait covers two more windows.
+# Two events and one error, steady over two more polls.
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 25s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
@@ -53,7 +36,7 @@ docker_down gw-mock
   "type": "service_account",
   "project_id": "script-tests",
   "private_key_id": "a2ef9c637b4176ec994606cb08724a1b79bc0666",
-  "client_email": "foo@bar.com",
+  "client_email": "sa@example.com",
   "client_id": "007155790781103885639",
   "token_uri": "http://svc-gw-mock:8080/token"
 }

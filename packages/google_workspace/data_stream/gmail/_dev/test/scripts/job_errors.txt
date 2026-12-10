@@ -1,22 +1,6 @@
-# Test that a BigQuery job that cannot be used is reported, and that
-# collection goes on at the next interval.
-#
-# The mock answers the first job insert without a jobReference. The second
-# job never leaves RUNNING, so it is cancelled after job_status_timeout. The
-# third job completes with one row.
-#
-# Expected outcome: one error document for each of the first two jobs, then
-# the row from the third.
-# Expected failure without the fix: the insert without a jobReference returns
-# no events, so the input fails and stops. The cancel step reads state the
-# status check does not return, so the evaluation fails, the job id is kept
-# and the next job is never inserted.
-#
-# This cannot be a system test: the errors mark the input as Degraded, which
-# the system test agent log check rejects.
-#
-# The service account key is for testing only. It is generated for each run,
-# is only trusted by the mock server and protects nothing.
+# The first insert has no jobReference and the second job never finishes.
+# Without the fix the first stops the input, and the second is never cancelled
+# so no later job runs.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -34,7 +18,7 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} bq-moc
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# The input polls every 10s, so the confirm wait covers two more intervals.
+# Two errors and one row, steady over two more polls.
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 25s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
@@ -57,7 +41,7 @@ docker_down bq-mock
   "type": "service_account",
   "project_id": "script-tests",
   "private_key_id": "a2ef9c637b4176ec994606cb08724a1b79bc0666",
-  "client_email": "foo@bar.com",
+  "client_email": "sa@example.com",
   "client_id": "007155790781103885639",
   "token_uri": "http://svc-bq-mock:8080/token"
 }

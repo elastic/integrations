@@ -1,22 +1,5 @@
-# Test that every BigQuery job request carries the configured location.
-#
-# BigQuery needs the location for a job outside the US and EU multi-regions.
-# The program sent the status, cancel and results requests without it while
-# the job was inserted in the same evaluation.
-#
-# The mock only answers job requests that carry location=asia-northeast1,
-# and returns 404 to the others. The first job never leaves RUNNING, so it is
-# cancelled after job_status_timeout. The second job completes with one row.
-#
-# Expected outcome: one error document for the cancelled job, then the row.
-# Expected failure without the fix: the status request after the insert has no
-# location and gets a 404, at every interval, so the row never arrives.
-#
-# This cannot be a system test: the errors mark the input as Degraded, which
-# the system test agent log check rejects.
-#
-# The service account key is for testing only. It is generated for each run,
-# is only trusted by the mock server and protects nothing.
+# The mock only answers job requests that carry the location. Without the fix
+# the status request after each insert gets a 404, so the row never arrives.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -34,7 +17,7 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} bq-moc
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# The input polls every 10s, so the confirm wait covers two more intervals.
+# One error and one row, steady over two more polls.
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 25s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
@@ -56,7 +39,7 @@ docker_down bq-mock
   "type": "service_account",
   "project_id": "script-tests",
   "private_key_id": "a2ef9c637b4176ec994606cb08724a1b79bc0666",
-  "client_email": "foo@bar.com",
+  "client_email": "sa@example.com",
   "client_id": "007155790781103885639",
   "token_uri": "http://svc-bq-mock:8080/token"
 }
