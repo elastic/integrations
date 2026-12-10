@@ -5,6 +5,12 @@ processors:
       tag: set_gen_ai_provider_name
       field: gen_ai.provider.name
       value: azure.ai.openai
+  - set:
+      tag: set_user_id_from_object_id
+      field: user.id
+      copy_from: azure.open_ai.properties.object_id
+      ignore_empty_value: true
+      if: ctx.azure?.open_ai?.properties?.object_id instanceof String && ctx.azure.open_ai.properties.object_id != ''
   - script:
       tag: script_set_event_action
       description: >-
@@ -32,6 +38,7 @@ processors:
           ChatCompletions_Create: chat
           Completions_Create: text_completion
           Embeddings_Create: embeddings
+          embeddings_create: embeddings
       source: |
         def op = params.operations.get(ctx.event.action);
         if (op != null) {
@@ -43,19 +50,27 @@ processors:
       field: gen_ai.request.model
       copy_from: azure.open_ai.properties.backend_request_body.model
       ignore_empty_value: true
-      if: ctx.azure?.open_ai?.properties?.backend_request_body?.model != null
+      if: ctx.azure?.open_ai?.properties?.backend_request_body instanceof Map && ctx.azure.open_ai.properties.backend_request_body.model != null
   - set:
       tag: set_gen_ai_request_model_from_deployment
       field: gen_ai.request.model
       copy_from: azure.open_ai.properties.model_deployment_name
       ignore_empty_value: true
       if: ctx.gen_ai?.request?.model == null && ctx.azure?.open_ai?.properties?.model_deployment_name != null
+  - grok:
+      tag: grok_gen_ai_request_model_from_backend_url
+      description: Azure requests name the deployment in the URL path, and the body may have no model.
+      field: azure.open_ai.properties.backend_url
+      patterns:
+        - '/deployments/%{DATA:gen_ai.request.model}(/|\?|$)'
+      ignore_missing: true
+      if: ctx.gen_ai?.request?.model == null && ctx.azure?.open_ai?.properties?.backend_url instanceof String && ctx.azure.open_ai.properties.backend_url.contains('/deployments/')
   - set:
       tag: set_gen_ai_response_model_from_body
       field: gen_ai.response.model
       copy_from: azure.open_ai.properties.backend_response_body.model
       ignore_empty_value: true
-      if: ctx.azure?.open_ai?.properties?.backend_response_body?.model != null
+      if: ctx.azure?.open_ai?.properties?.backend_response_body instanceof Map && ctx.azure.open_ai.properties.backend_response_body.model != null
   - set:
       tag: set_gen_ai_response_model_from_model_name
       field: gen_ai.response.model
@@ -67,7 +82,7 @@ processors:
       field: gen_ai.response.id
       copy_from: azure.open_ai.properties.backend_response_body.id
       ignore_empty_value: true
-      if: ctx.azure?.open_ai?.properties?.backend_response_body?.id != null
+      if: ctx.azure?.open_ai?.properties?.backend_response_body instanceof Map && ctx.azure.open_ai.properties.backend_response_body.id != null
   - convert:
       tag: convert_gen_ai_usage_input_tokens
       field: azure.open_ai.properties.backend_response_body.usage.input_tokens
@@ -133,7 +148,7 @@ processors:
       target_field: _temp.max_tokens_legacy
       type: long
       ignore_missing: true
-      if: ctx.azure?.open_ai?.properties?.backend_request_body?.max_tokens != null
+      if: ctx.azure?.open_ai?.properties?.backend_request_body instanceof Map && ctx.azure.open_ai.properties.backend_request_body.max_tokens != null
       on_failure:
         - remove:
             tag: remove_azure_open_ai_properties_backend_request_body_max_tokens_on_convert_failure
@@ -284,9 +299,12 @@ processors:
         }
   - script:
       tag: script_normalize_openai_chat_messages
-      description: Normalize OpenAI Chat Completions messages and choices into the OTel GenAI message shape.
+      description: >-
+        Normalize OpenAI chat and completions messages into the OTel GenAI message shape.
+        A completions prompt and choices[].text are included. Legacy functions and function_call
+        are mapped like tools. A function role becomes a tool message.
       lang: painless
-      if: ctx._temp?.request?.messages instanceof List || ctx._temp?.response?.choices instanceof List
+      if: ctx._temp?.request?.messages instanceof List || ctx._temp?.request?.prompt != null || ctx._temp?.response?.choices instanceof List
       source: |
         Object decode(def v) {
           if (v instanceof String) {
@@ -318,18 +336,34 @@ processors:
           if (a != null) { p.arguments = a; }
           return p;
         }
+        Map functionCall(def fc) {
+          Map p = ['type': 'tool_call', 'name': fc.name];
+          def a = decode(fc.arguments);
+          if (a != null) { p.arguments = a; }
+          return p;
+        }
         Map g = ctx.gen_ai ?: new HashMap();
         List input = new ArrayList();
+        def pr = ctx._temp?.request?.prompt;
+        List promptParts = new ArrayList();
+        for (def x : pr instanceof List ? pr : [pr]) {
+          if (x instanceof String && !x.isEmpty()) { promptParts.add(['type': 'text', 'content': x]); }
+        }
+        if (!promptParts.isEmpty()) { input.add(['role': 'user', 'parts': promptParts]); }
         for (def m : ctx._temp?.request?.messages ?: []) {
           if (!(m instanceof Map) || m.role == null) { continue; }
           List parts;
-          if (m.role == 'tool') {
-            parts = [['type': 'tool_call_response', 'id': m.tool_call_id, 'response': decode(m.content)]];
+          if (m.role == 'tool' || m.role == 'function') {
+            Map rp = ['type': 'tool_call_response', 'response': decode(m.content)];
+            if (m.tool_call_id != null) { rp.id = m.tool_call_id; }
+            if (m.name != null) { rp.name = m.name; }
+            parts = [rp];
           } else {
             parts = textParts(m.content);
             for (def tc : m.tool_calls ?: []) { parts.add(toolCall(tc)); }
+            if (m.function_call instanceof Map) { parts.add(functionCall(m.function_call)); }
           }
-          input.add(['role': m.role, 'parts': parts]);
+          input.add(['role': m.role == 'function' ? 'tool' : m.role, 'parts': parts]);
         }
         if (!input.isEmpty()) { g.input = ['messages': input]; }
         List defs = new ArrayList();
@@ -342,6 +376,13 @@ processors:
           if (fn.parameters != null) { d.parameters = fn.parameters; }
           defs.add(d);
         }
+        for (def f : ctx._temp?.request?.functions ?: []) {
+          if (!(f instanceof Map) || f.name == null) { continue; }
+          Map d = ['type': 'function', 'name': f.name];
+          if (f.description != null) { d.description = f.description; }
+          if (f.parameters != null) { d.parameters = f.parameters; }
+          defs.add(d);
+        }
         if (!defs.isEmpty()) { g.tool = ['definitions': defs]; }
         List output = new ArrayList();
         List reasons = new ArrayList();
@@ -352,6 +393,14 @@ processors:
           if (!(ch instanceof Map)) { continue; }
           Map msg = ch.message instanceof Map ? ch.message : new HashMap();
           List parts = textParts(msg.content);
+          if (ch.text instanceof String && !ch.text.isEmpty()) { parts.add(['type': 'text', 'content': ch.text]); }
+          if (msg.function_call instanceof Map) {
+            parts.add(functionCall(msg.function_call));
+            if (msg.function_call.name != null) { toolNames.add(msg.function_call.name); }
+          }
+          if (msg.refusal instanceof String && !msg.refusal.isEmpty()) {
+            parts.add(['type': 'refusal', 'content': msg.refusal]);
+          }
           for (def tc : msg.tool_calls ?: []) {
             parts.add(toolCall(tc));
             if (tc.function?.name != null) { toolNames.add(tc.function.name); }
