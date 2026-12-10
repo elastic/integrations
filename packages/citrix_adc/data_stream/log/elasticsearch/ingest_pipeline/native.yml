@@ -23,9 +23,24 @@ processors:
         NATIVE_TIMESTAMP: '(?:%{MONTHNUM}/%{MONTHDAY}/%{YEAR}|%{YEAR}/%{MONTHNUM}/%{MONTHDAY}|%{MONTHDAY}/%{MONTHNUM}/%{YEAR}):%{HOUR}:%{MINUTE}:%{SECOND}'
         HEADERLESS_DETAILS: '(?:<%{NUMBER}>%{SPACE})?default %{WORD} %{INT} %{INT}'
   - grok:
+      description: >-
+        Parse out details of RFC5424 messages. The syslog header already supplies the
+        event class as app-name, so the details only hold partition, name, id and severity.
+      tag: grok_tmp_details_rfc5424
+      field: _tmp.details
+      patterns:
+        - '^%{PARTITION} %{WORD:citrix.name} %{INT:event.id} %{INT:event.severity}$'
+      pattern_definitions:
+        # Admin partition names start with an alphanumeric or underscore and
+        # contain only alphanumerics and _ # . : @ = - (spaces are not supported).
+        PARTITION: '(?<citrix.partition>[A-Za-z0-9_][A-Za-z0-9_#.:@=-]{0,127})'
+      if: ctx._tmp?.details != null && ctx._tmp?.appname != null
+      ignore_failure: true
+  - grok:
       description: Parse out details.
       tag: grok_tmp_details
       field: _tmp.details
+      if: ctx.citrix?.name == null
       patterns:
         - '^%{SYSLOG_PRI}?%{DEFAULT_PARTITION} %{WORD:citrix.device_event_class_id} %{DATA:citrix.name} %{INT:event.id} %{INT:event.severity}$'
         - '^%{SYSLOG_PRI}?%{DEFAULT_PARTITION} %{WORD:citrix.name} %{INT:event.id} %{INT:event.severity}$'
