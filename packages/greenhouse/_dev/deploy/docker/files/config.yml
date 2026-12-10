@@ -518,6 +518,17 @@ rules:
             - application/json
         body: |
           {"paging":{"pit_id":"pit-group","search_after":null,"size":"2","next_search_after":"sa-group-1"},"hits":2,"results":[{"request":{"id":"grp1ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T12:00:00.000Z"},{"request":{"id":"grp2ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"}]}
+  # Rejected token (scripts/unauthorized.txt, url .../unauthorized). The token request succeeds,
+  # but every audit log request is answered with HTTP 401.
+  - path: /unauthorized/events
+    methods: ["GET"]
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"code":"unauthorized","error":"Access token rejected."}
   # Audit log, page 2. Matched first on the Search-After header that page 1 hands out.
   # Holds the RejectionDetails siblings for the actions on page 1, so correlation must span pages.
   - path: /events

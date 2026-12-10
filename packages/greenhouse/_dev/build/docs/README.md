@@ -96,6 +96,8 @@ If you receive "Failed to obtain OAuth access token" errors:
 2. Ensure the OAuth credentials have audit log permissions enabled
 3. If using a user ID, check that it is a valid Site Admin user
 
+If you see error documents with a message that starts with `GET /events: Greenhouse rejected the access token`, the audit log API refused the access token (HTTP 401). The integration requests a new token on the next poll. If these documents keep appearing, new tokens are rejected too: check that the OAuth credentials have audit log access.
+
 ### 403 Forbidden Errors
 
 If you receive 403 errors:

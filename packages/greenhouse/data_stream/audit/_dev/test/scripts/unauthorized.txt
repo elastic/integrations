@@ -1,0 +1,50 @@
+# Verify that a rejected access token is reported, end to end, against the /unauthorized route
+# of the package mock in _dev/deploy/docker. The token request succeeds, but Greenhouse answers
+# every audit log request with HTTP 401. Each poll clears the token, requests a new one, and must
+# report the rejection as an error document carrying the Greenhouse response, instead of
+# returning nothing.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# Reuse the package's system test mock. The directory name must match the compose service
+# name (greenhouse), which is also the hostname the policy below points at.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker greenhouse
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} greenhouse
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# One error document per poll, so wait for any number of them.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# Every document is an error document with the Greenhouse response.
+exec jq -r '[.hits.hits[]._source | select(.error.message == null)] | length' got_docs.json
+stdout '^0$'
+exec jq -r '.hits.hits[0]._source.error.message' got_docs.json
+stdout '^GET /events: Greenhouse rejected the access token: \{"code":"unauthorized","error":"Access token rejected\."\}\. A new token is requested on the next poll\. If this repeats, check that the OAuth credentials have audit log access\.$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down greenhouse
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://greenhouse:8080/unauthorized
+  token_url: http://greenhouse:8080/token
+  harvest_url: http://greenhouse:8080
+  client_id: test_client_id
+  client_secret: test_client_secret
+  user_id: "12345"
+data_stream:
+  vars:
+    preserve_original_event: true
+    initial_interval: 24h
+    batch_size: 500
+    enrich_rejections: true
+    interval: 10s
