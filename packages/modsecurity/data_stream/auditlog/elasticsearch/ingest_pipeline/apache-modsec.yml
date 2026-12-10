@@ -10,19 +10,25 @@ processors:
       tag: grok__temps_date_46a5f44c
       field: _temps.date
       patterns:
-        - "%{DATE:_temps.date} (?:%{TZ:_temps.tz}|Z)"
+        - "%{DATE:_temps.date} %{TZ:_temps.tz}"
       pattern_definitions:
         DATE: "%{MONTHDAY}/%{MONTH}/%{YEAR}:%{TIME}"
         YEAR: "\\d{4}"
-        # Some ModSecurity builds emit a doubled sign for negative offsets (e.g. "--0400").
-        TZ: "(?:[APMCE][SD]T|UTC|[-+]{1,2}\\d{2}:?\\d{2})"
+        # Some ModSecurity builds emit a doubled sign for negative offsets (for example "--0400" or "--04:00").
+        TZ: "(?:[APMCE][SD]T|UTC|Z|[-+]{1,2}\\d{2}:?\\d{2})"
       ignore_failure: true
   - gsub:
       tag: gsub__temps_tz_8e2cb4b7
       field: _temps.tz
-      pattern: "^([-+])[-+]?(\\d{2})(\\d{2})$"
+      pattern: "^([-+])[-+]?(\\d{2}):?(\\d{2})$"
       replacement: "$1$2:$3"
       if: ctx._temps?.tz != null
+  # Explicit UTC marker in the log must take precedence over configured timezones.
+  - set:
+      tag: set__temps_tz_from_z
+      field: _temps.tz
+      value: UTC
+      if: ctx._temps?.tz == 'Z'
 
   # Time zone can come from three sources, choose in order: log, config, locale, default to UTC.
   - set:
