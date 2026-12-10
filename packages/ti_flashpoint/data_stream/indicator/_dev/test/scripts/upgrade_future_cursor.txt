@@ -1,0 +1,106 @@
+# Install 0.8.0, which stores a future cursor when the first page contains an
+# indicator with a modified_at in 2099, and stops collecting. Upgrade to the
+# package under test, which discards the stored future cursor, restarts from
+# the initial_interval and then collects the indicator "three".
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!has_previous_release] skip 'No previous release to upgrade from.'
+[breaking_change] skip 'Cannot upgrade across breaking change.'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} flashpoint-mock
+
+install_package_from_registry -profile ${CONFIG_PROFILES}/${PROFILE} ${PACKAGE_NAME} 0.8.0
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -version 0.8.0 test_config.yaml DATA_STREAM_NAME
+
+# 0.8.0 is stuck: every poll after the first asks for indicators modified after 2099.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs_pre_upgrade.json
+
+exec jq -r '[.hits.hits[]._source.threat.indicator.id[]] | sort | join(",")' got_docs_pre_upgrade.json
+stdout '^future,one$'
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+upgrade_package_latest -profile ${CONFIG_PROFILES}/${PROFILE}
+stdout 'upgraded package '${PACKAGE_NAME}
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs_post_upgrade.json
+
+exec jq -r '[.hits.hits[]._source.threat.indicator.id[]] | sort | join(",")' got_docs_post_upgrade.json
+stdout '^future,one,three$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down flashpoint-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://svc-flashpoint-mock:8090
+  api_token: xxxx
+data_stream:
+  vars:
+    interval: 10s
+    initial_interval: 87600h
+    page_size: 10
+-- flashpoint-mock/docker-compose.yml --
+version: '3.8'
+services:
+  flashpoint-mock:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: flashpoint-mock
+    ports:
+      - 8090
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- flashpoint-mock/config.yml --
+rules:
+  - path: /technical-intelligence/v2/indicators
+    methods: ['GET']
+    query_params:
+      modified_after: "2026-01-01T00:00:01Z"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"items":[{"id":"three","type":"domain","value":"three.example.com","modified_at":"2026-01-01T00:00:02.500000Z"},{"id":"future","type":"domain","value":"future.example.com","modified_at":"2099-01-01T00:00:00.000000Z"}],"pagination":{"next":null}}
+  - path: /technical-intelligence/v2/indicators
+    methods: ['GET']
+    query_params:
+      modified_after: "{modified_after:2099.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"items":[],"pagination":{"next":null}}
+  - path: /technical-intelligence/v2/indicators
+    methods: ['GET']
+    query_params:
+      modified_after: "{modified_after:2026-01-01T00:00:0[2-9]Z}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"items":[{"id":"future","type":"domain","value":"future.example.com","modified_at":"2099-01-01T00:00:00.000000Z"}],"pagination":{"next":null}}
+  - path: /technical-intelligence/v2/indicators
+    methods: ['GET']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"items":[{"id":"one","type":"domain","value":"one.example.com","modified_at":"2026-01-01T00:00:01.250000Z"},{"id":"future","type":"domain","value":"future.example.com","modified_at":"2099-01-01T00:00:00.000000Z"}],"pagination":{"next":null}}
