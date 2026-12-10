@@ -1,7 +1,7 @@
-# The listing fails three times with a threshold of 2, so the input goes
-# degraded on the second poll, then succeeds. The same listing is kept through
-# the degraded polls and its content is collected once it succeeds. The script
-# runner cannot read agent health, so the degraded state itself is not checked.
+# Audit.Exchange listings always fail with 503 and Audit.SharePoint listings
+# succeed, with a threshold of 2. Each Exchange listing is tried at most twice
+# and then dropped, so the SharePoint listing is still reached and its content
+# collected.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -12,19 +12,23 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} o365-m
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# Three errors and the audit event from the recovered listing.
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+# Two errors for the first Exchange listing, the SharePoint audit event, and
+# errors for the next Exchange listing.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 5 -confirm 0 -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
-# One error per poll, all for the same listing URL.
-exec jq '[.hits.hits[]._source.error.message // empty | if type == "array" then .[0] else . end] | length' got_docs.json
-stdout '^3$'
-exec jq '[.hits.hits[]._source.error.message // empty | if type == "array" then .[0] else . end | split(": ")[0]] | unique | length' got_docs.json
+# The SharePoint listing was reached and its content collected.
+exec jq '[.hits.hits[]._source | select(.event.provider == "SharePoint")] | length' got_docs.json
 stdout '^1$'
 
-# The listing was kept and its content collected.
-exec jq '[.hits.hits[]._source | select(.o365.audit != null)] | length' got_docs.json
-stdout '^1$'
+# Every error is for an Exchange listing, no listing was tried more than twice,
+# and a new Exchange listing was generated after the first was dropped.
+exec jq '[.hits.hits[]._source.error.message // empty | if type == "array" then .[0] else . end | split(": ")[0]] | map(select(contains("contentType=Audit.Exchange") | not)) | length' got_docs.json
+stdout '^0$'
+exec jq '[.hits.hits[]._source.error.message // empty | if type == "array" then .[0] else . end | split(": ")[0]] | group_by(.) | map(length) | max' got_docs.json
+stdout '^2$'
+exec jq '[.hits.hits[]._source.error.message // empty | if type == "array" then .[0] else . end | split(": ")[0]] | unique | length > 1' got_docs.json
+stdout '^true$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
@@ -41,7 +45,7 @@ data_stream:
     client_id: test-cel-client-id
     client_secret: test-cel-client-secret
     azure_tenant_id: test-cel-tenant-id
-    content_types: "Audit.Exchange"
+    content_types: "Audit.Exchange, Audit.SharePoint"
     interval: 20s
     resource_retry_max_attempts: "1"
     transport_failure_threshold: 2
@@ -103,9 +107,28 @@ rules:
         body: |-
           {"contentType":"Audit.Exchange","status":"enabled","webhook":null}
 
-  # List content. Three failures, then the listing with one blob, then empty.
+  # Subscribe Audit.SharePoint - success.
+  - path: /api/v1.0/test-cel-tenant-id/activity/feed/subscriptions/start
+    methods: [POST]
+    query_params:
+      contentType: "Audit.SharePoint"
+      PublisherIdentifier: test-cel-tenant-id
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"contentType":"Audit.SharePoint","status":"enabled","webhook":null}
+
+  # List Audit.Exchange content - always fails.
   - path: /api/v1.0/test-cel-tenant-id/activity/feed/subscriptions/content
     methods: [GET]
+    query_params:
+      contentType: "Audit.Exchange"
     request_headers:
       Authorization:
         - "Bearer test-token"
@@ -116,24 +139,22 @@ rules:
             - "application/json"
         body: |-
           {"error":{"code":"AF50000","message":"An internal error occurred. Retry the request."}}
-      - status_code: 503
-        headers:
-          Content-Type:
-            - "application/json"
-        body: |-
-          {"error":{"code":"AF50000","message":"An internal error occurred. Retry the request."}}
-      - status_code: 503
-        headers:
-          Content-Type:
-            - "application/json"
-        body: |-
-          {"error":{"code":"AF50000","message":"An internal error occurred. Retry the request."}}
+
+  # List Audit.SharePoint content - one blob, then empty.
+  - path: /api/v1.0/test-cel-tenant-id/activity/feed/subscriptions/content
+    methods: [GET]
+    query_params:
+      contentType: "Audit.SharePoint"
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
       - status_code: 200
         headers:
           Content-Type:
             - "application/json"
         body: |-
-          [{"contentType":"Audit.Exchange","contentId":"celid-good","contentUri":"http://{{ hostname }}:{{ env "PORT" }}/api/v1.0/test-cel-tenant-id/activity/feed/audit/celid-good","contentCreated":"{{ .request.vars.endTime }}","contentExpiration":"2199-12-31T23:59:59.000Z"}]
+          [{"contentType":"Audit.SharePoint","contentId":"celid-sharepoint","contentUri":"http://{{ hostname }}:{{ env "PORT" }}/api/v1.0/test-cel-tenant-id/activity/feed/audit/celid-sharepoint","contentCreated":"{{ .request.vars.endTime }}","contentExpiration":"2199-12-31T23:59:59.000Z"}]
       - status_code: 200
         headers:
           Content-Type:
@@ -255,7 +276,7 @@ rules:
         body: |-
           []
 
-  - path: /api/v1.0/test-cel-tenant-id/activity/feed/audit/celid-good
+  - path: /api/v1.0/test-cel-tenant-id/activity/feed/audit/celid-sharepoint
     methods: [GET]
     request_headers:
       Authorization:
@@ -266,4 +287,4 @@ rules:
           Content-Type:
             - "application/json"
         body: |-
-          [{"Id":"exchange-event-001","CreationTime":"2020-02-07T16:43:53","Operation":"MailItemsAccessed","RecordType":2,"Workload":"Exchange","OrganizationId":"b86ab9d4-fcf1-4b11-8a06-7a8f91b47fbd","UserId":"analyst@test.onmicrosoft.com","ClientIP":"81.2.69.144"}]
+          [{"Id":"sharepoint-event-001","CreationTime":"2020-02-07T16:43:53","Operation":"FileAccessed","RecordType":6,"Workload":"SharePoint","OrganizationId":"b86ab9d4-fcf1-4b11-8a06-7a8f91b47fbd","UserId":"analyst@test.onmicrosoft.com","ClientIP":"81.2.69.144"}]

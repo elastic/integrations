@@ -97,11 +97,11 @@ redact:
 #                               token acquisition) and reported as a single-object error so
 #                               the input is marked degraded. Held outside the cursor so it
 #                               survives the cursor reset that a single-object error triggers.
-# state.listing_error_streak:  Count of consecutive listing requeues after a 401, 403, 429
+# state.listing_error_streak:  Count of consecutive listing failures with a 401, 403, 429
 #                               or 5xx response. Reset to zero on a successful listing. At
-#                               state.base.transport_failure_threshold the error is returned
-#                               as a single object, so the input is marked degraded and the
-#                               link stays queued.
+#                               state.base.transport_failure_threshold the failing link is
+#                               dropped and the count is reset, so links for other content
+#                               types can be generated.
 #
 # LOGIC OVERVIEW
 #
@@ -186,10 +186,7 @@ program: |-
               // AF20055; a link queued before a prolonged period without
               // successful fetches (agent downtime, auth failures,
               // credential rotation gaps, etc.) may have aged past that
-              // boundary while parked in the cursor. A link requeued after
-              // 401, 403, 429 or 5xx listing errors also stays until it ages
-              // out here, and while it is the only link queued, no new links
-              // are generated for any content type. Once pruned, the bottom
+              // boundary while parked in the cursor. Once pruned, the bottom
               // branch generates a fresh link clamped to the valid window on
               // the next iteration.
               "todo_links": state.?cursor.todo_links.orValue([]).filter(link,
@@ -536,10 +533,11 @@ program: |-
       :
         // Listing error - Log it. On 401, 403, 429 and 5xx, requeue the link
         // and stop this cycle, so its window is listed once the cause clears.
-        // Once consecutive requeues reach the failure threshold, return the
-        // error as a single object instead: the runtime then keeps the link at
-        // the head of the queue and marks the input degraded. On other errors,
-        // skip the link and continue. The list form keeps the cursor change.
+        // Once consecutive failures reach the failure threshold, drop the link,
+        // reset the count and stop this cycle. The window of the dropped link
+        // is lost, but the bottom branch can then generate links for the other
+        // content types. On other errors, skip the link and continue. The list
+        // form keeps the cursor change.
         {
           "error": {
             "code": string(list_resp.StatusCode),
@@ -560,9 +558,14 @@ program: |-
               (streak >= int(state.base.transport_failure_threshold)) ?
                 state.with(
                   {
-                    "events": err,
+                    "events": [err],
+                    "cursor": state.cursor.with(
+                      {
+                        "todo_links": tail(state.cursor.todo_links),
+                      }
+                    ),
                     "want_more": false,
-                    "listing_error_streak": streak,
+                    "listing_error_streak": 0,
                   }
                 )
               :
