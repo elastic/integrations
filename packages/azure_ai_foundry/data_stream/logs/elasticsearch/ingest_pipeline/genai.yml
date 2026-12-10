@@ -418,11 +418,22 @@ processors:
       field: _temp
       ignore_missing: true
   - script:
+      tag: script_stringify_request_message_content
+      description: Store array-form message content as a JSON string so it fits the keyword mapping.
+      lang: painless
+      if: ctx.azure?.ai_foundry?.properties?.backend_request_body?.messages instanceof List
+      source: |
+        for (def m : ctx.azure.ai_foundry.properties.backend_request_body.messages) {
+          if (m instanceof Map && m.content != null && !(m.content instanceof String)) {
+            m.content = Json.dump(m.content);
+          }
+        }
+  - script:
       tag: script_drop_empty_values_keep_tool_definitions
       description: >-
-        Drop null and empty values recursively. gen_ai.tool.definitions is left
-        out, because empty and null values in a tool's parameter schema are
-        part of the tool interface.
+        Drop null and empty values recursively. Tool definitions, tool-call
+        arguments, and tool results are left intact, because empty and null
+        values there are part of the tool payload.
       lang: painless
       source: |
         boolean drop(Object o) {
@@ -437,11 +448,29 @@ processors:
           }
           return false;
         }
+        boolean parkPayload(Object o, List parked) {
+          if (o instanceof Map) {
+            Map m = (Map) o;
+            if (m.get('type') == 'tool_call' && m.containsKey('arguments')) {
+              parked.add(['parent': m, 'key': 'arguments', 'value': m.remove('arguments')]);
+            }
+            if (m.get('type') == 'tool_call_response' && m.containsKey('response')) {
+              parked.add(['parent': m, 'key': 'response', 'value': m.remove('response')]);
+            }
+            for (def v : new ArrayList(m.values())) { parkPayload(v, parked); }
+          } else if (o instanceof List) {
+            for (def v : (List) o) { parkPayload(v, parked); }
+          }
+          return false;
+        }
         def defs = null;
         if (ctx.gen_ai?.tool instanceof Map && ctx.gen_ai.tool.definitions != null) {
           defs = ctx.gen_ai.tool.remove('definitions');
         }
+        List parked = new ArrayList();
+        parkPayload(ctx.gen_ai, parked);
         drop(ctx);
+        for (def item : parked) { item.parent.put(item.key, item.value); }
         if (defs != null) {
           if (!(ctx.gen_ai instanceof Map)) { ctx.gen_ai = new HashMap(); }
           if (!(ctx.gen_ai.tool instanceof Map)) { ctx.gen_ai.tool = new HashMap(); }
@@ -461,6 +490,7 @@ processors:
           - [gen_ai, output, messages]
           - [gen_ai, tool, definitions]
           - [azure, ai_foundry, properties, backend_request_body, tools]
+          - [azure, ai_foundry, properties, backend_request_body, functions]
           - [azure, ai_foundry, properties, backend_request_body, response_format]
       source: |
         int depth(def v) {
