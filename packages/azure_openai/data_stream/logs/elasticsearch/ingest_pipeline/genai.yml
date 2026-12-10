@@ -488,9 +488,11 @@ processors:
         }
         def req = ctx.azure?.open_ai?.properties?.backend_request_body;
         def rawTools = null;
+        def rawFunctions = null;
         def rawFormat = null;
         if (req instanceof Map) {
           if (req.containsKey('tools')) { rawTools = req.remove('tools'); }
+          if (req.containsKey('functions')) { rawFunctions = req.remove('functions'); }
           if (req.containsKey('response_format')) { rawFormat = req.remove('response_format'); }
         }
         parkPayload(ctx.gen_ai, parked);
@@ -501,7 +503,7 @@ processors:
           if (!(ctx.gen_ai.tool instanceof Map)) { ctx.gen_ai.tool = new HashMap(); }
           ctx.gen_ai.tool.definitions = defs;
         }
-        if (rawTools != null || rawFormat != null) {
+        if (rawTools != null || rawFunctions != null || rawFormat != null) {
           if (!(ctx.azure instanceof Map)) { ctx.azure = new HashMap(); }
           if (!(ctx.azure.open_ai instanceof Map)) { ctx.azure.open_ai = new HashMap(); }
           if (!(ctx.azure.open_ai.properties instanceof Map)) { ctx.azure.open_ai.properties = new HashMap(); }
@@ -509,6 +511,7 @@ processors:
             ctx.azure.open_ai.properties.backend_request_body = new HashMap();
           }
           if (rawTools != null) { ctx.azure.open_ai.properties.backend_request_body.tools = rawTools; }
+          if (rawFunctions != null) { ctx.azure.open_ai.properties.backend_request_body.functions = rawFunctions; }
           if (rawFormat != null) { ctx.azure.open_ai.properties.backend_request_body.response_format = rawFormat; }
         }
   - script:
@@ -525,6 +528,7 @@ processors:
           - [gen_ai, output, messages]
           - [gen_ai, tool, definitions]
           - [azure, open_ai, properties, backend_request_body, tools]
+          - [azure, open_ai, properties, backend_request_body, functions]
           - [azure, open_ai, properties, backend_request_body, response_format]
       source: |
         int depth(def v) {
