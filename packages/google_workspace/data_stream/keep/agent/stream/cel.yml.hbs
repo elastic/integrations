@@ -41,6 +41,9 @@ program: |
           (now - duration(state.initial_interval) - duration(state.lag_time)).format(time_layout.RFC3339)
         ),
         "end_time": (now - duration(state.lag_time)).format(time_layout.RFC3339),
+        // A new window. Drop any page token left by an interrupted one: a token is
+        // only valid within the window that issued it.
+        "next": {},
       })
   ).as(state, state.with(
     request(
