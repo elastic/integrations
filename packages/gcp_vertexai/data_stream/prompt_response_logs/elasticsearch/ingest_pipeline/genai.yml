@@ -283,6 +283,13 @@ processors:
           }
           return null;
         }
+        void flushGroup(List input, String role, Map buf) {
+          List cur = buf.parts;
+          if (cur == null || cur.isEmpty()) { return; }
+          if (buf.kind == 'tool') { input.add(['role': 'tool', 'parts': cur]); }
+          else if (role != null) { input.add(['role': role, 'parts': cur]); }
+          buf.parts = new ArrayList();
+        }
         Map g = ctx.gen_ai instanceof Map ? ctx.gen_ai : new HashMap();
         def req = ctx.gcp?.vertexai?.prompt_response_logs?.full_request;
         def resp = ctx.gcp?.vertexai?.prompt_response_logs?.full_response;
@@ -314,29 +321,36 @@ processors:
         for (def c : req?.contents ?: []) {
           if (!(c instanceof Map)) { continue; }
           String role = c.role == 'model' ? 'assistant' : (c.role == null || c.role == '' ? 'user' : c.role);
-          List parts = new ArrayList();
-          List toolParts = new ArrayList();
+          Map buf = ['parts': new ArrayList(), 'kind': ''];
           for (def p : c.parts ?: []) {
             if (!(p instanceof Map)) { continue; }
+            String kind;
+            Map mapped = null;
             if (p.function_response instanceof Map) {
               def fr = p.function_response;
-              Map rp = ['type': 'tool_call_response', 'name': fr.name];
-              if (fr.id != null) { rp.id = fr.id; }
-              if (fr.response != null) { rp.result = fr.response; }
-              toolParts.add(rp);
+              mapped = ['type': 'tool_call_response', 'name': fr.name];
+              if (fr.id != null) { mapped.id = fr.id; }
+              if (fr.response != null) { mapped.result = fr.response; }
+              kind = 'tool';
             } else if (p.function_call instanceof Map) {
-              parts.add(toolCall(p.function_call));
+              mapped = toolCall(p.function_call);
+              kind = 'chat';
             } else if (p.thought == true && p.text != null) {
-              parts.add(['type': 'reasoning', 'content': p.text]);
+              mapped = ['type': 'reasoning', 'content': p.text];
+              kind = 'chat';
             } else if (p.text != null) {
-              parts.add(['type': 'text', 'content': p.text]);
+              mapped = ['type': 'text', 'content': p.text];
+              kind = 'chat';
             } else {
-              Map o = otherPart(p);
-              if (o != null) { parts.add(o); }
+              mapped = otherPart(p);
+              if (mapped == null) { continue; }
+              kind = 'chat';
             }
+            if (buf.kind != '' && buf.kind != kind) { flushGroup(input, role, buf); }
+            buf.kind = kind;
+            buf.parts.add(mapped);
           }
-          if (role != null && !parts.isEmpty()) { input.add(['role': role, 'parts': parts]); }
-          if (!toolParts.isEmpty()) { input.add(['role': 'tool', 'parts': toolParts]); }
+          flushGroup(input, role, buf);
         }
         if (!input.isEmpty()) { g.input = ['messages': input]; }
         List output = new ArrayList();
@@ -515,3 +529,33 @@ processors:
           return false;
         }
         for (def path : params.fields) { applyCap(ctx, path, 0, params.max_depth); }
+  - script:
+      tag: script_drop_inline_data_payload
+      description: >-
+        Remove base64 inline_data.data after the gen_ai blob part is built.
+        The normalized part keeps mime_type and modality only.
+      lang: painless
+      source: |
+        void strip(def parts) {
+          if (!(parts instanceof List)) { return; }
+          for (def p : parts) {
+            if (p instanceof Map && p.inline_data instanceof Map) {
+              p.inline_data.remove('data');
+            }
+          }
+        }
+        def logs = ctx.gcp?.vertexai?.prompt_response_logs;
+        if (!(logs instanceof Map)) { return; }
+        def req = logs.full_request;
+        if (req instanceof Map) {
+          for (def c : req.contents ?: []) {
+            if (c instanceof Map) { strip(c.parts); }
+          }
+          if (req.system_instruction instanceof Map) { strip(req.system_instruction.parts); }
+        }
+        def resp = logs.full_response;
+        if (resp instanceof Map) {
+          for (def cand : resp.candidates ?: []) {
+            if (cand instanceof Map && cand.content instanceof Map) { strip(cand.content.parts); }
+          }
+        }
