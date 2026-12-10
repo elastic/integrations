@@ -173,6 +173,90 @@
           }
         }
       }
+    },
+    {
+      "gcp": {
+        "vertexai_logs": {
+          "api_method": "GenerateContent",
+          "model": "publishers/google/models/gemini-2.0-flash",
+          "full_request": {
+            "contents": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "text": "Describe this image"
+                  },
+                  {
+                    "inlineData": {
+                      "mimeType": "image/png",
+                      "data": "iVBORw0KGgo="
+                    }
+                  },
+                  {
+                    "fileData": {
+                      "mimeType": "application/pdf",
+                      "fileUri": "gs://example-bucket/doc.pdf"
+                    }
+                  }
+                ]
+              }
+            ],
+            "generationConfig": {
+              "presencePenalty": 0.5,
+              "frequencyPenalty": 0.25
+            },
+            "tools": [
+              {
+                "googleSearch": {}
+              },
+              {
+                "codeExecution": {}
+              },
+              {
+                "retrieval": {}
+              },
+              {
+                "functionDeclarations": [
+                  {
+                    "name": "get_weather",
+                    "parametersJsonSchema": {
+                      "type": "object",
+                      "required": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "full_response": {
+            "candidates": [
+              {
+                "finishReason": "STOP",
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "executableCode": {
+                        "language": "PYTHON",
+                        "code": "print(1)"
+                      }
+                    },
+                    {
+                      "codeExecutionResult": {
+                        "outcome": "OUTCOME_OK",
+                        "output": "1"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "modelVersion": "gemini-2.0-flash",
+            "responseId": "resp-review-1"
+          }
+        }
+      }
     }
   ]
 }

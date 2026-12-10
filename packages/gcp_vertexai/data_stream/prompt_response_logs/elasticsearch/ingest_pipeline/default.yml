@@ -93,7 +93,7 @@ processors:
           if (key == 'parameters' || key == 'parameters_json_schema' || key == 'parametersJsonSchema') {
             return true;
           }
-          if (key == 'response' || key == 'response_json_schema' || key == 'responseJsonSchema') {
+          if (key == 'response' || key == 'result' || key == 'response_json_schema' || key == 'responseJsonSchema') {
             return parent.get('finish_reasons') == null;
           }
           return false;
@@ -114,7 +114,19 @@ processors:
           }
           return false;
         }
+        def savedTools = null;
+        def fr = ctx.gcp?.vertexai?.prompt_response_logs?.full_request;
+        if (fr instanceof Map && fr.tools != null) {
+          savedTools = fr.remove('tools');
+        }
         drop(ctx);
+        if (savedTools != null) {
+          if (!(ctx.gcp instanceof Map)) { ctx.gcp = new HashMap(); }
+          if (!(ctx.gcp.vertexai instanceof Map)) { ctx.gcp.vertexai = new HashMap(); }
+          if (!(ctx.gcp.vertexai.prompt_response_logs instanceof Map)) { ctx.gcp.vertexai.prompt_response_logs = new HashMap(); }
+          if (!(ctx.gcp.vertexai.prompt_response_logs.full_request instanceof Map)) { ctx.gcp.vertexai.prompt_response_logs.full_request = new HashMap(); }
+          ctx.gcp.vertexai.prompt_response_logs.full_request.tools = savedTools;
+        }
       ignore_failure: true
   - pipeline:
       name: '{{ IngestPipeline "genai" }}'

@@ -254,6 +254,13 @@ processors:
           if (fc.args != null) { p.arguments = fc.args; }
           return p;
         }
+        Map copyWithType(Map src, String original) {
+          Map out = new HashMap();
+          for (def e : src.entrySet()) { out.put(e.getKey(), e.getValue()); }
+          out.put('type', '_OTHER');
+          out.put('type_original', original);
+          return out;
+        }
         Map otherPart(Map p) {
           if (p.inline_data instanceof Map || p.file_data instanceof Map) {
             Map src = p.inline_data instanceof Map ? p.inline_data : p.file_data;
@@ -266,10 +273,10 @@ processors:
             return out;
           }
           if (p.executable_code instanceof Map) {
-            return ['type': 'server_tool_call', 'name': 'code_execution', 'server_tool_call': p.executable_code];
+            return ['type': 'server_tool_call', 'name': 'code_execution', 'server_tool_call': copyWithType(p.executable_code, 'executable_code')];
           }
           if (p.code_execution_result instanceof Map) {
-            return ['type': 'server_tool_call_response', 'server_tool_call_response': p.code_execution_result];
+            return ['type': 'server_tool_call_response', 'server_tool_call_response': copyWithType(p.code_execution_result, 'code_execution_result')];
           }
           for (def k : p.keySet()) {
             if (k != 'thought' && k != 'thought_signature') { return ['type': k]; }
@@ -315,7 +322,7 @@ processors:
               def fr = p.function_response;
               Map rp = ['type': 'tool_call_response', 'name': fr.name];
               if (fr.id != null) { rp.id = fr.id; }
-              if (fr.response != null) { rp.response = fr.response; }
+              if (fr.response != null) { rp.result = fr.response; }
               toolParts.add(rp);
             } else if (p.function_call instanceof Map) {
               parts.add(toolCall(p.function_call));
@@ -401,7 +408,7 @@ processors:
           if (key == 'parameters' || key == 'parameters_json_schema' || key == 'parametersJsonSchema') {
             return true;
           }
-          if (key == 'response' || key == 'response_json_schema' || key == 'responseJsonSchema') {
+          if (key == 'response' || key == 'result' || key == 'response_json_schema' || key == 'responseJsonSchema') {
             return parent.get('finish_reasons') == null;
           }
           return false;
@@ -426,11 +433,23 @@ processors:
         if (ctx.gen_ai?.tool instanceof Map && ctx.gen_ai.tool.definitions != null) {
           defs = ctx.gen_ai.tool.remove('definitions');
         }
+        def savedTools = null;
+        def fr = ctx.gcp?.vertexai?.prompt_response_logs?.full_request;
+        if (fr instanceof Map && fr.tools != null) {
+          savedTools = fr.remove('tools');
+        }
         drop(ctx);
         if (defs != null) {
           if (!(ctx.gen_ai instanceof Map)) { ctx.gen_ai = new HashMap(); }
           if (!(ctx.gen_ai.tool instanceof Map)) { ctx.gen_ai.tool = new HashMap(); }
           ctx.gen_ai.tool.definitions = defs;
+        }
+        if (savedTools != null) {
+          if (!(ctx.gcp instanceof Map)) { ctx.gcp = new HashMap(); }
+          if (!(ctx.gcp.vertexai instanceof Map)) { ctx.gcp.vertexai = new HashMap(); }
+          if (!(ctx.gcp.vertexai.prompt_response_logs instanceof Map)) { ctx.gcp.vertexai.prompt_response_logs = new HashMap(); }
+          if (!(ctx.gcp.vertexai.prompt_response_logs.full_request instanceof Map)) { ctx.gcp.vertexai.prompt_response_logs.full_request = new HashMap(); }
+          ctx.gcp.vertexai.prompt_response_logs.full_request.tools = savedTools;
         }
   - script:
       tag: script_cap_flattened_depth
