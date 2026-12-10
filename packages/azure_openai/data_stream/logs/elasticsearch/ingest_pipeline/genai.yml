@@ -589,3 +589,17 @@ processors:
         if (!(v instanceof String) && !stringsOnly(v)) {
           ctx.azure.open_ai.properties.backend_request_body.input = Json.dump(v);
         }
+  - script:
+      tag: script_stringify_structured_message_content
+      description: >-
+        messages.content is a keyword field. A multi-part chat request sends a
+        list of content objects. Store that list as a JSON string so the
+        document is not rejected. The gen_ai message parts are already copied.
+      lang: painless
+      if: "ctx.azure?.open_ai?.properties?.backend_request_body instanceof Map && ctx.azure.open_ai.properties.backend_request_body.messages instanceof List"
+      source: |
+        for (def m : ctx.azure.open_ai.properties.backend_request_body.messages) {
+          if (m instanceof Map && m.content != null && !(m.content instanceof String)) {
+            m.content = Json.dump(m.content);
+          }
+        }
