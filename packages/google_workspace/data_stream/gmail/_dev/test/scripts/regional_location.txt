@@ -1,0 +1,196 @@
+# Test that every BigQuery job request carries the configured location.
+#
+# BigQuery needs the location for a job outside the US and EU multi-regions.
+# The program sent the status, cancel and results requests without it while
+# the job was inserted in the same evaluation.
+#
+# The mock only answers job requests that carry location=asia-northeast1,
+# and returns 404 to the others. The first job never leaves RUNNING, so it is
+# cancelled after job_status_timeout. The second job completes with one row.
+#
+# Expected outcome: one error document for the cancelled job, then the row.
+# Expected failure without the fix: the status request after the insert has no
+# location and gets a 404, at every interval, so the row never arrives.
+#
+# This cannot be a system test: the errors mark the input as Degraded, which
+# the system test agent log check rejects.
+#
+# The service account key is for testing only. It is generated for each run,
+# is only trusted by the mock server and protects nothing.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:openssl] skip 'Skipping test requiring absent openssl command'
+
+exec openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out key.pem
+exec jq -n --rawfile key key.pem --slurpfile creds credentials.json -f test_config.jq
+cp stdout test_config.yaml
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} bq-mock
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# The input polls every 10s, so the confirm wait covers two more intervals.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 25s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[]._source.error.message | select(. != null)' got_docs.json
+stdout '^POST http://svc-bq-mock:8080/bigquery/v2/projects/1234567890000/jobs/job1/cancel: job did not complete within job_status_timeout and was cancelled$'
+
+exec jq '[.hits.hits[]._source | select(.error.message != null)] | length' got_docs.json
+stdout '^1$'
+
+exec jq -r '[.hits.hits[]._source.event.id | select(. != null)] | join(",")' got_docs.json
+stdout '^evt2$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down bq-mock
+
+-- credentials.json --
+{
+  "type": "service_account",
+  "project_id": "script-tests",
+  "private_key_id": "a2ef9c637b4176ec994606cb08724a1b79bc0666",
+  "client_email": "foo@bar.com",
+  "client_id": "007155790781103885639",
+  "token_uri": "http://svc-bq-mock:8080/token"
+}
+-- test_config.jq --
+{
+  "input": "cel",
+  "vars": {
+    "jwt_json": ($creds[0] | .private_key = $key | tojson),
+    "delegated_account": "test@example.com",
+    "enable_request_tracer": false
+  },
+  "data_stream": {
+    "vars": {
+      "bigquery_endpoint": "http://svc-bq-mock:8080",
+      "project_id": "1234567890000",
+      "dataset_name": "bq_gmail_logs",
+      "location": "asia-northeast1",
+      "interval": "10s",
+      "job_status_timeout": "5s",
+      "preserve_original_event": false
+    }
+  }
+}
+-- bq-mock/docker-compose.yml --
+version: '2.3'
+services:
+  bq-mock:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: bq-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- bq-mock/config.yml --
+rules:
+  - path: /token
+    methods: [POST]
+    query_params:
+      grant_type: urn:ietf:params:oauth:grant-type:jwt-bearer
+      assertion: "{assertion:.*}"
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"1/fFAGRNJru1FTz70BzhT3Zg","expires_in":3920,"token_type":"Bearer","scope":"https://www.googleapis.com/auth/bigquery"}
+  # The first insert gives job1 and every later one gives job2.
+  - path: /bigquery/v2/projects/1234567890000/jobs
+    methods: [POST]
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{"kind":"bigquery#job","jobReference":{"projectId":"1234567890000","jobId":"job1","location":"asia-northeast1"},"status":{"state":"RUNNING"}}{{ else }}{"kind":"bigquery#job","jobReference":{"projectId":"1234567890000","jobId":"job2","location":"asia-northeast1"},"status":{"state":"RUNNING"}}{{ end }}
+  - path: /bigquery/v2/projects/1234567890000/jobs/job1/cancel
+    methods: [POST]
+    query_params:
+      location: asia-northeast1
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"kind":"bigquery#jobCancelResponse","job":{"jobReference":{"projectId":"1234567890000","jobId":"job1","location":"asia-northeast1"},"status":{"state":"RUNNING"}}}
+  - path: /bigquery/v2/projects/1234567890000/jobs/job1
+    methods: [GET]
+    query_params:
+      location: asia-northeast1
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"kind":"bigquery#job","jobReference":{"projectId":"1234567890000","jobId":"job1","location":"asia-northeast1"},"status":{"state":"RUNNING"}}
+  - path: /bigquery/v2/projects/1234567890000/jobs/job2
+    methods: [GET]
+    query_params:
+      location: asia-northeast1
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"kind":"bigquery#job","jobReference":{"projectId":"1234567890000","jobId":"job2","location":"asia-northeast1"},"status":{"state":"DONE"}}
+  # The first result request for job2 has one row, later ones have none.
+  - path: /bigquery/v2/projects/1234567890000/queries/job2
+    methods: [GET]
+    query_params:
+      location: asia-northeast1
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{"kind":"bigquery#getQueryResultsResponse","schema":{"fields":[{"name":"event_id","type":"STRING","mode":"NULLABLE"},{"name":"event_name","type":"STRING","mode":"NULLABLE"},{"name":"email","type":"STRING","mode":"NULLABLE"},{"name":"record_type","type":"STRING","mode":"NULLABLE"},{"name":"time_usec","type":"INTEGER","mode":"NULLABLE"}]},"rows":[{"f":[{"v":"evt2"},{"v":"delivery"},{"v":"user2@example.com"},{"v":"gmail"},{"v":"1786425164002000"}]}],"totalRows":"1","jobComplete":true}{{ else }}{"kind":"bigquery#getQueryResultsResponse","schema":{"fields":[{"name":"event_id","type":"STRING","mode":"NULLABLE"}]},"totalRows":"0","jobComplete":true}{{ end }}
+  # A job request without the location is not found, as BigQuery answers for
+  # a regional job.
+  - path: "/bigquery/v2/projects/1234567890000/{kind:jobs|queries}/{rest:.*}"
+    methods: [GET, POST]
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":{"code":404,"message":"Not found: Job 1234567890000:{{ .request.vars.rest }}","status":"NOT_FOUND"}}
