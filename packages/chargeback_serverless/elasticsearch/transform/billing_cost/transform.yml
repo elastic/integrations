@@ -1,43 +1,45 @@
 description: Aggregates daily total chargeable units (ECU) per Serverless project and SKU across native Chargeback Serverless and legacy ESS Billing sources without double-counting.
 source:
   index:
-  - metrics-chargeback_serverless.billing-*
-  - metrics-ess_billing.billing-*
-  - serverless_billing_cost_lookup-1*
-  - -metrics-ess_billing.billing-chargeback*
-  - -serverless_billing_cost_lookup-2*
-  - -serverless_billing_realized_pool_lookup*
-  - -serverless_project_status_lookup*
-  - -serverless_datastream_contribution_lookup*
-  - -serverless_project_contribution_lookup*
-  - -serverless_ai_model_contribution_lookup*
-  - -serverless_synthetics_monitor_contribution_lookup*
-  - -serverless_chargeback_conf_lookup*
-  - -serverless_billing_credits*
+    - metrics-chargeback_serverless.billing-*
+    - metrics-ess_billing.billing-*
+    - serverless_billing_cost_lookup-1*
+    - -metrics-ess_billing.billing-chargeback*
+    - -serverless_billing_cost_lookup-2*
+    - -serverless_billing_realized_pool_lookup*
+    - -serverless_project_status_lookup*
+    - -serverless_datastream_contribution_lookup*
+    - -serverless_project_contribution_lookup*
+    - -serverless_ai_model_contribution_lookup*
+    - -serverless_synthetics_monitor_contribution_lookup*
+    - -serverless_chargeback_conf_lookup*
+    - -serverless_sub_attribution_lookup*
+    - -serverless_sub_attribution_run_lookup*
+    - -serverless_billing_credits*
   query:
     bool:
       should:
-      - bool:
-          filter:
-          - term:
-              _index: serverless_billing_cost_lookup-1
-          - exists:
-              field: sku
-      - bool:
-          filter:
-          - term:
-              cb_is_serverless: true
-          should:
-          - exists:
-              field: sku
-          - exists:
-              field: ess.billing.sku
-          minimum_should_match: 1
-          must_not:
-          - terms:
-              doc_type:
-              - config_snapshot
-              - credit_line_item
+        - bool:
+            filter:
+              - term:
+                  _index: serverless_billing_cost_lookup-1
+              - exists:
+                  field: sku
+        - bool:
+            filter:
+              - term:
+                  cb_is_serverless: true
+            should:
+              - exists:
+                  field: sku
+              - exists:
+                  field: ess.billing.sku
+            minimum_should_match: 1
+            must_not:
+              - terms:
+                  doc_type:
+                    - config_snapshot
+                    - credit_line_item
       minimum_should_match: 1
   runtime_mappings:
     cb_is_serverless:
@@ -816,8 +818,8 @@ source:
 dest:
   index: serverless_billing_cost_lookup-2
   aliases:
-  - alias: serverless_billing_cost_lookup
-    move_on_creation: true
+    - alias: serverless_billing_cost_lookup
+      move_on_creation: true
   pipeline: logs-chargeback_serverless.lookup-{{ ingestPipelineName "lookup_billing" }}
 frequency: 5m
 sync:
@@ -883,5 +885,5 @@ settings:
 _meta:
   managed: true
   run_as_kibana_system: false
-  fleet_transform_version: 0.2.0
+  fleet_transform_version: 0.3.0
   order: 3

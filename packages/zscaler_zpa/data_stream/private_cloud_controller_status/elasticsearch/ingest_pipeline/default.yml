@@ -351,12 +351,6 @@ processors:
       value: '{{{json.primary_dns_resolver}}}'
       allow_duplicates: false
       if: ctx.json.primary_dns_resolver != null
-  - append:
-      tag: append_related_hosts_observer_name
-      field: related.hosts
-      value: '{{{observer.name}}}'
-      allow_duplicates: false
-      if: ctx.observer?.name != null
   - remove:
       tag: remove_json_fields_mapped_to_ecs
       description: Removes the json keys whose values were written to ECS fields only, so they are not kept as vendored fields.
@@ -373,8 +367,11 @@ processors:
       description: Keeps the remaining keys, which all have snake_case names now.
       if: ctx.json instanceof Map && !ctx.json.isEmpty()
   - remove:
-      tag: remove_conf
-      field: _conf
+      tag: remove_conf_and_empty_json
+      description: Removes _conf, and json if the rename above skipped it because it was empty.
+      field:
+        - _conf
+        - json
       ignore_missing: true
   - append:
       tag: append_preserve_original_event_on_error
@@ -389,7 +386,7 @@ on_failure:
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       tag: set_pipeline_error_to_event_kind
