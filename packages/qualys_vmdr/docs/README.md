@@ -562,6 +562,7 @@ For the latest version of each QID in a data-stream namespace, use the
 `logs-qualys_vmdr_latest.knowledge_base` lookup index. The latest
 document is selected by `@timestamp`, which is populated from the Qualys service modification time.
 The `logs-qualys_vmdr.knowledge_base-*` data stream continues to retain the full history.
+The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search show source documents only, using the `labels.is_transform_source` filter, so latest documents are not counted twice.
 
 #### Example
 
@@ -672,6 +673,7 @@ An example event for `knowledge_base` looks as following:
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | input.type | Type of filebeat input. | keyword |
 | labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.offset | Log offset. | long |
 | qualys_vmdr.knowledge_base.automatic_pci_fail |  | keyword |
 | qualys_vmdr.knowledge_base.bugtraq_list.id |  | keyword |
 | qualys_vmdr.knowledge_base.bugtraq_list.url |  | keyword |
@@ -682,7 +684,7 @@ An example event for `knowledge_base` looks as following:
 | qualys_vmdr.knowledge_base.compliance_list.section |  | keyword |
 | qualys_vmdr.knowledge_base.compliance_list.type |  | keyword |
 | qualys_vmdr.knowledge_base.consequence.comment |  | keyword |
-| qualys_vmdr.knowledge_base.consequence.value |  | match_only_text |
+| qualys_vmdr.knowledge_base.consequence.value |  | keyword |
 | qualys_vmdr.knowledge_base.correlation.exploits.explt_src.list.explt.desc |  | keyword |
 | qualys_vmdr.knowledge_base.correlation.exploits.explt_src.list.explt.link |  | keyword |
 | qualys_vmdr.knowledge_base.correlation.exploits.explt_src.list.explt.ref |  | keyword |
@@ -758,7 +760,6 @@ An example event for `knowledge_base` looks as following:
 | vulnerability.description | The description of the vulnerability that provides additional context of the vulnerability. For example (https://cve.mitre.org/about/faqs.html#cve_entry_descriptions_created[Common Vulnerabilities and Exposure CVE description]) | keyword |
 | vulnerability.description.text | Multi-field of `vulnerability.description`. | match_only_text |
 | vulnerability.id | The identification (ID) is the number portion of a vulnerability entry. It includes a unique identification number for the vulnerability. For example (https://cve.mitre.org/about/faqs.html#what_is_cve_id)[Common Vulnerabilities and Exposure CVE ID] | keyword |
-| vulnerability.reference | A resource that provides additional information, context, and mitigations for the identified vulnerability. | keyword |
 | vulnerability.severity | The severity of the vulnerability can help with metrics and internal prioritization regarding remediation. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
 
 

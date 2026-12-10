@@ -116,6 +116,7 @@ For the latest version of each QID in a data-stream namespace, use the
 `logs-qualys_vmdr_latest.knowledge_base` lookup index. The latest
 document is selected by `@timestamp`, which is populated from the Qualys service modification time.
 The `logs-qualys_vmdr.knowledge_base-*` data stream continues to retain the full history.
+The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search show source documents only, using the `labels.is_transform_source` filter, so latest documents are not counted twice.
 
 #### Example
 
