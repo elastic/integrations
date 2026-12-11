@@ -30,6 +30,8 @@ to match incoming box alerts during your desired timeframe and notify you using 
 
 The Box Web Application does not feature version numbers, see this [Community Post](https://support.box.com/hc/en-us/community/posts/1500000033881/comments/1500000038001). This integration was configured and tested against Box in the second quarter of 2022.
 
+This integration requires Kibana version 9.6.0 or later. JSON Web Token (JWT) authentication relies on the CEL input `box` OAuth2 provider, which requires Elastic Agent version 9.6.0 or later.
+
 ## Upgrading to version 4.x
 
 Version 4.0.0 changes the code used to collect events from Box. This update fixes a bug that could occasionally cause small gaps in your data.
@@ -69,12 +71,29 @@ The API Returns up to a year of past events for configurable to the `admin` user
 
 ### Elastic Integration for Box Events Settings
 
-The Elastic Integration for Box Events requires the following Authentication Settings in order to connect to the Target service:
+The Elastic Integration for Box Events supports two Authentication Methods, selected with the `Authentication Method` setting:
+  - Client Credentials Grant (CCG)
+  - JSON Web Token (JWT)
+
+The Client Credentials Grant method requires the following Authentication Settings in order to connect to the Target service:
   - Client ID
   - Client Secret
   - Box Subject ID
   - Box Subject Type
   - Grant Type
+
+The JWT method requires the following Authentication Settings in order to connect to the Target service:
+  - Client ID
+  - Client Secret
+  - Box Subject ID
+  - Box Subject Type
+  - Box Private Key
+  - Box Private Key Passphrase (only for an encrypted private key)
+  - Box Public Key ID (optional)
+
+Client ID, Client Secret, Box Subject ID and Box Subject Type are used by both methods. Grant Type is only used by the Client Credentials Grant method. None of these settings is affected by the `Authentication Method` setting, which only shows or hides the JWT-specific settings. Box Subject Type and Grant Type are under the advanced options.
+
+The JWT method is used whenever a Box Private Key is set, whichever `Authentication Method` is selected. To switch an existing integration policy from JWT back to Client Credentials Grant, keep `JSON Web Token (JWT)` selected, clear the Box Private Key (and passphrase), and only then select `Client Credentials Grant (CCG)`. Otherwise the stored private key stays hidden and JWT remains in use.
 
 The Elastic Integration for Box Events requires the following Data Stream Settings to configure the request to the Target API:
   - Interval
@@ -87,7 +106,7 @@ Here is a brief guide to help you generate these settings
 The Elastic Integration for Box Events connects using OAuth 2.0 to interact with a Box Custom App. As prerequisites you will need to:
   - Enable `MFA/2FA` on your admin account by following the instructions in [MFA Setup on Box Support](https://support.box.com/hc/en-us/articles/360043697154-Multi-Factor-Authentication-Set-Up-for-Your-Account)
   - Configure a `Box Custom Application using Server Authentication `    
-  `(with Client Credentials Grant)`. A suggested workflow is provided below, see [Setup with OAuth 2.0](https://developer.box.com/guides/authentication/oauth2/oauth2-setup/) for additional information.
+  `(with Client Credentials Grant)` or `Server Authentication (with JWT)`. A suggested workflow is provided below, see [Setup with OAuth 2.0](https://developer.box.com/guides/authentication/oauth2/oauth2-setup/) and [Setup with JWT](https://developer.box.com/guides/authentication/jwt/jwt-setup/) for additional information.
 
 ### Authorized User
 It is important to login to the [Box Developer Console](https://app.box.com/developers/console) as an `admin` and not `co-admin`.
@@ -108,6 +127,19 @@ It is important to login to the [Box Developer Console](https://app.box.com/deve
   9. Scroll down to `Advanced Features` and select 
     - `Generate user access tokens`
   10. Click on `Save Changes`
+
+### Alternatively, create a `Custom Application using Server Authentication (with JWT) authentication`
+  1. Open the [Box Developer Console](https://app.box.com/developers/console)
+  2. Click on `Create new App`
+  3. Click on `Custom App`
+  4. Select `Server Authentication (with JWT)`
+  5. Provide an App name, for example `elastic-box-integration`
+  6. Click on `Create App`
+  7. Configure `App Access Level`, `Application Scopes` and `Advanced Features` as described in steps 7 to 9 for the Client Credentials Grant App above
+  8. Have your 2FA device prepared and to hand. Under the `Configuration` tab, scroll down to `Add and Manage Public Keys` and click on `Generate a Public/Private Keypair`. Complete the 2FA challenge; a `config.json` file containing the private key, its passphrase and the public key ID is downloaded. Store this file securely, Box does not keep a copy of the private key
+  9. Click on `Save Changes`
+
+The submission and authorization steps below apply to both App types.
 
 ### Submit the application for Authorization from the [Box Developer Console](https://app.box.com/developers/console)
   1. In the left side bar, at the bottom, click on `</> Dev Console`
@@ -161,7 +193,16 @@ Click on your App in the [Box Developer Console](https://app.box.com/developers/
 If you intend to harvest events solely for the `admin` user set this to `user` otherwise set to `enterprise`
 
 ####  Grant Type
-Use the provided default `client_credentials`
+Use the provided default `client_credentials`. Only used by the Client Credentials Grant method.
+
+####  Box Private Key
+Only used by the JWT method. Copy the `boxAppSettings.appAuth.privateKey` value from the `config.json` file downloaded when generating the keypair. The key must be in PKCS#8 PEM format, either unencrypted (`BEGIN PRIVATE KEY`) or encrypted (`BEGIN ENCRYPTED PRIVATE KEY`). Paste it with real line breaks rather than the `\n` escape sequences used in the JSON file.
+
+####  Box Private Key Passphrase
+Only used by the JWT method. Copy the `boxAppSettings.appAuth.passphrase` value from the `config.json` file. Leave empty if the private key is not encrypted.
+
+####  Box Public Key ID
+Only used by the JWT method, and optional. Copy the `boxAppSettings.appAuth.publicKeyID` value from the `config.json` file, or the key ID shown under `Add and Manage Public Keys` in the `Configuration` tab of your App.
 
 ####  Interval
 This sets the interval between requests to the Target Service, for example `300s` will send a request every 300 seconds. Events will be returned in batches of up to 100, with successive calls on expiry of the configured `interval` so you may wish to specify a lower interval when a substantial number of events are expected, however, we suggest to consider bandwidth when using lower settings

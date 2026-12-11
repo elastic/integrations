@@ -1,7 +1,7 @@
 format_version: "3.6.1"
 name: box_events
 title: Box Events
-version: "4.1.0"
+version: "5.0.0"
 description: "Collect logs from Box with Elastic Agent"
 type: integration
 categories:
@@ -9,7 +9,7 @@ categories:
   - productivity_security
 conditions:
   kibana:
-    version: "^8.19.4 || ^9.1.4"
+    version: "^9.6.0"
 screenshots:
   - src: /img/box_screenshot.png
     title: "[Logs Box Events Integration] Events Dashboard"
@@ -139,7 +139,7 @@ policy_templates:
             type: password
             title: Box Subject ID
             description: >-
-              To retrieve events for the `admin` user only, provide the `User ID`. Click on your App in the [Box Developer Console](https://app.box.com/developers/console), under the `General Settings` tab, scroll down to `App Info` to locate these values
+              To retrieve events for the `admin` user only, provide the `User ID`. To retrieve events for the entire enterprise, provide the `Enterprise ID`. Click on your App in the [Box Developer Console](https://app.box.com/developers/console), under the `General Settings` tab, scroll down to `App Info` to locate these values
             multi: false
             required: true
             show_user: true
@@ -156,7 +156,7 @@ policy_templates:
           - name: box_subject_type
             type: text
             title: Box Subject Type
-            description: If you intend to retrieve events solely for the `admin` user set this to `user` otherwise set to `enterprise`
+            description: If you intend to retrieve events solely for the `admin` user set this to `user` and provide the `User ID` as the Box Subject ID, otherwise set to `enterprise` and provide the `Enterprise ID` as the Box Subject ID. Applies to both the Client Credentials Grant and JWT authentication methods.
             default: user
             multi: false
             required: true
@@ -165,11 +165,40 @@ policy_templates:
           - name: grant_type
             type: text
             title: Grant Type
-            description: Grant Type, use `client_credentials`
+            description: Grant Type, use `client_credentials`. Only used by the Client Credentials Grant authentication method.
             default: client_credentials
             multi: false
             required: true
             show_user: false
+            section: auth_settings
+          - name: box_private_key
+            type: textarea
+            title: Box Private Key
+            description: >-
+              The RSA private key of your Box JWT App in PKCS#8 PEM format, either unencrypted (`BEGIN PRIVATE KEY`) or encrypted (`BEGIN ENCRYPTED PRIVATE KEY`). This is the `appAuth.privateKey` value from the `config.json` file downloaded when generating a public/private keypair in the [Box Developer Console](https://app.box.com/developers/console).
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+            section: auth_settings
+          - name: box_passphrase
+            type: password
+            title: Box Private Key Passphrase
+            description: >-
+              The passphrase for an encrypted Box Private Key. This is the `appAuth.passphrase` value from the `config.json` file. Leave empty if the private key is not encrypted.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+            section: auth_settings
+          - name: box_public_key_id
+            type: text
+            title: Box Public Key ID
+            description: >-
+              The ID of the public key registered with your Box JWT App, sent as the JWT `kid` header. This is the `appAuth.publicKeyID` value from the `config.json` file, also shown under `Add and Manage Public Keys` in the `Configuration` tab of the [Box Developer Console](https://app.box.com/developers/console). Optional.
+            multi: false
+            required: false
+            show_user: true
             section: auth_settings
           - name: enable_request_tracer
             type: bool
@@ -178,6 +207,25 @@ policy_templates:
             required: false
             show_user: false
             description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Enabling this feature can expose data to anyone who has access to the agent's local file-system, so care should be taken when handling the resulting logs. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-cel#_resource_tracer_enable) for details.
+        var_groups:
+          - name: auth_method
+            title: Authentication Method
+            selector_title: Authentication Method
+            description: Choose how to authenticate with the Box API.
+            required: true
+            options:
+              - name: ccg
+                title: Client Credentials Grant (CCG)
+                description: >-
+                  Authenticate using a Box Server Authentication (Client Credentials Grant) app. If this policy previously used JWT, select JWT again and clear the Box Private Key before switching, otherwise JWT remains in use.
+                vars: []
+              - name: jwt
+                title: JSON Web Token (JWT)
+                description: Authenticate using a Box Server Authentication (JWT) app with an RSA key pair.
+                vars:
+                  - box_private_key
+                  - box_passphrase
+                  - box_public_key_id
 owner:
   github: elastic/security-service-integrations
   type: elastic
