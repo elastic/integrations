@@ -51,7 +51,7 @@ the events from Windows. The filter shown below is equivalent to
 
 Turn on the **Forwarded events** setting (`forwarded`) when the integration reads events that were not generated on the host where the Elastic Agent runs, for example events collected through Windows Event Forwarding (WEF). The integration then treats the events as originating from another machine. If you leave it off for forwarded events, the integration can run in a degraded state because the events are not correlated consistently.
 
-The setting is off by default. If you set **Channel** to `ForwardedEvents`, the integration enables it automatically regardless of the value you choose.
+The setting is off by default. If you set **Channel Name** to `ForwardedEvents`, the integration enables it automatically regardless of the value you choose.
 
 ## Fields Mapping
 
