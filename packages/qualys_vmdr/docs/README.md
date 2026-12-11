@@ -102,6 +102,8 @@ Alternatively, to get the API URL log in to your Qualys account and go to **Help
 
 This is the `Asset Host Detection` dataset.
 
+The Asset Host Detection dashboard reads the `security_solution-qualys_vmdr.vulnerability_latest` alias, which keeps the latest state of the last 26 hours. The full history stays in the `logs-qualys_vmdr.asset_host_detection-*` data stream.
+
 #### Example
 
 An example event for `asset_host_detection` looks as following:
@@ -562,7 +564,7 @@ For the latest version of each QID in a data-stream namespace, use the
 `logs-qualys_vmdr_latest.knowledge_base` lookup index. The latest
 document is selected by `@timestamp`, which is populated from the Qualys service modification time.
 The `logs-qualys_vmdr.knowledge_base-*` data stream continues to retain the full history.
-The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search show source documents only, using the `labels.is_transform_source` filter, so latest documents are not counted twice.
+The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search read the latest lookup index `logs-qualys_vmdr_latest.knowledge_base`. The full history stays in the `logs-qualys_vmdr.knowledge_base-*` data stream.
 An ES|QL `LOOKUP JOIN` on `event.id` returns one row per `data_stream.namespace`, so filter by namespace when several exist.
 
 #### Example
