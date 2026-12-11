@@ -27,7 +27,7 @@ Because the API filters at whole-day granularity, each poll necessarily re-retur
 
 The API filters on the time a record was created, so a change to the exploitation status of an assertion that was already collected is not picked up by the incremental polls. The integration does not keep a history of status changes. See the Troubleshooting section for details.
 
-## Collected data
+## What data does this integration collect?
 
 The CIRCL Vulnerability-Lookup integration collects one type of document:
 
@@ -47,13 +47,13 @@ Ingesting KEV assertions into Elasticsearch lets you prioritize remediation by r
 
 Correlate the collected assertions against your own vulnerability-scanner findings and asset inventory to identify which of your exposed systems carry a vulnerability that someone is actively exploiting. Because each assertion records which catalog made it and with what confidence, you can weight your response by the strength and provenance of the evidence, and you can track how far ahead of the CISA catalog other sources are. The honeypot telemetry contributed by Shadowserver additionally provides near-real-time exploitation-attempt counts, giving a signal of how much active scanning a given vulnerability is currently attracting.
 
-## Prerequisites
+## What do I need to use this integration?
 
 Elastic Agent must be installed, with network access to reach the Vulnerability-Lookup instance over outbound HTTPS (port 443). No inbound ports, listeners, or webhooks are required.
 
 **No credentials are required.** The KEV endpoints are anonymously readable, so pointing the integration at an instance URL is sufficient.
 
-## Deployment
+## How do I deploy this integration?
 
 ### Agent-based deployment
 
@@ -242,7 +242,6 @@ Fields that are common to all assertions are mapped to ECS. Evidence supplied by
 | ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
 | error.message | Error message. | match_only_text |
 | event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
-| event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.end | `event.end` contains the date when the event ended or when the activity was last observed. | date |
 | event.id | Unique ID to describe the event. | keyword |

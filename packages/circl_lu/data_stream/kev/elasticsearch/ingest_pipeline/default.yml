@@ -53,8 +53,9 @@ processors:
       description: >-
         Data streams accept `create` operations only, so an existing `_id` is rejected rather than
         overwritten. Keying on the assertion UUID together with the exploitation-status timestamp
-        makes an unchanged re-collected record collide and drop, while a status change lands as a
-        new document that preserves the previous state as history.
+        makes an unchanged re-collected record collide and drop. A record whose status timestamp
+        differs lands as a new document, but the API filters on creation time, so status changes of
+        already collected assertions are not refetched by the incremental polls.
 
   #####################
   # ECS categorization #

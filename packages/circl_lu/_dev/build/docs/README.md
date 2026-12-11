@@ -26,7 +26,7 @@ Because the API filters at whole-day granularity, each poll necessarily re-retur
 
 The API filters on the time a record was created, so a change to the exploitation status of an assertion that was already collected is not picked up by the incremental polls. The integration does not keep a history of status changes. See the Troubleshooting section for details.
 
-## Collected data
+## What data does this integration collect?
 
 The CIRCL Vulnerability-Lookup integration collects one type of document:
 
@@ -46,13 +46,13 @@ Ingesting KEV assertions into Elasticsearch lets you prioritize remediation by r
 
 Correlate the collected assertions against your own vulnerability-scanner findings and asset inventory to identify which of your exposed systems carry a vulnerability that someone is actively exploiting. Because each assertion records which catalog made it and with what confidence, you can weight your response by the strength and provenance of the evidence, and you can track how far ahead of the CISA catalog other sources are. The honeypot telemetry contributed by Shadowserver additionally provides near-real-time exploitation-attempt counts, giving a signal of how much active scanning a given vulnerability is currently attracting.
 
-## Prerequisites
+## What do I need to use this integration?
 
 Elastic Agent must be installed, with network access to reach the Vulnerability-Lookup instance over outbound HTTPS (port 443). No inbound ports, listeners, or webhooks are required.
 
 **No credentials are required.** The KEV endpoints are anonymously readable, so pointing the integration at an instance URL is sufficient.
 
-## Deployment
+## How do I deploy this integration?
 
 ### Agent-based deployment
 
