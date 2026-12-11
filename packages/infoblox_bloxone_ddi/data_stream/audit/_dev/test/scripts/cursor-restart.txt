@@ -4,10 +4,10 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK} -timeout 3m
 add_package -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m policy.yml DATA_STREAM_NAME
 
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 102 -timeout 3m ${DATA_STREAM_NAME}
-stdout '"total":\{"value":102,'
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1002 -size 1100 -timeout 3m ${DATA_STREAM_NAME}
+stdout '"total":\{"value":1002,'
 stdout '"id":"shared-000"'
-stdout '"id":"shared-100"'
+stdout '"id":"shared-1000"'
 stdout '"id":"late"'
 stdout 'team: audit'
 
@@ -15,10 +15,10 @@ exec docker stop ${AGENT}
 docker_signal audit-mock SIGUSR1
 exec docker start ${AGENT}
 
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 103 -timeout 3m ${DATA_STREAM_NAME}
-stdout '"total":\{"value":103,'
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1003 -size 1100 -timeout 3m ${DATA_STREAM_NAME}
+stdout '"total":\{"value":1003,'
 stdout '"id":"shared-000"'
-stdout '"id":"shared-100"'
+stdout '"id":"shared-1000"'
 stdout '"id":"late"'
 stdout '"id":"after-restart"'
 
@@ -68,7 +68,7 @@ expected_lower = stamp(watermark - datetime.timedelta(minutes=5))
 first_filter = None
 page_filter = None
 phase = "initial"
-events = [{"id": f"shared-{i:03d}", "created_at": stamp(watermark)} for i in range(101)]
+events = [{"id": f"shared-{i:03d}", "created_at": stamp(watermark)} for i in range(1001)]
 late = {"id": "late", "created_at": stamp(watermark - datetime.timedelta(minutes=1))}
 after_restart = {"id": "after-restart", "created_at": stamp(watermark)}
 
@@ -96,7 +96,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise ValueError("unexpected authorization")
             if self.headers.get("X-Infoblox-Api-Key") or self.headers.get("X-Initial-Interval"):
                 raise ValueError("internal header was sent")
-            if params.get("_order_by") != ["created_at asc"] or params.get("_limit") != ["100"]:
+            if params.get("_order_by") != ["created_at asc"] or params.get("_limit") != ["1000"]:
                 raise ValueError("unexpected sort or limit")
             offset = int(params["_offset"][0])
             current_filter = params["_filter"][0]
@@ -129,7 +129,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             )
             tail = {"id": f"tail-{offset}", "created_at": stamp(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=1))}
             data = [event for event in data + [tail] if datetime.datetime.fromisoformat(event["created_at"].replace("Z", "+00:00")) <= upper]
-            payload = {"results": data[offset:offset + 100]}
+            payload = {"results": data[offset:offset + 1000]}
             code = 200
         except (KeyError, ValueError) as error:
             print(f"Mock API rejected request: {error}", flush=True)
