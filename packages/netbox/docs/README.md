@@ -825,7 +825,7 @@ An example event for `prefixes` looks as following:
 | input.type | Input type | keyword |
 | netbox.comments | User-provided comments for the prefix. | text |
 | netbox.created | The timestamp when the prefix was created. | date |
-| netbox.custom_fields | Custom fields configured for the prefix. | object |
+| netbox.custom_fields | Custom fields configured for the prefix. | flattened |
 | netbox.display | The display name of the prefix. | keyword |
 | netbox.display_url | The web UI URL for the prefix. | keyword |
 | netbox.last_updated | The timestamp when the prefix was last updated. | date |
@@ -837,17 +837,27 @@ An example event for `prefixes` looks as following:
 | netbox.prefix.id | The unique numeric identifier for the prefix. | long |
 | netbox.prefix.is_pool | Whether the first and last addresses in the prefix are usable. | boolean |
 | netbox.prefix.mark_utilized | Whether the prefix is treated as fully utilized. | boolean |
+| netbox.prefix.owner.description | The description of the owner. | text |
+| netbox.prefix.owner.display | The display name of the owner. | keyword |
+| netbox.prefix.owner.id | The unique identifier of the owner. | long |
+| netbox.prefix.owner.name | The name of the owner. | keyword |
+| netbox.prefix.owner.url | The API URL for the owner. | keyword |
 | netbox.prefix.prefix | The IPv4 or IPv6 network in CIDR notation. | ip_range |
 | netbox.prefix.role.description | The description of the prefix role. | text |
 | netbox.prefix.role.display | The display name of the prefix role. | keyword |
 | netbox.prefix.role.id | The unique identifier of the prefix role. | long |
 | netbox.prefix.role.name | The name of the prefix role. | keyword |
+| netbox.prefix.role.prefix_count | The number of prefixes assigned to the role. | long |
 | netbox.prefix.role.slug | The slug of the prefix role. | keyword |
 | netbox.prefix.role.url | The API URL for the prefix role. | keyword |
+| netbox.prefix.role.vlan_count | The number of VLANs assigned to the role. | long |
+| netbox.prefix.scope._depth | The hierarchy depth of the scope object. | long |
 | netbox.prefix.scope.description | The description of the scope object. | text |
 | netbox.prefix.scope.display | The display name of the scope object. | keyword |
 | netbox.prefix.scope.id | The unique identifier of the scope object. | long |
 | netbox.prefix.scope.name | The name of the scope object. | keyword |
+| netbox.prefix.scope.rack_count | The number of racks contained by the scope object. | long |
+| netbox.prefix.scope.site_count | The number of sites contained by the scope object. | long |
 | netbox.prefix.scope.slug | The slug of the scope object. | keyword |
 | netbox.prefix.scope.url | The API URL for the scope object. | keyword |
 | netbox.prefix.scope_id | The unique identifier of the object that scopes the prefix. | long |
@@ -864,6 +874,7 @@ An example event for `prefixes` looks as following:
 | netbox.prefix.vrf.display | The display name of the VRF. | keyword |
 | netbox.prefix.vrf.id | The unique identifier of the VRF. | long |
 | netbox.prefix.vrf.name | The name of the VRF. | keyword |
+| netbox.prefix.vrf.prefix_count | The number of prefixes assigned to the VRF. | long |
 | netbox.prefix.vrf.rd | The route distinguisher of the VRF. | keyword |
 | netbox.prefix.vrf.url | The API URL for the VRF. | keyword |
 | netbox.tags.color | The color code of the tag. | keyword |

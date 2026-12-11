@@ -20,9 +20,7 @@
       type: date
       description: The timestamp when the prefix was last updated.
     - name: custom_fields
-      type: object
-      object_type: keyword
-      object_type_mapping_type: "*"
+      type: flattened
       description: Custom fields configured for the prefix.
     - name: tags
       type: nested
@@ -108,6 +106,9 @@
             - name: description
               type: text
               description: The description of the VRF.
+            - name: prefix_count
+              type: long
+              description: The number of prefixes assigned to the VRF.
         - name: scope_type
           type: keyword
           description: The NetBox object type that scopes the prefix.
@@ -135,6 +136,15 @@
             - name: description
               type: text
               description: The description of the scope object.
+            - name: site_count
+              type: long
+              description: The number of sites contained by the scope object.
+            - name: rack_count
+              type: long
+              description: The number of racks contained by the scope object.
+            - name: _depth
+              type: long
+              description: The hierarchy depth of the scope object.
         - name: vlan
           type: group
           fields:
@@ -186,6 +196,12 @@
             - name: description
               type: text
               description: The description of the prefix role.
+            - name: prefix_count
+              type: long
+              description: The number of prefixes assigned to the role.
+            - name: vlan_count
+              type: long
+              description: The number of VLANs assigned to the role.
         - name: is_pool
           type: boolean
           description: Whether the first and last addresses in the prefix are usable.
@@ -195,6 +211,24 @@
         - name: description
           type: text
           description: The description of the prefix.
+        - name: owner
+          type: group
+          fields:
+            - name: id
+              type: long
+              description: The unique identifier of the owner.
+            - name: url
+              type: keyword
+              description: The API URL for the owner.
+            - name: display
+              type: keyword
+              description: The display name of the owner.
+            - name: name
+              type: keyword
+              description: The name of the owner.
+            - name: description
+              type: text
+              description: The description of the owner.
         - name: children
           type: long
           description: The number of child prefixes contained by this prefix.
