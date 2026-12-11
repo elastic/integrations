@@ -38,7 +38,7 @@ processors:
       - '%{NATSDIRECTION:network.direction} \[%{NATSSUB:nats.log.msg.type}\s+%{NOTSPACE:nats.log.msg.subject}(\s+%{NOTSPACE:nats.log.msg.queue_group})?\s+%{POSINT:nats.log.msg.sid}\]'
       - '%{NATSDIRECTION:network.direction} \[%{NATSMSG:nats.log.msg.type}\s+%{NOTSPACE:nats.log.msg.subject}\s+%{POSINT:nats.log.msg.sid}(\s+%{NOTSPACE:nats.log.msg.reply_to})?\s+%{POSINT:nats.log.msg.bytes}\]'
       - '%{NATSDIRECTION:network.direction} \[%{NATSCONNECTION:nats.log.msg.type}\s+%{GREEDYDATA:nats.log.msg.data}\]'
-      - '%{NATSDIRECTION:network.direction} \[%{NATSERROR:nats.log.msg.type}\s+%{GREEDYDATA:nats.log.msg.error\]'
+      - '%{NATSDIRECTION:network.direction} \[%{NATSERROR:nats.log.msg.type}\s+%{GREEDYDATA:nats.log.msg.error.message}\]'
       - '%{GREEDYDATA:nats.log.msg.data}'
       pattern_definitions:
         NATSDIRECTION: (<<-|->>)
@@ -47,7 +47,7 @@ processors:
         NATSSUB: SUB
         NATSUNSUB: UNSUB
         NATSPAYLOAD: MSG_PAYLOAD
-        NATSERROR: -ERROR
+        NATSERROR: -ERR(?:OR)?
         NATSPING: PING
         NATSPONG: PONG
         NATSOK: OK
@@ -110,7 +110,7 @@ processors:
             ctx.nats.log.msg.type = params.unsubscribe;
         } else if (ctx.nats.log.msg.type == params.msg_payload) {
             ctx.nats.log.msg.type = params.payload;
-        } else if (ctx.nats.log.msg.type == params.err) {
+        } else if (ctx.nats.log.msg.type == params.err || ctx.nats.log.msg.type == params.err_short) {
             ctx.nats.log.msg.type = params.error;
         } else if (ctx.nats.log.msg.type == params.pi) {
             ctx.nats.log.msg.type = params.ping;
@@ -135,6 +135,7 @@ processors:
         msg_payload: MSG_PAYLOAD
         payload: payload
         err: -ERROR
+        err_short: -ERR
         error: error
         pi: PING
         ping: ping
