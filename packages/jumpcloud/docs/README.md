@@ -32,6 +32,17 @@ This JumpCloud Directory Insights API is documented [here](https://docs.jumpclou
 
 Ensure you have created a JumpCloud admin API key that you have access to, refer to the link above which provides instructions how to create one.
 
+### Starting point
+
+The **Starting point for event collection relative to now** setting controls how far back the integration collects events on its first run. After that, the integration continues from the timestamp of the last collected event. The default is `-360h` (15 days).
+
+Enter a negative duration in Go duration syntax: a negative number followed by a unit of `h` (hours), `m` (minutes), or `s` (seconds). The `d` (days) unit is not supported, so use hours instead. For example:
+
+- `-30m` for the last 30 minutes
+- `-4h` for the last 4 hours
+- `-168h` for about the last 7 days
+- `-720h` for about the last 30 days
+
 ### Enabling the integration in Elastic
 
 1. In Kibana go to **Management > Integrations**
