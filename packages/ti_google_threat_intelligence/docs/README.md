@@ -4,10 +4,11 @@
 
 [Google Threat Intelligence](https://gtidocs.virustotal.com/) is a security solution that helps organizations detect, analyze, and mitigate threats. It leverages Google's global telemetry, advanced analytics, and vast infrastructure to provide actionable insights. Key features include threat detection, malware and phishing analysis, and real-time threat alerts.
 
-Google Threat Intelligence integration offers support for three APIs:
+Google Threat Intelligence integration offers support for three APIs and a file-based feed:
 1. **[Threat List API](https://gtidocs.virustotal.com/reference/get-hourly-threat-list)** to deliver hourly data chunks. The Threat Lists feature allows customers to consume **Indicators of Compromise (IOCs)** categorized by various threat types.
 2. **[IOC Stream API](https://gtidocs.virustotal.com/reference/get-objects-from-the-ioc-stream)** to deliver various types of **Indicators of Compromise (IOCs)** originating from multiple sources. Depending on the source of the notification, different context-specific attributes are added to the IOCs.
 3. **[Vulnerability API](https://gtidocs.virustotal.com/reference/list-vulnerabilities)** to deliver **Vulnerability** objects enriched with GTI's assessment data, such as CVSS scores, EPSS, exploitation status, and CISA Known Exploited Vulnerabilities (KEV) information. Requires an **Enterprise Plus** subscription.
+4. **[File Feed](https://gtidocs.virustotal.com/reference/file-feeds)** to deliver full file reports as downloadable packages, ingested from files on disk via the filestream input rather than a polling API. Requires a GTI subscription with file feed access. See the [File Feed](#file-feed) section for sourcing and setup.
 
 ## Threat List API Feeds
 
@@ -38,16 +39,19 @@ Customers can access a subset of the available threat lists based on their **Goo
 
 **Note:** The **Vulnerability** data stream is a separate API from the Threat List API above and requires an **Enterprise Plus** subscription.
 
+**Note:** The **File Feed** data stream is a separate, file-based source (not part of the Threat List API) and requires a GTI subscription with file feed access. See the [File Feed](#file-feed) section.
+
 ## Data Streams
 
 Data collection is available for all threat feeds and IOC Stream, each with a separate data stream. By default, **Ransomware**  and **Malicious Network Infrastructure** is enabled. Users can enable additional data streams based on their GTI subscription tier. If a user enables data collection for a data stream they do not have access to, it will result in an error log on the **Discover** page.
 
 ## Requirements
 
-### Agentless-enabled integration
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
+### Elastic Managed enabled integration
 
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ### Agent-based installation
 Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md).
@@ -77,6 +81,23 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - (Optional, Vulnerability only) Filter to add custom query filtering on the collected vulnerabilities. By default, this is set to `origin:"Google Threat Intelligence" cvss_3x_base_score:5+`, which limits collection to vulnerabilities curated by Google Threat Intelligence with a CVSS v3 base score of at least 5. Clear this setting to collect all vulnerabilities instead.
 6. Click on **Save and Continue** to save the integration.
 **Note:** Please make only the threat feed types you have the privilege to access are enabled.
+
+### To collect logs from files (filestream), follow the following steps:
+
+Air-gapped and other offline deployments have no route to the Google Threat Intelligence API. For these, each threat list data stream also offers a **filestream** input that reads threat list files already saved to disk, alongside the REST API input above. Documents are written to the same data streams and mappings, so the packaged dashboards and threat enrichment work the same way regardless of how the data arrived.
+
+**File format.** The filestream input expects **NDJSON**: one IOC object per line, each line a single JSON object with a `data` field. This is not the pretty-printed JSON object with an `iocs` array that the API returns. The files must be plain `.ndjson`. The filestream input cannot read `.zip` or `.tar.gz` archives, and gzip-compressed files (`.gz`) are excluded.
+
+**Producing the files.** Google Threat Intelligence does not write NDJSON files itself, so a collector with API access must create them. Call `GET /api/v3/threat_lists/{threat_list_id}/{hour}` (with the `x-apikey` header) on a host that can reach the API, take each element of the `iocs` array in the response, and write it as one `{"data":{...}}` JSON object per line to a `.ndjson` file named after the list and hour, for example `threat_list_ransomware-2025010112.ndjson`. Then copy the files to the air-gapped host and point the filestream input at them.
+
+**Enabling file collection in Elastic:**
+
+1. In Kibana, go to **Management → Integrations** and open the **Google Threat Intelligence** integration.
+2. Enable the **Collect Google Threat Intelligence events via file** input for each threat list data stream you want to collect from files.
+3. Set **Paths** to a glob that matches the NDJSON files for that data stream, for example `/path/to/threat_lists/*ransomware*.ndjson`. Paths have no default, so a path is required to enable the input.
+4. Click **Save and Continue**.
+
+Each line of an NDJSON file is ingested as its own indicator event.
 
 ## Transforming Data for Up-to-Date Insights
 
@@ -111,14 +132,16 @@ The `labels.is_transform_source` field indicates log origin:
 - **False** for transformed index
 - **True** for source index
 
+> **Deprecated:** `labels.is_transform_source` is deprecated in favor of `labels.is_ioc_transform_source` (`"true"` on the raw source data streams, `"false"` on the transformed destination indices). New queries, dashboards, and detection rules should use `labels.is_ioc_transform_source`; this is the field Elastic's built-in Threat Intel Indicator Match rules rely on to exclude raw source documents. `labels.is_transform_source` continues to work and will be removed in a future major version. On upgrade the `"true"` label is added in place to the current write index of each source data stream, so every document already in that index (old and new) is labeled at once; older source backing indices are not relabeled and keep matching the built-in rules until their documents age out of the rules' 30-day window. The transform destination `_latest` indices only receive `labels.is_ioc_transform_source: "false"` on a fresh install or when the transforms are next rebuilt, so on an upgraded install select the latest transformed data by scoping queries to the relevant moving destination alias, such as `_index: logs-ti_google_threat_intelligence_latest.file_ioc` for file indicators, rather than relying on `labels.is_ioc_transform_source: "false"`.
+
 For example:
 
-- The query `event.module: ti_google_threat_intelligence and labels.is_transform_source: true` indicates that the logs originate from the **source index**.
-- The query `event.module: ti_google_threat_intelligence and labels.is_transform_source: false` indicates that the logs originate from the **transformed index**.
+- The query `event.module: ti_google_threat_intelligence and labels.is_ioc_transform_source: "true"` indicates that the logs originate from the **source index**.
+- The query `_index: logs-ti_google_threat_intelligence_latest.file_ioc` returns the latest transformed **File IOC** data. Use the corresponding moving destination alias for other latest transform data, such as `logs-ti_google_threat_intelligence_latest.ip_ioc`, `logs-ti_google_threat_intelligence_latest.url_ioc`, `logs-ti_google_threat_intelligence_latest.domain_ioc`, `logs-ti_google_threat_intelligence_latest.vulnerability`, or the `_ioc_st` aliases.
 
 A **retention policy** is used to remove data older than the default retention period. For more details, refer to the [Retention Policy Documentation](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-transform-put-transform#operation-transform-put-transform-body-application-json-retention_policy).
 
-In this integration, all data streams have a **retention period of 30 days**.
+In this integration, the transform destination indices have a **retention period of 30 days**. This does not apply to the File Feed source data stream (`logs-ti_google_threat_intelligence.file_feed-*`), which is kept for about **7 days** - see the [File Feed](#file-feed) section for how to extend it.
 
 ### Customizing Detection Rules
 
@@ -156,6 +179,28 @@ The following are the names of the nine sample rules:
 | Google Threat Intelligence IP Address IOC Stream Correlation | Detects and alerts on matches between IP Address IOCs collected by GTI IOC Stream data with user's selected Elastic environment data. |
 | Google Threat Intelligence Vulnerability Correlation         | Detects and alerts on matches between Vulnerabilities collected by GTI data with user's selected Elastic environment data.            |
 
+#### Overlap with Elastic's built-in Threat Intel Indicator Match rules
+
+In addition to the GTI detection rules described above, Elastic ships built-in **Threat Intel Indicator Match** rules (Hash, IP Address, URL, Email, and Windows Registry) that match against every `logs-ti_*` index, including the indices written by this package. Both rule sets can match against the same GTI latest destination indices: the GTI rules use `logs-ti_google_threat_intelligence_latest.dest_*` indices directly, and the built-in Threat Intel rules include those indices through their `logs-ti_*` threat index pattern. If you enable both, you may see duplicate alerts for file hash, IP address, and URL matches, and the two rule sets are not interchangeable.
+
+|  | GTI rules | Elastic built-in Threat Intel rules |
+| --- | --- | --- |
+| Installed from | Add Elastic Rules → Google Threat Intelligence | Add Elastic Rules → Threat Intel |
+| Indicator source | GTI only (`logs-ti_google_threat_intelligence_latest.dest_*`) | All installed Threat Intelligence integrations (`logs-ti_*`, `filebeat-*`) |
+| Indicator types | File, IP, URL, Domain (Threat List and IOC Stream), Vulnerability | File hash, IP, URL, Email, Windows Registry |
+| Hash event fields matched | `file.hash.sha256`, `email.attachments.file.hash.sha256` | md5, sha1, and sha256 on `file`, `process`, and `dll` |
+| URL fields | `url.original` | Uses `url.full` in the event query and also maps `url.original` |
+| GTI enrichment fields on alerts (`gti.threat.indicator.*`: verdict, severity, threat score, attributes; `gti.vulnerability`) | Yes | No (ECS `threat.indicator.*` fields only) |
+| Feeds GTI enrichment dashboards (`Threat Intelligence`, `Adversary Intelligence`, `IOC Stream Threat Intelligence`, `Vulnerability Intelligence`) | Yes | No |
+
+**Which to use:**
+
+- Use the **GTI detection rules** if you want alerts to populate GTI's enrichment dashboards, need Domain or Vulnerability matching, or want GTI-specific fields attached to alerts. The GTI alert transforms read alerts tagged `Google Threat Intelligence` and populate the `Threat Intelligence`, `Adversary Intelligence`, `IOC Stream Threat Intelligence`, and `Vulnerability Intelligence` dashboards. Alerts from the built-in Threat Intel rules do not have this tag, so the GTI alert transforms do not copy them into the enriched GTI data streams.
+- Use the **built-in Indicator Match rules** if you want a single rule set that covers all of your installed Threat Intelligence integrations, not just GTI, or need the broader hash coverage for `process` and `dll` fields.
+- If you enable both, expect duplicate alerts for File, IP, and URL matches against GTI indicators. To avoid this, turn off the overlapping built-in rules, add a rule exception, or duplicate the built-in rule and add `and not event.module: ti_google_threat_intelligence` to its threat query so it excludes GTI indicators.
+
+The built-in Threat Intel rules exclude documents with `labels.is_ioc_transform_source: "true"`. This package sets that label on its raw source data streams alongside the deprecated `labels.is_transform_source` field so the built-in rules only match the GTI latest transform destination indices. Older source backing indices (all but each source data stream's write index at upgrade time) are not relabeled and can keep matching the built-in rules until their documents age out of the rules' 30-day window.
+
 **Note:** The following three transforms are available to filter relevant data from alerts.
 
 - Detected IOC Transform (ID: `logs-ti_google_threat_intelligence.rule`)
@@ -168,6 +213,8 @@ These transforms are automatically started to populate `Threat Intelligence`, `A
 
 1. If an event contains multiple matching mappings (e.g., two file hash fields within the same event match GTI data), only one alert per detection rule will be generated for that event.
 2. If GTI information is ingested and processed by a transform, and the GTI source information is updated later, the changes are not reflected in the dashboards because the Elastic detection rules only run on the transformed (destination) data.
+3. Enabling both the GTI detection rules and Elastic's built-in Threat Intel Indicator Match rules can result in duplicate alerts for file hash, IP address, and URL matches. See [Overlap with Elastic's built-in Threat Intel Indicator Match rules](#overlap-with-elastics-built-in-threat-intel-indicator-match-rules) above for guidance on choosing rules and avoiding duplicate alerts.
+
 
 ## Troubleshooting
 
@@ -194,24 +241,24 @@ An example event for `cryptominer` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "4df7e827-0e86-458c-8ce4-750acbc29154",
-        "id": "a9506a30-0a26-4a32-ae73-5ddde67eab3f",
-        "name": "elastic-agent-56830",
+        "ephemeral_id": "8fc42d69-6e12-4e03-bc0b-b907e9d2a36a",
+        "id": "c42aa7d5-614a-49f7-a8fc-b28fb9523f22",
+        "name": "elastic-agent-92775",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.cryptominer",
-        "namespace": "71400",
+        "namespace": "81871",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "a9506a30-0a26-4a32-ae73-5ddde67eab3f",
+        "id": "c42aa7d5-614a-49f7-a8fc-b28fb9523f22",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -219,7 +266,7 @@ An example event for `cryptominer` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.cryptominer",
-        "ingested": "2025-07-07T05:47:28Z",
+        "ingested": "2026-09-29T09:51:09Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -330,6 +377,7 @@ An example event for `cryptominer` looks as following:
 | gti.cryptominer.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.cryptominer.attributes.creation_date | The date when the IOC was created. | date |
 | gti.cryptominer.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.cryptominer.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.cryptominer.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.cryptominer.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.cryptominer.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -337,10 +385,13 @@ An example event for `cryptominer` looks as following:
 | gti.cryptominer.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.cryptominer.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.cryptominer.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.cryptominer.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.cryptominer.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.cryptominer.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.cryptominer.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.cryptominer.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.cryptominer.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.cryptominer.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.cryptominer.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.cryptominer.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.cryptominer.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -360,6 +411,7 @@ An example event for `cryptominer` looks as following:
 | gti.cryptominer.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.cryptominer.attributes.url | The original URL to be scanned. | keyword |
 | gti.cryptominer.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.cryptominer.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.cryptominer.id | The unique ID associated with the entity. | keyword |
 | gti.cryptominer.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.cryptominer.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -391,9 +443,1010 @@ An example event for `cryptominer` looks as following:
 | gti.cryptominer.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.cryptominer.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
+
+
+### File Feed
+
+This is the `File Feed` dataset. It collects Google Threat Intelligence File Feed records from files on disk using the filestream input. The File Feed is distributed as bzip2-compressed NDJSON. Decompress each package to NDJSON on disk before pointing the input at it. Each line is one File Feed object exactly as delivered by Google - a bare JSON object parsed into `gti.file_feed`, with no `{"data": {...}}` wrapper (unlike the threat-list files described above).
+
+**Producing the files.** File Feed packages are published by the Google Threat Intelligence [file feed API](https://gtidocs.virustotal.com/reference/file-feeds) and require a GTI subscription with file feed access. Per-minute batches are served by `GET /api/v3/feeds/files/{YYYYMMDDhhmm}` (authenticated with an `x-apikey` header); each batch is a single bzip2-compressed NDJSON file, one File Feed object per line. Hourly batches are served by `GET /api/v3/feeds/files/hourly/{YYYYMMDDhh}` and return a `.tar.bz2` archive of the 60 per-minute files, which must be untarred before each member is decompressed. On a host with API access, download each batch and decompress it (untar hourly archives first) to `.ndjson` files on disk, then copy the files to the host running Elastic Agent and point **Paths** at them, for example `/path/to/file_feed/*.ndjson`.
+
+A record is promoted to `threat.indicator.*` when any of the following is true:
+
+- its GTI verdict is in the **Indicator verdicts** list (default `VERDICT_MALICIOUS`), or
+- it is `VERDICT_SUSPICIOUS` and its threat score is greater than or equal to the **Minimum threat score for suspicious promotion** (default `70`), or
+- its `last_analysis_stats.malicious` count is greater than or equal to the **Minimum malicious detections** value (default `5`), regardless of verdict.
+
+By default, **Drop records below the indicator threshold** (`drop_below_threshold`) is enabled, so records that are not promoted are discarded and never stored. Disable it to retain every record under `gti.file_feed.*`. Only promoted records carry `threat.indicator.*` and feed the File IOC transform.
+
+File Feed source data is short-lived regardless of this setting: the packaged ILM policy `logs-ti_google_threat_intelligence.file_feed-default_policy` rolls over daily and deletes after about **7 days** on stateful deployments, and `lifecycle.yml` sets `data_retention: 7d` on Serverless. Disabling the drop therefore keeps non-indicator records for roughly a week, not indefinitely. To build a longer local reputation/hunting corpus, extend retention on both mechanisms: on stateful deployments, create your own ILM policy and set it as `index.lifecycle.name` in the `logs-ti_google_threat_intelligence.file_feed@custom` component template (see [Customize data retention policies for integrations](https://www.elastic.co/docs/reference/fleet/data-streams-ilm-tutorial)) - do not edit the packaged `logs-ti_google_threat_intelligence.file_feed-default_policy`, because Fleet reinstalls it on upgrade. On Serverless, use `PUT _data_stream/logs-ti_google_threat_intelligence.file_feed-<namespace>/_lifecycle`.
+
+#### Example
+
+An example event for `file_feed` looks as following:
+
+```json
+{
+    "@timestamp": "2026-08-19T03:59:59.000Z",
+    "agent": {
+        "ephemeral_id": "a5465750-aae4-4b96-8bf4-503c0819ea57",
+        "id": "a3e83a1f-2319-4955-85c2-de7eaa01bca5",
+        "name": "elastic-agent-49076",
+        "type": "filebeat",
+        "version": "8.19.0"
+    },
+    "data_stream": {
+        "dataset": "ti_google_threat_intelligence.file_feed",
+        "namespace": "86603",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "a3e83a1f-2319-4955-85c2-de7eaa01bca5",
+        "snapshot": false,
+        "version": "8.19.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "threat",
+            "file"
+        ],
+        "dataset": "ti_google_threat_intelligence.file_feed",
+        "ingested": "2026-11-25T06:00:38Z",
+        "kind": "enrichment",
+        "module": "ti_google_threat_intelligence",
+        "original": "{\"id\":\"466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc\",\"type\":\"file\",\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc\"},\"attributes\":{\"trid\":[{\"file_type\":\"Adobe Portable Document Format\",\"probability\":100.0}],\"creation_date\":1775210168,\"tlsh\":\"T19E549DB5BD52081DE64786FD653FB2CA07846129C39CB9B8A510B880583FA781EF51FF\",\"type_tags\":[\"document\",\"pdf\"],\"ssdeep\":\"3072:L6M1oA096wBAwaH6UkHi1QvYwADYoIGNWLJGld3ySqNPPLRzk4NClDX/My6:JuH8wBfaH6UkHiSYwczWLmqNPzbCTi\",\"type_extension\":\"pdf\",\"available_tools\":[\"sigcheck\"],\"sha256\":\"466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc\",\"total_votes\":{\"harmless\":0,\"malicious\":0},\"type_description\":\"PDF\",\"popular_threat_classification\":{\"popular_threat_name\":[{\"count\":1,\"value\":\"qrcode\"}],\"popular_threat_category\":[{\"count\":7,\"value\":\"phishing\"},{\"count\":5,\"value\":\"trojan\"}],\"suggested_threat_label\":\"phishing.qrcode\"},\"tags\":[\"pdf\"],\"last_analysis_stats\":{\"malicious\":11,\"suspicious\":0,\"undetected\":52,\"harmless\":0,\"timeout\":0,\"confirmed-timeout\":0,\"failure\":1,\"type-unsupported\":12},\"size\":286982,\"main_icon\":{\"raw_md5\":\"899ccaa963f6a4d55471c891598ae93a\",\"dhash\":\"0d4c232b55410517\"},\"meaningful_name\":\"Friday-April-2026 0256 AM Example___fdp.pdf\",\"vhash\":\"9ad44949929ff778ce770afb03f643b9d\",\"downloadable\":true,\"first_submission_date\":1785676668,\"reputation\":0,\"last_analysis_results\":{\"Bkav\":{\"method\":\"blacklist\",\"engine_name\":\"Bkav\",\"engine_version\":\"8.2.40(8338)\",\"engine_update\":\"20260818\",\"category\":\"undetected\",\"result\":null},\"Lionic\":{\"method\":\"blacklist\",\"engine_name\":\"Lionic\",\"engine_version\":\"8.16\",\"engine_update\":\"20260818\",\"category\":\"undetected\",\"result\":null},\"MicroWorld-eScan\":{\"method\":\"blacklist\",\"engine_name\":\"MicroWorld-eScan\",\"engine_version\":\"14.0.409.0\",\"engine_update\":\"20260818\",\"category\":\"malicious\",\"result\":\"Trojan.GenericKD.81107671\"}},\"unique_sources\":1,\"filecondis\":{\"raw_md5\":\"c2326e8ab452f32f132b5e937279b790\",\"dhash\":\"00003d3c3c280000\"},\"times_submitted\":1,\"magic\":\"PDF document, version 1.4, 2 pages\",\"pdf_info\":{\"encrypted\":0,\"openaction\":0,\"header\":\"%PDF-1.4\",\"num_object_streams\":0,\"num_obj\":70,\"num_endstream\":29,\"flash\":0,\"embedded_file\":0,\"jbig2_compression\":0,\"num_endobj\":70,\"xfa\":0,\"javascript\":0,\"js\":0,\"startxref\":1,\"xref\":1,\"num_stream\":29,\"acroform\":0,\"num_launch_actions\":0,\"num_pages\":2,\"suspicious_colors\":0,\"trailer\":1,\"autoaction\":0},\"sha1\":\"2b6925e920c93241958085c30b6ec564b60fa7fc\",\"magika\":\"PDF\",\"type_tag\":\"pdf\",\"last_analysis_date\":1787111735,\"last_submission_date\":1785676668,\"md5\":\"3ef89ef41922fcbea756b7ba9c0deae0\",\"names\":[\"Friday-April-2026 0256 AM Example___fdp.pdf\"],\"last_modification_date\":1787111999,\"threat_severity\":{\"version\":5,\"threat_severity_level\":\"SEVERITY_NONE\",\"threat_severity_data\":{\"num_av_detections\":1},\"last_analysis_date\":\"1785676690\",\"level_description\":\"Severity NONE because the file has no Google antivirus detections and no bad network activity\"},\"gti_assessment\":{\"contributing_factors\":{\"gti_confidence_score\":19},\"threat_score\":{\"value\":1},\"severity\":{\"value\":\"SEVERITY_NONE\"},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"},\"description\":\"This indicator did not match our detection criteria and there is currently no evidence of malicious activity.\",\"gti_description_cards\":{\"BULK_SIGNALS\":[{\"influence\":\"medium\",\"title\":\"Multi-Engine AV Detections: 11\",\"sub_title\":\"\",\"related_links\":[],\"collection_type\":null}]}},\"crowdsourced_ai_results\":[{\"verdict\":\"malicious\",\"source\":\"palm\",\"category\":\"code_insight\",\"analysis\":\"The analyzed document presents itself as an HR Benefits Overview targeting an employee at Example Corp. While low-level technical analysis found no executable payloads or active streams, structural analysis revealed hidden text rendered in white font used to evade security scanners. This hidden text content is paired with generic corporate branding designed to prompt immediate user interaction.\\n\\nThe primary attack vector is a embedded QR code intended to bypass standard secure email gateways and push the target to an unmonitored mobile browser. The QR code resolves directly to the external URL https://circuitscale.surf/$jane.doe@example.com, which incorporates the recipient's email address as a parameter for a targeted credential harvesting campaign. Due to the presence of evasion techniques and a malicious quishing URL, the document is classified as malicious.\",\"id\":\"466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc-file-palm\"}]},\"relationships\":{\"contacted_domains\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/contacted_domains?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/contacted_domains\"}},\"itw_urls\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/itw_urls?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/itw_urls\"}},\"associations\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/associations?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/associations\"}},\"embedded_ips\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/embedded_ips?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/embedded_ips\"}},\"embedded_urls\":{\"data\":[{\"type\":\"url\",\"id\":\"7daf671f840dcecb20c37ecdd868eb517cf332fde60c6534cbc834224d8e15c6\",\"context_attributes\":{\"url\":\"https://circuitscale.surf/$jane.doe@example.com\"}}],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/embedded_urls?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/embedded_urls\"}},\"contacted_ips\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/contacted_ips?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/contacted_ips\"}},\"contacted_urls\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/contacted_urls?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/contacted_urls\"}},\"embedded_domains\":{\"data\":[],\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/relationships/embedded_domains?limit=20\",\"related\":\"https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc/embedded_domains\"}}},\"context_attributes\":{\"download_url\":\"https://www.virustotal.com/api/v3/feeds/files/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2/download\"}}",
+        "risk_score": 1,
+        "type": [
+            "indicator",
+            "info"
+        ]
+    },
+    "gti": {
+        "file_feed": {
+            "attributes": {
+                "available_tools": [
+                    "sigcheck"
+                ],
+                "crowdsourced_ai_results": [
+                    {
+                        "analysis": "The analyzed document presents itself as an HR Benefits Overview targeting an employee at Example Corp. While low-level technical analysis found no executable payloads or active streams, structural analysis revealed hidden text rendered in white font used to evade security scanners. This hidden text content is paired with generic corporate branding designed to prompt immediate user interaction.\n\nThe primary attack vector is a embedded QR code intended to bypass standard secure email gateways and push the target to an unmonitored mobile browser. The QR code resolves directly to the external URL https://circuitscale.surf/$jane.doe@example.com, which incorporates the recipient's email address as a parameter for a targeted credential harvesting campaign. Due to the presence of evasion techniques and a malicious quishing URL, the document is classified as malicious.",
+                        "category": "code_insight",
+                        "id": "466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc-file-palm",
+                        "source": "palm",
+                        "verdict": "malicious"
+                    }
+                ],
+                "downloadable": true,
+                "filecondis": {
+                    "dhash": "00003d3c3c280000",
+                    "raw_md5": "c2326e8ab452f32f132b5e937279b790"
+                },
+                "first_submission_date": "2026-08-02T13:17:48.000Z",
+                "gti_assessment": {
+                    "contributing_factors": {
+                        "gti_confidence_score": 19
+                    },
+                    "gti_description_cards": {
+                        "bulk_signals": [
+                            {
+                                "influence": "medium",
+                                "title": "Multi-Engine AV Detections: 11"
+                            }
+                        ]
+                    },
+                    "severity": {
+                        "value": "SEVERITY_NONE"
+                    },
+                    "verdict": {
+                        "value": "VERDICT_UNDETECTED"
+                    }
+                },
+                "last_analysis_date": "2026-08-19T03:55:35.000Z",
+                "last_analysis_stats": {
+                    "confirmed_timeout": 0,
+                    "failure": 1,
+                    "harmless": 0,
+                    "suspicious": 0,
+                    "timeout": 0,
+                    "type_unsupported": 12,
+                    "undetected": 52
+                },
+                "last_modification_date": "2026-08-19T03:59:59.000Z",
+                "last_submission_date": "2026-08-02T13:17:48.000Z",
+                "magic": "PDF document, version 1.4, 2 pages",
+                "magika": "PDF",
+                "main_icon": {
+                    "dhash": "0d4c232b55410517",
+                    "raw_md5": "899ccaa963f6a4d55471c891598ae93a"
+                },
+                "names": [
+                    "Friday-April-2026 0256 AM Example___fdp.pdf"
+                ],
+                "pdf_info": {
+                    "acroform": 0,
+                    "autoaction": 0,
+                    "embedded_file": 0,
+                    "encrypted": 0,
+                    "flash": 0,
+                    "header": "%PDF-1.4",
+                    "javascript": 0,
+                    "jbig2_compression": 0,
+                    "js": 0,
+                    "num_endobj": 70,
+                    "num_endstream": 29,
+                    "num_launch_actions": 0,
+                    "num_obj": 70,
+                    "num_object_streams": 0,
+                    "num_pages": 2,
+                    "num_stream": 29,
+                    "openaction": 0,
+                    "startxref": 1,
+                    "suspicious_colors": 0,
+                    "trailer": 1,
+                    "xfa": 0,
+                    "xref": 1
+                },
+                "popular_threat_classification": {
+                    "popular_threat_category": [
+                        {
+                            "count": 7,
+                            "value": "phishing"
+                        },
+                        {
+                            "count": 5,
+                            "value": "trojan"
+                        }
+                    ],
+                    "popular_threat_name": [
+                        {
+                            "count": 1
+                        }
+                    ],
+                    "suggested_threat_label": "phishing.qrcode"
+                },
+                "reputation": 0,
+                "tags": [
+                    "pdf"
+                ],
+                "threat_severity": {
+                    "last_analysis_date": "2026-08-02T13:18:10.000Z",
+                    "level_description": "Severity NONE because the file has no Google antivirus detections and no bad network activity",
+                    "threat_severity_data": {
+                        "num_av_detections": 1
+                    },
+                    "threat_severity_level": "SEVERITY_NONE",
+                    "version": 5
+                },
+                "total_votes": {
+                    "harmless": 0,
+                    "malicious": 0
+                },
+                "trid": [
+                    {
+                        "file_type": "Adobe Portable Document Format",
+                        "probability": 100
+                    }
+                ],
+                "type_description": "PDF",
+                "type_tag": "pdf",
+                "type_tags": [
+                    "document",
+                    "pdf"
+                ],
+                "unique_sources": 1,
+                "vhash": "9ad44949929ff778ce770afb03f643b9d"
+            },
+            "context_attributes": {
+                "download_url": "https://www.virustotal.com/api/v3/feeds/files/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2/download"
+            },
+            "relationships": {
+                "embedded_urls": {
+                    "data": [
+                        {
+                            "context_attributes": {
+                                "url": "https://circuitscale.surf/$jane.doe@example.com"
+                            },
+                            "id": "7daf671f840dcecb20c37ecdd868eb517cf332fde60c6534cbc834224d8e15c6",
+                            "type": "url"
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "input": {
+        "type": "filestream"
+    },
+    "log": {
+        "file": {
+            "device_id": "44",
+            "inode": "210",
+            "path": "/tmp/service_logs/test-file_feed.log"
+        },
+        "offset": 0
+    },
+    "observer": {
+        "product": "Threat Intelligence",
+        "vendor": "Google"
+    },
+    "related": {
+        "hash": [
+            "00003d3c3c280000",
+            "c2326e8ab452f32f132b5e937279b790",
+            "0d4c232b55410517",
+            "899ccaa963f6a4d55471c891598ae93a",
+            "3ef89ef41922fcbea756b7ba9c0deae0",
+            "2b6925e920c93241958085c30b6ec564b60fa7fc",
+            "466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc",
+            "3072:L6M1oA096wBAwaH6UkHi1QvYwADYoIGNWLJGld3ySqNPPLRzk4NClDX/My6:JuH8wBfaH6UkHiSYwczWLmqNPzbCTi",
+            "T19E549DB5BD52081DE64786FD653FB2CA07846129C39CB9B8A510B880583FA781EF51FF",
+            "9ad44949929ff778ce770afb03f643b9d"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "google_threat_intelligence-file_feed"
+    ],
+    "threat": {
+        "feed": {
+            "name": "GTI File Feed"
+        },
+        "indicator": {
+            "description": "This indicator did not match our detection criteria and there is currently no evidence of malicious activity.",
+            "file": {
+                "created": "2026-04-03T09:56:08.000Z",
+                "extension": "pdf",
+                "hash": {
+                    "md5": "3ef89ef41922fcbea756b7ba9c0deae0",
+                    "sha1": "2b6925e920c93241958085c30b6ec564b60fa7fc",
+                    "sha256": "466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc",
+                    "ssdeep": "3072:L6M1oA096wBAwaH6UkHi1QvYwADYoIGNWLJGld3ySqNPPLRzk4NClDX/My6:JuH8wBfaH6UkHiSYwczWLmqNPzbCTi",
+                    "tlsh": "T19E549DB5BD52081DE64786FD653FB2CA07846129C39CB9B8A510B880583FA781EF51FF"
+                },
+                "name": "Friday-April-2026 0256 AM Example___fdp.pdf",
+                "size": 286982
+            },
+            "id": [
+                "466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc"
+            ],
+            "modified_at": "2026-08-19T03:59:59.000Z",
+            "reference": "https://www.virustotal.com/api/v3/files/466a7fd5af3c49d302d8d573e708972bddab89282f49cba17254b643e484b5dc",
+            "scanner_stats": 11,
+            "sightings": 1,
+            "type": "file"
+        },
+        "software": {
+            "name": [
+                "qrcode"
+            ]
+        }
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| gti.file_feed.attributes.androguard.activities | The Activities of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.androguard_version | The AndroguardVersion of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.android_application | The AndroidApplication of the Android (androguard) analysis. | long |
+| gti.file_feed.attributes.androguard.android_application_error | Indicates whether an error occurred while analysing the Android application. | boolean |
+| gti.file_feed.attributes.androguard.android_application_info | The AndroidApplicationInfo of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.android_version_code | The AndroidVersionCode of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.android_version_name | The AndroidVersionName of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.c | The C of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.cn | The CN of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.dn | The DN of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.email | The email of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.l | The L of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.o | The O of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.ou | The OU of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.issuer.st | The ST of the Android certificate issuer. | keyword |
+| gti.file_feed.attributes.androguard.certificate.serialnumber | The serialnumber of the Android certificate. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.c | The C of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.cn | The CN of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.dn | The DN of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.email | The email of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.l | The L of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.o | The O of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.ou | The OU of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.subject.st | The ST of the Android certificate subject. | keyword |
+| gti.file_feed.attributes.androguard.certificate.thumbprint | The thumbprint hash of the Android certificate. | keyword |
+| gti.file_feed.attributes.androguard.certificate.validfrom | The validfrom of the Android certificate. | date |
+| gti.file_feed.attributes.androguard.certificate.validto | The validto of the Android certificate. | date |
+| gti.file_feed.attributes.androguard.intent_filters.activities | An object containing the Activities of the Android (androguard) intent filters. | flattened |
+| gti.file_feed.attributes.androguard.intent_filters.receivers | An object containing the Receivers of the Android (androguard) intent filters. | flattened |
+| gti.file_feed.attributes.androguard.intent_filters.services | An object containing the Services of the Android (androguard) intent filters. | flattened |
+| gti.file_feed.attributes.androguard.libraries | The Libraries of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.main_activity | The main activity of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.min_sdk_version | The MinSdkVersion of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.package | The Package of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.permission_details | An object containing the permission details of the Android (androguard) analysis. | flattened |
+| gti.file_feed.attributes.androguard.providers | The Providers of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.receivers | The Receivers of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.risk_indicator.apk.apk | The number of APK risk indicators reported by the Android (androguard) analysis. | long |
+| gti.file_feed.attributes.androguard.risk_indicator.apk.dex | The number of DEX risk indicators reported by the Android (androguard) analysis. | long |
+| gti.file_feed.attributes.androguard.risk_indicator.apk.shared_libraries | The number of shared-library risk indicators reported by the Android (androguard) analysis. | long |
+| gti.file_feed.attributes.androguard.risk_indicator.apk.zip | The number of ZIP risk indicators reported by the Android (androguard) analysis. | long |
+| gti.file_feed.attributes.androguard.risk_indicator.perm | An object containing the PERM of the RiskIndicator. | flattened |
+| gti.file_feed.attributes.androguard.services | The Services of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.strings_information | The StringsInformation of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.target_sdk_version | The TargetSdkVersion of the Android (androguard) analysis. | keyword |
+| gti.file_feed.attributes.androguard.vt_android_info | The VTAndroidInfo of the Android (androguard) analysis. | double |
+| gti.file_feed.attributes.authentihash | The file's Authentihash. | keyword |
+| gti.file_feed.attributes.autostart_locations.entry | The entry of the autostart locations. | keyword |
+| gti.file_feed.attributes.autostart_locations.location | The location of the autostart locations. | keyword |
+| gti.file_feed.attributes.available_tools | The available tools of the file. | keyword |
+| gti.file_feed.attributes.bundle_info.extensions | An object containing the extensions of the bundle. | flattened |
+| gti.file_feed.attributes.bundle_info.file_types | An object containing the file types of the bundle. | flattened |
+| gti.file_feed.attributes.bundle_info.highest_datetime | The highest date and time of the bundle. | date |
+| gti.file_feed.attributes.bundle_info.lowest_datetime | The lowest date and time of the bundle. | date |
+| gti.file_feed.attributes.bundle_info.num_children | The number of children for the bundle. | long |
+| gti.file_feed.attributes.bundle_info.type | The type of the bundle. | keyword |
+| gti.file_feed.attributes.bundle_info.uncompressed_size | The uncompressed size of the bundle. | long |
+| gti.file_feed.attributes.contenthash | A hash of the file's content. | keyword |
+| gti.file_feed.attributes.creation_date | The date when the file was built or compiled. | date |
+| gti.file_feed.attributes.crowdsourced_ai_results.analysis | The analysis of the AI analysis result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ai_results.category | The category of the AI analysis result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ai_results.id | The id of the AI analysis result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ai_results.source | The source of the AI analysis result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ai_results.verdict | The verdict of the AI analysis result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.dest_ip | The dest ip of the IDS alert context. | ip |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.dest_port | The dest port of the IDS alert context. | long |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.hostname | The hostname in the IDS alert context. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.ja3 | The ja3 of the IDS alert context. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.ja3s | The ja3s of the IDS alert context. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.src_ip | The src ip of the IDS alert context. | ip |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.src_port | The src port of the IDS alert context. | long |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_context.url | The url of the IDS alert context. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.alert_severity | The alert severity of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_category | The rule category of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_id | The rule id of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_msg | The rule msg of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_raw | The rule raw of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_references | The rule references of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_source | The rule source of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_results.rule_url | The rule url of the IDS result. | keyword |
+| gti.file_feed.attributes.crowdsourced_ids_stats.high | The high of the crowdsourced ids stats. | long |
+| gti.file_feed.attributes.crowdsourced_ids_stats.info | The info of the crowdsourced ids stats. | long |
+| gti.file_feed.attributes.crowdsourced_ids_stats.low | The low of the crowdsourced ids stats. | long |
+| gti.file_feed.attributes.crowdsourced_ids_stats.medium | The medium of the crowdsourced ids stats. | long |
+| gti.file_feed.attributes.crowdsourced_yara_results.author | The author of the YARA match. | keyword |
+| gti.file_feed.attributes.crowdsourced_yara_results.description | The description of the YARA match. | keyword |
+| gti.file_feed.attributes.crowdsourced_yara_results.match_date | The match date and time of the YARA match. | date |
+| gti.file_feed.attributes.crowdsourced_yara_results.match_in_subfile | Indicates whether the YARA rule matched inside a subfile of the file. | boolean |
+| gti.file_feed.attributes.crowdsourced_yara_results.rule_name | The rule name of the YARA match. | keyword |
+| gti.file_feed.attributes.crowdsourced_yara_results.ruleset_id | The ruleset id of the YARA match. | keyword |
+| gti.file_feed.attributes.crowdsourced_yara_results.ruleset_name | The ruleset name of the YARA match. | keyword |
+| gti.file_feed.attributes.crowdsourced_yara_results.ruleset_version | The ruleset version of the YARA match. | keyword |
+| gti.file_feed.attributes.crowdsourced_yara_results.source | The source of the YARA match. | keyword |
+| gti.file_feed.attributes.deb_info.changelog.author | The Author of the Debian package changelog. | keyword |
+| gti.file_feed.attributes.deb_info.changelog.date | The Date of the Debian package changelog. | date |
+| gti.file_feed.attributes.deb_info.changelog.distributions | The Distributions of the Debian package changelog. | keyword |
+| gti.file_feed.attributes.deb_info.changelog.full_version | The Full version of the Debian package changelog. | keyword |
+| gti.file_feed.attributes.deb_info.changelog.package | The Package of the Debian package changelog. | keyword |
+| gti.file_feed.attributes.deb_info.changelog.urgency | The Urgency of the Debian package changelog. | keyword |
+| gti.file_feed.attributes.deb_info.changelog.version_history | The Version history of the Debian package changelog. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.architecture | The Architecture of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.depends | The Depends of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.description | The Description of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.homepage | The Homepage of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.installed_size | The Installed Size of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.license | The License of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.maintainer | The Maintainer of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.package | The Package of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.priority | The Priority of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.recommends | The Recommends of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.section | The Section of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.vendor | The Vendor of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_metadata.version | The Version of the Debian package control metadata. | keyword |
+| gti.file_feed.attributes.deb_info.control_scripts.postinst | The postinst of the control scripts. | keyword |
+| gti.file_feed.attributes.deb_info.control_scripts.postrm | The postrm of the control scripts. | keyword |
+| gti.file_feed.attributes.deb_info.control_scripts.preinst | The preinst of the control scripts. | keyword |
+| gti.file_feed.attributes.deb_info.control_scripts.prerm | The prerm of the control scripts. | keyword |
+| gti.file_feed.attributes.deb_info.structural_metadata.contained_files | The contained files of the structural metadata. | long |
+| gti.file_feed.attributes.deb_info.structural_metadata.contained_items | The contained items of the structural metadata. | long |
+| gti.file_feed.attributes.deb_info.structural_metadata.max_date | The max date and time of the structural metadata. | date |
+| gti.file_feed.attributes.deb_info.structural_metadata.min_date | The min date and time of the structural metadata. | date |
+| gti.file_feed.attributes.detectiteasy.filetype | The filetype of the Detect It Easy result. | keyword |
+| gti.file_feed.attributes.detectiteasy.values.info | The info of the values. | keyword |
+| gti.file_feed.attributes.detectiteasy.values.name | The name of the values. | keyword |
+| gti.file_feed.attributes.detectiteasy.values.type | The type of the values. | keyword |
+| gti.file_feed.attributes.detectiteasy.values.version | The version of the values. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.buildnumber | The buildnumber of the assembly data. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.culture | The culture of the assembly data. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.flags | The flags of the assembly data. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.flags_text | The flags text of the assembly data. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.hashalgid | The hashalgid of the assembly data. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.majorversion | The majorversion of the assembly data. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.minorversion | The minorversion of the assembly data. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.name | The name of the assembly data. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.pubkey | The pubkey of the assembly data. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.assembly_data.revisionnumber | The revisionnumber of the assembly data. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_flags | The assembly flags of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.assembly_flags_txt | The assembly flags txt of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.assembly_name | The assembly name of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.clr_meta_version | The clr meta version of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.clr_version | The clr version of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.entry_point_rva | The entry point rva of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.entry_point_token | The entry point token of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.external_assemblies | An object containing the external assemblies of the .NET assembly. | flattened |
+| gti.file_feed.attributes.dot_net_assembly.external_modules | The external modules of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.manifest_resource | The manifest resource of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.metadata_header_rva | The metadata header rva of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.resources_va | The resources va of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.streams.blob.chi2 | The chi2 of the #Blob stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.blob.entropy | The entropy of the #Blob stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.blob.md5 | The MD5 hash of the #Blob stream of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.streams.blob.size | The size of the #Blob stream of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.streams.guid.chi2 | The chi2 of the #GUID stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.guid.entropy | The entropy of the #GUID stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.guid.md5 | The MD5 hash of the #GUID stream of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.streams.guid.size | The size of the #GUID stream of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.streams.schema.chi2 | The chi2 of the #Schema stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.schema.entropy | The entropy of the #Schema stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.schema.md5 | The MD5 hash of the #Schema stream of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.streams.schema.size | The size of the #Schema stream of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.streams.strings.chi2 | The chi2 of the #Strings stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.strings.entropy | The entropy of the #Strings stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.strings.md5 | The MD5 hash of the #Strings stream of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.streams.strings.size | The size of the #Strings stream of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.streams.tilde.chi2 | The chi2 of the #~ stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.tilde.entropy | The entropy of the #~ stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.tilde.md5 | The MD5 hash of the #~ stream of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.streams.tilde.size | The size of the #~ stream of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.streams.us.chi2 | The chi2 of the #US stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.us.entropy | The entropy of the #US stream of the .NET assembly. | double |
+| gti.file_feed.attributes.dot_net_assembly.streams.us.md5 | The MD5 hash of the #US stream of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.streams.us.size | The size of the #US stream of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.strongname_va | The strongname va of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.tables_present | The tables present of the .NET assembly. | long |
+| gti.file_feed.attributes.dot_net_assembly.tables_present_map | The tables present map of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.tables_rows_map | The tables rows map of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.tables_rows_map_log | The tables rows map log of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.type_definition_list.namespace | The namespace of the type definition list. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.type_definition_list.type_definitions | The type definitions of the type definition list. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.unmanaged_method_list.methods | The methods of the unmanaged method list. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.unmanaged_method_list.name | The name of the unmanaged method list. | keyword |
+| gti.file_feed.attributes.dot_net_assembly.unmanaged_methods | An object mapping each unmanaged module or DLL name to the methods the .NET assembly imports from it. | flattened |
+| gti.file_feed.attributes.dot_net_guids.mvid | The mvid of the .NET assembly. | keyword |
+| gti.file_feed.attributes.dot_net_guids.typelib_id | The typelib id of the .NET assembly. | keyword |
+| gti.file_feed.attributes.downloadable | Whether the file is available for download. | boolean |
+| gti.file_feed.attributes.elf_info.build_id | The build id of the ELF file. | keyword |
+| gti.file_feed.attributes.elf_info.export_list.name | The name of the ELF export. | keyword |
+| gti.file_feed.attributes.elf_info.export_list.type | The type of the ELF export. | keyword |
+| gti.file_feed.attributes.elf_info.header.abi_version | The abi version of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.class | The class of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.data | The data of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.entrypoint | The entrypoint of the ELF header. | long |
+| gti.file_feed.attributes.elf_info.header.hdr_version | The hdr version of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.machine | The machine of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.num_prog_headers | The number of prog headers for the ELF header. | long |
+| gti.file_feed.attributes.elf_info.header.num_section_headers | The number of section headers for the ELF header. | long |
+| gti.file_feed.attributes.elf_info.header.obj_version | The obj version of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.os_abi | The os abi of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.header.type | The type of the ELF header. | keyword |
+| gti.file_feed.attributes.elf_info.import_list.name | The name of the ELF import. | keyword |
+| gti.file_feed.attributes.elf_info.import_list.type | The type of the ELF import. | keyword |
+| gti.file_feed.attributes.elf_info.interp | The interp of the ELF file. | keyword |
+| gti.file_feed.attributes.elf_info.section_list.flags | The flags of the ELF section. | keyword |
+| gti.file_feed.attributes.elf_info.section_list.name | The name of the ELF section. | keyword |
+| gti.file_feed.attributes.elf_info.section_list.physical_offset | The physical offset of the ELF section. | keyword |
+| gti.file_feed.attributes.elf_info.section_list.section_type | The section type of the ELF section. | keyword |
+| gti.file_feed.attributes.elf_info.section_list.size | The size of the ELF section. | long |
+| gti.file_feed.attributes.elf_info.section_list.virtual_address | The virtual address of the ELF section. | long |
+| gti.file_feed.attributes.elf_info.segment_list.resources | The resources of the ELF segment. | keyword |
+| gti.file_feed.attributes.elf_info.segment_list.segment_type | The segment type of the ELF segment. | keyword |
+| gti.file_feed.attributes.elf_info.shared_libraries | The shared libraries of the ELF file. | keyword |
+| gti.file_feed.attributes.exiftool | An object containing the exiftool of the file. | flattened |
+| gti.file_feed.attributes.filecondis.dhash | The difference (dhash) hash of the filecondis. | keyword |
+| gti.file_feed.attributes.filecondis.raw_md5 | The raw MD5 hash of the filecondis. | keyword |
+| gti.file_feed.attributes.first_seen_itw_date | The date the file was first seen in the wild. | date |
+| gti.file_feed.attributes.first_submission_date | The date and time when the file was first submitted to Google Threat Intelligence. | date |
+| gti.file_feed.attributes.goresym.report_preview.arch | The arch of the report preview. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.build_id | The buildId of the report preview. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.build_info.go_version | The goVersion of the buildInfo. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.build_info.path | The path of the buildInfo. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.build_info.settings.key | The key of the settings. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.build_info.settings.value | The value of the settings. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.os | The os of the report preview. | keyword |
+| gti.file_feed.attributes.goresym.report_preview.version | The version of the report preview. | keyword |
+| gti.file_feed.attributes.goresym.summary.total_dependencies | The number of dependencies for the summary. | long |
+| gti.file_feed.attributes.goresym.summary.total_files | The number of files for the summary. | long |
+| gti.file_feed.attributes.goresym.summary.total_interfaces | The number of interfaces for the summary. | long |
+| gti.file_feed.attributes.goresym.summary.total_std_functions | The number of stdFunctions for the summary. | long |
+| gti.file_feed.attributes.goresym.summary.total_types | The number of types for the summary. | long |
+| gti.file_feed.attributes.goresym.summary.total_user_functions | The number of userFunctions for the summary. | long |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.associated_malware_configuration | Indicates whether an associated malware configuration contributed to the assessment. | boolean |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.gavs_detections | The gavs detections of the GTI assessment contributing factor. | long |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.google_malware_analysis | Indicates whether Google malware analysis contributed to the assessment. | boolean |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.gti_confidence_score | The gti confidence score of the GTI assessment contributing factor. | long |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.malicious_sandbox_verdict | Indicates whether a malicious sandbox verdict contributed to the assessment. | boolean |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.mandiant_analyst_malicious | Indicates whether a Mandiant analyst assessed the file as malicious. | boolean |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.mandiant_confidence_score | The mandiant confidence score of the GTI assessment contributing factor. | long |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.matched_malicious_yara | Indicates whether the file matched a malicious YARA rule. | boolean |
+| gti.file_feed.attributes.gti_assessment.contributing_factors.normalised_categories | The normalised categories of the GTI assessment contributing factor. | keyword |
+| gti.file_feed.attributes.gti_assessment.description | A description of the Google Threat Intelligence assessment. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.bulk_signals.collection_type | The collection type of the bulk signals GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.bulk_signals.influence | The influence of the bulk signals GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.bulk_signals.related_links | The related links of the bulk signals GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.bulk_signals.sub_title | The subtitle of the bulk signals GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.bulk_signals.title | The title of the bulk signals GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.collection_type | The collection type of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.influence | The influence of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.related_links.title | The title of the related link of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.related_links.url.id | The id of the related link of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.related_links.url.object_type | The object type of the related link of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.sub_title | The subtitle of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.highest_impact_factor.title | The title of the highest impact factor GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.collection_type | The collection type of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.influence | The influence of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.related_links.title | The title of the related link of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.related_links.url.id | The id of the related link of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.related_links.url.object_type | The object type of the related link of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.sub_title | The subtitle of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.human_verified_ground_truth.title | The title of the human-verified ground truth GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.collection_type | The collection type of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.influence | The influence of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.related_links.title | The title of the related link of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.related_links.url.id | The id of the related link of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.related_links.url.object_type | The object type of the related link of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.sub_title | The subtitle of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.mandiant_intelligence.title | The title of the Mandiant intelligence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.collection_type | The collection type of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.influence | The influence of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.related_links.title | The title of the related link of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.related_links.url.id | The id of the related link of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.related_links.url.object_type | The object type of the related link of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.sub_title | The subtitle of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.gti_description_cards.technical_evidence.title | The title of the technical evidence GTI assessment description card. | keyword |
+| gti.file_feed.attributes.gti_assessment.severity.value | The assessed threat severity level. | keyword |
+| gti.file_feed.attributes.gti_assessment.threat_score.value | The Google Threat Intelligence threat score, derived from the verdict and severity. | long |
+| gti.file_feed.attributes.gti_assessment.verdict.value | The assessed threat verdict (benign, undetected, suspicious, malicious, or unknown). | keyword |
+| gti.file_feed.attributes.html_info.hrefs | The hrefs of the HTML content. | keyword |
+| gti.file_feed.attributes.html_info.html_meta | An object containing the html meta of the HTML content. | flattened |
+| gti.file_feed.attributes.html_info.iframes.attributes | An object containing the attributes of the iframes. | flattened |
+| gti.file_feed.attributes.html_info.iframes.sha256 | The SHA-256 hash of the iframes. | keyword |
+| gti.file_feed.attributes.html_info.scripts.attributes | An object containing the attributes of the scripts. | flattened |
+| gti.file_feed.attributes.html_info.scripts.sha256 | The SHA-256 hash of the scripts. | keyword |
+| gti.file_feed.attributes.html_info.title | The title of the HTML content. | keyword |
+| gti.file_feed.attributes.html_info.trackers | An object mapping each tracker detected in the HTML content to the identifiers and URLs found for it. | flattened |
+| gti.file_feed.attributes.jar_info.filenames | The filenames of the JAR archive. | keyword |
+| gti.file_feed.attributes.jar_info.files_by_type | An object containing the number of files of each type in the JAR archive. | flattened |
+| gti.file_feed.attributes.jar_info.manifest | The manifest of the JAR archive. | keyword |
+| gti.file_feed.attributes.jar_info.max_date | The max date and time of the JAR archive. | date |
+| gti.file_feed.attributes.jar_info.max_depth | The max depth of the JAR archive. | long |
+| gti.file_feed.attributes.jar_info.min_date | The min date and time of the JAR archive. | date |
+| gti.file_feed.attributes.jar_info.packages | The packages of the JAR archive. | keyword |
+| gti.file_feed.attributes.jar_info.strings | The strings of the JAR archive. | keyword |
+| gti.file_feed.attributes.jar_info.total_dirs | The number of dirs for the JAR archive. | long |
+| gti.file_feed.attributes.jar_info.total_files | The number of files for the JAR archive. | long |
+| gti.file_feed.attributes.javascript_info.tags | The tags of the JavaScript. | keyword |
+| gti.file_feed.attributes.known_distributors.data_sources | The data sources of the known distributor. | keyword |
+| gti.file_feed.attributes.known_distributors.distributors | The distributors of the known distributor. | keyword |
+| gti.file_feed.attributes.known_distributors.filenames | The filenames of the known distributor. | keyword |
+| gti.file_feed.attributes.known_distributors.products | The products of the known distributor. | keyword |
+| gti.file_feed.attributes.last_analysis_date | The most recent date the file was scanned. | date |
+| gti.file_feed.attributes.last_analysis_results | The detailed results reported by each analysis engine for the file. | flattened |
+| gti.file_feed.attributes.last_analysis_stats.confirmed_timeout | The number of engines with a confirmed timeout analysing the file. | long |
+| gti.file_feed.attributes.last_analysis_stats.failure | The number of engines that failed to analyse the file. | long |
+| gti.file_feed.attributes.last_analysis_stats.harmless | The number of engines that reported the file as harmless. | long |
+| gti.file_feed.attributes.last_analysis_stats.malicious | The number of engines that reported the file as malicious. | long |
+| gti.file_feed.attributes.last_analysis_stats.suspicious | The number of engines that reported the file as suspicious. | long |
+| gti.file_feed.attributes.last_analysis_stats.timeout | The number of engines that timed out analysing the file. | long |
+| gti.file_feed.attributes.last_analysis_stats.type_unsupported | The number of engines that do not support this file type. | long |
+| gti.file_feed.attributes.last_analysis_stats.undetected | The number of engines that did not detect the file. | long |
+| gti.file_feed.attributes.last_modification_date | The date when the file object was last modified. | date |
+| gti.file_feed.attributes.last_submission_date | The most recent date the file was submitted for analysis. | date |
+| gti.file_feed.attributes.lnk_info.access_date | The access date and time of the LNK shortcut. | date |
+| gti.file_feed.attributes.lnk_info.creation_date | The creation date and time of the LNK shortcut. | date |
+| gti.file_feed.attributes.lnk_info.extra_data.dlt_properties.birth_droid_file_id | The birth droid file id of the dlt properties. | keyword |
+| gti.file_feed.attributes.lnk_info.extra_data.dlt_properties.birth_droid_volume_id | The birth droid volume id of the dlt properties. | keyword |
+| gti.file_feed.attributes.lnk_info.extra_data.dlt_properties.droid_file_id | The droid file id of the dlt properties. | keyword |
+| gti.file_feed.attributes.lnk_info.extra_data.dlt_properties.droid_volume_id | The droid volume id of the dlt properties. | keyword |
+| gti.file_feed.attributes.lnk_info.header.file_size | The file size of the binary header. | long |
+| gti.file_feed.attributes.lnk_info.header.hot_key | The hot key of the binary header. | keyword |
+| gti.file_feed.attributes.lnk_info.header.show_window | The show window of the binary header. | long |
+| gti.file_feed.attributes.lnk_info.header.show_window_str | The show window str of the binary header. | keyword |
+| gti.file_feed.attributes.lnk_info.link_flags | The link flags of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.link_target_id_list.clsid | The clsid of the link target id list. | keyword |
+| gti.file_feed.attributes.lnk_info.link_target_id_list.item_type | The item type of the link target id list. | long |
+| gti.file_feed.attributes.lnk_info.link_target_id_list.item_type_str | The item type str of the link target id list. | keyword |
+| gti.file_feed.attributes.lnk_info.local_path | The local path of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.mac_address | The mac address of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.mac_vendor_name | The mac vendor name of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.machine_id | The machine id of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.modification_date | The modification date and time of the LNK shortcut. | date |
+| gti.file_feed.attributes.lnk_info.relative_path | The relative path of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.target_path | The target path of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.volume_serial_number | The volume serial number of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.lnk_info.working_directory | The working directory of the LNK shortcut. | keyword |
+| gti.file_feed.attributes.macho_info.commands.type | The type of the Mach-O load command. | keyword |
+| gti.file_feed.attributes.macho_info.headers.cpu_subtype | The cpu subtype of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.cpu_subtype_lib64 | Indicates whether the Mach-O CPU subtype uses the LIB64 capability flag. | boolean |
+| gti.file_feed.attributes.macho_info.headers.cpu_type | The cpu type of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.entrypoint | The entrypoint of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.file_type | The file type of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.flags | The flags of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.magic | The magic of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.num_cmds | The number of cmds for the Mach-O header. | long |
+| gti.file_feed.attributes.macho_info.headers.reserved | The reserved of the Mach-O header. | keyword |
+| gti.file_feed.attributes.macho_info.headers.size_cmds | The size cmds of the Mach-O header. | long |
+| gti.file_feed.attributes.macho_info.info.sha256 | The SHA-256 hash of the info. | keyword |
+| gti.file_feed.attributes.macho_info.libs | The libs of the Mach-O file. | keyword |
+| gti.file_feed.attributes.macho_info.platform | The platform of the Mach-O file. | long |
+| gti.file_feed.attributes.macho_info.segments.fileoff | The fileoff of the Mach-O segment. | keyword |
+| gti.file_feed.attributes.macho_info.segments.filesize | The filesize of the Mach-O segment. | keyword |
+| gti.file_feed.attributes.macho_info.segments.name | The name of the Mach-O segment. | keyword |
+| gti.file_feed.attributes.macho_info.segments.sections.flags | The flags of the Mach-O section. | keyword |
+| gti.file_feed.attributes.macho_info.segments.sections.name | The name of the Mach-O section. | keyword |
+| gti.file_feed.attributes.macho_info.segments.sections.type | The type of the Mach-O section. | keyword |
+| gti.file_feed.attributes.macho_info.segments.vmaddr | The vmaddr of the Mach-O segment. | keyword |
+| gti.file_feed.attributes.macho_info.segments.vmsize | The vmsize of the Mach-O segment. | keyword |
+| gti.file_feed.attributes.magic | The file type as reported by the libmagic tool. | keyword |
+| gti.file_feed.attributes.magika | The file type as detected by Google's Magika tool. | keyword |
+| gti.file_feed.attributes.main_icon.dhash | The difference (dhash) hash of the main icon. | keyword |
+| gti.file_feed.attributes.main_icon.raw_md5 | The raw MD5 hash of the main icon. | keyword |
+| gti.file_feed.attributes.malware_config.families.alt_names | The alt names of the malware family. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.crypto_info.data | The data of the crypto info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.crypto_info.data_bytes | The data bytes of the crypto info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.crypto_info.description | The description of the crypto info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.crypto_info.format | The format of the crypto info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.crypto_info.tags | The tags of the crypto info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.http_settings_get_hash | The http settings get hash of the extra info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.http_settings_post_hash | The http settings post hash of the extra info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.extra_info.watermark | The watermark of the extra info. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.files_dropped.path | The path of the dropped file. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.files_dropped.sha256 | The SHA-256 hash of the dropped file. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.host_info.files.file_name | The file name of the files. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.host_info.mutexes | The mutexes of the malware host configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.host_info.process_inject_targets | The process inject targets of the malware host configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.implant_info.campaign_ids | The campaign ids of the malware implant configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.implant_info.version | The version of the malware implant configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.beacon_interval | The beacon interval of the malware network configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.beacon_timeout | The beacon timeout of the malware network configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.connections.categories | The categories of the malware C2 connection. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.connections.host | The host of the malware C2 connection. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.connections.port | The port of the malware C2 connection. | long |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.connections.protocol_tags | The protocol tags of the malware C2 connection. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.net_info.connections.url | The url of the malware C2 connection. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.tool | The tool of the malware configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.configs.txt_configs | The txt configs of the malware configuration. | keyword |
+| gti.file_feed.attributes.malware_config.families.family | The family of the malware family. | keyword |
+| gti.file_feed.attributes.md5 | The file's MD5 hash. | keyword |
+| gti.file_feed.attributes.meaningful_name | The most representative name out of all the file's names. | keyword |
+| gti.file_feed.attributes.modelscan.issues | The issues of the modelscan. | keyword |
+| gti.file_feed.attributes.names | The names of the file. | keyword |
+| gti.file_feed.attributes.network_infrastructure | The network infrastructure of the file. | keyword |
+| gti.file_feed.attributes.office_info.entries.clsid | The clsid of the entries. | keyword |
+| gti.file_feed.attributes.office_info.entries.name | The name of the entries. | keyword |
+| gti.file_feed.attributes.office_info.entries.sid | The sid of the entries. | long |
+| gti.file_feed.attributes.office_info.entries.size | The size of the entries. | long |
+| gti.file_feed.attributes.office_info.entries.type | The type of the entries. | keyword |
+| gti.file_feed.attributes.office_info.entries.type_literal | The type literal of the entries. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.application_name | The application name of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.author | The author recorded in the Office document metadata. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.code_page | The code page of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.comments | The comments of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.creation_datetime | The creation date and time of the Office document summary. | date |
+| gti.file_feed.attributes.office_info.summary_info.keywords | The keywords of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.last_saved | The last saved of the Office document summary. | date |
+| gti.file_feed.attributes.office_info.summary_info.page_count | The number of page count for the Office document summary. | long |
+| gti.file_feed.attributes.office_info.summary_info.revision_number | The revision number of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.security | The security of the Office document summary. | long |
+| gti.file_feed.attributes.office_info.summary_info.subject | The subject of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.template | The template of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.title | The title of the Office document summary. | keyword |
+| gti.file_feed.attributes.office_info.summary_info.word_count | The number of word count for the Office document summary. | long |
+| gti.file_feed.attributes.packers | An object mapping each packer-detection tool to the packer it identified in the file. | flattened |
+| gti.file_feed.attributes.pdf_info.acroform | The acroform of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.autoaction | The autoaction of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.embedded_file | The embedded file of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.encrypted | The encrypted of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.flash | The flash of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.header | The header of the PDF document. | keyword |
+| gti.file_feed.attributes.pdf_info.javascript | The javascript of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.jbig2_compression | The jbig2 compression of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.js | The js of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_endobj | The number of endobj for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_endstream | The number of endstream for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_launch_actions | The number of launch actions for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_obj | The number of obj for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_object_streams | The number of object streams for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_pages | The number of pages for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.num_stream | The number of stream for the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.openaction | The openaction of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.startxref | The startxref of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.suspicious_colors | The suspicious colors of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.trailer | The trailer of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.xfa | The xfa of the PDF document. | long |
+| gti.file_feed.attributes.pdf_info.xref | The xref of the PDF document. | long |
+| gti.file_feed.attributes.pe_info.compiler_product_versions | The compiler product versions of the PE header. | keyword |
+| gti.file_feed.attributes.pe_info.debug.codeview.age | The age field of the PE CodeView debug record. | long |
+| gti.file_feed.attributes.pe_info.debug.codeview.guid | The GUID of the PE CodeView debug record. | keyword |
+| gti.file_feed.attributes.pe_info.debug.codeview.name | The PDB file name from the PE CodeView debug record. | keyword |
+| gti.file_feed.attributes.pe_info.debug.codeview.offset | The offset of the PE CodeView debug record. | long |
+| gti.file_feed.attributes.pe_info.debug.codeview.signature | The signature of the PE CodeView debug record. | keyword |
+| gti.file_feed.attributes.pe_info.debug.codeview.timestamp | The timestamp of the PE CodeView debug record. | date |
+| gti.file_feed.attributes.pe_info.debug.offset | The offset of the PE debug entry. | long |
+| gti.file_feed.attributes.pe_info.debug.reserved10.value | The value of the PE debug reserved10 record. | keyword |
+| gti.file_feed.attributes.pe_info.debug.size | The size of the PE debug entry. | long |
+| gti.file_feed.attributes.pe_info.debug.timestamp | The relevant date and time of the PE debug entry. | date |
+| gti.file_feed.attributes.pe_info.debug.type | The type of the PE debug entry. | long |
+| gti.file_feed.attributes.pe_info.debug.type_str | The type str of the PE debug entry. | keyword |
+| gti.file_feed.attributes.pe_info.entry_point | The entry point of the PE header. | long |
+| gti.file_feed.attributes.pe_info.exports | The exports of the PE header. | keyword |
+| gti.file_feed.attributes.pe_info.imphash | The import (imphash) hash of the PE header. | keyword |
+| gti.file_feed.attributes.pe_info.import_list.imported_functions | The imported functions of the PE import. | keyword |
+| gti.file_feed.attributes.pe_info.import_list.library_name | The library name of the PE import. | keyword |
+| gti.file_feed.attributes.pe_info.machine_type | The machine type of the PE header. | long |
+| gti.file_feed.attributes.pe_info.overlay.chi2 | The chi2 of the PE overlay. | double |
+| gti.file_feed.attributes.pe_info.overlay.entropy | The entropy of the PE overlay. | double |
+| gti.file_feed.attributes.pe_info.overlay.filetype | The filetype of the PE overlay. | keyword |
+| gti.file_feed.attributes.pe_info.overlay.md5 | The MD5 hash of the PE overlay. | keyword |
+| gti.file_feed.attributes.pe_info.overlay.offset | The offset of the PE overlay. | long |
+| gti.file_feed.attributes.pe_info.overlay.size | The size of the PE overlay. | long |
+| gti.file_feed.attributes.pe_info.resource_details.chi2 | The chi2 of the PE resource. | double |
+| gti.file_feed.attributes.pe_info.resource_details.entropy | The entropy of the PE resource. | double |
+| gti.file_feed.attributes.pe_info.resource_details.filetype | The filetype of the PE resource. | keyword |
+| gti.file_feed.attributes.pe_info.resource_details.lang | The lang of the PE resource. | keyword |
+| gti.file_feed.attributes.pe_info.resource_details.sha256 | The SHA-256 hash of the PE resource. | keyword |
+| gti.file_feed.attributes.pe_info.resource_details.type | The type of the PE resource. | keyword |
+| gti.file_feed.attributes.pe_info.resource_langs | An object containing the resource langs of the PE header. | flattened |
+| gti.file_feed.attributes.pe_info.resource_types | An object containing the resource types of the PE header. | flattened |
+| gti.file_feed.attributes.pe_info.rich_pe_header_hash | The Rich PE header hash of the PE header. | keyword |
+| gti.file_feed.attributes.pe_info.sections.chi2 | The chi2 of the PE section. | double |
+| gti.file_feed.attributes.pe_info.sections.entropy | The entropy of the PE section. | double |
+| gti.file_feed.attributes.pe_info.sections.flags | The flags of the PE section. | keyword |
+| gti.file_feed.attributes.pe_info.sections.md5 | The MD5 hash of the PE section. | keyword |
+| gti.file_feed.attributes.pe_info.sections.name | The name of the PE section. | keyword |
+| gti.file_feed.attributes.pe_info.sections.raw_size | The raw size of the PE section. | long |
+| gti.file_feed.attributes.pe_info.sections.virtual_address | The virtual address of the PE section. | long |
+| gti.file_feed.attributes.pe_info.sections.virtual_size | The virtual size of the PE section. | long |
+| gti.file_feed.attributes.pe_info.timestamp | The relevant date and time of the PE header. | date |
+| gti.file_feed.attributes.permhash | A hash of the permissions declared by the file. | keyword |
+| gti.file_feed.attributes.picklescan.contains_invalid_pickle | Indicates whether the file contains an invalid pickle. | boolean |
+| gti.file_feed.attributes.picklescan.globals | The globals of the picklescan. | keyword |
+| gti.file_feed.attributes.picklescan.issues_count | The number of issues count for the picklescan. | long |
+| gti.file_feed.attributes.popular_threat_classification.popular_threat_category.count | The number of engines using this threat category for the file. | long |
+| gti.file_feed.attributes.popular_threat_classification.popular_threat_category.value | A popular threat category assigned to the file. | keyword |
+| gti.file_feed.attributes.popular_threat_classification.popular_threat_name.count | The number of engines using this threat name for the file. | long |
+| gti.file_feed.attributes.popular_threat_classification.popular_threat_name.value | A popular threat/malware family name assigned to the file. | keyword |
+| gti.file_feed.attributes.popular_threat_classification.suggested_threat_label | The suggested threat label summarising the file's classification. | keyword |
+| gti.file_feed.attributes.powershell_info.cmdlets | The cmdlets of the PowerShell script. | keyword |
+| gti.file_feed.attributes.powershell_info.dotnet_calls | The dotnet calls of the PowerShell script. | keyword |
+| gti.file_feed.attributes.powershell_info.functions | The functions of the PowerShell script. | keyword |
+| gti.file_feed.attributes.powershell_info.ps_variables | The ps variables of the PowerShell script. | keyword |
+| gti.file_feed.attributes.reputation | The community reputation score of the file. | long |
+| gti.file_feed.attributes.saferpickle.classification | The classification of the saferpickle. | keyword |
+| gti.file_feed.attributes.saferpickle.justification | The justification of the saferpickle. | keyword |
+| gti.file_feed.attributes.sandbox_verdicts | An object containing the sandbox verdicts of the file. | flattened |
+| gti.file_feed.attributes.sha1 | The file's SHA-1 hash. | keyword |
+| gti.file_feed.attributes.sha256 | The file's SHA-256 hash. | keyword |
+| gti.file_feed.attributes.sigma_analysis_results.match_context.values | An object containing the values of the match context. | flattened |
+| gti.file_feed.attributes.sigma_analysis_results.rule_author | The rule author of the Sigma match. | keyword |
+| gti.file_feed.attributes.sigma_analysis_results.rule_description | The rule description of the Sigma match. | keyword |
+| gti.file_feed.attributes.sigma_analysis_results.rule_id | The rule id of the Sigma match. | keyword |
+| gti.file_feed.attributes.sigma_analysis_results.rule_level | The rule level of the Sigma match. | keyword |
+| gti.file_feed.attributes.sigma_analysis_results.rule_source | The rule source of the Sigma match. | keyword |
+| gti.file_feed.attributes.sigma_analysis_results.rule_title | The rule title of the Sigma match. | keyword |
+| gti.file_feed.attributes.sigma_analysis_stats.critical | The critical of the sigma analysis stats. | long |
+| gti.file_feed.attributes.sigma_analysis_stats.high | The high of the sigma analysis stats. | long |
+| gti.file_feed.attributes.sigma_analysis_stats.low | The low of the sigma analysis stats. | long |
+| gti.file_feed.attributes.sigma_analysis_stats.medium | The medium of the sigma analysis stats. | long |
+| gti.file_feed.attributes.sigma_analysis_summary | An object containing the sigma analysis summary of the file. | flattened |
+| gti.file_feed.attributes.signature_info.authority | The Authority of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.candidate_cd_hash_full_sha256 | The CandidateCDHashFull sha256 of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.candidate_cd_hash_sha256 | The CandidateCDHash sha256 of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.cd_hash | The Code Directory hash of the signed file. | keyword |
+| gti.file_feed.attributes.signature_info.cms_digest | The CMSDigest of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.cms_digest_type | The CMSDigestType of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.comments | The comments of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.copyright | The copyright of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers | The counter signers of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.algorithm | The algorithm of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.cert_issuer | The cert issuer of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.name | The name of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.serial_number | The serial number of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.status | The status of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.thumbprint | The thumbprint hash of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.counter_signers_details.valid_from | The valid from of the code signature counter-signer. | date |
+| gti.file_feed.attributes.signature_info.counter_signers_details.valid_to | The valid to of the code signature counter-signer. | date |
+| gti.file_feed.attributes.signature_info.counter_signers_details.valid_usage | The valid usage of the code signature counter-signer. | keyword |
+| gti.file_feed.attributes.signature_info.description | The description from the file's signature information. | keyword |
+| gti.file_feed.attributes.signature_info.file_version | The file version of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.format | The Format of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.hash_choices | The Hash choices of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.identifier | The code-signing identifier of the file. | keyword |
+| gti.file_feed.attributes.signature_info.info_plist | The Info.plist content from the file's code signature. | keyword |
+| gti.file_feed.attributes.signature_info.internal_name | The internal name of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.original_name | The original name of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.pkcs7.opusinfo.more_info | The moreInfo of the opusinfo. | keyword |
+| gti.file_feed.attributes.signature_info.pkcs7.opusinfo.program_name | The programName of the opusinfo. | keyword |
+| gti.file_feed.attributes.signature_info.product | The product name from the file's signature information. | keyword |
+| gti.file_feed.attributes.signature_info.runtime_version | The Runtime Version of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.signers | The signers of the code signature. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.algorithm | The algorithm of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.cert_issuer | The cert issuer of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.name | The name of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.serial_number | The serial number of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.status | The status of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.thumbprint | The thumbprint hash of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signers_details.valid_from | The valid from of the code signature signer. | date |
+| gti.file_feed.attributes.signature_info.signers_details.valid_to | The valid to of the code signature signer. | date |
+| gti.file_feed.attributes.signature_info.signers_details.valid_usage | The valid usage of the code signature signer. | keyword |
+| gti.file_feed.attributes.signature_info.signing_date | The signing date and time of the code signature. | date |
+| gti.file_feed.attributes.signature_info.team_identifier | The code-signing team identifier of the file. | keyword |
+| gti.file_feed.attributes.signature_info.verified | The verification status of the file's code signature. | keyword |
+| gti.file_feed.attributes.signature_info.x509.algorithm | The algorithm of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.cert_issuer | The cert issuer of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.name | The name of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.serial_number | The serial number of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.thumbprint | The thumbprint hash of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.thumbprint_md5 | The thumbprint (MD5) hash of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.thumbprint_sha256 | The thumbprint (SHA-256) hash of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.signature_info.x509.valid_from | The valid from of the code signature X.509 certificate. | date |
+| gti.file_feed.attributes.signature_info.x509.valid_to | The valid to of the code signature X.509 certificate. | date |
+| gti.file_feed.attributes.signature_info.x509.valid_usage | The valid usage of the code signature X.509 certificate. | keyword |
+| gti.file_feed.attributes.size | The size of the file in bytes. | long |
+| gti.file_feed.attributes.ssdeep | The file's SSDEEP fuzzy hash. | keyword |
+| gti.file_feed.attributes.symhash | A hash of the symbols imported by the file. | keyword |
+| gti.file_feed.attributes.tags | The tags of the file. | keyword |
+| gti.file_feed.attributes.telfhash | The TELF hash of the ELF file. | keyword |
+| gti.file_feed.attributes.threat_severity.last_analysis_date | The last analysis date and time of the threat severity assessment. | date |
+| gti.file_feed.attributes.threat_severity.level_description | The level description of the threat severity assessment. | keyword |
+| gti.file_feed.attributes.threat_severity.threat_severity_data.is_matched_by_crowdsourced_yara_with_detections | Indicates whether the file is matched by a crowdsourced YARA rule with detections. | boolean |
+| gti.file_feed.attributes.threat_severity.threat_severity_data.num_av_detections | The number of av detections for the threat severity data. | long |
+| gti.file_feed.attributes.threat_severity.threat_severity_data.num_gav_detections | The number of gav detections for the threat severity data. | long |
+| gti.file_feed.attributes.threat_severity.threat_severity_data.popular_threat_category | The popular threat category of the threat severity data. | keyword |
+| gti.file_feed.attributes.threat_severity.threat_severity_level | The threat severity level of the threat severity assessment. | keyword |
+| gti.file_feed.attributes.threat_severity.version | The version of the threat severity assessment. | long |
+| gti.file_feed.attributes.threat_verdict | The threat verdict assigned by Google Threat Intelligence (for example VERDICT_UNDETECTED, VERDICT_SUSPICIOUS, or VERDICT_MALICIOUS). | keyword |
+| gti.file_feed.attributes.times_submitted | The number of times the file has been submitted for analysis. | long |
+| gti.file_feed.attributes.tlsh | The file's TLSH fuzzy hash. | keyword |
+| gti.file_feed.attributes.total_votes.harmless | The number of community votes classifying the file as harmless. | long |
+| gti.file_feed.attributes.total_votes.malicious | The number of community votes classifying the file as malicious. | long |
+| gti.file_feed.attributes.trid.file_type | The file type of the TrID file-type match. | keyword |
+| gti.file_feed.attributes.trid.probability | The probability of the TrID file-type match. | double |
+| gti.file_feed.attributes.type_description | A human-readable description of the file type. | keyword |
+| gti.file_feed.attributes.type_extension | The file extension. | keyword |
+| gti.file_feed.attributes.type_tag | A short tag identifying the file type. | keyword |
+| gti.file_feed.attributes.type_tags | The type tags of the file. | keyword |
+| gti.file_feed.attributes.unique_sources | The number of unique sources that submitted the file. | long |
+| gti.file_feed.attributes.vba_info.deobfuscated_strings | The deobfuscated strings of the vba info. | keyword |
+| gti.file_feed.attributes.vba_info.strings | The strings of the vba info. | keyword |
+| gti.file_feed.attributes.vhash | An in-house similarity clustering value based on the file's structural features. | keyword |
+| gti.file_feed.context_attributes.download_url | The download url of the file submission context. | keyword |
+| gti.file_feed.context_attributes.submitter.city | The city of the submitter. | keyword |
+| gti.file_feed.context_attributes.submitter.country | The country of the submitter. | keyword |
+| gti.file_feed.context_attributes.submitter.id | The identifier of the user that submitted the file. | keyword |
+| gti.file_feed.context_attributes.submitter.interface | The interface of the submitter. | keyword |
+| gti.file_feed.context_attributes.submitter.region | The region of the submitter. | keyword |
+| gti.file_feed.id | The unique identifier of the file (its SHA-256 hash). | keyword |
+| gti.file_feed.links.self | The API URL of the file object. | keyword |
+| gti.file_feed.relationships.analyses.data.id | Analyses for the file. | keyword |
+| gti.file_feed.relationships.analyses.data.type | The object type returned by the 'analyses' relationship. | keyword |
+| gti.file_feed.relationships.associations.data.id | The id of the data. | keyword |
+| gti.file_feed.relationships.associations.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.behaviours.data.id | Behaviour reports for the file. See [File behaviour](https://virustotal.readme.io/reference/file-behaviour-summary). | keyword |
+| gti.file_feed.relationships.behaviours.data.type | The object type returned by the 'behaviours' relationship. | keyword |
+| gti.file_feed.relationships.bundled_files.data.id | Files bundled within the file. | keyword |
+| gti.file_feed.relationships.bundled_files.data.type | The object type returned by the 'bundled_files' relationship. | keyword |
+| gti.file_feed.relationships.carbonblack_children.data.id | Files derived from the file according to Carbon Black. | keyword |
+| gti.file_feed.relationships.carbonblack_children.data.type | The object type returned by the 'carbonblack_children' relationship. | keyword |
+| gti.file_feed.relationships.carbonblack_parents.data.id | Files from where the file was derived according to Carbon Black. | keyword |
+| gti.file_feed.relationships.carbonblack_parents.data.type | The object type returned by the 'carbonblack_parents' relationship. | keyword |
+| gti.file_feed.relationships.ciphered_bundled_files.data.id | Files within a ciphered bundle. | keyword |
+| gti.file_feed.relationships.ciphered_bundled_files.data.type | The object type returned by the 'ciphered_bundled_files' relationship. | keyword |
+| gti.file_feed.relationships.ciphered_parents.data.id | Compressed bundle files where a file is contained. | keyword |
+| gti.file_feed.relationships.ciphered_parents.data.type | The object type returned by the 'ciphered_parents' relationship. | keyword |
+| gti.file_feed.relationships.collections.data.id | Collections where the file is present. | keyword |
+| gti.file_feed.relationships.collections.data.type | The object type returned by the 'collections' relationship. | keyword |
+| gti.file_feed.relationships.comments.data.id | Comments for the file. | keyword |
+| gti.file_feed.relationships.comments.data.type | The object type returned by the 'comments' relationship. | keyword |
+| gti.file_feed.relationships.compressed_parents.data.id | Compressed files that contain the file. | keyword |
+| gti.file_feed.relationships.compressed_parents.data.type | The object type returned by the 'compressed_parents' relationship. | keyword |
+| gti.file_feed.relationships.contacted_domains.data.id | A domain contacted by the file. | keyword |
+| gti.file_feed.relationships.contacted_domains.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.contacted_ips.data.id | An IP address contacted by the file. | ip |
+| gti.file_feed.relationships.contacted_ips.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.contacted_urls.data.context_attributes.url | The url of the file submission context. | keyword |
+| gti.file_feed.relationships.contacted_urls.data.id | The id of the data. | keyword |
+| gti.file_feed.relationships.contacted_urls.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.dropped_files.data.id | Files dropped by the file during its execution. | keyword |
+| gti.file_feed.relationships.dropped_files.data.type | The object type returned by the 'dropped_files' relationship. | keyword |
+| gti.file_feed.relationships.email_attachments.data.id | Files attached to the email. | keyword |
+| gti.file_feed.relationships.email_attachments.data.type | The object type returned by the 'email_attachments' relationship. | keyword |
+| gti.file_feed.relationships.email_parents.data.id | Email files that contained the file. | keyword |
+| gti.file_feed.relationships.email_parents.data.type | The object type returned by the 'email_parents' relationship. | keyword |
+| gti.file_feed.relationships.embedded_domains.data.id | A domain embedded in the file. | keyword |
+| gti.file_feed.relationships.embedded_domains.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.embedded_ips.data.id | An IP address embedded in the file. | ip |
+| gti.file_feed.relationships.embedded_ips.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.embedded_urls.data.context_attributes.url | The url of the file submission context. | keyword |
+| gti.file_feed.relationships.embedded_urls.data.id | The id of the data. | keyword |
+| gti.file_feed.relationships.embedded_urls.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.execution_parents.data.id | Files that executed the file. | keyword |
+| gti.file_feed.relationships.execution_parents.data.type | The object type returned by the 'execution_parents' relationship. | keyword |
+| gti.file_feed.relationships.graphs.data.id | Graphs that include the file. | keyword |
+| gti.file_feed.relationships.graphs.data.type | The object type returned by the 'graphs' relationship. | keyword |
+| gti.file_feed.relationships.itw_domains.data.id | In the wild domain names from where the file has been downloaded. | keyword |
+| gti.file_feed.relationships.itw_domains.data.type | The object type returned by the 'itw_domains' relationship. | keyword |
+| gti.file_feed.relationships.itw_ips.data.id | In the wild IP addresses from where the file has been downloaded. | ip |
+| gti.file_feed.relationships.itw_ips.data.type | The object type returned by the 'itw_ips' relationship. | keyword |
+| gti.file_feed.relationships.itw_urls.data.context_attributes.url | The url of the file submission context. | keyword |
+| gti.file_feed.relationships.itw_urls.data.id | The id of the data. | keyword |
+| gti.file_feed.relationships.itw_urls.data.type | The type of the data. | keyword |
+| gti.file_feed.relationships.memory_pattern_domains.data.id | Domain names in the memory pattern of the file. | keyword |
+| gti.file_feed.relationships.memory_pattern_domains.data.type | The object type returned by the 'memory_pattern_domains' relationship. | keyword |
+| gti.file_feed.relationships.memory_pattern_ips.data.id | IP addresses in the memory pattern of the file. | ip |
+| gti.file_feed.relationships.memory_pattern_ips.data.type | The object type returned by the 'memory_pattern_ips' relationship. | keyword |
+| gti.file_feed.relationships.memory_pattern_urls.data.context_attributes.url | The URL of the related object in the 'memory_pattern_urls' relationship. | keyword |
+| gti.file_feed.relationships.memory_pattern_urls.data.id | URLs in the memory pattern of the file. | keyword |
+| gti.file_feed.relationships.memory_pattern_urls.data.type | The object type returned by the 'memory_pattern_urls' relationship. | keyword |
+| gti.file_feed.relationships.overlay_children.data.id | Files contained by the file as an overlay. | keyword |
+| gti.file_feed.relationships.overlay_children.data.type | The object type returned by the 'overlay_children' relationship. | keyword |
+| gti.file_feed.relationships.overlay_parents.data.id | File that contain the file as an overlay. | keyword |
+| gti.file_feed.relationships.overlay_parents.data.type | The object type returned by the 'overlay_parents' relationship. | keyword |
+| gti.file_feed.relationships.pcap_children.data.id | Files contained within the PCAP file. | keyword |
+| gti.file_feed.relationships.pcap_children.data.type | The object type returned by the 'pcap_children' relationship. | keyword |
+| gti.file_feed.relationships.pcap_parents.data.id | PCAP files that contain the file. | keyword |
+| gti.file_feed.relationships.pcap_parents.data.type | The object type returned by the 'pcap_parents' relationship. | keyword |
+| gti.file_feed.relationships.pe_resource_children.data.id | Files contained by a PE file as a resource. | keyword |
+| gti.file_feed.relationships.pe_resource_children.data.type | The object type returned by the 'pe_resource_children' relationship. | keyword |
+| gti.file_feed.relationships.pe_resource_parents.data.id | PE files containing the file as a resource. | keyword |
+| gti.file_feed.relationships.pe_resource_parents.data.type | The object type returned by the 'pe_resource_parents' relationship. | keyword |
+| gti.file_feed.relationships.related_references.data.id | References related to the file. | keyword |
+| gti.file_feed.relationships.related_references.data.type | The object type returned by the 'related_references' relationship. | keyword |
+| gti.file_feed.relationships.related_threat_actors.data.id | Threat actors related to the file. | keyword |
+| gti.file_feed.relationships.related_threat_actors.data.type | The object type returned by the 'related_threat_actors' relationship. | keyword |
+| gti.file_feed.relationships.screenshots.data.id | Screenshots related to the sandbox execution of the file. | keyword |
+| gti.file_feed.relationships.screenshots.data.type | The object type returned by the 'screenshots' relationship. | keyword |
+| gti.file_feed.relationships.similar_files.data.id | Files that are similar to the file. | keyword |
+| gti.file_feed.relationships.similar_files.data.type | The object type returned by the 'similar_files' relationship. | keyword |
+| gti.file_feed.relationships.submissions.data.id | Submissions for the file. | keyword |
+| gti.file_feed.relationships.submissions.data.type | The object type returned by the 'submissions' relationship. | keyword |
+| gti.file_feed.relationships.urls_for_embedded_js.data.context_attributes.url | The URL of the related object in the 'urls_for_embedded_js' relationship. | keyword |
+| gti.file_feed.relationships.urls_for_embedded_js.data.id | URLs where a given JS script is embedded. | keyword |
+| gti.file_feed.relationships.urls_for_embedded_js.data.type | The object type returned by the 'urls_for_embedded_js' relationship. | keyword |
+| gti.file_feed.relationships.votes.data.id | Votes for the file. | keyword |
+| gti.file_feed.relationships.votes.data.type | The object type returned by the 'votes' relationship. | keyword |
+| gti.file_feed.type | The type of the indicator object (for example, file). | keyword |
+| input.type | Type of filebeat input. | keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
+| log.offset | Log offset. | long |
+| threat.indicator.file.elf.sections | An array containing an object for each section of the ELF file. The keys that should be present in these objects are defined by sub-fields underneath `elf.sections.\*`. | nested |
+| threat.indicator.file.elf.segments | An array containing an object for each segment of the ELF file. The keys that should be present in these objects are defined by sub-fields underneath `elf.segments.\*`. | nested |
+| threat.indicator.file.pe.sections | An array containing an object for each section of the PE file. The keys that should be present in these objects are defined by sub-fields underneath `pe.sections.\*`. | nested |
 
 
 ### First Stage Delivery Vectors
@@ -408,24 +1461,24 @@ An example event for `first_stage_delivery_vectors` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "dbf9b140-abe3-4426-be73-00959e110f85",
-        "id": "4e149935-09c2-48ff-8075-0fcf4e137d38",
-        "name": "elastic-agent-66341",
+        "ephemeral_id": "7bcdef5d-00e2-4722-bb80-b6801c8bc1d4",
+        "id": "e87cda9c-7f06-461b-a0fd-66a276014630",
+        "name": "elastic-agent-25923",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.first_stage_delivery_vectors",
-        "namespace": "45412",
+        "namespace": "97168",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "4e149935-09c2-48ff-8075-0fcf4e137d38",
+        "id": "e87cda9c-7f06-461b-a0fd-66a276014630",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -433,7 +1486,7 @@ An example event for `first_stage_delivery_vectors` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.first_stage_delivery_vectors",
-        "ingested": "2025-07-07T05:49:55Z",
+        "ingested": "2026-09-29T09:53:07Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -544,6 +1597,7 @@ An example event for `first_stage_delivery_vectors` looks as following:
 | gti.first_stage_delivery_vectors.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.first_stage_delivery_vectors.attributes.creation_date | The date when the IOC was created. | date |
 | gti.first_stage_delivery_vectors.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.first_stage_delivery_vectors.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.first_stage_delivery_vectors.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.first_stage_delivery_vectors.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.first_stage_delivery_vectors.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -551,10 +1605,13 @@ An example event for `first_stage_delivery_vectors` looks as following:
 | gti.first_stage_delivery_vectors.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.first_stage_delivery_vectors.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.first_stage_delivery_vectors.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.first_stage_delivery_vectors.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.first_stage_delivery_vectors.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.first_stage_delivery_vectors.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.first_stage_delivery_vectors.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -574,6 +1631,7 @@ An example event for `first_stage_delivery_vectors` looks as following:
 | gti.first_stage_delivery_vectors.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.first_stage_delivery_vectors.attributes.url | The original URL to be scanned. | keyword |
 | gti.first_stage_delivery_vectors.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.first_stage_delivery_vectors.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.first_stage_delivery_vectors.id | The unique ID associated with the entity. | keyword |
 | gti.first_stage_delivery_vectors.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.first_stage_delivery_vectors.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -605,7 +1663,14 @@ An example event for `first_stage_delivery_vectors` looks as following:
 | gti.first_stage_delivery_vectors.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.first_stage_delivery_vectors.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -622,24 +1687,24 @@ An example event for `infostealer` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "b02f0363-ff15-4dcd-a86c-e62ca61fb391",
-        "id": "11ac410f-0bab-4240-8d08-4a0f8d52fdec",
-        "name": "elastic-agent-78695",
+        "ephemeral_id": "7cc51b45-e143-4379-a2c2-3f3b111799fb",
+        "id": "3430dd52-4510-4ffb-a8c5-fb06f5400096",
+        "name": "elastic-agent-29187",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.infostealer",
-        "namespace": "41450",
+        "namespace": "87231",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "11ac410f-0bab-4240-8d08-4a0f8d52fdec",
+        "id": "3430dd52-4510-4ffb-a8c5-fb06f5400096",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -647,7 +1712,7 @@ An example event for `infostealer` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.infostealer",
-        "ingested": "2025-07-07T05:50:47Z",
+        "ingested": "2026-09-29T09:54:27Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -758,6 +1823,7 @@ An example event for `infostealer` looks as following:
 | gti.infostealer.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.infostealer.attributes.creation_date | The date when the IOC was created. | date |
 | gti.infostealer.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.infostealer.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.infostealer.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.infostealer.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.infostealer.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -765,10 +1831,13 @@ An example event for `infostealer` looks as following:
 | gti.infostealer.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.infostealer.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.infostealer.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.infostealer.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.infostealer.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.infostealer.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.infostealer.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.infostealer.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.infostealer.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.infostealer.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.infostealer.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.infostealer.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.infostealer.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -788,6 +1857,7 @@ An example event for `infostealer` looks as following:
 | gti.infostealer.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.infostealer.attributes.url | The original URL to be scanned. | keyword |
 | gti.infostealer.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.infostealer.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.infostealer.id | The unique ID associated with the entity. | keyword |
 | gti.infostealer.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.infostealer.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -819,7 +1889,14 @@ An example event for `infostealer` looks as following:
 | gti.infostealer.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.infostealer.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -836,24 +1913,24 @@ An example event for `ioc_stream` looks as following:
 {
     "@timestamp": "2024-12-16T07:54:23.000Z",
     "agent": {
-        "ephemeral_id": "0ad00193-b257-4f2f-8806-bd1c3036f102",
-        "id": "a9ed7bec-e243-4005-b683-7df84309f053",
-        "name": "elastic-agent-92986",
+        "ephemeral_id": "650a4b85-7d9f-40a3-9f97-ae666377a789",
+        "id": "86796ea2-0e50-454f-84fb-593d67eb21c9",
+        "name": "elastic-agent-57163",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.ioc_stream",
-        "namespace": "92671",
+        "namespace": "33583",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "a9ed7bec-e243-4005-b683-7df84309f053",
+        "id": "86796ea2-0e50-454f-84fb-593d67eb21c9",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -861,7 +1938,7 @@ An example event for `ioc_stream` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.ioc_stream",
-        "ingested": "2025-07-21T16:14:11Z",
+        "ingested": "2026-09-29T09:56:37Z",
         "kind": "enrichment",
         "original": "{\"attributes\":{\"available_tools\":[],\"downloadable\":true,\"exiftool\":{\"FileType\":\"TXT\",\"FileTypeExtension\":\"txt\",\"LineCount\":\"1\",\"MIMEEncoding\":\"us-ascii\",\"MIMEType\":\"text/plain\",\"Newlines\":\"(none)\",\"WordCount\":\"1\"},\"first_seen_itw_date\":1707511993,\"first_submission_date\":1648544390,\"gti_assessment\":{\"contributing_factors\":{\"associated_actor\":[\"source\",\"javascript\",\"js\"],\"mandiant_association_actor\":true,\"mandiant_confidence_score\":75},\"description\":\"This indicator did not match our detection criteria and there is currently no evidence of malicious activity.\",\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1648544390,\"last_analysis_stats\":{\"confirmed-timeout\":0,\"failure\":0,\"harmless\":0,\"malicious\":0,\"suspicious\":0,\"timeout\":0,\"type-unsupported\":16,\"undetected\":57},\"last_modification_date\":1734335663,\"last_seen_itw_date\":1707512002,\"last_submission_date\":1648544390,\"magic\":\"ASCII text, with no line terminators\",\"mandiant_ic_score\":75,\"md5\":\"1e1d23c4e7524bc15a0b3ced0caf9ffc\",\"meaningful_name\":\"Password[1].htm\",\"names\":[\"Password[1].htm\"],\"reputation\":0,\"sha1\":\"4e234b019b77a4f04c168734a60e0b1883989215\",\"sha256\":\"841d999a7a7f0b2cd8bc21e6550fedee985bf53a530fef1033d1c4810b0be5bc\",\"size\":11,\"ssdeep\":\"3:EsaM:t\",\"tags\":[\"javascript\"],\"times_submitted\":1,\"total_votes\":{\"harmless\":0,\"malicious\":0},\"type_description\":\"JavaScript\",\"type_extension\":\"js\",\"type_tag\":\"javascript\",\"type_tags\":[\"source\",\"javascript\",\"js\"],\"unique_sources\":1,\"vhash\":\"9eecb7db59d16c80417c72d1e1f4fbf1\"},\"context_attributes\":{\"hunting_info\":null,\"notification_date\":1742528463,\"notification_id\":\"21769600967\",\"origin\":\"subscriptions\",\"sources\":[{\"id\":\"threat-actor--bfd69ac3-0158-57d3-a101-42496712ddae\",\"label\":\"UNC4515\",\"type\":\"collection\"}],\"tags\":[]},\"id\":\"841d999a7a7f0b2cd8bc21e6550fedee985bf53a530fef1033d1c4810b0be5bc\",\"links\":{\"self\":\"https://www.virustotal.com/api/v3/files/841d999a7a7f0b2cd8bc21e6550fedee985bf53a530fef1033d1c4810b0be5bc\"},\"type\":\"file\"}",
         "type": [
@@ -1351,7 +2428,8 @@ An example event for `ioc_stream` looks as following:
 | gti.ioc_stream.type | Specifies the type of the object being reported in the stream. | keyword |
 | gti.ioc_stream.vhash | Represents the VirusTotal hash, a hash-based signature uniquely identifying files with similar or identical content. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -1368,24 +2446,24 @@ An example event for `iot` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "4e985f33-dfb9-441f-aa53-501c137ec960",
-        "id": "cea9ed24-567b-404d-98bf-a1fa5a693431",
-        "name": "elastic-agent-29340",
+        "ephemeral_id": "f8e251fe-c19b-4b65-b305-861fa537b26b",
+        "id": "6bfd4c06-0123-4a32-bb9a-a9d32f55a0cb",
+        "name": "elastic-agent-44812",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.iot",
-        "namespace": "52289",
+        "namespace": "94116",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "cea9ed24-567b-404d-98bf-a1fa5a693431",
+        "id": "6bfd4c06-0123-4a32-bb9a-a9d32f55a0cb",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -1393,7 +2471,7 @@ An example event for `iot` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.iot",
-        "ingested": "2025-07-07T05:52:26Z",
+        "ingested": "2026-09-29T09:57:27Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -1504,6 +2582,7 @@ An example event for `iot` looks as following:
 | gti.iot.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.iot.attributes.creation_date | The date when the IOC was created. | date |
 | gti.iot.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.iot.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.iot.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.iot.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.iot.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -1511,10 +2590,13 @@ An example event for `iot` looks as following:
 | gti.iot.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.iot.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.iot.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.iot.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.iot.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.iot.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.iot.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.iot.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.iot.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.iot.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.iot.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.iot.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.iot.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -1534,6 +2616,7 @@ An example event for `iot` looks as following:
 | gti.iot.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.iot.attributes.url | The original URL to be scanned. | keyword |
 | gti.iot.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.iot.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.iot.id | The unique ID associated with the entity. | keyword |
 | gti.iot.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.iot.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -1565,7 +2648,14 @@ An example event for `iot` looks as following:
 | gti.iot.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.iot.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -1582,24 +2672,24 @@ An example event for `linux` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "654d1584-ffc3-45e8-a7d1-e3629e833825",
-        "id": "088ef65e-9213-4703-ada1-523a8657b7ca",
-        "name": "elastic-agent-90266",
+        "ephemeral_id": "e117091e-90ce-47da-aee7-65a58c71c57d",
+        "id": "6b3b3f5c-e35c-4d61-9911-3d78e23f9d41",
+        "name": "elastic-agent-86093",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.linux",
-        "namespace": "32018",
+        "namespace": "21789",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "088ef65e-9213-4703-ada1-523a8657b7ca",
+        "id": "6b3b3f5c-e35c-4d61-9911-3d78e23f9d41",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -1607,7 +2697,7 @@ An example event for `linux` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.linux",
-        "ingested": "2025-07-07T05:53:14Z",
+        "ingested": "2026-09-29T09:58:48Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -1718,6 +2808,7 @@ An example event for `linux` looks as following:
 | gti.linux.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.linux.attributes.creation_date | The date when the IOC was created. | date |
 | gti.linux.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.linux.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.linux.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.linux.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.linux.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -1725,10 +2816,13 @@ An example event for `linux` looks as following:
 | gti.linux.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.linux.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.linux.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.linux.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.linux.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.linux.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.linux.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.linux.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.linux.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.linux.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.linux.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.linux.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.linux.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -1748,6 +2842,7 @@ An example event for `linux` looks as following:
 | gti.linux.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.linux.attributes.url | The original URL to be scanned. | keyword |
 | gti.linux.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.linux.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.linux.id | The unique ID associated with the entity. | keyword |
 | gti.linux.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.linux.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -1779,7 +2874,14 @@ An example event for `linux` looks as following:
 | gti.linux.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.linux.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -1796,24 +2898,24 @@ An example event for `malicious_network_infrastructure` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "0d190035-9a99-46f9-9766-d654623dcce9",
-        "id": "10a19e63-f957-4230-8985-27786b68b035",
-        "name": "elastic-agent-74860",
+        "ephemeral_id": "b2a4f791-ac61-4f99-afc0-bff45a3721b3",
+        "id": "4623f3bf-7b0f-4e5e-adbc-a5a42ea71488",
+        "name": "elastic-agent-46540",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.malicious_network_infrastructure",
-        "namespace": "15851",
+        "namespace": "58877",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "10a19e63-f957-4230-8985-27786b68b035",
+        "id": "4623f3bf-7b0f-4e5e-adbc-a5a42ea71488",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -1822,7 +2924,7 @@ An example event for `malicious_network_infrastructure` looks as following:
             "network"
         ],
         "dataset": "ti_google_threat_intelligence.malicious_network_infrastructure",
-        "ingested": "2025-07-07T05:54:05Z",
+        "ingested": "2026-09-29T10:00:09Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -1934,6 +3036,7 @@ An example event for `malicious_network_infrastructure` looks as following:
 | gti.malicious_network_infrastructure.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.malicious_network_infrastructure.attributes.creation_date | The date when the IOC was created. | date |
 | gti.malicious_network_infrastructure.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.malicious_network_infrastructure.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.malicious_network_infrastructure.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.malicious_network_infrastructure.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.malicious_network_infrastructure.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -1941,10 +3044,13 @@ An example event for `malicious_network_infrastructure` looks as following:
 | gti.malicious_network_infrastructure.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.malicious_network_infrastructure.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.malicious_network_infrastructure.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.malicious_network_infrastructure.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.malicious_network_infrastructure.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.malicious_network_infrastructure.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.malicious_network_infrastructure.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.malicious_network_infrastructure.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.malicious_network_infrastructure.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.malicious_network_infrastructure.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.malicious_network_infrastructure.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.malicious_network_infrastructure.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.malicious_network_infrastructure.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -1964,6 +3070,7 @@ An example event for `malicious_network_infrastructure` looks as following:
 | gti.malicious_network_infrastructure.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.malicious_network_infrastructure.attributes.url | The original URL to be scanned. | keyword |
 | gti.malicious_network_infrastructure.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.malicious_network_infrastructure.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.malicious_network_infrastructure.id | The unique ID associated with the entity. | keyword |
 | gti.malicious_network_infrastructure.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.malicious_network_infrastructure.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -1995,7 +3102,14 @@ An example event for `malicious_network_infrastructure` looks as following:
 | gti.malicious_network_infrastructure.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.malicious_network_infrastructure.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -2012,24 +3126,24 @@ An example event for `malware` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "e77a1909-b653-48e6-b6b2-0b65c244c345",
-        "id": "82a42c63-4888-44ab-a977-9f32026085f1",
-        "name": "elastic-agent-79773",
+        "ephemeral_id": "1fce1b0b-4e38-4cb4-a5e8-a2cd1ff49b27",
+        "id": "fbee00c6-de3b-4917-a88a-a95d6cf9951b",
+        "name": "elastic-agent-29116",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.malware",
-        "namespace": "85162",
+        "namespace": "72818",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "82a42c63-4888-44ab-a977-9f32026085f1",
+        "id": "fbee00c6-de3b-4917-a88a-a95d6cf9951b",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -2038,7 +3152,7 @@ An example event for `malware` looks as following:
             "malware"
         ],
         "dataset": "ti_google_threat_intelligence.malware",
-        "ingested": "2025-07-07T05:54:55Z",
+        "ingested": "2026-09-29T10:01:27Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -2150,6 +3264,7 @@ An example event for `malware` looks as following:
 | gti.malware.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.malware.attributes.creation_date | The date when the IOC was created. | date |
 | gti.malware.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.malware.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.malware.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.malware.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.malware.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -2157,10 +3272,13 @@ An example event for `malware` looks as following:
 | gti.malware.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.malware.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.malware.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.malware.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.malware.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.malware.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.malware.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.malware.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.malware.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.malware.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.malware.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.malware.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.malware.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -2180,6 +3298,7 @@ An example event for `malware` looks as following:
 | gti.malware.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.malware.attributes.url | The original URL to be scanned. | keyword |
 | gti.malware.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.malware.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.malware.id | The unique ID associated with the entity. | keyword |
 | gti.malware.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.malware.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -2211,7 +3330,14 @@ An example event for `malware` looks as following:
 | gti.malware.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.malware.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -2228,24 +3354,24 @@ An example event for `mobile` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "13731a82-6ad9-4da4-904d-7d33f84f876c",
-        "id": "66bf5c63-ac76-40e6-9dee-77874b99b1cc",
-        "name": "elastic-agent-67914",
+        "ephemeral_id": "e3b00eb1-6738-45d1-8353-770bfcd9d60c",
+        "id": "daf5ffa7-9d10-464c-b33a-b794feb50ec6",
+        "name": "elastic-agent-38119",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.mobile",
-        "namespace": "39635",
+        "namespace": "87462",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "66bf5c63-ac76-40e6-9dee-77874b99b1cc",
+        "id": "daf5ffa7-9d10-464c-b33a-b794feb50ec6",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -2253,7 +3379,7 @@ An example event for `mobile` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.mobile",
-        "ingested": "2025-07-07T05:57:13Z",
+        "ingested": "2026-09-29T10:02:49Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -2364,6 +3490,7 @@ An example event for `mobile` looks as following:
 | gti.mobile.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.mobile.attributes.creation_date | The date when the IOC was created. | date |
 | gti.mobile.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.mobile.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.mobile.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.mobile.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.mobile.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -2371,10 +3498,13 @@ An example event for `mobile` looks as following:
 | gti.mobile.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.mobile.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.mobile.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.mobile.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.mobile.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.mobile.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.mobile.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.mobile.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.mobile.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.mobile.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.mobile.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.mobile.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.mobile.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -2394,6 +3524,7 @@ An example event for `mobile` looks as following:
 | gti.mobile.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.mobile.attributes.url | The original URL to be scanned. | keyword |
 | gti.mobile.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.mobile.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.mobile.id | The unique ID associated with the entity. | keyword |
 | gti.mobile.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.mobile.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -2425,7 +3556,14 @@ An example event for `mobile` looks as following:
 | gti.mobile.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.mobile.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -2442,24 +3580,24 @@ An example event for `osx` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "d38337f2-991b-49c9-80ef-1da3c0defe18",
-        "id": "48305c71-ea31-478c-b116-78ab617718b9",
-        "name": "elastic-agent-84741",
+        "ephemeral_id": "f21f45fe-90b9-40c6-9315-776296238003",
+        "id": "46913240-b507-4404-96b5-3c9b7a627e82",
+        "name": "elastic-agent-22636",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.osx",
-        "namespace": "35062",
+        "namespace": "97635",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "48305c71-ea31-478c-b116-78ab617718b9",
+        "id": "46913240-b507-4404-96b5-3c9b7a627e82",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -2467,7 +3605,7 @@ An example event for `osx` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.osx",
-        "ingested": "2025-07-07T05:59:36Z",
+        "ingested": "2026-09-29T10:04:09Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -2578,6 +3716,7 @@ An example event for `osx` looks as following:
 | gti.osx.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.osx.attributes.creation_date | The date when the IOC was created. | date |
 | gti.osx.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.osx.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.osx.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.osx.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.osx.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -2585,10 +3724,13 @@ An example event for `osx` looks as following:
 | gti.osx.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.osx.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.osx.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.osx.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.osx.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.osx.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.osx.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.osx.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.osx.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.osx.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.osx.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.osx.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.osx.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -2608,6 +3750,7 @@ An example event for `osx` looks as following:
 | gti.osx.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.osx.attributes.url | The original URL to be scanned. | keyword |
 | gti.osx.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.osx.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.osx.id | The unique ID associated with the entity. | keyword |
 | gti.osx.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.osx.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -2639,7 +3782,14 @@ An example event for `osx` looks as following:
 | gti.osx.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.osx.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -2656,24 +3806,24 @@ An example event for `phishing` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "6f5163e0-0ea9-4f65-83e4-125298bcd2fa",
-        "id": "c07b0a67-6b28-4107-8025-c909449ed07f",
-        "name": "elastic-agent-58845",
+        "ephemeral_id": "83bc9f70-293e-4edb-a84d-d1b8086032da",
+        "id": "35392272-fd61-42ce-aad2-e9d13713ca46",
+        "name": "elastic-agent-39324",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.phishing",
-        "namespace": "30421",
+        "namespace": "70187",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "c07b0a67-6b28-4107-8025-c909449ed07f",
+        "id": "35392272-fd61-42ce-aad2-e9d13713ca46",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -2681,7 +3831,7 @@ An example event for `phishing` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.phishing",
-        "ingested": "2025-07-07T12:05:08Z",
+        "ingested": "2026-09-29T10:05:27Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -2792,6 +3942,7 @@ An example event for `phishing` looks as following:
 | gti.phishing.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.phishing.attributes.creation_date | The date when the IOC was created. | date |
 | gti.phishing.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.phishing.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.phishing.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.phishing.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.phishing.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -2799,10 +3950,13 @@ An example event for `phishing` looks as following:
 | gti.phishing.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.phishing.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.phishing.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.phishing.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.phishing.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.phishing.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.phishing.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.phishing.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.phishing.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.phishing.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.phishing.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.phishing.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.phishing.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -2822,6 +3976,7 @@ An example event for `phishing` looks as following:
 | gti.phishing.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.phishing.attributes.url | The original URL to be scanned. | keyword |
 | gti.phishing.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.phishing.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.phishing.id | The unique ID associated with the entity. | keyword |
 | gti.phishing.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.phishing.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -2853,7 +4008,14 @@ An example event for `phishing` looks as following:
 | gti.phishing.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.phishing.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -2870,24 +4032,24 @@ An example event for `ransomware` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "b521b823-c29b-4382-87fe-aa705d48c440",
-        "id": "f0ca06d2-600e-43a4-814e-0c44d855be6f",
-        "name": "elastic-agent-66036",
+        "ephemeral_id": "252e8cc6-7565-4cff-b53b-03e188e7991a",
+        "id": "d8ddbcf2-b75a-48d2-841f-7dd02e7e816a",
+        "name": "elastic-agent-32230",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.ransomware",
-        "namespace": "15402",
+        "namespace": "49344",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "f0ca06d2-600e-43a4-814e-0c44d855be6f",
+        "id": "d8ddbcf2-b75a-48d2-841f-7dd02e7e816a",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -2895,7 +4057,7 @@ An example event for `ransomware` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.ransomware",
-        "ingested": "2025-07-07T12:05:58Z",
+        "ingested": "2026-09-29T10:06:46Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -3006,6 +4168,7 @@ An example event for `ransomware` looks as following:
 | gti.ransomware.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.ransomware.attributes.creation_date | The date when the IOC was created. | date |
 | gti.ransomware.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.ransomware.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.ransomware.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.ransomware.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.ransomware.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -3013,10 +4176,13 @@ An example event for `ransomware` looks as following:
 | gti.ransomware.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.ransomware.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.ransomware.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.ransomware.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.ransomware.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.ransomware.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.ransomware.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.ransomware.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.ransomware.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.ransomware.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.ransomware.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.ransomware.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.ransomware.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -3036,6 +4202,7 @@ An example event for `ransomware` looks as following:
 | gti.ransomware.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.ransomware.attributes.url | The original URL to be scanned. | keyword |
 | gti.ransomware.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.ransomware.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.ransomware.id | The unique ID associated with the entity. | keyword |
 | gti.ransomware.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.ransomware.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -3067,7 +4234,14 @@ An example event for `ransomware` looks as following:
 | gti.ransomware.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.ransomware.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -3084,24 +4258,24 @@ An example event for `threat_actor` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "d634884c-d263-419d-bd24-0e8c425ed585",
-        "id": "c03a36e8-d7ca-42fb-bb34-a703ddd99198",
-        "name": "elastic-agent-41621",
+        "ephemeral_id": "280ff974-63d4-4f2d-a70c-3fae55f8ec55",
+        "id": "df131779-8d29-412a-99a8-b1a996dc2437",
+        "name": "elastic-agent-89160",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.threat_actor",
-        "namespace": "89315",
+        "namespace": "77498",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "c03a36e8-d7ca-42fb-bb34-a703ddd99198",
+        "id": "df131779-8d29-412a-99a8-b1a996dc2437",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -3109,7 +4283,7 @@ An example event for `threat_actor` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.threat_actor",
-        "ingested": "2025-07-07T12:06:48Z",
+        "ingested": "2026-09-29T10:08:07Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -3220,6 +4394,7 @@ An example event for `threat_actor` looks as following:
 | gti.threat_actor.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.threat_actor.attributes.creation_date | The date when the IOC was created. | date |
 | gti.threat_actor.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.threat_actor.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.threat_actor.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.threat_actor.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.threat_actor.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -3227,10 +4402,13 @@ An example event for `threat_actor` looks as following:
 | gti.threat_actor.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.threat_actor.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.threat_actor.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.threat_actor.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.threat_actor.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.threat_actor.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.threat_actor.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.threat_actor.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.threat_actor.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.threat_actor.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.threat_actor.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.threat_actor.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.threat_actor.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -3250,6 +4428,7 @@ An example event for `threat_actor` looks as following:
 | gti.threat_actor.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.threat_actor.attributes.url | The original URL to be scanned. | keyword |
 | gti.threat_actor.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.threat_actor.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.threat_actor.id | The unique ID associated with the entity. | keyword |
 | gti.threat_actor.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.threat_actor.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -3281,7 +4460,14 @@ An example event for `threat_actor` looks as following:
 | gti.threat_actor.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.threat_actor.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -3298,24 +4484,24 @@ An example event for `trending` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "483a075d-e421-451f-95d3-34501669ae03",
-        "id": "0ec014b6-7e68-4b1f-bdeb-809f0325f193",
-        "name": "elastic-agent-89324",
+        "ephemeral_id": "e5c37dbe-0f20-4c72-8003-d3875799e4c6",
+        "id": "4229c9ea-98be-4e14-8ccb-89515410aa1d",
+        "name": "elastic-agent-48228",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.trending",
-        "namespace": "75558",
+        "namespace": "59233",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "0ec014b6-7e68-4b1f-bdeb-809f0325f193",
+        "id": "4229c9ea-98be-4e14-8ccb-89515410aa1d",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -3323,7 +4509,7 @@ An example event for `trending` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.trending",
-        "ingested": "2025-07-07T12:07:39Z",
+        "ingested": "2026-09-29T10:09:24Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -3434,6 +4620,7 @@ An example event for `trending` looks as following:
 | gti.trending.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.trending.attributes.creation_date | The date when the IOC was created. | date |
 | gti.trending.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.trending.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.trending.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.trending.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.trending.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -3441,10 +4628,13 @@ An example event for `trending` looks as following:
 | gti.trending.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.trending.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.trending.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.trending.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.trending.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.trending.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.trending.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.trending.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.trending.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.trending.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.trending.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.trending.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.trending.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -3464,6 +4654,7 @@ An example event for `trending` looks as following:
 | gti.trending.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.trending.attributes.url | The original URL to be scanned. | keyword |
 | gti.trending.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.trending.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.trending.id | The unique ID associated with the entity. | keyword |
 | gti.trending.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.trending.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -3495,7 +4686,14 @@ An example event for `trending` looks as following:
 | gti.trending.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.trending.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -3512,24 +4710,24 @@ An example event for `vulnerability` looks as following:
 {
     "@timestamp": "2026-07-20T13:01:39.000Z",
     "agent": {
-        "ephemeral_id": "45bd2222-d7ef-4458-952d-da4e0f4ee871",
-        "id": "5fb54009-8529-498f-b8f5-1cd07522abee",
-        "name": "elastic-agent-69346",
+        "ephemeral_id": "0f17e6b3-c80c-4790-a86d-55233ada1cbd",
+        "id": "916d549c-c003-4e29-9042-cac2af4cbc7f",
+        "name": "elastic-agent-52321",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.vulnerability",
-        "namespace": "87944",
+        "namespace": "21356",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "5fb54009-8529-498f-b8f5-1cd07522abee",
+        "id": "916d549c-c003-4e29-9042-cac2af4cbc7f",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -3538,7 +4736,7 @@ An example event for `vulnerability` looks as following:
         ],
         "created": "2026-07-20T20:45:08.000Z",
         "dataset": "ti_google_threat_intelligence.vulnerability",
-        "ingested": "2026-08-07T10:22:13Z",
+        "ingested": "2026-09-29T10:10:47Z",
         "kind": "enrichment",
         "original": "{\"attributes\":{\"aggregations\":{},\"alt_names\":[],\"alt_names_details\":[],\"autogenerated_tags\":[],\"available_mitigation\":[],\"capabilities\":[],\"collection_links\":[],\"collection_type\":\"vulnerability\",\"counters\":{\"attack_techniques\":0,\"domains\":0,\"files\":0,\"iocs\":0,\"ip_addresses\":0,\"subscribers\":0,\"urls\":0},\"creation_date\":1784580308,\"cve_id\":\"CVE-2026-63730\",\"cvss\":{\"cvssv3_x\":{\"base_score\":5,\"temporal_score\":4.6,\"vector\":\"CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:N/A:N/E:U/RL:U/RC:C\"},\"cvssv3_x_translated\":{\"base_score\":0,\"temporal_score\":0,\"vector\":\"CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:N/I:N/A:N\"},\"cvssv4_x\":{\"score\":1.3,\"supplemental\":{\"automatable\":null,\"provider_urgency\":null,\"recovery\":null,\"response_effort\":null,\"safety\":null,\"value_density\":null},\"threat\":{\"exploit_maturity\":\"Unreported\"},\"vector\":\"CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/SC:L/VI:N/SI:N/VA:N/SA:N/E:U\"}},\"cwe\":{\"id\":\"CWE-918\",\"title\":\"Server-Side Request Forgery (SSRF)\"},\"date_of_disclosure\":1784505600,\"description\":\"Mitre Corporation has provided the following description:   \\n*HyperDX before 2.31.0 contains a server-side request forgery vulnerability that allows authenticated team members to direct the server to make requests to arbitrary internal network destinations by supplying a caller-controlled URL to the webhook test endpoint. Attackers can bypass the insufficient hostname blacklist validation in the webhook handler to enumerate internal services, interact with internal containers, or access cloud instance metadata services including provider metadata endpoints.*\",\"detection_names\":[],\"domains_count\":0,\"epss\":{\"percentile\":null,\"score\":null},\"executive_summary\":\"* A Server-Side Request Forgery (SSRF) vulnerability exists that, when exploited, allows a privileged attacker to achieve unknown impacts.\\n* We are currently unaware of exploitation activity in the wild. Exploit code is not publicly available.\\n* Google Threat Intelligence Group (GTIG) considers this a Low-risk vulnerability due to unknown impacts.\\n* There are currently no mitigation options available for this issue.\",\"exploit_availability\":\"No Known\",\"exploitation\":{\"exploit_release_date\":null,\"first_exploitation\":null,\"tech_details_release_date\":null},\"exploitation_consequence\":\"\",\"exploitation_state\":\"No Known\",\"exploitation_vectors\":[],\"field_sources\":[{\"field\":\"cvss.cvssv4_x.vector\",\"source\":{\"field_type\":\"Ranked\",\"source_name\":\"Mitre Corporation\",\"source_url\":\"\",\"sources\":[]}}],\"files_count\":0,\"first_seen_details\":[],\"ip_addresses_count\":0,\"last_modification_date\":1784552499,\"last_seen_details\":[],\"malware_roles\":[],\"mati_genids_dict\":{\"cve_id\":\"vulnerability--1a9c1e42-f50c-5629-ade2-53739090bf7e\",\"mve_id\":\"vulnerability--11f92668-33b9-5562-be9f-ccaea589a04c\",\"report_id\":null},\"merged_actors\":[],\"motivations\":[],\"mve_id\":\"MVE-2026-43838\",\"name\":\"CVE-2026-63730\",\"operating_systems\":[],\"origin\":\"Google Threat Intelligence\",\"predicted_risk_rating\":\"LOW\",\"priority\":\"P4\",\"private\":false,\"references_count\":0,\"risk_factors\":[],\"risk_rating\":\"Medium\",\"source_regions_hierarchy\":[],\"sources\":[{\"cvss\":{\"cvssv2_0\":null,\"cvssv3_x\":{\"base_score\":5,\"temporal_score\":null,\"vector\":\"CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:N/A:N\"},\"cvssv3_x_translated\":null,\"cvssv4_x\":{\"score\":5.3,\"supplemental\":null,\"threat\":null,\"vector\":\"CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/SC:L/VI:N/SI:N/VA:N/SA:N\"}},\"md5\":\"e39e72ab729af6010b060045a7ac9024\",\"name\":\"Mitre Corporation\",\"published_date\":1784573062,\"source_description\":null,\"title\":null,\"unique_id\":null,\"url\":\"https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/63xxx/CVE-2026-63730.json\"}],\"status\":\"COMPUTED\",\"subscribers_count\":0,\"tags\":[],\"tags_details\":[],\"targeted_industries\":[],\"targeted_industries_tree\":[],\"targeted_regions\":[],\"targeted_regions_hierarchy\":[],\"top_icon_md5\":[],\"urls_count\":0,\"vendor_fix_references\":[],\"version_history\":[{\"date\":1784552499,\"version_notes\":[\"cvss.cvssv4_x.score: Added\"]}],\"workarounds\":[]},\"context_attributes\":{\"role\":\"viewer\",\"shared_with_me\":false},\"id\":\"vulnerability--cve-2026-63730\",\"links\":{\"self\":\"https://www.virustotal.com/api/v3/collections/vulnerability--cve-2026-63730\"},\"type\":\"collection\"}",
         "type": [
@@ -3905,7 +5103,8 @@ An example event for `vulnerability` looks as following:
 | gti.vulnerability.links.self |  | keyword |
 | gti.vulnerability.type |  | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 
@@ -3922,24 +5121,24 @@ An example event for `vulnerability_weaponization` looks as following:
 {
     "@timestamp": "2025-01-27T19:51:31.000Z",
     "agent": {
-        "ephemeral_id": "ae562fa4-f11b-4ad0-b1a3-0ba04a439b53",
-        "id": "0009e6ce-0fff-4f64-ac72-0214a777560c",
-        "name": "elastic-agent-69051",
+        "ephemeral_id": "df424528-557d-481a-9e33-4029b050298a",
+        "id": "f1417347-01ce-42bf-b99c-c3341777e905",
+        "name": "elastic-agent-19712",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "data_stream": {
         "dataset": "ti_google_threat_intelligence.vulnerability_weaponization",
-        "namespace": "31396",
+        "namespace": "27807",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "0009e6ce-0fff-4f64-ac72-0214a777560c",
+        "id": "f1417347-01ce-42bf-b99c-c3341777e905",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -3947,7 +5146,7 @@ An example event for `vulnerability_weaponization` looks as following:
             "threat"
         ],
         "dataset": "ti_google_threat_intelligence.vulnerability_weaponization",
-        "ingested": "2025-07-18T12:31:41Z",
+        "ingested": "2026-09-29T10:11:38Z",
         "kind": "enrichment",
         "original": "{\"data\":{\"attributes\":{\"first_submission_date\":1582817050,\"gti_assessment\":{\"severity\":{\"value\":\"SEVERITY_NONE\"},\"threat_score\":{\"value\":1},\"verdict\":{\"value\":\"VERDICT_UNDETECTED\"}},\"last_analysis_date\":1582817050,\"last_analysis_stats\":{\"harmless\":55,\"malicious\":8,\"undetected\":8},\"last_http_response_code\":200,\"last_modification_date\":1738007491,\"last_submission_date\":1582817050,\"positives\":8,\"times_submitted\":1,\"tld\":\"ru\",\"url\":\"http://securepasswel.ru/files/grapes_encrypted_87ed10f.bin\"},\"id\":\"0146b3be6e724b10e620e8090821a8253772af779a4996145cdf295c01e0900c\",\"relationships\":{},\"type\":\"url\"}}",
         "type": [
@@ -4058,6 +5257,7 @@ An example event for `vulnerability_weaponization` looks as following:
 | gti.vulnerability_weaponization.attributes.country | The country where the IP is placed (ISO-3166 country code). | keyword |
 | gti.vulnerability_weaponization.attributes.creation_date | The date when the IOC was created. | date |
 | gti.vulnerability_weaponization.attributes.first_submission_date | The UTC timestamp of the date when the URL was first submitted to Google Threat Intelligence. | date |
+| gti.vulnerability_weaponization.attributes.gti_assessment.contributing_factors.gti_confidence_score | The Google Threat Intelligence confidence score for the assessment. | long |
 | gti.vulnerability_weaponization.attributes.gti_assessment.severity | The threat severity level. | keyword |
 | gti.vulnerability_weaponization.attributes.gti_assessment.threat_score | The Google Threat Intelligence score is a function of the verdict and severity, and leverages additional internal factors to generate the score. | long |
 | gti.vulnerability_weaponization.attributes.gti_assessment.verdict | Indicates the assessed threat verdict, which can be benign, undetected, suspicious, malicious, or unknown. | keyword |
@@ -4065,10 +5265,13 @@ An example event for `vulnerability_weaponization` looks as following:
 | gti.vulnerability_weaponization.attributes.last_analysis_date | The most recent scan date. | date |
 | gti.vulnerability_weaponization.attributes.last_analysis_results.engine | The name of the security engine that performed the analysis. | keyword |
 | gti.vulnerability_weaponization.attributes.last_analysis_results.result | The outcome of the analysis performed by the security engine. | keyword |
+| gti.vulnerability_weaponization.attributes.last_analysis_stats.confirmed_timeout | Number of reports that confirmed a timeout during analysis. | long |
+| gti.vulnerability_weaponization.attributes.last_analysis_stats.failure | Number of reports that failed during analysis. | long |
 | gti.vulnerability_weaponization.attributes.last_analysis_stats.harmless | Number of reports saying that is harmless. | long |
 | gti.vulnerability_weaponization.attributes.last_analysis_stats.malicious | Number of reports saying that is malicious. | long |
 | gti.vulnerability_weaponization.attributes.last_analysis_stats.suspicious | Number of reports saying that is suspicious. | long |
 | gti.vulnerability_weaponization.attributes.last_analysis_stats.timeout | Number of reports saying that is timeout. | long |
+| gti.vulnerability_weaponization.attributes.last_analysis_stats.type_unsupported | Number of reports where the file type is unsupported. | long |
 | gti.vulnerability_weaponization.attributes.last_analysis_stats.undetected | Number of reports saying that is undetected. | long |
 | gti.vulnerability_weaponization.attributes.last_final_url | The URL if the original URL redirects, where does it end. | keyword |
 | gti.vulnerability_weaponization.attributes.last_http_response_code | The HTTP response code of the last response. | long |
@@ -4088,6 +5291,7 @@ An example event for `vulnerability_weaponization` looks as following:
 | gti.vulnerability_weaponization.attributes.type_tags | The broader tags related to the specific file type. | keyword |
 | gti.vulnerability_weaponization.attributes.url | The original URL to be scanned. | keyword |
 | gti.vulnerability_weaponization.attributes.vhash | An in-house similarity clustering algorithm value, based on a simple structural feature hash allows you to find similar files. | keyword |
+| gti.vulnerability_weaponization.context_attributes.threat_list_id | The identifier of the threat list that the IOC belongs to. | keyword |
 | gti.vulnerability_weaponization.id | The unique ID associated with the entity. | keyword |
 | gti.vulnerability_weaponization.relationships.campaigns.attributes.collection_type | Identifies the type of the object. | keyword |
 | gti.vulnerability_weaponization.relationships.campaigns.attributes.name | Campaign's name. | keyword |
@@ -4119,7 +5323,14 @@ An example event for `vulnerability_weaponization` looks as following:
 | gti.vulnerability_weaponization.relationships.vulnerabilities.type | The category of relationship. | keyword |
 | gti.vulnerability_weaponization.type | Specifies the nature of the entity, such as file, domain, IP, or URL. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| labels.is_transform_source | Deprecated: use `labels.is_ioc_transform_source` instead. Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | The high-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.idxlo | The low-order part of a unique identifier that is associated with a file. (Windows-only). | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
+| log.file.vol | The serial number of the volume that contains a file. (Windows-only). | keyword |
 | log.offset | Log offset. | long |
 | threat.enrichments | A list of associated indicators objects enriching the event, and the context of that association/enrichment. | nested |
 

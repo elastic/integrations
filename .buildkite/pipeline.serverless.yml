@@ -30,6 +30,8 @@ env:
   ELASTIC_PACKAGE_DISABLE_ELASTIC_AGENT_WOLFI: "${ELASTIC_PACKAGE_DISABLE_ELASTIC_AGENT_WOLFI:-false}"
   # Disable checking for newer versions
   ELASTIC_PACKAGE_CHECK_UPDATE_DISABLED: "true"
+  # Required to install packages via API even if they are already present in EPR (only available in QA)
+  ELASTIC_PACKAGE_SERVERLESS_KIBANA_SKIP_UPLOAD_PACKAGE_VALIDATION: "true"
 
 steps:
   - input: "Input values for the variables"
@@ -57,9 +59,15 @@ steps:
       cpu: "8"
       memory: "4G"
 
-  - label: "Check integrations in serverless"
+  - label: "Check integrations in serverless (%N/%t)"
+    # The key must start with "test-integrations-" so the pre-exit hook takes down each shard's project.
     key: "test-integrations-serverless-project"
     command: ".buildkite/scripts/test_integrations_with_serverless.sh"
+    # Each parallel job creates its own Serverless project and tests a round-robin slice of the packages.
+    parallelism: 4
+    # Sized for a single job testing every package. With sharding each job should need much less
+    # (~2.3h, ~3h for the heaviest shard); review this and the AWS/GCP credential lifetimes below once
+    # real shard durations are known.
     timeout_in_minutes: 360
     env:
       FORCE_CHECK_ALL: true

@@ -2,56 +2,343 @@
 description: Pipeline for processing Event logs.
 processors:
   - set:
+      tag: set_ecs_version_0f7334bb
       field: ecs.version
       value: 8.11.0
   - set:
+      tag: set_event_kind_de80643c
       field: event.kind
       value: event
   - gsub:
+      tag: gsub_message_9e16a0bd
       field: message
       pattern: '\\\\\\\\'
       replacement: '\\\\'
       ignore_missing: true
+      if: ctx.message instanceof String && ctx.message.contains('\\\\\\\\')
       on_failure:
         - append:
+            tag: append_error_message_b5b074f8
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - rename:
+      tag: rename_message_to_event_original_56a77271
       field: message
       target_field: event.original
       ignore_missing: true
       if: ctx.event?.original == null
   - json:
       field: event.original
-      tag: 'json_event_original'
+      tag: json_event_original_c3a1053e
       target_field: json
       on_failure:
         - append:
+            tag: append_error_message_a6e0e953
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - script:
       lang: painless
       if: ctx.json != null
-      tag: 'script_to_change_name_of_k8sCluster_containerImage'
+      tag: script_to_change_name_of_k8sCluster_containerImage_2bc33285
       description: Change the name of k8sCluster containerImage field.
       source: >-
         ctx.json.put("k8sCluster.containerImage.value", ctx.json['k8sCluster.containerImage']);
         ctx.json.remove('k8sCluster.containerImage');
       on_failure:
         - append:
+            tag: append_error_message_2f5f3f4d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - dot_expander:
-      field: '*'
-      tag: 'dot_expander'
-      path: json
+  - script:
+      tag: script_expand_and_rename_json_fields
+      lang: painless
+      if: ctx.json instanceof Map
+      description: >-
+        Expand the dotted keys in json into objects. Keys listed in params.renames
+        are moved to the given field instead. Nested objects are walked so their
+        fields are handled the same way as dotted keys. Values that reach the same
+        field are merged as dot_expander would: objects are combined and other
+        values are collected into an array, with values from nested objects
+        first. Other keys stay under json for the processors below. This is done
+        in Painless as a performance optimization.
+      source: |-
+        boolean add(Map m, String key, def value) {
+          def existing = m.putIfAbsent(key, value);
+          if (existing == null) {
+            return true;
+          }
+          if (existing instanceof Map && value instanceof Map) {
+            for (def e : value.entrySet()) {
+              if (!add(existing, e.getKey(), e.getValue())) {
+                return false;
+              }
+            }
+            return true;
+          }
+          if (existing instanceof Map || value instanceof Map) {
+            return false;
+          }
+          List merged = new ArrayList();
+          if (existing instanceof List) {
+            merged.addAll(existing);
+          } else {
+            merged.add(existing);
+          }
+          if (value instanceof List) {
+            merged.addAll(value);
+          } else {
+            merged.add(value);
+          }
+          m.put(key, merged);
+          return true;
+        }
+        boolean put(Map m, String path, def value) {
+          int start = 0;
+          for (int dot = path.indexOf('.'); dot != -1; dot = path.indexOf('.', start)) {
+            String key = path.substring(start, dot);
+            def child = m.get(key);
+            if (child == null) {
+              child = new HashMap();
+              m.put(key, child);
+            } else if (!(child instanceof Map)) {
+              return false;
+            }
+            m = (Map) child;
+            start = dot + 1;
+          }
+          return add(m, path.substring(start), value);
+        }
+        void expand(Map ctx, Map renames, String prefix, Map src, List conflicts) {
+          for (def e : src.entrySet()) {
+            def value = e.getValue();
+            if (value instanceof Map && !value.isEmpty()) {
+              String key = prefix + e.getKey();
+              if (renames[key] == null) {
+                expand(ctx, renames, key + '.', value, conflicts);
+              }
+            }
+          }
+          for (def e : src.entrySet()) {
+            String key = prefix + e.getKey();
+            def value = e.getValue();
+            String dest = renames[key];
+            if (dest == null && value instanceof Map && !value.isEmpty()) {
+              continue;
+            }
+            if (!put(ctx, dest ?: 'json.' + key, value)) {
+              conflicts.add(key);
+            }
+          }
+        }
+        Map src = ctx.json;
+        ctx.json = new HashMap();
+        List conflicts = new ArrayList();
+        expand(ctx, params.renames, '', src, conflicts);
+        if (!conflicts.isEmpty()) {
+          throw new IllegalArgumentException('fields not expanded due to conflicts: ' + conflicts);
+        }
+      params:
+        renames:
+          account.id: sentinel_one_cloud_funnel.event.account_id
+          agent.uuid: sentinel_one_cloud_funnel.event.agent.uuid
+          agent.version: sentinel_one_cloud_funnel.event.agent.version
+          dataSource.category: sentinel_one_cloud_funnel.event.data_source.category
+          dataSource.name: sentinel_one_cloud_funnel.event.data_source.name
+          driver.certificate.thumbprint: sentinel_one_cloud_funnel.event.driver.certificate.thumbprint.value
+          driver.loadVerdict: sentinel_one_cloud_funnel.event.driver.load_verdict
+          driver.peSha1: sentinel_one_cloud_funnel.event.driver.pe.sha1
+          driver.peSha256: sentinel_one_cloud_funnel.event.driver.pe.sha256
+          driver.startType: sentinel_one_cloud_funnel.event.driver.start_type
+          endpoint.name: sentinel_one_cloud_funnel.event.endpoint.name
+          endpoint.os: sentinel_one_cloud_funnel.event.endpoint.os
+          endpoint.type: sentinel_one_cloud_funnel.event.endpoint.type
+          event.category: sentinel_one_cloud_funnel.event.category
+          event.dns.status: sentinel_one_cloud_funnel.event.dns.status
+          event.id: sentinel_one_cloud_funnel.event.id
+          event.login.tgt.domainName: sentinel_one_cloud_funnel.event.login.tgt.domain_name
+          event.login.tgt.user.name: sentinel_one_cloud_funnel.event.login.tgt.user.name
+          event.login.tgt.userSid: sentinel_one_cloud_funnel.event.login.tgt.user.sid
+          event.logout.tgt.domainName: sentinel_one_cloud_funnel.event.logout.tgt.domain_name
+          event.logout.tgt.user.name: sentinel_one_cloud_funnel.event.logout.tgt.user.name
+          event.logout.tgt.userSid: sentinel_one_cloud_funnel.event.logout.tgt.user.sid
+          event.logout.type: sentinel_one_cloud_funnel.event.logout.type
+          event.processtermination.signal: sentinel_one_cloud_funnel.event.process_termination.signal
+          event.type: sentinel_one_cloud_funnel.event.type
+          event.url.source: sentinel_one_cloud_funnel.event.url.source
+          group.id: sentinel_one_cloud_funnel.event.group.id
+          group.type: sentinel_one_cloud_funnel.event.group.type
+          i.scheme: sentinel_one_cloud_funnel.event.i.scheme
+          i.version: sentinel_one_cloud_funnel.event.i.version
+          indicator.identifier: sentinel_one_cloud_funnel.event.indicator.identifier
+          meta.event.name: sentinel_one_cloud_funnel.event.meta_event_name
+          mgmt.id: sentinel_one_cloud_funnel.event.mgmt.id
+          mgmt.osRevision: sentinel_one_cloud_funnel.event.mgmt.os_revision
+          mgmt.url: sentinel_one_cloud_funnel.event.mgmt.url
+          namedPipe.accessMode: sentinel_one_cloud_funnel.event.named_pipe.access_mode
+          namedPipe.connectionType: sentinel_one_cloud_funnel.event.named_pipe.connection_type
+          namedPipe.name: sentinel_one_cloud_funnel.event.named_pipe.name
+          namedPipe.readMode: sentinel_one_cloud_funnel.event.named_pipe.read_mode
+          namedPipe.remoteClients: sentinel_one_cloud_funnel.event.named_pipe.remote_clients
+          namedPipe.securityGroups: sentinel_one_cloud_funnel.event.named_pipe.security.groups
+          namedPipe.securityOwner: sentinel_one_cloud_funnel.event.named_pipe.security.owner
+          namedPipe.typeMode: sentinel_one_cloud_funnel.event.named_pipe.type_mode
+          namedPipe.waitMode: sentinel_one_cloud_funnel.event.named_pipe.wait_mode
+          os.name: sentinel_one_cloud_funnel.event.os_name
+          osSrc.process.activeContent.hash: sentinel_one_cloud_funnel.event.os_src_process.active_content.hash
+          osSrc.process.activeContent.id: sentinel_one_cloud_funnel.event.os_src_process.active_content.id
+          osSrc.process.activeContent.path: sentinel_one_cloud_funnel.event.os_src_process.active_content.path
+          osSrc.process.activeContent.signedStatus: sentinel_one_cloud_funnel.event.os_src_process.active_content.signed_status
+          osSrc.process.activeContentType: sentinel_one_cloud_funnel.event.os_src_process.active_content.type
+          osSrc.process.cmdline: sentinel_one_cloud_funnel.event.os_src_process.cmd_line
+          osSrc.process.displayName: sentinel_one_cloud_funnel.event.os_src_process.display_name
+          osSrc.process.image.extension: sentinel_one_cloud_funnel.event.os_src_process.image.extension
+          osSrc.process.image.location: sentinel_one_cloud_funnel.event.os_src_process.image.location
+          osSrc.process.image.md5: sentinel_one_cloud_funnel.event.os_src_process.image.md5
+          osSrc.process.image.path: sentinel_one_cloud_funnel.event.os_src_process.image.path
+          osSrc.process.image.sha1: sentinel_one_cloud_funnel.event.os_src_process.image.sha1
+          osSrc.process.image.sha256: sentinel_one_cloud_funnel.event.os_src_process.image.sha256
+          osSrc.process.image.type: sentinel_one_cloud_funnel.event.os_src_process.image.type
+          osSrc.process.image.uid: sentinel_one_cloud_funnel.event.os_src_process.image.uid
+          osSrc.process.integrityLevel: sentinel_one_cloud_funnel.event.os_src_process.integrity_level
+          osSrc.process.name: sentinel_one_cloud_funnel.event.os_src_process.name
+          osSrc.process.parent.activeContent.hash: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.hash
+          osSrc.process.parent.activeContent.id: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.id
+          osSrc.process.parent.activeContent.path: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.path
+          osSrc.process.parent.activeContent.signedStatus: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.signed_status
+          osSrc.process.parent.activeContentType: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.type
+          osSrc.process.parent.cmdline: sentinel_one_cloud_funnel.event.os_src_process.parent.cmd_line
+          osSrc.process.parent.displayName: sentinel_one_cloud_funnel.event.os_src_process.parent.display_name
+          osSrc.process.parent.image.extension: sentinel_one_cloud_funnel.event.os_src_process.parent.image.extension
+          osSrc.process.parent.image.location: sentinel_one_cloud_funnel.event.os_src_process.parent.image.location
+          osSrc.process.parent.image.md5: sentinel_one_cloud_funnel.event.os_src_process.parent.image.md5
+          osSrc.process.parent.image.path: sentinel_one_cloud_funnel.event.os_src_process.parent.image.path
+          osSrc.process.parent.image.sha1: sentinel_one_cloud_funnel.event.os_src_process.parent.image.sha1
+          osSrc.process.parent.image.sha256: sentinel_one_cloud_funnel.event.os_src_process.parent.image.sha256
+          osSrc.process.parent.image.type: sentinel_one_cloud_funnel.event.os_src_process.parent.image.type
+          osSrc.process.parent.image.uid: sentinel_one_cloud_funnel.event.os_src_process.parent.image.uid
+          osSrc.process.parent.integrityLevel: sentinel_one_cloud_funnel.event.os_src_process.parent.integrity_level
+          osSrc.process.parent.name: sentinel_one_cloud_funnel.event.os_src_process.parent.name
+          osSrc.process.parent.publisher: sentinel_one_cloud_funnel.event.os_src_process.parent.publisher
+          osSrc.process.parent.reasonSignatureInvalid: sentinel_one_cloud_funnel.event.os_src_process.parent.reason_signature_invalid
+          osSrc.process.parent.signedStatus: sentinel_one_cloud_funnel.event.os_src_process.parent.signed_status
+          osSrc.process.parent.storyline.id: sentinel_one_cloud_funnel.event.os_src_process.parent.storyline_id
+          osSrc.process.parent.subsystem: sentinel_one_cloud_funnel.event.os_src_process.parent.subsystem
+          osSrc.process.parent.uid: sentinel_one_cloud_funnel.event.os_src_process.parent.uid
+          osSrc.process.parent.user: sentinel_one_cloud_funnel.event.os_src_process.parent.user.name
+          osSrc.process.parent.userSid: sentinel_one_cloud_funnel.event.os_src_process.parent.user.sid
+          osSrc.process.publisher: sentinel_one_cloud_funnel.event.os_src_process.publisher
+          osSrc.process.reasonSignatureInvalid: sentinel_one_cloud_funnel.event.os_src_process.reason_signature_invalid
+          osSrc.process.signedStatus: sentinel_one_cloud_funnel.event.os_src_process.signed_status
+          osSrc.process.storyline.id: sentinel_one_cloud_funnel.event.os_src_process.storyline_id
+          osSrc.process.subsystem: sentinel_one_cloud_funnel.event.os_src_process.subsystem
+          osSrc.process.uid: sentinel_one_cloud_funnel.event.os_src_process.uid
+          osSrc.process.user: sentinel_one_cloud_funnel.event.os_src_process.user.name
+          osSrc.process.userSid: sentinel_one_cloud_funnel.event.os_src_process.user.sid
+          osSrc.process.verifiedStatus: sentinel_one_cloud_funnel.event.os_src_process.verified_status
+          packet.id: sentinel_one_cloud_funnel.event.packet_id
+          process.unique.key: sentinel_one_cloud_funnel.event.process_unique_key
+          registry.export.path: sentinel_one_cloud_funnel.event.registry.export_path
+          registry.import.path: sentinel_one_cloud_funnel.event.registry.import_path
+          registry.owner.user: sentinel_one_cloud_funnel.event.registry.owner.user.name
+          registry.owner.userSid: sentinel_one_cloud_funnel.event.registry.owner.user.sid
+          site.id: sentinel_one_cloud_funnel.event.site.id
+          site.name: sentinel_one_cloud_funnel.event.site.name
+          src.process.activeContent.hash: sentinel_one_cloud_funnel.event.src.process.active_content.hash
+          src.process.activeContent.id: sentinel_one_cloud_funnel.event.src.process.active_content.id
+          src.process.activeContent.path: sentinel_one_cloud_funnel.event.src.process.active_content.path
+          src.process.activeContent.signedStatus: sentinel_one_cloud_funnel.event.src.process.active_content.signed_status
+          src.process.activeContentType: sentinel_one_cloud_funnel.event.src.process.active_content.type
+          src.process.cmdline: sentinel_one_cloud_funnel.event.src.process.cmd_line
+          src.process.displayName: sentinel_one_cloud_funnel.event.src.process.display_name
+          src.process.eUserName: sentinel_one_cloud_funnel.event.src.process.e_user.name
+          src.process.image.description: sentinel_one_cloud_funnel.event.src.process.image.description
+          src.process.image.extension: sentinel_one_cloud_funnel.event.src.process.image.extension
+          src.process.image.internalName: sentinel_one_cloud_funnel.event.src.process.image.internal_name
+          src.process.image.location: sentinel_one_cloud_funnel.event.src.process.image.location
+          src.process.image.md5: sentinel_one_cloud_funnel.event.src.process.image.md5
+          src.process.image.originalFileName: sentinel_one_cloud_funnel.event.src.process.image.original_file_name
+          src.process.image.path: sentinel_one_cloud_funnel.event.src.process.image.path
+          src.process.image.productName: sentinel_one_cloud_funnel.event.src.process.image.product.name
+          src.process.image.productVersion: sentinel_one_cloud_funnel.event.src.process.image.product.version
+          src.process.image.sha1: sentinel_one_cloud_funnel.event.src.process.image.sha1
+          src.process.image.sha256: sentinel_one_cloud_funnel.event.src.process.image.sha256
+          src.process.image.type: sentinel_one_cloud_funnel.event.src.process.image.type
+          src.process.image.uid: sentinel_one_cloud_funnel.event.src.process.image.uid
+          src.process.integrityLevel: sentinel_one_cloud_funnel.event.src.process.integrity_level
+          src.process.lUserName: sentinel_one_cloud_funnel.event.src.process.l_user.name
+          src.process.name: sentinel_one_cloud_funnel.event.src.process.name
+          src.process.parent.activeContent.hash: sentinel_one_cloud_funnel.event.src.process.parent.active_content.hash
+          src.process.parent.activeContent.id: sentinel_one_cloud_funnel.event.src.process.parent.active_content.id
+          src.process.parent.activeContent.path: sentinel_one_cloud_funnel.event.src.process.parent.active_content.path
+          src.process.parent.activeContent.signedStatus: sentinel_one_cloud_funnel.event.src.process.parent.active_content.signed_status
+          src.process.parent.activeContentType: sentinel_one_cloud_funnel.event.src.process.parent.active_content.type
+          src.process.parent.cmdline: sentinel_one_cloud_funnel.event.src.process.parent.cmd_line
+          src.process.parent.displayName: sentinel_one_cloud_funnel.event.src.process.parent.display_name
+          src.process.parent.eUserName: sentinel_one_cloud_funnel.event.src.process.parent.e_user.name
+          src.process.parent.image.extension: sentinel_one_cloud_funnel.event.src.process.parent.image.extension
+          src.process.parent.image.location: sentinel_one_cloud_funnel.event.src.process.parent.image.location
+          src.process.parent.image.md5: sentinel_one_cloud_funnel.event.src.process.parent.image.md5
+          src.process.parent.image.path: sentinel_one_cloud_funnel.event.src.process.parent.image.path
+          src.process.parent.image.sha1: sentinel_one_cloud_funnel.event.src.process.parent.image.sha1
+          src.process.parent.image.sha256: sentinel_one_cloud_funnel.event.src.process.parent.image.sha256
+          src.process.parent.image.type: sentinel_one_cloud_funnel.event.src.process.parent.image.type
+          src.process.parent.image.uid: sentinel_one_cloud_funnel.event.src.process.parent.image.uid
+          src.process.parent.integrityLevel: sentinel_one_cloud_funnel.event.src.process.parent.integrity_level
+          src.process.parent.lUserName: sentinel_one_cloud_funnel.event.src.process.parent.l_user.name
+          src.process.parent.name: sentinel_one_cloud_funnel.event.src.process.parent.name
+          src.process.parent.publisher: sentinel_one_cloud_funnel.event.src.process.parent.publisher
+          src.process.parent.rUserName: sentinel_one_cloud_funnel.event.src.process.parent.r_user.name
+          src.process.parent.reasonSignatureInvalid: sentinel_one_cloud_funnel.event.src.process.parent.reason_signature_invalid
+          src.process.parent.signedStatus: sentinel_one_cloud_funnel.event.src.process.parent.signed_status
+          src.process.parent.storyline.id: sentinel_one_cloud_funnel.event.src.process.parent.storyline_id
+          src.process.parent.subsystem: sentinel_one_cloud_funnel.event.src.process.parent.subsystem
+          src.process.parent.uid: sentinel_one_cloud_funnel.event.src.process.parent.uid
+          src.process.parent.user: sentinel_one_cloud_funnel.event.src.process.parent.user.name
+          src.process.parent.userSid: sentinel_one_cloud_funnel.event.src.process.parent.user.sid
+          src.process.publisher: sentinel_one_cloud_funnel.event.src.process.publisher
+          src.process.rUserName: sentinel_one_cloud_funnel.event.src.process.r_user.name
+          src.process.signedStatus: sentinel_one_cloud_funnel.event.src.process.signed_status
+          src.process.storyline.id: sentinel_one_cloud_funnel.event.src.process.storyline_id
+          src.process.subsystem: sentinel_one_cloud_funnel.event.src.process.subsystem
+          src.process.uid: sentinel_one_cloud_funnel.event.src.process.uid
+          src.process.user: sentinel_one_cloud_funnel.event.src.process.user.name
+          src.process.userSid: sentinel_one_cloud_funnel.event.src.process.user.sid
+          src.process.verifiedStatus: sentinel_one_cloud_funnel.event.src.process.verified_status
+          tgt.file.isSigned: sentinel_one_cloud_funnel.event.tgt.file.is_signed
+          tgt.file.name: sentinel_one_cloud_funnel.event.tgt.file.name
+          tgt.file.originalFileName: sentinel_one_cloud_funnel.event.tgt.file.original_file_name
+          tgt.file.owner.name: sentinel_one_cloud_funnel.event.tgt.file.owner.name
+          tgt.file.owner.userSid: sentinel_one_cloud_funnel.event.tgt.file.owner.user_sid
+          tgt.file.productName: sentinel_one_cloud_funnel.event.tgt.file.product.name
+          tgt.file.productVersion: sentinel_one_cloud_funnel.event.tgt.file.product.version
+          tgt.file.publisher: sentinel_one_cloud_funnel.event.tgt.file.publisher
+          tgt.file.signatureInvalidReason: sentinel_one_cloud_funnel.event.tgt.file.signature.invalid_reason
+          tgt.process.eUserName: sentinel_one_cloud_funnel.event.tgt.process.e_user.name
+          tgt.process.image.extension: sentinel_one_cloud_funnel.event.tgt.process.image.extension
+          tgt.process.image.uid: sentinel_one_cloud_funnel.event.tgt.process.image.uid
+          tgt.process.lUserName: sentinel_one_cloud_funnel.event.tgt.process.l_user.name
+          tgt.process.parent.image.location: sentinel_one_cloud_funnel.event.tgt.process.parent.image.location
+          tgt.process.parent.image.type: sentinel_one_cloud_funnel.event.tgt.process.parent.image.type
+          tgt.process.rUserName: sentinel_one_cloud_funnel.event.tgt.process.r_user.name
+          tgt.process.uid: sentinel_one_cloud_funnel.event.tgt.process.uid
+          tgt.process.userSid: sentinel_one_cloud_funnel.event.tgt.process.user.sid
+          tiIndicator.categories: sentinel_one_cloud_funnel.event.ti_indicator.categories
+          tiIndicator.description: sentinel_one_cloud_funnel.event.ti_indicator.description
+          tiIndicator.externalId: sentinel_one_cloud_funnel.event.ti_indicator.external_id
+          tiIndicator.intrusionSets: sentinel_one_cloud_funnel.event.ti_indicator.intrusion_sets
+          tiIndicator.metadata: sentinel_one_cloud_funnel.event.ti_indicator.metadata
+          tiIndicator.mitreTactics: sentinel_one_cloud_funnel.event.ti_indicator.mitre_tactics
+          tiIndicator.references: sentinel_one_cloud_funnel.event.ti_indicator.references
+          tiIndicator.threatActors: sentinel_one_cloud_funnel.event.ti_indicator.threat_actors
+          trace.id: sentinel_one_cloud_funnel.event.trace_id
       on_failure:
         - append:
+            tag: append_error_message_8702f43e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - script:
       lang: painless
-      tag: 'script_to_remove_quotes_from_begining_and_end'
+      tag: script_to_remove_quotes_from_begining_and_end_8f3edd76
       description: Script to remove quotes from begining and end from a field.
       source: |
         String trimQuotes(def doubleQuote, def v) {
@@ -60,11 +347,11 @@ processors:
           }
           return v;
         }
-        def v1 = ctx.json?.src?.process?.parent?.cmdline;
+        def v1 = ctx.sentinel_one_cloud_funnel?.event?.src?.process?.parent?.cmd_line;
         def v2 = ctx.json?.tgt?.process?.cmdline;
         if (v1 instanceof String && v1 != null) {
           v1 = trimQuotes(params.double_quote, v1);
-          ctx.json.src.process.parent.put("cmdline", v1);
+          ctx.sentinel_one_cloud_funnel.event.src.process.parent.put("cmd_line", v1);
         }
         if (v2 instanceof String && v2 != null) {
           v2 = trimQuotes(params.double_quote, v2);
@@ -74,132 +361,103 @@ processors:
         double_quote: "\""
       on_failure:
         - append:
+            tag: append_error_message_7050d87d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - date:
       field: json.event.time
-      tag: 'date_json_event_time'
+      tag: date_json_event_time_5205b206
       target_field: sentinel_one_cloud_funnel.event.time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json?.event?.time != null && ctx.json.event.time != ''
       on_failure:
         - append:
+            tag: append_error_message_86f53aaf
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - date:
-      field: json.event.time
-      tag: 'date_timestamp'
-      formats:
-        - ISO8601
-        - epoch_millis
-      if: ctx.json?.event?.time != null && ctx.json.event.time != ''
-      on_failure:
-        - append:
-            field: error.message
-            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.event.logout.tgt.user.name
-      target_field: sentinel_one_cloud_funnel.event.logout.tgt.user.name
-      ignore_missing: true
   - set:
+      tag: set_timestamp_from_event_time
+      field: '@timestamp'
+      copy_from: sentinel_one_cloud_funnel.event.time
+      ignore_empty_value: true
+  - set:
+      tag: set_destination_user_name_b7e906fe
       field: destination.user.name
       copy_from: sentinel_one_cloud_funnel.event.logout.tgt.user.name
       ignore_empty_value: true
-  - rename:
-      field: json.event.login.tgt.domainName
-      target_field: sentinel_one_cloud_funnel.event.login.tgt.domain_name
-      ignore_missing: true
   - set:
+      tag: set_destination_user_domain_5b45dfba
       field: destination.user.domain
       copy_from: sentinel_one_cloud_funnel.event.login.tgt.domain_name
       ignore_empty_value: true
-  - rename:
-      field: json.event.logout.tgt.domainName
-      target_field: sentinel_one_cloud_funnel.event.logout.tgt.domain_name
-      ignore_missing: true
   - set:
+      tag: set_destination_user_domain_c9f05585
       field: destination.user.domain
       copy_from: sentinel_one_cloud_funnel.event.logout.tgt.domain_name
       ignore_empty_value: true
-  - rename:
-      field: json.event.login.tgt.user.name
-      target_field: sentinel_one_cloud_funnel.event.login.tgt.user.name
-      ignore_missing: true
   - set:
+      tag: set_destination_user_name_741dcc2d
       field: destination.user.name
       copy_from: sentinel_one_cloud_funnel.event.login.tgt.user.name
       ignore_empty_value: true
   - append:
+      tag: append_related_user_8f37bc82
       field: related.user
       value: '{{{destination.user.name}}}'
       allow_duplicates: false
       if: ctx.destination?.user?.name != null
   - append:
+      tag: append_related_user_edf75b08
       field: related.user
       value: '{{{destination.user.domain}}}'
       allow_duplicates: false
       if: ctx.destination?.user?.domain != null
-  - rename:
-      field: json.event.id
-      target_field: sentinel_one_cloud_funnel.event.id
-      ignore_missing: true
   - set:
+      tag: set_event_id_f088bfd1
       field: event.id
       copy_from: sentinel_one_cloud_funnel.event.id
       ignore_empty_value: true
-  - rename:
-      field: json.tgt.file.name
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.name
-      ignore_missing: true
   - set:
+      tag: set_file_name_f3025986
       field: file.name
       copy_from: sentinel_one_cloud_funnel.event.tgt.file.name
       ignore_empty_value: true
-  - rename:
-      field: json.group.id
-      target_field: sentinel_one_cloud_funnel.event.group.id
-      ignore_missing: true
   - set:
+      tag: set_group_id_766b0a15
       field: group.id
       copy_from: sentinel_one_cloud_funnel.event.group.id
       ignore_empty_value: true
-  - rename:
-      field: json.endpoint.name
-      target_field: sentinel_one_cloud_funnel.event.endpoint.name
-      ignore_missing: true
   - set:
+      tag: set_host_hostname_c6e353d8
       field: host.hostname
       copy_from: sentinel_one_cloud_funnel.event.endpoint.name
       ignore_empty_value: true
   - append:
+      tag: append_related_hosts_7117c4ab
       field: related.hosts
       value: '{{{sentinel_one_cloud_funnel.event.endpoint.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.endpoint?.name != null
-  - rename:
-      field: json.os.name
-      target_field: sentinel_one_cloud_funnel.event.os_name
-      ignore_missing: true
   - set:
+      tag: set_host_os_name_2c4279a2
       field: host.os.name
       copy_from: sentinel_one_cloud_funnel.event.os_name
       ignore_empty_value: true
   - append:
+      tag: append_related_hosts_4a2794c4
       field: related.hosts
       value: '{{{sentinel_one_cloud_funnel.event.os_name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os?.name != null
-  - rename:
-      field: json.endpoint.os
-      target_field: sentinel_one_cloud_funnel.event.endpoint.os
-      ignore_missing: true
   - set:
+      tag: set_host_os_platform_51c08359
       field: host.os.platform
       copy_from: sentinel_one_cloud_funnel.event.endpoint.os
       ignore_empty_value: true
   - set:
+      tag: set_host_os_type_dfa90718
       field: host.os.type
       copy_from: sentinel_one_cloud_funnel.event.endpoint.os
       if: >-
@@ -211,2555 +469,2048 @@ processors:
           'android'
         ].contains(ctx.sentinel_one_cloud_funnel?.event?.endpoint?.os)
   - append:
+      tag: append_related_hosts_83ecc0d5
       field: related.hosts
       value: '{{{sentinel_one_cloud_funnel.event.endpoint.os}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.endpoint?.os != null
-  - rename:
-      field: json.endpoint.type
-      target_field: sentinel_one_cloud_funnel.event.endpoint.type
-      ignore_missing: true
   - set:
+      tag: set_host_type_9931fba6
       field: host.type
       copy_from: sentinel_one_cloud_funnel.event.endpoint.type
       ignore_empty_value: true
   - append:
+      tag: append_related_hosts_65db4409
       field: related.hosts
       value: '{{{sentinel_one_cloud_funnel.event.endpoint.type}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.endpoint?.type != null
-  - rename:
-      field: json.src.process.cmdline
-      target_field: sentinel_one_cloud_funnel.event.src.process.cmd_line
-      ignore_missing: true
   - set:
+      tag: set_process_command_line_7c0f42d8
       field: process.command_line
       copy_from: sentinel_one_cloud_funnel.event.src.process.cmd_line
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.image.path
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.path
-      ignore_missing: true
   - set:
+      tag: set_process_executable_fbba412d
       field: process.executable
       copy_from: sentinel_one_cloud_funnel.event.src.process.image.path
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.image.md5
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.md5
-      ignore_missing: true
   - set:
+      tag: set_process_hash_md5_62bdc746
       field: process.hash.md5
       copy_from: sentinel_one_cloud_funnel.event.src.process.image.md5
       ignore_empty_value: true
   - append:
+      tag: append_related_hash_e71b2329
       field: related.hash
       value: '{{{process.hash.md5}}}'
       allow_duplicates: false
       if: ctx.process?.hash?.md5 != null
-  - rename:
-      field: json.src.process.image.sha1
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.sha1
-      ignore_missing: true
   - set:
+      tag: set_process_hash_sha1_036722c8
       field: process.hash.sha1
       copy_from: sentinel_one_cloud_funnel.event.src.process.image.sha1
       ignore_empty_value: true
   - append:
+      tag: append_related_hash_96df867f
       field: related.hash
       value: '{{{process.hash.sha1}}}'
       allow_duplicates: false
       if: ctx.process?.hash?.sha1 != null
-  - rename:
-      field: json.src.process.image.sha256
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.sha256
-      ignore_missing: true
   - set:
+      tag: set_process_hash_sha256_d04ec2e0
       field: process.hash.sha256
       copy_from: sentinel_one_cloud_funnel.event.src.process.image.sha256
       ignore_empty_value: true
   - append:
+      tag: append_related_hash_239dcc07
       field: related.hash
       value: '{{{process.hash.sha256}}}'
       allow_duplicates: false
       if: ctx.process?.hash?.sha256 != null
-  - rename:
-      field: json.src.process.name
-      target_field: sentinel_one_cloud_funnel.event.src.process.name
-      ignore_missing: true
   - set:
+      tag: set_process_name_79888b19
       field: process.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.name
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.parent.cmdline
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.cmd_line
-      ignore_missing: true
   - set:
+      tag: set_process_parent_command_line_c479889c
       field: process.parent.command_line
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.cmd_line
       ignore_empty_value: true
-  - rename:
-      field: json.osSrc.process.parent.image.path
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.path
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.image.md5
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.md5
-      ignore_missing: true
   - set:
+      tag: set_process_parent_hash_md5_fce0d50c
       field: process.parent.hash.md5
       copy_from: sentinel_one_cloud_funnel.event.os_src_process.parent.image.md5
       ignore_empty_value: true
   - append:
+      tag: append_related_hash_badcbdc2
       field: related.hash
       value: '{{{process.parent.hash.md5}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.hash?.md5 != null
-  - rename:
-      field: json.src.process.parent.image.sha1
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.sha1
-      ignore_missing: true
   - set:
+      tag: set_process_parent_hash_sha1_7224cbba
       field: process.parent.hash.sha1
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.image.sha1
       ignore_empty_value: true
   - append:
+      tag: append_related_hash_156429a2
       field: related.hash
       value: '{{{process.parent.hash.sha1}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.hash?.sha1 != null
-  - rename:
-      field: json.src.process.parent.image.sha256
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.sha256
-      ignore_missing: true
   - set:
+      tag: set_process_parent_hash_sha256_6d0c65ca
       field: process.parent.hash.sha256
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.image.sha256
       ignore_empty_value: true
   - append:
+      tag: append_related_hash_fd8e170a
       field: related.hash
       value: '{{{process.parent.hash.sha256}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.hash?.sha256 != null
-  - rename:
-      field: json.src.process.parent.name
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.name
-      ignore_missing: true
   - set:
+      tag: set_process_parent_name_faf2b5ed
       field: process.parent.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.name
       ignore_empty_value: true
   - convert:
       field: json.src.process.parent.pid
-      tag: 'convert_json_src_process_parent_pid'
+      tag: convert_json_src_process_parent_pid_57721ce6
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.pid
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.pid != ''
       on_failure:
         - append:
+            tag: append_error_message_c2b8e219
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_parent_pid_ae677049
       field: process.parent.pid
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.pid
       ignore_empty_value: true
   - convert:
       field: json.src.process.parent.rUserUid
-      tag: 'convert_json_src_process_parent_rUserUid'
+      tag: convert_json_src_process_parent_rUserUid_299a32f3
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.r_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.rUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_51e20803
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_parent_real_user_id_f65779a2
       field: process.parent.real_user.id
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.r_user.uid
       ignore_empty_value: true
   - append:
+      tag: append_related_user_c9d74ecb
       field: related.user
       value: '{{{process.parent.real_user.id}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.real_user?.id != null
-  - rename:
-      field: json.src.process.parent.rUserName
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.r_user.name
-      ignore_missing: true
   - set:
+      tag: set_process_parent_real_user_name_7ae564db
       field: process.parent.real_user.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.r_user.name
       ignore_empty_value: true
   - append:
+      tag: append_related_user_420c0b03
       field: related.user
       value: '{{{process.parent.real_user.name}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.real_user?.name != null
   - date:
       field: json.src.process.parent.startTime
-      tag: 'date_json_src_process_parent_startTime'
+      tag: date_json_src_process_parent_startTime_9094ef05
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.start_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json?.src?.process?.parent?.startTime != null && ctx.json.src.process.parent.startTime != ''
       on_failure:
         - append:
+            tag: append_error_message_6f0d636d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_parent_start_01360443
       field: process.parent.start
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.start_time
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.parent.displayName
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.display_name
-      ignore_missing: true
   - set:
+      tag: set_process_parent_title_42369759
       field: process.parent.title
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.display_name
       ignore_empty_value: true
   - convert:
       field: json.src.process.parent.eUserUid
-      tag: 'convert_json_src_process_parent_eUserUid'
+      tag: convert_json_src_process_parent_eUserUid_04d727d9
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.e_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.eUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_da873315
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_parent_user_id_a204e136
       field: process.parent.user.id
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.e_user.uid
       ignore_empty_value: true
   - append:
+      tag: append_related_user_2ec538c1
       field: related.user
       value: '{{{process.parent.user.id}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.user?.id != null
-  - rename:
-      field: json.src.process.parent.eUserName
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.e_user.name
-      ignore_missing: true
   - set:
+      tag: set_process_parent_user_name_785c2f4f
       field: process.parent.user.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.e_user.name
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.parent.user
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.user.name
-      ignore_missing: true
   - set:
+      tag: set_process_parent_user_name_fc9cf78f
       field: process.parent.user.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.user.name
       ignore_empty_value: true
   - append:
+      tag: append_related_user_e212dfed
       field: related.user
       value: '{{{process.parent.user.name}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.user?.name != null
   - convert:
       field: json.src.process.pid
-      tag: 'convert_json_src_process_pid'
+      tag: convert_json_src_process_pid_6c22fc56
       target_field: sentinel_one_cloud_funnel.event.src.process.pid
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.pid != ''
       on_failure:
         - append:
+            tag: append_error_message_b3654d53
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_pid_78e452ed
       field: process.pid
       copy_from: sentinel_one_cloud_funnel.event.src.process.pid
       ignore_empty_value: true
   - convert:
       field: json.tgt.process.pid
-      tag: 'convert_json_tgt_process_pid'
+      tag: convert_json_tgt_process_pid_16034781
       target_field: sentinel_one_cloud_funnel.event.tgt.process.pid
       ignore_missing: true
       type: string
       if: ctx.json?.tgt?.process?.pid != ''
       on_failure:
         - append:
+            tag: append_error_message_1dd51f92
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.rUserUid
-      tag: 'convert_json_src_process_rUserUid'
+      tag: convert_json_src_process_rUserUid_38575415
       target_field: sentinel_one_cloud_funnel.event.src.process.r_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.rUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_9b581fe7
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_real_user_id_e27c2984
       field: process.real_user.id
       copy_from: sentinel_one_cloud_funnel.event.src.process.r_user.uid
       ignore_empty_value: true
   - append:
+      tag: append_related_user_eb470bac
       field: related.user
       value: '{{{process.real_user.id}}}'
       allow_duplicates: false
       if: ctx.process?.real_user?.id != null
-  - rename:
-      field: json.src.process.rUserName
-      target_field: sentinel_one_cloud_funnel.event.src.process.r_user.name
-      ignore_missing: true
   - set:
+      tag: set_process_real_user_name_9f3b170f
       field: process.real_user.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.r_user.name
       ignore_empty_value: true
   - append:
+      tag: append_related_user_3747b694
       field: related.user
       value: '{{{process.real_user.name}}}'
       allow_duplicates: false
       if: ctx.process?.real_user?.name != null
   - date:
       field: json.src.process.startTime
-      tag: 'convert_json_src_process_startTime'
+      tag: date_json_src_process_startTime_bacf93ce
       target_field: sentinel_one_cloud_funnel.event.src.process.start_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json?.src?.process?.startTime != null && ctx.json.src.process.startTime != ''
       on_failure:
         - append:
+            tag: append_error_message_359e1c90
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_start_19fc6e65
       field: process.start
       copy_from: sentinel_one_cloud_funnel.event.src.process.start_time
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.displayName
-      target_field: sentinel_one_cloud_funnel.event.src.process.display_name
-      ignore_missing: true
   - set:
+      tag: set_process_title_3c22e4cb
       field: process.title
       copy_from: sentinel_one_cloud_funnel.event.src.process.display_name
       ignore_empty_value: true
   - convert:
       field: json.src.process.eUserUid
-      tag: 'convert_json_src_process_eUserUid'
+      tag: convert_json_src_process_eUserUid_e1a3cc0d
       target_field: sentinel_one_cloud_funnel.event.src.process.e_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.eUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_e2526033
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_user_id_4990e1a6
       field: process.user.id
       copy_from: sentinel_one_cloud_funnel.event.src.process.e_user.uid
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.user
-      target_field: sentinel_one_cloud_funnel.event.src.process.user.name
-      ignore_missing: true
   - set:
+      tag: set_process_user_name_c5438569
       field: process.user.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.user.name
       ignore_empty_value: true
   - set:
+      tag: set_user_name_aced8732
       field: user.name
       copy_from: process.user.name
       ignore_empty_value: true
   - set:
+      tag: set_user_domain_cbe01d27
       field: user.domain
       copy_from: process.user.name
       ignore_empty_value: true
   - dissect:
+      tag: dissect_process_user_name_4225fe10
       field: process.user.name
       pattern: '%{user.domain}\%{user.name}'
       if: ctx.process?.user?.name?.contains('\\') == true
       description: "Split user and domain"
-  - rename:
-      field: json.src.process.eUserName
-      target_field: sentinel_one_cloud_funnel.event.src.process.e_user.name
-      ignore_missing: true
   - set:
+      tag: set_process_user_name_20a920fd
       field: process.user.name
       copy_from: sentinel_one_cloud_funnel.event.src.process.e_user.name
       ignore_empty_value: true
-  - rename:
-      field: json.tiIndicator.description
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.description
-      ignore_missing: true
   - set:
+      tag: set_threat_indicator_description_dc84c691
       field: threat.indicator.description
       copy_from: sentinel_one_cloud_funnel.event.ti_indicator.description
       ignore_empty_value: true
-  - rename:
-      field: json.tiIndicator.references
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.references
-      ignore_missing: true
   - set:
+      tag: set_threat_indicator_reference_b10de2b8
       field: threat.indicator.reference
       copy_from: sentinel_one_cloud_funnel.event.ti_indicator.references
       ignore_empty_value: true
-  - rename:
-      field: json.tiIndicator.mitreTactics
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.mitre_tactics
-      ignore_missing: true
   - append:
+      tag: append_threat_tactic_name_9a061c62
       field: threat.tactic.name
       value: '{{{sentinel_one_cloud_funnel.event.ti_indicator.mitre_tactics}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.ti_indicator?.mitre_tactics != null
-  - rename:
-      field: json.account.id
-      target_field: sentinel_one_cloud_funnel.event.account_id
-      ignore_missing: true
-  - rename:
-      field: json.agent.uuid
-      target_field: sentinel_one_cloud_funnel.event.agent.uuid
-      ignore_missing: true
   - set:
+      tag: set_host_id_c11022a6
       field: host.id
       copy_from: sentinel_one_cloud_funnel.event.agent.uuid
       ignore_empty_value: true
-  - rename:
-      field: json.agent.version
-      target_field: sentinel_one_cloud_funnel.event.agent.version
-      ignore_missing: true
-  - rename:
-      field: json.dataSource.name
-      target_field: sentinel_one_cloud_funnel.event.data_source.name
-      ignore_missing: true
-  - rename:
-      field: json.event.category
-      target_field: sentinel_one_cloud_funnel.event.category
-      ignore_missing: true
   - convert:
       field: json.event.repetitionCount
-      tag: 'convert_json_event_repetitionCount'
+      tag: convert_json_event_repetitionCount_28dcc767
       target_field: sentinel_one_cloud_funnel.event.repetition_count
       type: long
       ignore_missing: true
       if: ctx.json?.event?.repetitionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_0cff8f50
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.event.type
-      target_field: sentinel_one_cloud_funnel.event.type
-      ignore_missing: true
-  - rename:
-      field: json.i.scheme
-      target_field: sentinel_one_cloud_funnel.event.i.scheme
-      ignore_missing: true
-  - rename:
-      field: json.i.version
-      target_field: sentinel_one_cloud_funnel.event.i.version
-      ignore_missing: true
-  - rename:
-      field: json.meta.event.name
-      target_field: sentinel_one_cloud_funnel.event.meta_event_name
-      ignore_missing: true
-  - rename:
-      field: json.mgmt.url
-      target_field: sentinel_one_cloud_funnel.event.mgmt.url
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.activeContent.hash
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.active_content.hash
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.activeContent.id
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.active_content.id
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.activeContent.path
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.active_content.path
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.activeContent.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.active_content.signed_status
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.activeContentType
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.active_content.type
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.childProcCount
-      tag: 'convert_json_osSrc_process_childProcCount'
+      tag: convert_json_osSrc_process_childProcCount_2670997e
       target_field: sentinel_one_cloud_funnel.event.os_src_process.child_proc_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.childProcCount != ''
       on_failure:
         - append:
+            tag: append_error_message_33130feb
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.cmdline
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.cmd_line
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.crossProcessCount
-      tag: 'convert_json_osSrc_process_crossProcessCount'
+      tag: convert_json_osSrc_process_crossProcessCount_3e7386a2
       target_field: sentinel_one_cloud_funnel.event.os_src_process.cross_process.count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.crossProcessCount != ''
       on_failure:
         - append:
+            tag: append_error_message_24900294
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.crossProcessDupRemoteProcessHandleCount
-      tag: 'convert_json_osSrc_process_crossProcessDupRemoteProcessHandleCount'
+      tag: convert_json_osSrc_process_crossProcessDupRemoteProcessHandleCount_34eb8089
       target_field: sentinel_one_cloud_funnel.event.os_src_process.cross_process.dup.remote_process_handle_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.crossProcessDupRemoteProcessHandleCount != ''
       on_failure:
         - append:
+            tag: append_error_message_1019465f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.crossProcessDupThreadHandleCount
-      tag: 'convert_json_osSrc_process_crossProcessDupThreadHandleCount'
+      tag: convert_json_osSrc_process_crossProcessDupThreadHandleCount_16d2b6f5
       target_field: sentinel_one_cloud_funnel.event.os_src_process.cross_process.dup.thread_handle_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.crossProcessDupThreadHandleCount != ''
       on_failure:
         - append:
+            tag: append_error_message_a5047704
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.crossProcessOpenProcessCount
-      tag: 'json_osSrc_process_crossProcessOpenProcessCount'
+      tag: json_osSrc_process_crossProcessOpenProcessCount_38f2e878
       target_field: sentinel_one_cloud_funnel.event.os_src_process.cross_process.open_process_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.crossProcessOpenProcessCount != ''
       on_failure:
         - append:
+            tag: append_error_message_0dd3aed4
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.crossProcessOutOfStorylineCount
-      tag: 'convert_json_osSrc_process_crossProcessOutOfStorylineCount'
+      tag: convert_json_osSrc_process_crossProcessOutOfStorylineCount_92aa4229
       target_field: sentinel_one_cloud_funnel.event.os_src_process.cross_process.out_of_storyline_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.crossProcessOutOfStorylineCount != ''
       on_failure:
         - append:
+            tag: append_error_message_47dae6eb
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.crossProcessThreadCreateCount
-      tag: 'convert_json_osSrc_process_crossProcessThreadCreateCount'
+      tag: convert_json_osSrc_process_crossProcessThreadCreateCount_6b81dacb
       target_field: sentinel_one_cloud_funnel.event.os_src_process.cross_process.thread_create_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.crossProcessThreadCreateCount != ''
       on_failure:
         - append:
+            tag: append_error_message_fe3450ee
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.displayName
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.display_name
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.dnsCount
-      tag: 'convert_json__osSrc_process_dnsCount'
+      tag: convert_json__osSrc_process_dnsCount_1308d68a
       target_field: sentinel_one_cloud_funnel.event.os_src_process.dns_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.dnsCount != ''
       on_failure:
         - append:
+            tag: append_error_message_e1ac18f3
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.image.binaryIsExecutable
-      tag: 'convert_json_osSrc_process_image_binaryIsExecutable'
+      tag: convert_json_osSrc_process_image_binaryIsExecutable_4da35652
       target_field: sentinel_one_cloud_funnel.event.os_src_process.image.binary_is_executable
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.image?.binaryIsExecutable != ''
       on_failure:
         - append:
+            tag: append_error_message_fe408cf1
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.image.md5
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.md5
-      ignore_missing: true
   - append:
+      tag: append_related_hash_ef72b7b9
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.image.md5}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.image?.md5!= null
-  - rename:
-      field: json.osSrc.process.image.path
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.path
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.image.sha1
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.sha1
-      ignore_missing: true
   - append:
+      tag: append_related_hash_ead1fad3
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.image.sha1}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.image?.sha1 != null
-  - rename:
-      field: json.osSrc.process.image.sha256
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.sha256
-      ignore_missing: true
   - append:
+      tag: append_related_hash_3e12afb7
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.image.sha256}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.image?.sha256 != null
   - convert:
       field: json.osSrc.process.indicatorBootConfigurationUpdateCount
-      tag: 'convert_json_osSrc_process_indicatorBootConfigurationUpdateCount'
+      tag: convert_json_osSrc_process_indicatorBootConfigurationUpdateCount_f574a3bd
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.boot_configuration_update_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorBootConfigurationUpdateCount != ''
       on_failure:
         - append:
+            tag: append_error_message_4a91a4b2
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorEvasionCount
-      tag: 'convert_json_osSrc_process_indicatorEvasionCount'
+      tag: convert_json_osSrc_process_indicatorEvasionCount_341c552e
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.evasion_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorEvasionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_0636873a
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorExploitationCount
-      tag: 'convert_json_osSrc_process_indicatorExploitationCount'
+      tag: convert_json_osSrc_process_indicatorExploitationCount_7ff53ddc
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.exploitation_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorExploitationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_ac8f33b0
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorGeneral.count
-      tag: 'convert_json_osSrc_process_indicatorGeneral_count'
+      tag: convert_json_osSrc_process_indicatorGeneral_count_0246ea2a
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.general_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorGeneral?.count != ''
       on_failure:
         - append:
+            tag: append_error_message_fdafaf1a
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorInfostealerCount
-      tag: 'convert_json_osSrc_process_indicatorInfostealerCount'
+      tag: convert_json_osSrc_process_indicatorInfostealerCount_c42039d3
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator_info_stealer_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorInfostealerCount != ''
       on_failure:
         - append:
+            tag: append_error_message_ce870086
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorInjectionCount
-      tag: 'convert_json_osSrc_process_indicatorInjectionCount'
+      tag: convert_json_osSrc_process_indicatorInjectionCount_b29370ef
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.injection_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorInjectionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_6a4add8e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorPersistenceCount
-      tag: 'convert_json_osSrc_process_indicatorPersistenceCount'
+      tag: convert_json_osSrc_process_indicatorPersistenceCount_f4e6b416
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.persistence_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorPersistenceCount != ''
       on_failure:
         - append:
+            tag: append_error_message_1fe8aa26
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorPostExploitationCount
-      tag: 'convert_json_osSrc_process_indicatorPostExploitationCount'
+      tag: convert_json_osSrc_process_indicatorPostExploitationCount_a78b0b2f
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.post_exploitation_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorPostExploitationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_00b8aa2f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorRansomwareCount
-      tag: 'convert_json_osSrc_process_indicatorRansomwareCount'
+      tag: convert_json_osSrc_process_indicatorRansomwareCount_42b9b6e0
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.ransomware_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorRansomwareCount != ''
       on_failure:
         - append:
+            tag: append_error_message_18374ebc
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.indicatorReconnaissanceCount
-      tag: 'json_osSrc_process_indicatorReconnaissanceCount'
+      tag: json_osSrc_process_indicatorReconnaissanceCount_9f491698
       target_field: sentinel_one_cloud_funnel.event.os_src_process.indicator.reconnaissance_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.indicatorReconnaissanceCount != ''
       on_failure:
         - append:
+            tag: append_error_message_e58820bc
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.integrityLevel
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.integrity_level
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.isNative64Bit
-      tag: 'convert_json_osSrc_process_isNative64Bit'
+      tag: convert_json_osSrc_process_isNative64Bit_59804e68
       target_field: sentinel_one_cloud_funnel.event.os_src_process.is_native_64_bit
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.isNative64Bit != ''
       on_failure:
         - append:
+            tag: append_error_message_f6c481fe
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.isRedirectCmdProcessor
-      tag: 'convert_json_osSrc_process_isRedirectCmdProcessor'
+      tag: convert_json_osSrc_process_isRedirectCmdProcessor_87d58ecc
       target_field: sentinel_one_cloud_funnel.event.os_src_process.is_redirect_cmd_processor
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.isRedirectCmdProcessor != ''
       on_failure:
         - append:
+            tag: append_error_message_0ad45c90
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.isStorylineRoot
-      tag: 'convert_json_osSrc_process_isStorylineRoot'
+      tag: convert_json_osSrc_process_isStorylineRoot_8461f322
       target_field: sentinel_one_cloud_funnel.event.os_src_process.is_storyline_root
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.isStorylineRoot != ''
       on_failure:
         - append:
+            tag: append_error_message_066ea83d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.moduleCount
-      tag: 'convert_json_osSrc_process_moduleCount'
+      tag: convert_json_osSrc_process_moduleCount_57ae9b2e
       target_field: sentinel_one_cloud_funnel.event.os_src_process.module_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.moduleCount != ''
       on_failure:
         - append:
+            tag: append_error_message_03ab8d8e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.name
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.name
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.netConnCount
-      tag: 'convert_json_osSrc_process_netConnCount'
+      tag: convert_json_osSrc_process_netConnCount_4781f4fb
       target_field: sentinel_one_cloud_funnel.event.os_src_process.net_conn.count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.netConnCount != ''
       on_failure:
         - append:
+            tag: append_error_message_299abb6a
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.netConnInCount
-      tag: 'convert_json_osSrc_process_netConnInCount'
+      tag: convert_json_osSrc_process_netConnInCount_e1aa91cd
       target_field: sentinel_one_cloud_funnel.event.os_src_process.net_conn.in_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.netConnInCount != ''
       on_failure:
         - append:
+            tag: append_error_message_41348bab
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.netConnOutCount
-      tag: 'convert_json_osSrc_process_netConnOutCount'
+      tag: convert_json_osSrc_process_netConnOutCount_653b8e71
       target_field: sentinel_one_cloud_funnel.event.os_src_process.net_conn.out_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.netConnOutCount != ''
       on_failure:
         - append:
+            tag: append_error_message_1e47b481
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.activeContent.hash
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.hash
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.activeContent.id
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.id
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.activeContent.path
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.path
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.activeContent.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.signed_status
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.activeContentType
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.active_content.type
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.cmdline
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.cmd_line
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.displayName
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.display_name
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.image.sha1
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.sha1
-      ignore_missing: true
   - append:
+      tag: append_related_hash_50373d02
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.parent.image.sha1}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.parent?.image?.sha1 != null
-  - rename:
-      field: json.osSrc.process.parent.image.sha256
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.sha256
-      ignore_missing: true
   - append:
+      tag: append_related_hash_e29dcdce
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.parent.image.sha256}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.parent?.image?.sha256 != null
-  - rename:
-      field: json.osSrc.process.parent.integrityLevel
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.integrity_level
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.parent.isNative64Bit
-      tag: 'convert_json_osSrc_process_parent_isNative64Bit'
+      tag: convert_json_osSrc_process_parent_isNative64Bit_f149cf7b
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.is_native_64_bit
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.isNative64Bit != ''
       on_failure:
         - append:
+            tag: append_error_message_2d7d3e8a
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.parent.isRedirectCmdProcessor
-      tag: 'convert_json_osSrc_process_parent_isRedirectCmdProcessor'
+      tag: convert_json_osSrc_process_parent_isRedirectCmdProcessor_75892b51
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.is_redirect_cmd_processor
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.isRedirectCmdProcessor != ''
       on_failure:
         - append:
+            tag: append_error_message_c0e88dca
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.parent.isStorylineRoot
-      tag: 'convert_json_osSrc_process_parent_isStorylineRoot'
+      tag: convert_json_osSrc_process_parent_isStorylineRoot_0f40b428
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.is_storyline_root
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.isStorylineRoot != ''
       on_failure:
         - append:
+            tag: append_error_message_a548f83b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.name
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.name
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.parent.pid
-      tag: 'convert_json_osSrc_process_parent_pid'
+      tag: convert_json_osSrc_process_parent_pid_0a9bff0c
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.pid
       type: string
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.pid != ''
       on_failure:
         - append:
+            tag: append_error_message_9bfc19b4
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.publisher
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.publisher
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.reasonSignatureInvalid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.reason_signature_invalid
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.parent.sessionId
-      tag: 'convert_json_osSrc_process_parent_sessionId'
+      tag: convert_json_osSrc_process_parent_sessionId_9c18eeb5
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.session_id
       type: string
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.sessionId != ''
       on_failure:
         - append:
+            tag: append_error_message_4db5df8b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.signed_status
-      ignore_missing: true
   - date:
       field: json.osSrc.process.parent.startTime
-      tag: 'date_json_osSrc_process_parent_startTime'
+      tag: date_json_osSrc_process_parent_startTime_233e9d7c
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.start_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json?.osSrc?.process?.parent?.startTime != null && ctx.json.osSrc.process.parent.startTime != ''
       on_failure:
         - append:
+            tag: append_error_message_6606ce35
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.storyline.id
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.storyline_id
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.uid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.uid
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.user
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_2934354d
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.parent.user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.parent?.user?.name != null
   - convert:
       field: json.osSrc.process.pid
-      tag: 'convert_json_osSrc_process_pid'
+      tag: convert_json_osSrc_process_pid_76f715f8
       target_field: sentinel_one_cloud_funnel.event.os_src_process.pid
       type: string
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.pid != ''
       on_failure:
         - append:
+            tag: append_error_message_65265912
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.publisher
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.publisher
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.reasonSignatureInvalid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.reason_signature_invalid
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.registryChangeCount
-      tag: 'convert_json_osSrc_process_registryChangeCount'
+      tag: convert_json_osSrc_process_registryChangeCount_aeb48b8b
       target_field: sentinel_one_cloud_funnel.event.os_src_process.registry_change_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.registryChangeCount != ''
       on_failure:
         - append:
+            tag: append_error_message_ed6bbfef
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.sessionId
-      tag: 'convert_json_osSrc_process_sessionId'
+      tag: convert_json_osSrc_process_sessionId_a059e7e6
       target_field: sentinel_one_cloud_funnel.event.os_src_process.session_id
       type: string
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.sessionId != ''
       on_failure:
         - append:
+            tag: append_error_message_499af721
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.signed_status
-      ignore_missing: true
   - date:
       field: json.osSrc.process.startTime
-      tag: 'date_json_osSrc_process_startTime'
+      tag: date_json_osSrc_process_startTime_b7ec5160
       target_field: sentinel_one_cloud_funnel.event.os_src_process.start_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json?.osSrc?.process?.startTime != null && ctx.json.osSrc.process.startTime != ''
       on_failure:
         - append:
+            tag: append_error_message_b9f33a8b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.storyline.id
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.storyline_id
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.subsystem
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.subsystem
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.tgtFileCreationCount
-      tag: 'convert_json_osSrc_process_tgtFileCreationCount'
+      tag: convert_json_osSrc_process_tgtFileCreationCount_d1263884
       target_field: sentinel_one_cloud_funnel.event.os_src_process.tgt_file.creation_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.tgtFileCreationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_3705fcdb
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.tgtFileDeletionCount
-      tag: 'convert_json_osSrc_process_tgtFileDeletionCount'
+      tag: convert_json_osSrc_process_tgtFileDeletionCount_31798405
       target_field: sentinel_one_cloud_funnel.event.os_src_process.tgt_file.deletion_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.tgtFileDeletionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_adcc78d9
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.tgtFileModificationCount
-      tag: 'convert_json_osSrc_process_tgtFileModificationCount'
+      tag: convert_json_osSrc_process_tgtFileModificationCount_7e031948
       target_field: sentinel_one_cloud_funnel.event.os_src_process.tgt_file.modification_count
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.tgtFileModificationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_2deb8d6d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.uid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.uid
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.user
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_6f913a82
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.user?.name != null
-  - rename:
-      field: json.osSrc.process.verifiedStatus
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.verified_status
-      ignore_missing: true
   - date:
       field: json.sca:atlantisIngestTime
-      tag: 'date_json_sca_atlantisIngestTime'
+      tag: date_json_sca_atlantisIngestTime_886b615c
       target_field: sentinel_one_cloud_funnel.event.sca.atlantis_ingest_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json != null && ctx.json['sca:atlantisIngestTime'] != null && ctx.json['sca:atlantisIngestTime'] != ''
       on_failure:
         - append:
+            tag: append_error_message_0a33048c
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.site.id
-      target_field: sentinel_one_cloud_funnel.event.site.id
-      ignore_missing: true
-  - rename:
-      field: json.site.name
-      target_field: sentinel_one_cloud_funnel.event.site.name
-      ignore_missing: true
-  - rename:
-      field: json.src.process.activeContent.hash
-      target_field: sentinel_one_cloud_funnel.event.src.process.active_content.hash
-      ignore_missing: true
-  - rename:
-      field: json.src.process.activeContent.id
-      target_field: sentinel_one_cloud_funnel.event.src.process.active_content.id
-      ignore_missing: true
-  - rename:
-      field: json.src.process.activeContent.path
-      target_field: sentinel_one_cloud_funnel.event.src.process.active_content.path
-      ignore_missing: true
-  - rename:
-      field: json.src.process.activeContent.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.src.process.active_content.signed_status
-      ignore_missing: true
-  - rename:
-      field: json.src.process.activeContentType
-      target_field: sentinel_one_cloud_funnel.event.src.process.active_content.type
-      ignore_missing: true
   - convert:
       field: json.src.process.childProcCount
-      tag: 'convert_json_src_process_childProcCount'
+      tag: convert_json_src_process_childProcCount_c67cb9e0
       target_field: sentinel_one_cloud_funnel.event.src.process.child_proc_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.childProcCount != ''
       on_failure:
         - append:
+            tag: append_error_message_2b5fc00f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.crossProcessDupRemoteProcessHandleCount
-      tag: 'convert_json_src_process_crossProcessDupRemoteProcessHandleCount'
+      tag: convert_json_src_process_crossProcessDupRemoteProcessHandleCount_cdc178ec
       target_field: sentinel_one_cloud_funnel.event.src.process.cross_process.dup.remote_process_handle_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.crossProcessDupRemoteProcessHandleCount != ''
       on_failure:
         - append:
+            tag: append_error_message_15c1a8cd
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.crossProcessOpenProcessCount
-      tag: 'convert_json_src_process_crossProcessOpenProcessCount'
+      tag: convert_json_src_process_crossProcessOpenProcessCount_53bdc8b4
       target_field: sentinel_one_cloud_funnel.event.src.process.cross_process.open_process_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.crossProcessOpenProcessCount != ''
       on_failure:
         - append:
+            tag: append_error_message_3d119178
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorExploitationCount
-      tag: 'convert_json_src_process_indicatorExploitationCount'
+      tag: convert_json_src_process_indicatorExploitationCount_300261ac
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.exploitation_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorExploitationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_53877b26
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorInjectionCount
-      tag: 'convert_json_src_process_indicatorInjectionCount'
+      tag: convert_json_src_process_indicatorInjectionCount_2386f9e0
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.injection_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorInjectionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_0bbe1012
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorRansomwareCount
-      tag: 'convert_json_src_process_indicatorRansomwareCount'
+      tag: convert_json_src_process_indicatorRansomwareCount_98382ab5
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.ransomware_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorRansomwareCount != ''
       on_failure:
         - append:
+            tag: append_error_message_dae80fe0
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorReconnaissanceCount
-      tag: 'convert_json_src_process_indicatorReconnaissanceCount'
+      tag: convert_json_src_process_indicatorReconnaissanceCount_7ad10fbe
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.reconnaissance_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorReconnaissanceCount != ''
       on_failure:
         - append:
+            tag: append_error_message_a17af302
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.integrityLevel
-      target_field: sentinel_one_cloud_funnel.event.src.process.integrity_level
-      ignore_missing: true
-  - rename:
-      field: json.src.process.lUserName
-      target_field: sentinel_one_cloud_funnel.event.src.process.l_user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_6b894131
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.src.process.l_user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.l_user?.name != null
   - convert:
       field: json.src.process.lUserUid
-      tag: 'convert_json_src_process_lUserUid'
+      tag: convert_json_src_process_lUserUid_423f923e
       target_field: sentinel_one_cloud_funnel.event.src.process.l_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.lUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_c1c67e8b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
+      tag: append_related_user_c782b557
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.src.process.l_user.uid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.l_user?.uid != null
   - convert:
       field: json.src.process.moduleCount
-      tag: 'convert_json_src_process_moduleCount'
+      tag: convert_json_src_process_moduleCount_f67cef25
       target_field: sentinel_one_cloud_funnel.event.src.process.module_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.moduleCount != ''
       on_failure:
         - append:
+            tag: append_error_message_25fb87ca
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.netConnInCount
-      tag: 'convert_json_src_process_netConnInCount'
+      tag: convert_json_src_process_netConnInCount_a1b65123
       target_field: sentinel_one_cloud_funnel.event.src.process.net_conn.in_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.netConnInCount != ''
       on_failure:
         - append:
+            tag: append_error_message_fe4efb8f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.parent.activeContent.hash
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.active_content.hash
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.activeContent.id
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.active_content.id
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.activeContent.path
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.active_content.path
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.activeContent.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.active_content.signed_status
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.activeContentType
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.active_content.type
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.image.md5
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.md5
-      ignore_missing: true
   - append:
+      tag: append_related_hash_aa10452f
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.src.process.parent.image.md5}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.parent?.image?.md5 != null
-  - rename:
-      field: json.src.process.parent.image.path
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.path
-      ignore_missing: true
   - set:
+      tag: set_process_parent_executable_ca714543
       field: process.parent.executable
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.image.path
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.parent.integrityLevel
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.integrity_level
-      ignore_missing: true
   - convert:
       field: json.src.process.parent.isNative64Bit
-      tag: 'convert_json_src_process_parent_isNative64Bit'
+      tag: convert_json_src_process_parent_isNative64Bit_c2bef083
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.is_native_64_bit
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.isNative64Bit != ''
       on_failure:
         - append:
+            tag: append_error_message_b687e9b0
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.parent.isRedirectCmdProcessor
-      tag: 'convert_json_src_process_parent_isRedirectCmdProcessor'
+      tag: convert_json_src_process_parent_isRedirectCmdProcessor_c6a4224b
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.is_redirect_cmd_processor
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.isRedirectCmdProcessor != ''
       on_failure:
         - append:
+            tag: append_error_message_88d91c20
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.parent.isStorylineRoot
-      tag: 'convert_json_src_process_parent_isStorylineRoot'
+      tag: convert_json_src_process_parent_isStorylineRoot_d75f8990
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.is_storyline_root
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.isStorylineRoot != ''
       on_failure:
         - append:
+            tag: append_error_message_154afb8f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.parent.lUserName
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.l_user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_420cce14
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.src.process.parent.l_user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.parent?.l_user?.name != null
   - convert:
       field: json.src.process.parent.lUserUid
-      tag: 'convert_json_src_process_parent_lUserUid'
+      tag: convert_json_src_process_parent_lUserUid_4f7492fe
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.l_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.lUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_bbfcbd73
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
+      tag: append_related_user_15a4a06c
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.src.process.parent.l_user.uid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.parent?.l_user?.uid != null
-  - rename:
-      field: json.src.process.parent.publisher
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.publisher
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.reasonSignatureInvalid
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.reason_signature_invalid
-      ignore_missing: true
   - convert:
       field: json.src.process.parent.sessionId
-      tag: 'convert_json_src_process_parent_sessionId'
+      tag: convert_json_src_process_parent_sessionId_bcf19a41
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.session_id
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.sessionId != ''
       on_failure:
         - append:
+            tag: append_error_message_f7133fa7
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.parent.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.signed_status
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.storyline.id
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.storyline_id
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.uid
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.uid
-      ignore_missing: true
   - set:
+      tag: set_process_parent_entity_id_61c5c0de
       field: process.parent.entity_id
       copy_from: sentinel_one_cloud_funnel.event.src.process.parent.uid
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.parent.userSid
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_0ddaaeec
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.src.process.parent.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.parent?.user?.sid != null
-  - rename:
-      field: json.src.process.storyline.id
-      target_field: sentinel_one_cloud_funnel.event.src.process.storyline_id
-      ignore_missing: true
-  - rename:
-      field: json.src.process.subsystem
-      target_field: sentinel_one_cloud_funnel.event.src.process.subsystem
-      ignore_missing: true
   - convert:
       field: json.src.process.tgtFileCreationCount
-      tag: 'convert_json_src_process_tgtFileCreationCount'
+      tag: convert_json_src_process_tgtFileCreationCount_b3ae32ea
       target_field: sentinel_one_cloud_funnel.event.src.process.tgt_file.creation_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.tgtFileCreationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_295c0ca7
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.tgt.file.isSigned
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.is_signed
-      ignore_missing: true
-  - rename:
-      field: json.tgt.process.eUserName
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.e_user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_f64876e5
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.e_user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.e_user?.name != null
   - convert:
       field: json.tgt.process.eUserUid
-      tag: 'convert_json_tgt_process_eUserUid'
+      tag: convert_json_tgt_process_eUserUid_55059232
       target_field: sentinel_one_cloud_funnel.event.tgt.process.e_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.tgt?.process?.eUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_5652219b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
+      tag: append_related_user_3bee7c6f
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.e_user.uid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.e_user?.uid != null
-  - rename:
-      field: json.tgt.process.lUserName
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.l_user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_3d7736a5
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.l_user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.l_user?.name != null
   - convert:
       field: json.tgt.process.lUserUid
-      tag: 'convert_json_tgt_process_lUserUid'
+      tag: convert_json_tgt_process_lUserUid_d7859186
       target_field: sentinel_one_cloud_funnel.event.tgt.process.l_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.tgt?.process?.lUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_5016ef83
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
+      tag: append_related_user_6c3e5bcd
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.l_user.uid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.l_user?.uid != null
-  - rename:
-      field: json.tgt.process.rUserName
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.r_user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_472b3c8d
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.r_user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.r_user?.name != null
   - convert:
       field: json.tgt.process.rUserUid
-      tag: 'convert_json_tgt_process_rUserUid'
+      tag: convert_json_tgt_process_rUserUid_94fdb258
       target_field: sentinel_one_cloud_funnel.event.tgt.process.r_user.uid
       type: string
       ignore_missing: true
       if: ctx.json?.tgt?.process?.rUserUid != ''
       on_failure:
         - append:
+            tag: append_error_message_aad8ba87
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
+      tag: append_related_user_741d6399
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.r_user.uid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.r_user?.uid != null
   - convert:
       field: json.src.process.tid
-      tag: 'convert_json_src_process_tid'
+      tag: convert_json_src_process_tid_b4ad4615
       target_field: sentinel_one_cloud_funnel.event.src.process.tid
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.tid != ''
       on_failure:
         - append:
+            tag: append_error_message_114b3353
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
+      tag: set_process_thread_id_95a0158f
       field: process.thread.id
       copy_from: sentinel_one_cloud_funnel.event.src.process.tid
       ignore_empty_value: true
   - date:
       field: json.timestamp
-      tag: 'date_json_timestamp'
+      tag: date_json_timestamp_25ef53d4
       target_field: sentinel_one_cloud_funnel.event.timestamp
       formats:
+        - HH:mm:ss.SSS
         - ISO8601
         - epoch_millis
-        - HH:mm:ss.SSS
       if: ctx.json?.timestamp != null && ctx.json.timestamp != ''
       on_failure:
         - append:
+            tag: append_error_message_ab89ef75
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.dataSource.category
-      target_field: sentinel_one_cloud_funnel.event.data_source.category
-      ignore_missing: true
-  - rename:
-      field: json.mgmt.id
-      target_field: sentinel_one_cloud_funnel.event.mgmt.id
-      ignore_missing: true
-  - rename:
-      field: json.mgmt.osRevision
-      target_field: sentinel_one_cloud_funnel.event.mgmt.os_revision
-      ignore_missing: true
-  - rename:
-      field: json.process.unique.key
-      target_field: sentinel_one_cloud_funnel.event.process_unique_key
-      ignore_missing: true
   - date:
       field: json.sca:ingestTime
-      tag: 'date_json_sca.ingestTime'
+      tag: date_json_sca.ingestTime_285e4bee
       target_field: sentinel_one_cloud_funnel.event.sca.ingest_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json != null && ctx.json['sca:ingestTime'] != null && ctx.json['sca:ingestTime'] != ''
       on_failure:
         - append:
+            tag: append_error_message_e6281510
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.crossProcessDupThreadHandleCount
-      tag: 'convert_json_src_process_crossProcessDupThreadHandleCount'
+      tag: convert_json_src_process_crossProcessDupThreadHandleCount_97bf9d46
       target_field: sentinel_one_cloud_funnel.event.src.process.cross_process.dup.thread_handle_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.crossProcessDupThreadHandleCount != ''
       on_failure:
         - append:
+            tag: append_error_message_2b90af30
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.dnsCount
-      tag: 'convert_json_src_process_dnsCount'
+      tag: convert_json_src_process_dnsCount_70bdc2ef
       target_field: sentinel_one_cloud_funnel.event.src.process.dns_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.dnsCount != ''
       on_failure:
         - append:
+            tag: append_error_message_dabf3440
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorBootConfigurationUpdateCount
-      tag: 'convert_json_src_process_indicatorBootConfigurationUpdateCount'
+      tag: convert_json_src_process_indicatorBootConfigurationUpdateCount_d541659f
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.boot_configuration_update_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorBootConfigurationUpdateCount != ''
       on_failure:
         - append:
+            tag: append_error_message_10b0dc56
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorEvasionCount
-      tag: 'convert_json_src_process_indicatorEvasionCount'
+      tag: convert_json_src_process_indicatorEvasionCount_eb37570c
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.evasion_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorEvasionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_1f963a9e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorGeneralCount
-      tag: 'convert_json_src_process_indicatorGeneralCount'
+      tag: convert_json_src_process_indicatorGeneralCount_90152b7f
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.general_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorGeneralCount != ''
       on_failure:
         - append:
+            tag: append_error_message_a685513c
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorInfostealerCount
-      tag: 'convert_json_src_process_indicatorInfostealerCount'
+      tag: convert_json_src_process_indicatorInfostealerCount_6a4ea0bc
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.info_stealer_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorInfostealerCount != ''
       on_failure:
         - append:
+            tag: append_error_message_e85af115
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorPersistenceCount
-      tag: 'convert_json_src_process_indicatorPersistenceCount'
+      tag: convert_json_src_process_indicatorPersistenceCount_267c1ce8
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.persistence_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorPersistenceCount != ''
       on_failure:
         - append:
+            tag: append_error_message_e8e7d17a
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.isNative64Bit
-      tag: 'convert_json_src_process_isNative64Bit'
+      tag: convert_json_src_process_isNative64Bit_b6753d23
       target_field: sentinel_one_cloud_funnel.event.src.process.is_native_64_bit
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.isNative64Bit != ''
       on_failure:
         - append:
+            tag: append_error_message_02f8842c
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.isRedirectCmdProcessor
-      tag: 'convert_json_src_process_isRedirectCmdProcessor'
+      tag: convert_json_src_process_isRedirectCmdProcessor_33e938dc
       target_field: sentinel_one_cloud_funnel.event.src.process.is_redirect_cmd_processor
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.isRedirectCmdProcessor != ''
       on_failure:
         - append:
+            tag: append_error_message_69e5868e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.netConnCount
-      tag: 'convert_json_src_process_netConnCount'
+      tag: convert_json_src_process_netConnCount_9d061d6e
       target_field: sentinel_one_cloud_funnel.event.src.process.net_conn.count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.netConnCount != ''
       on_failure:
         - append:
+            tag: append_error_message_0d231d08
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.netConnOutCount
-      tag: 'convert_json_src_process_netConnOutCount'
+      tag: convert_json_src_process_netConnOutCount_23ef6262
       target_field: sentinel_one_cloud_funnel.event.src.process.net_conn.out_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.netConnOutCount != ''
       on_failure:
         - append:
+            tag: append_error_message_aa0dc0bf
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.parent.subsystem
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.subsystem
-      ignore_missing: true
   - convert:
       field: json.src.process.registryChangeCount
-      tag: 'convert_json_src_process_registryChangeCount'
+      tag: convert_json_src_process_registryChangeCount_8e2ab1d0
       target_field: sentinel_one_cloud_funnel.event.src.process.registry_change_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.registryChangeCount != ''
       on_failure:
         - append:
+            tag: append_error_message_da1f3b29
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.sessionId
-      tag: 'convert_json_src_process_sessionId'
+      tag: convert_json_src_process_sessionId_70fda7f1
       target_field: sentinel_one_cloud_funnel.event.src.process.session_id
       type: string
       ignore_missing: true
       if: ctx.json?.src?.process?.sessionId != ''
       on_failure:
         - append:
+            tag: append_error_message_8723148d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.signedStatus
-      target_field: sentinel_one_cloud_funnel.event.src.process.signed_status
-      ignore_missing: true
   - set:
+      tag: set_process_code_signature_exists_22576671
       field: process.code_signature.exists
       value: true
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.signed_status == 'signed'
   - set:
+      tag: set_process_code_signature_exists_35a12473
       field: process.code_signature.exists
       value: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.signed_status == 'unsigned'
   - convert:
       field: json.src.process.tgtFileDeletionCount
-      tag: 'convert_json_src_process_tgtFileDeletionCount'
+      tag: convert_json_src_process_tgtFileDeletionCount_0d035a55
       target_field: sentinel_one_cloud_funnel.event.src.process.tgt_file.deletion_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.tgtFileDeletionCount != ''
       on_failure:
         - append:
+            tag: append_error_message_e114773b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.tgtFileModificationCount
-      tag: 'convert_json_src_process_tgtFileModificationCount'
+      tag: convert_json_src_process_tgtFileModificationCount_f645197e
       target_field: sentinel_one_cloud_funnel.event.src.process.tgt_file.modification_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.tgtFileModificationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_4fc02d6b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.uid
-      target_field: sentinel_one_cloud_funnel.event.src.process.uid
-      ignore_missing: true
   - set:
+      tag: set_process_entity_id_1c307620
       field: process.entity_id
       copy_from: sentinel_one_cloud_funnel.event.src.process.uid
       ignore_empty_value: true
-  - rename:
-      field: json.packet.id
-      target_field: sentinel_one_cloud_funnel.event.packet_id
-      ignore_missing: true
-  - rename:
-      field: json.trace.id
-      target_field: sentinel_one_cloud_funnel.event.trace_id
-      ignore_missing: true
   - convert:
       field: json.src.process.crossProcessCount
-      tag: 'convert_json_src_process_crossProcessCount'
+      tag: convert_json_src_process_crossProcessCount_de1845e9
       target_field: sentinel_one_cloud_funnel.event.src.process.cross_process.count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.crossProcessCount != ''
       on_failure:
         - append:
+            tag: append_error_message_6e501c82
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.crossProcessOutOfStorylineCount
-      tag: 'convert_json_src_process_crossProcessOutOfStorylineCount'
+      tag: convert_json_src_process_crossProcessOutOfStorylineCount_52e5c7ad
       target_field: sentinel_one_cloud_funnel.event.src.process.cross_process.out_of_storyline_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.crossProcessOutOfStorylineCount != ''
       on_failure:
         - append:
+            tag: append_error_message_359e14ad
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.crossProcessThreadCreateCount
-      tag: 'convert_json_src_process_crossProcessThreadCreateCount'
+      tag: convert_json_src_process_crossProcessThreadCreateCount_bc896b34
       target_field: sentinel_one_cloud_funnel.event.src.process.cross_process.thread_create_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.crossProcessThreadCreateCount != ''
       on_failure:
         - append:
+            tag: append_error_message_68af7fb8
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.image.binaryIsExecutable
-      tag: 'convert_json_src_process_image_binaryIsExecutable'
+      tag: convert_json_src_process_image_binaryIsExecutable_682b06df
       target_field: sentinel_one_cloud_funnel.event.src.process.image.binary_is_executable
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.image?.binaryIsExecutable != ''
       on_failure:
         - append:
+            tag: append_error_message_daf0310f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.indicatorPostExploitationCount
-      tag: 'convert_json_src_process_indicatorPostExploitationCount'
+      tag: convert_json_src_process_indicatorPostExploitationCount_4c9539db
       target_field: sentinel_one_cloud_funnel.event.src.process.indicator.post_exploitation_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.indicatorPostExploitationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_fe805505
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.isStorylineRoot
-      tag: 'convert_json_src_process_isStorylineRoot'
+      tag: convert_json_src_process_isStorylineRoot_13b2f03d
       target_field: sentinel_one_cloud_funnel.event.src.process.is_storyline_root
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.isStorylineRoot != ''
       on_failure:
         - append:
+            tag: append_error_message_8c922bb9
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.publisher
-      target_field: sentinel_one_cloud_funnel.event.src.process.publisher
-      ignore_missing: true
   - set:
+      tag: set_process_code_signature_subject_name_43fc49bd
       field: process.code_signature.subject_name
       copy_from: sentinel_one_cloud_funnel.event.src.process.publisher
       ignore_empty_value: true
-  - rename:
-      field: json.src.process.verifiedStatus
-      target_field: sentinel_one_cloud_funnel.event.src.process.verified_status
-      ignore_missing: true
   - set:
+      tag: set_process_code_signature_trusted_8834435b
       field: process.code_signature.trusted
       value: true
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.verified_status?.contains('verified') == true
   - set:
+      tag: set_process_code_signature_trusted_88027e8b
       field: process.code_signature.trusted
       value: false
       override: false
       if: ctx.process?.code_signature?.exists == true
-  - rename:
-      field: json.driver.certificate.thumbprint
-      target_field: sentinel_one_cloud_funnel.event.driver.certificate.thumbprint.value
-      ignore_missing: true
   - convert:
       field: json.driver.certificate.thumbprintAlgorithm
-      tag: 'convert_json_driver_certificate_thumbprintAlgorithm'
+      tag: convert_json_driver_certificate_thumbprintAlgorithm_878823a6
       target_field: sentinel_one_cloud_funnel.event.driver.certificate.thumbprint.algorithm
       type: long
       ignore_missing: true
       if: ctx.json?.driver?.certificate?.thumbprintAlgorithm != ''
       on_failure:
         - append:
+            tag: append_error_message_262c8b33
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.driver.isLoadedBeforeMonitor
-      tag: 'convert_json_driver_isLoadedBeforeMonitor'
+      tag: convert_json_driver_isLoadedBeforeMonitor_fb807b67
       target_field: sentinel_one_cloud_funnel.event.driver.is_loaded_before_monitor
       type: boolean
       ignore_missing: true
       if: ctx.json?.driver?.isLoadedBeforeMonitor != ''
       on_failure:
         - append:
+            tag: append_error_message_a5d4759a
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.driver.loadVerdict
-      target_field: sentinel_one_cloud_funnel.event.driver.load_verdict
-      ignore_missing: true
-  - rename:
-      field: json.driver.peSha1
-      target_field: sentinel_one_cloud_funnel.event.driver.pe.sha1
-      ignore_missing: true
   - append:
+      tag: append_related_hash_b8deff85
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.driver.pe.sha1}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.driver?.pe?.sha1 != null
-  - rename:
-      field: json.driver.peSha256
-      target_field: sentinel_one_cloud_funnel.event.driver.pe.sha256
-      ignore_missing: true
   - append:
+      tag: append_related_hash_abdd3959
       field: related.hash
       value: '{{{sentinel_one_cloud_funnel.event.driver.pe.sha256}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.driver?.pe?.sha256 != null
-  - rename:
-      field: json.driver.startType
-      target_field: sentinel_one_cloud_funnel.event.driver.start_type
-      ignore_missing: true
-  - rename:
-      field: json.event.dns.status
-      target_field: sentinel_one_cloud_funnel.event.dns.status
-      ignore_missing: true
-  - rename:
-      field: json.event.login.tgt.userSid
-      target_field: sentinel_one_cloud_funnel.event.login.tgt.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_e5b8f6cf
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.login.tgt.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.login?.tgt?.user?.sid != null
-  - rename:
-      field: json.event.logout.tgt.userSid
-      target_field: sentinel_one_cloud_funnel.event.logout.tgt.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_e5748945
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.logout.tgt.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.logout?.tgt?.user?.sid != null
-  - rename:
-      field: json.event.logout.type
-      target_field: sentinel_one_cloud_funnel.event.logout.type
-      ignore_missing: true
   - convert:
       field: json.event.processtermination.exitCode
-      tag: 'convert_json_event_processtermination.exitCode'
+      tag: convert_json_event_processtermination.exitCode_a6d08afd
       target_field: sentinel_one_cloud_funnel.event.process_termination.exit_code
       type: long
       ignore_missing: true
       if: ctx.json?.event?.processtermination?.exitCode != ''
       on_failure:
         - append:
+            tag: append_error_message_c71eb01c
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.event.processtermination.signal
-      target_field: sentinel_one_cloud_funnel.event.process_termination.signal
-      ignore_missing: true
-  - rename:
-      field: json.event.url.source
-      target_field: sentinel_one_cloud_funnel.event.url.source
-      ignore_missing: true
-  - rename:
-      field: json.group.type
-      target_field: sentinel_one_cloud_funnel.event.group.type
-      ignore_missing: true
-  - rename:
-      field: json.indicator.identifier
-      target_field: sentinel_one_cloud_funnel.event.indicator.identifier
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.accessMode
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.access_mode
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.connectionType
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.connection_type
-      ignore_missing: true
   - convert:
       field: json.namedPipe.isFirstInstance
-      tag: 'convert_json_namedPipe_isFirstInstance'
+      tag: convert_json_namedPipe_isFirstInstance_019ecc6b
       target_field: sentinel_one_cloud_funnel.event.named_pipe.is_first_instance
       type: boolean
       ignore_missing: true
       if: ctx.json?.namedPipe?.isFirstInstance != ''
       on_failure:
         - append:
+            tag: append_error_message_0ed51ecc
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.namedPipe.isOverlapped
-      tag: 'convert_json_namedPipe_isOverlapped'
+      tag: convert_json_namedPipe_isOverlapped_926255c3
       target_field: sentinel_one_cloud_funnel.event.named_pipe.is_overlapped
       type: boolean
       ignore_missing: true
       if: ctx.json?.namedPipe?.isOverlapped != ''
       on_failure:
         - append:
+            tag: append_error_message_6dbd80c7
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.namedPipe.isWriteThrough
-      tag: 'convert_json_namedPipe_isWriteThrough'
+      tag: convert_json_namedPipe_isWriteThrough_303eaa12
       target_field: sentinel_one_cloud_funnel.event.named_pipe.is_write_through
       type: boolean
       ignore_missing: true
       if: ctx.json?.namedPipe?.isWriteThrough != ''
       on_failure:
         - append:
+            tag: append_error_message_8693e07c
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.namedPipe.maxInstances
-      tag: 'convert_json_namedPipe_maxInstances'
+      tag: convert_json_namedPipe_maxInstances_5ce116ba
       target_field: sentinel_one_cloud_funnel.event.named_pipe.max_instances
       type: long
       ignore_missing: true
       if: ctx.json?.namedPipe?.maxInstances != ''
       on_failure:
         - append:
+            tag: append_error_message_8307e425
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.namedPipe.name
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.name
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.readMode
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.read_mode
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.remoteClients
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.remote_clients
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.securityGroups
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.security.groups
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.securityOwner
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.security.owner
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.typeMode
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.type_mode
-      ignore_missing: true
-  - rename:
-      field: json.namedPipe.waitMode
-      target_field: sentinel_one_cloud_funnel.event.named_pipe.wait_mode
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.image.extension
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.extension
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.image.location
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.location
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.image.signature.isValid
-      tag: 'convert_json_osSrc_process_image_signature_isValid'
+      tag: convert_json_osSrc_process_image_signature_isValid_91151607
       target_field: sentinel_one_cloud_funnel.event.os_src_process.image.signature_is_valid
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.image?.signature?.isValid != ''
       on_failure:
         - append:
+            tag: append_error_message_19ee9553
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.image.size
-      tag: 'convert_json_osSrc_process_image_size'
+      tag: convert_json_osSrc_process_image_size_84d83d3b
       target_field: sentinel_one_cloud_funnel.event.os_src_process.image.size
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.image?.size != ''
       on_failure:
         - append:
+            tag: append_error_message_06a989a3
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.image.type
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.type
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.image.uid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.image.uid
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.parent.image.binaryIsExecutable
-      tag: 'convert_json_osSrc_process_parent_image_binaryIsExecutable'
+      tag: convert_json_osSrc_process_parent_image_binaryIsExecutable_d33bba79
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.binary_is_executable
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.image?.binaryIsExecutable != ''
       on_failure:
         - append:
+            tag: append_error_message_f3e4f443
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.image.extension
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.extension
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.image.location
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.location
-      ignore_missing: true
   - convert:
       field: json.osSrc.process.parent.image.signature.isValid
-      tag: 'convert_json_osSrc_process_parent_image_signature_isValid'
+      tag: convert_json_osSrc_process_parent_image_signature_isValid_4f01b207
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.signature_is_valid
       type: boolean
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.image?.signature?.isValid != ''
       on_failure:
         - append:
+            tag: append_error_message_0b480ed5
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.osSrc.process.parent.image.size
-      tag: 'convert_json_osSrc_process_parent_image_size'
+      tag: convert_json_osSrc_process_parent_image_size_d60413fd
       target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.size
       type: long
       ignore_missing: true
       if: ctx.json?.osSrc?.process?.parent?.image?.size != ''
       on_failure:
         - append:
+            tag: append_error_message_077f8251
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.osSrc.process.parent.image.type
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.type
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.image.uid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.image.uid
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.subsystem
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.subsystem
-      ignore_missing: true
-  - rename:
-      field: json.osSrc.process.parent.userSid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.parent.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_ffdaad55
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.parent.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.parent?.user?.sid != null
-  - rename:
-      field: json.osSrc.process.userSid
-      target_field: sentinel_one_cloud_funnel.event.os_src_process.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_1abe6994
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.os_src_process.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.os_src_process?.user?.sid != null
-  - rename:
-      field: json.registry.export.path
-      target_field: sentinel_one_cloud_funnel.event.registry.export_path
-      ignore_missing: true
-  - rename:
-      field: json.registry.import.path
-      target_field: sentinel_one_cloud_funnel.event.registry.import_path
-      ignore_missing: true
-  - rename:
-      field: json.registry.owner.user
-      target_field: sentinel_one_cloud_funnel.event.registry.owner.user.name
-      ignore_missing: true
   - append:
+      tag: append_related_user_74d1f3ad
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.registry.owner.user.name}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.registry?.owner?.user?.name != null
-  - rename:
-      field: json.registry.owner.userSid
-      target_field: sentinel_one_cloud_funnel.event.registry.owner.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_4aeaf4dd
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.registry.owner.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.registry?.owner?.user?.sid != null
   - convert:
       field: json.registry.security.info
-      tag: 'convert_json_registry_security_info'
+      tag: convert_json_registry_security_info_e6bf32b0
       target_field: sentinel_one_cloud_funnel.event.registry.security_info
       type: long
       ignore_missing: true
       if: ctx.json?.registry?.security?.info != ''
       on_failure:
         - append:
+            tag: append_error_message_c1ee9dc6
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.exeModificationCount
-      tag: 'convert_json_src_process_exeModificationCount'
+      tag: convert_json_src_process_exeModificationCount_a42e8e43
       target_field: sentinel_one_cloud_funnel.event.src.process.exe_modification_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.exeModificationCount != ''
       on_failure:
         - append:
+            tag: append_error_message_3ddae393
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.image.description
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.description
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.extension
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.extension
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.internalName
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.internal_name
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.location
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.location
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.originalFileName
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.original_file_name
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.productName
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.product.name
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.productVersion
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.product.version
-      ignore_missing: true
   - convert:
       field: json.src.process.image.size
-      tag: 'convert_json_src_process_image_size'
+      tag: convert_json_src_process_image_size_bcc3a427
       target_field: sentinel_one_cloud_funnel.event.src.process.image.size
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.image?.size != ''
       on_failure:
         - append:
+            tag: append_error_message_cf981559
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.image.type
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.type
-      ignore_missing: true
-  - rename:
-      field: json.src.process.image.uid
-      target_field: sentinel_one_cloud_funnel.event.src.process.image.uid
-      ignore_missing: true
   - convert:
       field: json.src.process.modelChildProcessCount
-      tag: 'convert_json_src_process_modelChildProcessCount'
+      tag: convert_json_src_process_modelChildProcessCount_0b02493e
       target_field: sentinel_one_cloud_funnel.event.src.process.model_child_process_count
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.modelChildProcessCount != ''
       on_failure:
         - append:
+            tag: append_error_message_5096b1c0
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.parent.image.binaryIsExecutable
-      tag: 'convert_json_src_process_parent_image_binaryIsExecutable'
+      tag: convert_json_src_process_parent_image_binaryIsExecutable_14fb7d91
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.binary_is_executable
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.image?.binaryIsExecutable != ''
       on_failure:
         - append:
+            tag: append_error_message_5868d159
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.parent.image.extension
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.extension
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.image.location
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.location
-      ignore_missing: true
   - convert:
       field: json.src.process.parent.image.signature.isValid
-      tag: 'convert_json_src_process_parent_image_signature_isValid'
+      tag: convert_json_src_process_parent_image_signature_isValid_06df0535
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.signature_is_valid
       type: boolean
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.image?.signature?.isValid != ''
       on_failure:
         - append:
+            tag: append_error_message_50c01091
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.src.process.parent.image.size
-      tag: 'convert_json_src_process_parent_image_size'
+      tag: convert_json_src_process_parent_image_size_67ba1a28
       target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.size
       type: long
       ignore_missing: true
       if: ctx.json?.src?.process?.parent?.image?.size != ''
       on_failure:
         - append:
+            tag: append_error_message_2f18484f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.src.process.parent.image.type
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.type
-      ignore_missing: true
-  - rename:
-      field: json.src.process.parent.image.uid
-      target_field: sentinel_one_cloud_funnel.event.src.process.parent.image.uid
-      ignore_missing: true
-  - rename:
-      field: json.src.process.userSid
-      target_field: sentinel_one_cloud_funnel.event.src.process.user.sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_3da4603d
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.src.process.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.src?.process?.user?.sid != null
   - convert:
       field: json.task.triggerType
-      tag: 'convert_json_task_triggerType'
+      tag: convert_json_task_triggerType_830ebb24
       target_field: sentinel_one_cloud_funnel.event.task.trigger_type
       type: long
       ignore_missing: true
       if: ctx.json?.task?.triggerType != ''
       on_failure:
         - append:
+            tag: append_error_message_e40f4dfe
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.tgt.file.isDirectory
-      tag: 'convert_json_tgt_file_isDirectory'
+      tag: convert_json_tgt_file_isDirectory_897e5fbc
       target_field: sentinel_one_cloud_funnel.event.tgt.file.is_directory
       type: boolean
       ignore_missing: true
       if: ctx.json?.tgt?.file?.isDirectory != ''
       on_failure:
         - append:
+            tag: append_error_message_05e729a4
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.tgt.file.isKernelModule
-      tag: 'convert_json_tgt_file_isKernelModule'
+      tag: convert_json_tgt_file_isKernelModule_570bda18
       target_field: sentinel_one_cloud_funnel.event.tgt.file.is_kernel_module
       type: boolean
       ignore_missing: true
       if: ctx.json?.tgt?.file?.isKernelModule != ''
       on_failure:
         - append:
+            tag: append_error_message_45ea2e81
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.tgt.file.originalFileName
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.original_file_name
-      ignore_missing: true
-  - rename:
-      field: json.tgt.file.owner.name
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.owner.name
-      ignore_missing: true
-  - rename:
-      field: json.tgt.file.owner.userSid
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.owner.user_sid
-      ignore_missing: true
   - append:
+      tag: append_related_user_fa079c7b
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.file.owner.user_sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.file?.owner?.user_sid != null
-  - rename:
-      field: json.tgt.file.productName
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.product.name
-      ignore_missing: true
-  - rename:
-      field: json.tgt.file.productVersion
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.product.version
-      ignore_missing: true
-  - rename:
-      field: json.tgt.file.publisher
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.publisher
-      ignore_missing: true
   - convert:
       field: json.tgt.file.signature.isValid
-      tag: 'convert_json_tgt_file_signature_isValid'
+      tag: convert_json_tgt_file_signature_isValid_d82d3ccd
       target_field: sentinel_one_cloud_funnel.event.tgt.file.signature.is_valid
       type: boolean
       ignore_missing: true
       if: ctx.json?.tgt?.file?.signature?.isValid != ''
       on_failure:
         - append:
+            tag: append_error_message_a2405f9c
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.tgt.file.signatureInvalidReason
-      target_field: sentinel_one_cloud_funnel.event.tgt.file.signature.invalid_reason
-      ignore_missing: true
   - convert:
       field: json.tgt.process.completeness.hints
-      tag: 'convert_json_tgt_process_completeness_hints'
+      tag: convert_json_tgt_process_completeness_hints_6b04a00c
       target_field: sentinel_one_cloud_funnel.event.tgt.process.completeness_hints
       type: long
       ignore_missing: true
       if: ctx.json?.tgt?.process?.completeness?.hints != ''
       on_failure:
         - append:
+            tag: append_error_message_e925f864
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.tgt.process.image.extension
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.image.extension
-      ignore_missing: true
   - convert:
       field: json.tgt.process.image.size
-      tag: 'convert_json_tgt_process_image_size'
+      tag: convert_json_tgt_process_image_size_4143c3c6
       target_field: sentinel_one_cloud_funnel.event.tgt.process.image.size
       type: long
       ignore_missing: true
       if: ctx.json?.tgt?.process?.image?.size != ''
       on_failure:
         - append:
+            tag: append_error_message_8994c5c1
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.tgt.process.image.uid
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.image.uid
-      ignore_missing: true
-  - rename:
-      field: json.tgt.process.parent.image.location
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.parent.image.location
-      ignore_missing: true
-  - rename:
-      field: json.tgt.process.parent.image.type
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.parent.image.type
-      ignore_missing: true
-  - rename:
-      field: json.tgt.process.userSid
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.user.sid
-      ignore_missing: true
-  - rename:
-      field: json.tgt.process.uid
-      target_field: sentinel_one_cloud_funnel.event.tgt.process.uid
-      ignore_missing: true
   - append:
+      tag: append_related_user_07c6cfa3
       field: related.user
       value: '{{{sentinel_one_cloud_funnel.event.tgt.process.user.sid}}}'
       allow_duplicates: false
       if: ctx.sentinel_one_cloud_funnel?.event?.tgt?.process?.user?.sid != null
-  - rename:
-      field: json.tiIndicator.categories
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.categories
-      ignore_missing: true
   - date:
       field: json.tiIndicator.creationTime
-      tag: 'date_json_tiIndicator_creationTime'
+      tag: date_json_tiIndicator_creationTime_61bfaa2c
       target_field: sentinel_one_cloud_funnel.event.ti_indicator.creation_time
       formats:
-        - ISO8601
         - epoch_millis
+        - ISO8601
       if: ctx.json?.tiIndicator?.creationTime != null && ctx.json.tiIndicator.creationTime != ''
       on_failure:
         - append:
+            tag: append_error_message_30209428
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - rename:
-      field: json.tiIndicator.externalId
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.external_id
-      ignore_missing: true
-  - rename:
-      field: json.tiIndicator.intrusionSets
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.intrusion_sets
-      ignore_missing: true
-  - rename:
-      field: json.tiIndicator.metadata
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.metadata
-      ignore_missing: true
-  - rename:
-      field: json.tiIndicator.threatActors
-      target_field: sentinel_one_cloud_funnel.event.ti_indicator.threat_actors
-      ignore_missing: true
   - pipeline:
       name: '{{ IngestPipeline "pipeline-command-script" }}'
-      tag: 'pipeline-command-script'
+      tag: pipeline-command-script_f3b0f030
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('command')
       on_failure:
         - append:
+            tag: append_error_message_80a82c6e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-cross-process" }}'
-      tag: 'pipeline-cross-process'
+      tag: pipeline-cross-process_0e962d33
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('cross')
       on_failure:
         - append:
+            tag: append_error_message_c07c8943
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-dns" }}'
-      tag: 'pipeline-dns'
+      tag: pipeline-dns_0de10266
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('dns')
       on_failure:
         - append:
+            tag: append_error_message_8560412e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-file" }}'
-      tag: 'pipeline-file'
+      tag: pipeline-file_f0243540
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('file')
       on_failure:
         - append:
+            tag: append_error_message_6e56ff53
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-indicator" }}'
-      tag: 'pipeline-indicator'
+      tag: pipeline-indicator_9ae42fe8
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('indicator') && !(ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('threat'))
       on_failure:
         - append:
+            tag: append_error_message_232e2c88
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-login" }}'
-      tag: 'pipeline-login'
+      tag: pipeline-login_ad107a97
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('login')
       on_failure:
         - append:
+            tag: append_error_message_8a60f0c8
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-module" }}'
-      tag: 'pipeline-module'
+      tag: pipeline-module_59092e70
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('module')
       on_failure:
         - append:
+            tag: append_error_message_f149392d
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-network-action" }}'
-      tag: 'pipeline-network-action'
+      tag: pipeline-network-action_02870a66
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('ip') && !(ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('command'))
       on_failure:
         - append:
+            tag: append_error_message_c265e6dd
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-process" }}'
-      tag: 'pipeline_process'
+      tag: pipeline_process_aa424646
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('process') && !(ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('cross'))
       on_failure:
         - append:
+            tag: append_error_message_0c665c40
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-registry" }}'
-      tag: 'pipeline-registry'
+      tag: pipeline-registry_639ede28
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('registry')
       on_failure:
         - append:
+            tag: append_error_message_b953bf4e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-scheduled-task" }}'
-      tag: 'pipeline-scheduled-task'
+      tag: pipeline-scheduled-task_86fc9a40
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('schedule')
       on_failure:
         - append:
+            tag: append_error_message_bc229970
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-threat-intelligence-indicator" }}'
-      tag: 'pipeline-threat-intelligence-indicator'
+      tag: pipeline-threat-intelligence-indicator_a0e90bb5
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('threat')
       on_failure:
         - append:
+            tag: append_error_message_898689d5
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - pipeline:
       name: '{{ IngestPipeline "pipeline-url" }}'
-      tag: 'pipeline-url'
+      tag: pipeline-url_478f198a
       if: ctx.sentinel_one_cloud_funnel?.event?.category != null && ctx.sentinel_one_cloud_funnel.event.category.toLowerCase().contains('url')
       on_failure:
         - append:
+            tag: append_error_message_772950ec
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - script:
+      tag: script_implements_windows_like_splitcommandline_7c2a3c3b
       # This must happen after the pipelines since the process pipeline also touches process.command_line.
       description: Implements Windows-like SplitCommandLine
       lang: painless
@@ -2854,9 +2605,11 @@ processors:
           ctx.process.parent.args_count = ctx.process.parent.args.length;
         }
   - remove:
+      tag: remove_json_29cdffdc
       field: json
       ignore_missing: true
   - remove:
+      tag: remove_9782d7f7
       field:
         - sentinel_one_cloud_funnel.event.dst.ip_address
         - sentinel_one_cloud_funnel.event.dst.port_number
@@ -2928,6 +2681,7 @@ processors:
       if: ctx.tags == null || !(ctx.tags.contains('preserve_duplicate_custom_fields'))
       ignore_missing: true
   - script:
+      tag: script_drops_null_empty_values_recursively_06971239
       lang: painless
       description: Drops null/empty values recursively.
       source: |-
@@ -2945,37 +2699,44 @@ processors:
         }
         drop(ctx);
   - set:
+      tag: set_event_kind_92954dfa
       field: event.kind
       value: pipeline_error
       if: ctx.error?.message != null
   - set:
+      tag: set_sentinel_one_cloud_funnel_event_rerouted_d02e579e
       field: sentinel_one_cloud_funnel.event.rerouted
       value: true
       if: ctx._conf?.reroute?.contains(ctx.sentinel_one_cloud_funnel?.event?.category?.toLowerCase()) == true
   - remove:
+      tag: remove__conf_8e93c735
       field: _conf
       ignore_missing: true
   - set:
       field: event.kind
       value: pipeline_error
-      tag: set_pipeline_error_into_event_kind
+      tag: set_pipeline_error_into_event_kind_595f1be6
       if: ctx.error?.message != null
   - append:
+      tag: append_tags_9fe66b2c
       field: tags
       value: preserve_original_event
       allow_duplicates: false
       if: ctx.error?.message != null
 on_failure:
   - append:
+      tag: append_error_message_d916120d
       field: error.message
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
+      tag: set_event_kind_72b1902f
       field: event.kind
       value: pipeline_error
   - append:
+      tag: append_tags_279d5a5c
       field: tags
       value: preserve_original_event
       allow_duplicates: false

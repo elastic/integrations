@@ -1,0 +1,25 @@
+tcp:
+host: "{{listen_address}}:{{listen_port}}"
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag i|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if ssl}}
+ssl: {{ssl}}
+{{/if}}
+{{#if strict_fields}}
+fields_under_root: true
+fields:
+  _conf:
+    strict_fields: true
+{{/if}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

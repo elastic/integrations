@@ -236,10 +236,16 @@ processors:
       field: azure.springcloudlogs.level
       target_field: log.level
       ignore_missing: true
-  - rename:
-      tag: rename_azure_springcloudlogs_durationMs_to_event_duration_ecc2e33c
+  - convert:
       field: azure.springcloudlogs.durationMs
+      tag: convert_springcloudlogs_durationms_to_event_duration
       target_field: event.duration
+      type: long
+      ignore_failure: true
+      if: ctx.azure?.springcloudlogs?.durationMs != null
+  - remove:
+      field: azure.springcloudlogs.durationMs
+      tag: remove_springcloudlogs_durationms
       ignore_missing: true
   - script:
       tag: script_7f8b9902
@@ -311,6 +317,11 @@ processors:
       field: azure.springcloudlogs.correlationId
       target_field: azure.correlation_id
       ignore_missing: true
+  - set:
+      tag: set_azure_springcloudlogs_tenantId_to_azure_tenant_id_fdb277cc
+      field: azure.tenant_id
+      copy_from: azure.springcloudlogs.tenantId
+      ignore_empty_value: true
   - rename:
       tag: rename_azure_springcloudlogs_properties_statusCode_to_azure_springcloudlogs_properties_status_code_aa28599b
       field: azure.springcloudlogs.properties.statusCode

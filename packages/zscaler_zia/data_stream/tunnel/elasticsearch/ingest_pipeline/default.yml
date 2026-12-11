@@ -1,17 +1,6 @@
 ---
 description: Pipeline for processing tunnel logs.
 processors:
-  - remove:
-      field:
-        - organization
-        - division
-        - team
-      ignore_missing: true
-      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
-      tag: remove_agentless_tags_e6856012
-      description: >-
-        Removes the fields added by Agentless as metadata,
-        as they can collide with ECS fields.
   - set:
       field: ecs.version
       tag: set_ecs_version_6b2cef5e
@@ -188,7 +177,7 @@ processors:
         - E MMM dd HH:mm:ss yyyy
         - E MMM  d HH:mm:ss yyyy
         - E MMM d HH:mm:ss yyyy
-        - yyyy-mm-dd HH:mm:ss
+        - yyyy-MM-dd HH:mm:ss
       timezone: '{{{event.timezone}}}'
       if: ctx.json?.datetime != null && ctx.json.datetime != ''
       on_failure:
@@ -506,13 +495,13 @@ processors:
       ignore_failure: true
   - set:
       field: network.iana_number
-      tag: set_network_iana_number_if_network_transport_is_tcp_26e5aa65
+      tag: set_network_iana_number_if_network_transport_is_udp_26e5aa65
       value: '17'
       if: ctx.network?.transport == 'udp'
       ignore_failure: true
   - set:
       field: network.iana_number
-      tag: set_network_iana_number_if_network_transport_is_tcp_e220aa72
+      tag: set_network_iana_number_if_network_transport_is_icmp_e220aa72
       value: '1'
       if: ctx.network?.transport == 'icmp'
       ignore_failure: true
@@ -703,7 +692,7 @@ processors:
       field: related.ip
       tag: append_user_ip_into_related_ip_884f5059
       value: '{{{zscaler_zia.tunnel.user_ip}}}'
-      if: ctx.user?.email == null
+      if: ctx.zscaler_zia?.tunnel?.user_ip != null
       allow_duplicates: false
       ignore_failure: true
   - dissect:
