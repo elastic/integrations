@@ -75,14 +75,14 @@ The Elastic Integration for Box Events supports two Authentication Methods, sele
   - Client Credentials Grant (CCG)
   - JSON Web Token (JWT)
 
-The Client Credentials Grant method requires the following Authentication Settings in order to connect to the Target service:
+The Client Credentials Grant method requires the following Authentication Settings to connect to the Target service:
   - Client ID
   - Client Secret
   - Box Subject ID
   - Box Subject Type
   - Grant Type
 
-The JWT method requires the following Authentication Settings in order to connect to the Target service:
+The JWT method requires the following Authentication Settings to connect to the Target service:
   - Client ID
   - Client Secret
   - Box Subject ID
@@ -106,7 +106,7 @@ Here is a brief guide to help you generate these settings
 The Elastic Integration for Box Events connects using OAuth 2.0 to interact with a Box Custom App. As prerequisites you will need to:
   - Enable `MFA/2FA` on your admin account by following the instructions in [MFA Setup on Box Support](https://support.box.com/hc/en-us/articles/360043697154-Multi-Factor-Authentication-Set-Up-for-Your-Account)
   - Configure a `Box Custom Application using Server Authentication `    
-  `(with Client Credentials Grant)` or `Server Authentication (with JWT)`. A suggested workflow is provided below, see [Setup with OAuth 2.0](https://developer.box.com/guides/authentication/oauth2/oauth2-setup/) and [Setup with JWT](https://developer.box.com/guides/authentication/jwt/jwt-setup/) for additional information.
+  `(with Client Credentials Grant)` or `Server Authentication (with JWT)`. The following workflow is suggested; see [Setup with OAuth 2.0](https://developer.box.com/guides/authentication/oauth2/oauth2-setup/) and [Setup with JWT](https://developer.box.com/guides/authentication/jwt/jwt-setup/) for additional information.
 
 ### Authorized User
 It is important to login to the [Box Developer Console](https://app.box.com/developers/console) as an `admin` and not `co-admin`.
@@ -136,10 +136,10 @@ It is important to login to the [Box Developer Console](https://app.box.com/deve
   5. Provide an App name, for example `elastic-box-integration`
   6. Click on `Create App`
   7. Configure `App Access Level`, `Application Scopes` and `Advanced Features` as described in steps 7 to 9 for the Client Credentials Grant App above
-  8. Have your 2FA device prepared and to hand. Under the `Configuration` tab, scroll down to `Add and Manage Public Keys` and click on `Generate a Public/Private Keypair`. Complete the 2FA challenge; a `config.json` file containing the private key, its passphrase and the public key ID is downloaded. Store this file securely, Box does not keep a copy of the private key
+  8. Have your 2FA device prepared and to hand. Under the `Configuration` tab, scroll down to `Add and Manage Public Keys` and click on `Generate a Public/Private Keypair`. Complete the 2FA challenge; a `config.json` file containing the private key, its passphrase and the public key ID is downloaded. Store this file securely because Box does not keep a copy of the private key
   9. Click on `Save Changes`
 
-The submission and authorization steps below apply to both App types.
+The following submission and authorization steps apply to both App types.
 
 ### Submit the application for Authorization from the [Box Developer Console](https://app.box.com/developers/console)
   1. In the left side bar, at the bottom, click on `</> Dev Console`

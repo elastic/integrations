@@ -1,0 +1,101 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: box_events
+      name: test-jwt-public-key-id-box_events
+      streams:
+        - auth.oauth2:
+            box.private_key: ${SECRET_3}
+            box.public_key_id: a1b2c3d4
+            box.subject_id: ${SECRET_2}
+            box.subject_type: user
+            client.id: ${SECRET_0}
+            client.secret: ${SECRET_1}
+            provider: box
+            token_url: https://api.box.com/oauth2/token
+          data_stream:
+            dataset: box_events.events
+          fields:
+            _conf:
+                client_id: ${SECRET_0}
+          fields_under_root: true
+          interval: 300s
+          program: |-
+            state.?cursor.next_stream_position.orValue("0").as(position,
+              state.with(
+                request(
+                  "GET",
+                  state.url.trim_right("/") + "/2.0/events?" + {
+                    "stream_position": [position],
+                    ?"stream_type": state.?stream_type.optMap(v, [v]),
+                    "limit": [string(int(state.limit))],
+                  }.format_query()
+                ).do_request().as(resp,
+                  (resp.StatusCode == 200) ?
+                    resp.Body.decode_json_string_numbers().as(body,
+                      {
+                        "events": body.?entries.orValue([]).map(e, {"message": e.encode_json()}),
+                        // The next_stream_position must be handled as a string to preserve
+                        // the exact value; it must never pass through a float64
+                        // representation, which would round values above 2^53.
+                        "cursor": {
+                          "next_stream_position": string(body.?next_stream_position.orValue(position)),
+                        },
+                        "want_more": size(body.?entries.orValue([])) >= int(state.limit) &&
+                        has(body.next_stream_position),
+                      }
+                    )
+                  :
+                    {
+                      "events": {
+                        "error": {
+                          "code": string(resp.StatusCode),
+                          "id": resp.Status,
+                          "message": "GET /2.0/events: " + (
+                            (size(resp.Body) != 0) ?
+                              string(resp.Body)
+                            :
+                              resp.Status + " (" + string(resp.StatusCode) + ")"
+                          ),
+                        },
+                      },
+                      "want_more": false,
+                    }
+                )
+              )
+            )
+          redact:
+            fields: null
+          resource.tracer:
+            enabled: null
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://api.box.com
+          state:
+            limit: 500
+            stream_type: all
+          tags: null
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-box_events.events-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
+    - {}
+    - {}
+    - {}
