@@ -1,0 +1,14 @@
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default event.json
+stdout '"@timestamp": "2025-06-06T12:12:54.000Z"'
+stdout '"id": "12347"'
+stdout '"kind": "event"'
+stdout '"original": ".*client_ip.*invalid.*"'
+stdout '"client_ip": "invalid"'
+stdout '"error": \{\s*"message": \[\s*"''invalid'' is not an IP string literal\."\s*\]'
+! stdout '"source":'
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+
+-- event.json --
+{"message":"{\"id\":\"12347\",\"created_at\":\"2025-06-06T12:12:54Z\",\"client_ip\":\"invalid\"}","tags":["preserve_original_event"]}
