@@ -1,0 +1,121 @@
+---
+description: Pipeline for processing prefixes
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: 8.11.0
+  - rename:
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      tag: rename_message_to_event_original
+  - remove:
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      tag: remove_message
+  - json:
+      field: event.original
+      target_field: netbox.prefix
+      tag: parse_event_original
+  - rename:
+      field: netbox.prefix.url
+      target_field: netbox.url
+      ignore_missing: true
+      tag: rename_url
+  - rename:
+      field: netbox.prefix.display_url
+      target_field: netbox.display_url
+      ignore_missing: true
+      tag: rename_display_url
+  - rename:
+      field: netbox.prefix.display
+      target_field: netbox.display
+      ignore_missing: true
+      tag: rename_display
+  - rename:
+      field: netbox.prefix.comments
+      target_field: netbox.comments
+      ignore_missing: true
+      tag: rename_comments
+  - rename:
+      field: netbox.prefix.created
+      target_field: netbox.created
+      ignore_missing: true
+      tag: rename_created
+  - rename:
+      field: netbox.prefix.last_updated
+      target_field: netbox.last_updated
+      ignore_missing: true
+      tag: rename_last_updated
+  - rename:
+      field: netbox.prefix.custom_fields
+      target_field: netbox.custom_fields
+      ignore_missing: true
+      tag: rename_custom_fields
+  - rename:
+      field: netbox.prefix.tags
+      target_field: netbox.tags
+      ignore_missing: true
+      tag: rename_tags
+  - rename:
+      field: netbox.prefix.tenant
+      target_field: netbox.tenant
+      ignore_missing: true
+      tag: rename_tenant
+  - set:
+      field: event.kind
+      value: asset
+      tag: set_event_kind
+  - append:
+      field: event.category
+      value: [configuration]
+      tag: append_event_category
+  - date:
+      field: netbox.created
+      target_field: netbox.created
+      if: ctx.netbox?.created != null
+      formats:
+        - ISO8601
+      tag: parse_created
+  - date:
+      field: netbox.last_updated
+      target_field: netbox.last_updated
+      if: ctx.netbox?.last_updated != null
+      formats:
+        - ISO8601
+      tag: parse_last_updated
+  - script:
+      description: Drops null/empty values recursively.
+      lang: painless
+      tag: drop_empty_fields
+      source: |
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == "") {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return (((Map) object).size() == 0);
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return (((List) object).length == 0);
+          }
+          return false;
+        }
+        dropEmptyFields(ctx);
+on_failure:
+  - set:
+      field: event.kind
+      value: pipeline_error
+      tag: set_pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      tag: preserve_original_event_on_failure
+  - append:
+      field: error.message
+      value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+      tag: append_pipeline_error_message

@@ -1,6 +1,6 @@
 # NetBox Integration
 
-This integration is for [NetBox](https://netboxlabs.com/). It currently supports retrieving devices and ip addresses from the NetBox API.
+This integration is for [NetBox](https://netboxlabs.com/). It supports retrieving devices, IP addresses, and prefixes from the NetBox API.
 
 ## Setup
 
@@ -27,3 +27,11 @@ Collects IP addresses from the [IP Addresses API](https://demo.netbox.dev/api/sc
 {{event "ips"}}
 
 {{fields "ips"}}
+
+### Prefixes
+
+Collects prefixes from the [Prefixes API](https://demo.netbox.dev/api/schema/swagger-ui/#/ipam/ipam_prefixes_list).
+
+{{event "prefixes"}}
+
+{{fields "prefixes"}}
