@@ -2,23 +2,31 @@
 
 Jamf Pro is a comprehensive management solution designed to help organizations deploy, configure, secure, and manage Apple devices. This integration enables organizations to seamlessly monitor and protect their Mac fleet through Elastic, providing a unified view of security events across all endpoints and facilitating a more effective response to threats. This integration encompasses both event and inventory data ingestion from Jamf Pro.
 
-## Agentless Enabled Integration
+## Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ## Data streams
 
 - **`inventory`** Provides Inventory data for computers. Includes: hardware, OS, etc. Saves each device as a separate log record.  
-This data stream utilizes the Jamf Pro API's `/v1/computers-inventory` endpoint.
+This data stream uses the Jamf Pro API `/v4/computers-inventory` endpoint.
 
 - **`events`** Receives events sent by [Jamf Pro Webhooks](https://developer.jamf.com/developer-guide/docs/webhooks).  
 This data stream requires opening a port on the Elastic Agent host.
+
+- **`access`** Collects Jamf Pro Log Stream access logs (logins, logouts, API token operations) delivered to AWS S3, read directly or via SQS.
+
+- **`change_management`** Receives Jamf Pro Log Stream change management logs. These arrive on the `access` input and are rerouted to this data stream by ingest routing rules; no separate input is configured.
 
 
 ## Requirements
 
 #### Inventory
+
+- **Jamf Pro 11.30.0 or later**  
+The inventory data stream uses the Jamf Pro API `/api/v4/computers-inventory` endpoint, which was introduced in Jamf Pro 11.30.0. Earlier Jamf Pro versions do not provide this endpoint.
 
 - **Jamf Pro Active License and OAuth2 Credentials**  
 This connector utilizes Jamf Pro API, therefore an active license - either Jamf **Business** or **Enterprise** - is required (Jamf _**Now**_ does not have access to the API)
@@ -88,6 +96,25 @@ Note: `9202` is a port and `/jamf-pro-events` are default values and can be chan
 
 - **Webhook Event**: Event to be selected. In case set of events is required, 1:1 webhooks should be created.  
 
+### Setup for Log Stream (AWS S3 / SQS)
+
+The access and change management data streams collect logs from the Jamf Pro
+Log Stream via AWS S3. To set them up:
+
+1. In Jamf Pro, navigate to **Settings > System > Jamf Pro Log Stream** and
+   enable log streaming to **AWS S3**. Select the **Access** and
+   **Change Management** log types.
+2. Create or reuse the S3 bucket that Jamf Pro will write to.
+3. *(SQS mode, default)* Create an SQS queue and add an S3 event notification
+   for `s3:ObjectCreated:*` that targets the queue. In the integration policy,
+   provide the **Queue URL**.
+4. *(S3 polling mode)* Enable **Collect logs via S3 Bucket** in the integration
+   policy and provide the **Bucket ARN** instead.
+5. Grant the credentials used by Elastic Agent the following IAM permissions:
+   - `s3:GetObject` and `s3:ListBucket` on the bucket.
+   - For SQS mode: `sqs:ReceiveMessage`, `sqs:DeleteMessage`, and
+     `sqs:ChangeMessageVisibility` on the queue.
+
 
 ## Logs
 
@@ -120,42 +147,50 @@ An example event for `inventory` looks as following:
 
 ```json
 {
-    "@timestamp": "2025-09-11T06:28:58.396Z",
+    "@timestamp": "2026-11-20T05:32:21.292Z",
     "agent": {
-        "ephemeral_id": "69860cc1-6d27-47ce-9f09-fee5748b03d8",
-        "id": "cb6bd8dd-e2fb-46d0-9849-66f25eb830d9",
-        "name": "elastic-agent-79227",
+        "ephemeral_id": "17fb72a2-5c02-4edd-951d-7892aa5564be",
+        "id": "0b7d48cd-352b-4de3-baef-4179da237a2f",
+        "name": "elastic-agent-41975",
         "type": "filebeat",
-        "version": "8.15.0"
+        "version": "8.19.2"
     },
     "data_stream": {
         "dataset": "jamf_pro.inventory",
-        "namespace": "47676",
+        "namespace": "94903",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "cb6bd8dd-e2fb-46d0-9849-66f25eb830d9",
+        "id": "0b7d48cd-352b-4de3-baef-4179da237a2f",
         "snapshot": false,
-        "version": "8.15.0"
+        "version": "8.19.2"
     },
     "event": {
         "agent_id_status": "verified",
         "dataset": "jamf_pro.inventory",
-        "ingested": "2025-09-11T06:29:01Z",
+        "ingested": "2026-11-20T05:32:24Z",
         "kind": "asset"
     },
     "host": {
+        "entity": {
+            "attributes": {
+                "managed": true
+            },
+            "lifecycle": {
+                "last_activity": "2024-04-18T14:26:51.514Z"
+            }
+        },
         "id": "5982CE36-4526-580B-B4B9-ECC6782535BB",
-        "name": "acme-C07DM3AZQ6NV",
-        "address": [
-            "10.122.26.87"
-        ],
         "ip": [
             "10.122.26.87"
-        ]
+        ],
+        "name": "acme-C07DM3AZQ6NV",
+        "os": {
+            "platform": "Mac"
+        }
     },
     "input": {
         "type": "cel"
@@ -169,10 +204,13 @@ An example event for `inventory` looks as following:
                 "initial_entry_date": "2024-06-19",
                 "itunes_store_account_active": false,
                 "jamf_binary_version": "11.4.1-t1712591696",
+                "last_check_in": "2024-04-18T14:26:51.514Z",
                 "last_contact_time": "2024-04-18T14:26:51.514Z",
                 "last_enrolled_date": "2023-02-22T10:46:17.199Z",
                 "last_ip_address": "10.122.26.87",
                 "last_reported_ip": "10.122.26.87",
+                "last_reported_ip_v4": "10.122.26.87",
+                "last_reported_ip_v6": "2001:db8::1",
                 "management_id": "1a59c510-b3a9-41cb-8afa-3d4187ac60d0",
                 "mdm_capable": {
                     "capable": false
@@ -194,12 +232,10 @@ An example event for `inventory` looks as following:
             "udid": "5982CE36-4526-580B-B4B9-ECC6782535BB"
         }
     },
-    "os": {
-        "platform": "Mac"
-    },
     "related": {
         "ip": [
-            "10.122.26.87"
+            "10.122.26.87",
+            "2001:db8::1"
         ]
     },
     "tags": [
@@ -224,6 +260,8 @@ The following non-ECS fields are used in inventory documents:
 | host.entity.lifecycle.last_activity | Timestamp of the most recent action performed by or attributed to this entity (active use). Distinct from `entity.last_seen_timestamp`, which records when the entity was last observed in data; `last_activity` implies the entity was active, not only seen. Typically applicable to User, Host, and Service entities. | date |
 | input.type | Input type | keyword |
 | jamf_pro.inventory.applications.bundle_id |  | keyword |
+| jamf_pro.inventory.applications.cf_bundle_short_version_string | Short bundle version string from Jamf Pro API v4 (`cfBundleShortVersionString`). | keyword |
+| jamf_pro.inventory.applications.cf_bundle_version | Bundle version from Jamf Pro API v4 (`cfBundleVersion`). | keyword |
 | jamf_pro.inventory.applications.external_version_id |  | keyword |
 | jamf_pro.inventory.applications.mac_app_store |  | boolean |
 | jamf_pro.inventory.applications.name |  | keyword |
@@ -232,25 +270,38 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.applications.update_available |  | boolean |
 | jamf_pro.inventory.applications.version |  | keyword |
 | jamf_pro.inventory.attachments |  | nested |
-| jamf_pro.inventory.certificates |  | nested |
+| jamf_pro.inventory.certificates.certificate_status |  | keyword |
+| jamf_pro.inventory.certificates.common_name |  | keyword |
+| jamf_pro.inventory.certificates.expiration_date |  | date |
+| jamf_pro.inventory.certificates.identity |  | boolean |
+| jamf_pro.inventory.certificates.issued_date |  | date |
+| jamf_pro.inventory.certificates.lifecycle_status |  | keyword |
+| jamf_pro.inventory.certificates.serial_number |  | keyword |
+| jamf_pro.inventory.certificates.sha1fingerprint |  | keyword |
+| jamf_pro.inventory.certificates.subject_name |  | keyword |
+| jamf_pro.inventory.certificates.username |  | keyword |
 | jamf_pro.inventory.configuration_profiles.display_name |  | keyword |
 | jamf_pro.inventory.configuration_profiles.id |  | keyword |
 | jamf_pro.inventory.configuration_profiles.last_installed |  | date |
 | jamf_pro.inventory.configuration_profiles.profile_identifier |  | keyword |
 | jamf_pro.inventory.configuration_profiles.removable |  | boolean |
 | jamf_pro.inventory.configuration_profiles.username |  | keyword |
+| jamf_pro.inventory.configuration_profiles.uuid |  | keyword |
 | jamf_pro.inventory.disk_encryption.boot_partition_encryption_details.partition_file_vault2percent |  | float |
 | jamf_pro.inventory.disk_encryption.boot_partition_encryption_details.partition_file_vault2state |  | keyword |
 | jamf_pro.inventory.disk_encryption.boot_partition_encryption_details.partition_name |  | keyword |
 | jamf_pro.inventory.disk_encryption.disk_encryption_configuration_name |  | keyword |
 | jamf_pro.inventory.disk_encryption.file_vault2eligibility_message |  | text |
+| jamf_pro.inventory.disk_encryption.file_vault2enabled |  | boolean |
 | jamf_pro.inventory.disk_encryption.file_vault2enabled_user_names |  | keyword |
 | jamf_pro.inventory.disk_encryption.individual_recovery_key_validity_status |  | keyword |
 | jamf_pro.inventory.disk_encryption.institutional_recovery_key_present |  | boolean |
 | jamf_pro.inventory.error.message |  | text |
 | jamf_pro.inventory.extension_attributes |  | nested |
 | jamf_pro.inventory.fonts |  | nested |
+| jamf_pro.inventory.general.apple_enrollment_type |  | keyword |
 | jamf_pro.inventory.general.asset_tag |  | keyword |
+| jamf_pro.inventory.general.awaiting_configuration |  | boolean |
 | jamf_pro.inventory.general.barcode1 |  | keyword |
 | jamf_pro.inventory.general.barcode2 |  | keyword |
 | jamf_pro.inventory.general.declarative_device_management_enabled |  | boolean |
@@ -262,8 +313,9 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.general.initial_entry_date |  | date |
 | jamf_pro.inventory.general.itunes_store_account_active |  | boolean |
 | jamf_pro.inventory.general.jamf_binary_version |  | keyword |
+| jamf_pro.inventory.general.last_check_in | Last check-in time reported by the computer (`general.lastCheckIn` in Jamf Pro API v4). | date |
 | jamf_pro.inventory.general.last_cloud_backup_date |  | date |
-| jamf_pro.inventory.general.last_contact_time |  | date |
+| jamf_pro.inventory.general.last_contact_time | Last contact time reported by the computer. Mapped from Jamf Pro API v4 `general.lastContact` (v1 `general.lastContactTime`). | date |
 | jamf_pro.inventory.general.last_enrolled_date |  | date |
 | jamf_pro.inventory.general.last_ip_address |  | ip |
 | jamf_pro.inventory.general.last_ip_address_geo.city_name |  | keyword |
@@ -273,10 +325,20 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.general.last_ip_address_geo.location |  | geo_point |
 | jamf_pro.inventory.general.last_ip_address_geo.region_iso_code |  | keyword |
 | jamf_pro.inventory.general.last_ip_address_geo.region_name |  | keyword |
-| jamf_pro.inventory.general.last_reported_ip |  | ip |
+| jamf_pro.inventory.general.last_logged_in_username_binary |  | keyword |
+| jamf_pro.inventory.general.last_logged_in_username_binary_timestamp |  | date |
+| jamf_pro.inventory.general.last_logged_in_username_mdm |  | keyword |
+| jamf_pro.inventory.general.last_logged_in_username_mdm_timestamp |  | date |
+| jamf_pro.inventory.general.last_logged_in_username_self_service |  | keyword |
+| jamf_pro.inventory.general.last_logged_in_username_self_service_timestamp |  | date |
+| jamf_pro.inventory.general.last_reported_ip | Last reported IPv4 address. Mapped from Jamf Pro API v4 `general.lastReportedIpV4` (v1 `general.lastReportedIp`). | ip |
+| jamf_pro.inventory.general.last_reported_ip_v4 | Last reported IPv4 address (`general.lastReportedIpV4`). | ip |
+| jamf_pro.inventory.general.last_reported_ip_v6 | Last reported IPv6 address (`general.lastReportedIpV6`). | ip |
 | jamf_pro.inventory.general.management_id |  | keyword |
 | jamf_pro.inventory.general.mdm_capable.capable |  | boolean |
 | jamf_pro.inventory.general.mdm_capable.capable_users |  | keyword |
+| jamf_pro.inventory.general.mdm_capable.user_management_info.capable_user |  | keyword |
+| jamf_pro.inventory.general.mdm_capable.user_management_info.management_id |  | keyword |
 | jamf_pro.inventory.general.mdm_profile_expiration |  | date |
 | jamf_pro.inventory.general.name |  | keyword |
 | jamf_pro.inventory.general.platform |  | keyword |
@@ -287,6 +349,7 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.general.site.name |  | keyword |
 | jamf_pro.inventory.general.supervised |  | boolean |
 | jamf_pro.inventory.general.user_approved_mdm |  | boolean |
+| jamf_pro.inventory.group_memberships.group_description |  | keyword |
 | jamf_pro.inventory.group_memberships.group_id |  | keyword |
 | jamf_pro.inventory.group_memberships.group_name |  | keyword |
 | jamf_pro.inventory.group_memberships.smart_group |  | boolean |
@@ -294,6 +357,7 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.hardware.alt_network_adapter_type |  | keyword |
 | jamf_pro.inventory.hardware.apple_silicon |  | boolean |
 | jamf_pro.inventory.hardware.battery_capacity_percent |  | integer |
+| jamf_pro.inventory.hardware.battery_health |  | keyword |
 | jamf_pro.inventory.hardware.ble_capable |  | boolean |
 | jamf_pro.inventory.hardware.boot_rom |  | keyword |
 | jamf_pro.inventory.hardware.bus_speed_mhz |  | long |
@@ -311,6 +375,7 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.hardware.processor_count |  | integer |
 | jamf_pro.inventory.hardware.processor_speed_mhz |  | long |
 | jamf_pro.inventory.hardware.processor_type |  | keyword |
+| jamf_pro.inventory.hardware.provisioning_udid |  | keyword |
 | jamf_pro.inventory.hardware.serial_number |  | keyword |
 | jamf_pro.inventory.hardware.smc_version |  | keyword |
 | jamf_pro.inventory.hardware.supports_ios_app_installs |  | boolean |
@@ -364,18 +429,22 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.purchasing.vendor |  | keyword |
 | jamf_pro.inventory.purchasing.warranty_date |  | date |
 | jamf_pro.inventory.security.activation_lock_enabled |  | boolean |
+| jamf_pro.inventory.security.attestation_status |  | keyword |
 | jamf_pro.inventory.security.auto_login_disabled |  | boolean |
 | jamf_pro.inventory.security.bootstrap_token_allowed |  | boolean |
 | jamf_pro.inventory.security.bootstrap_token_escrowed_status |  | keyword |
 | jamf_pro.inventory.security.external_boot_level |  | keyword |
 | jamf_pro.inventory.security.firewall_enabled |  | boolean |
 | jamf_pro.inventory.security.gatekeeper_status |  | keyword |
+| jamf_pro.inventory.security.last_attestation_attempt |  | date |
+| jamf_pro.inventory.security.last_successful_attestation |  | date |
+| jamf_pro.inventory.security.lockdown_mode_enabled |  | boolean |
 | jamf_pro.inventory.security.recovery_lock_enabled |  | boolean |
 | jamf_pro.inventory.security.remote_desktop_enabled |  | boolean |
 | jamf_pro.inventory.security.secure_boot_level |  | keyword |
 | jamf_pro.inventory.security.sip_status |  | keyword |
 | jamf_pro.inventory.security.xprotect_version |  | keyword |
-| jamf_pro.inventory.services |  | nested |
+| jamf_pro.inventory.services.name |  | keyword |
 | jamf_pro.inventory.software_updates.name |  | keyword |
 | jamf_pro.inventory.software_updates.package_name |  | keyword |
 | jamf_pro.inventory.software_updates.version |  | keyword |
@@ -383,6 +452,19 @@ The following non-ECS fields are used in inventory documents:
 | jamf_pro.inventory.storage.disks.device |  | keyword |
 | jamf_pro.inventory.storage.disks.id |  | keyword |
 | jamf_pro.inventory.storage.disks.model |  | keyword |
+| jamf_pro.inventory.storage.disks.partitions.available_megabytes |  | long |
+| jamf_pro.inventory.storage.disks.partitions.file_vault2progress_percent |  | integer |
+| jamf_pro.inventory.storage.disks.partitions.file_vault2state |  | keyword |
+| jamf_pro.inventory.storage.disks.partitions.lvm_managed |  | boolean |
+| jamf_pro.inventory.storage.disks.partitions.name |  | keyword |
+| jamf_pro.inventory.storage.disks.partitions.partition_type |  | keyword |
+| jamf_pro.inventory.storage.disks.partitions.percent_used |  | integer |
+| jamf_pro.inventory.storage.disks.partitions.size_megabytes |  | long |
+| jamf_pro.inventory.storage.disks.revision |  | keyword |
+| jamf_pro.inventory.storage.disks.serial_number |  | keyword |
+| jamf_pro.inventory.storage.disks.size_megabytes |  | long |
+| jamf_pro.inventory.storage.disks.smart_status |  | keyword |
+| jamf_pro.inventory.storage.disks.type |  | keyword |
 | jamf_pro.inventory.udid |  | keyword |
 | jamf_pro.inventory.user_and_location.building_id |  | keyword |
 | jamf_pro.inventory.user_and_location.department_id |  | keyword |
@@ -442,9 +524,6 @@ An example event for `events` looks as following:
         ]
     },
     "host": {
-        "address": [
-            "89.160.20.156"
-        ],
         "entity": {
             "lifecycle": {
                 "last_activity": "2024-09-04T09:57:52.001Z"
@@ -659,3 +738,261 @@ The following non-ECS fields are used in real-time event documents:
 | jamf_pro.events.webhook.name |  | keyword |
 | jamf_pro.events.webhook.webhook_event |  | keyword |
 
+
+### Access
+
+The access data stream collects Jamf Pro Log Stream access logs delivered via
+AWS S3. These logs record authentication events such as user logins, logouts,
+and API token operations. Both access and change management logs arrive on this
+data stream; change management events are automatically rerouted to the
+`change_management` data stream by ingest routing rules.
+
+To collect Jamf Pro Log Stream logs, configure the Jamf Pro Log Stream to deliver
+logs to an AWS S3 bucket, then configure the integration to read from that bucket
+(either directly or via an SQS queue).
+
+Documents from the access data stream can be found with the filter
+`event.dataset: "jamf_pro.access"`.
+
+An example event for `access` looks as following:
+
+```json
+{
+    "@timestamp": "2026-09-23T19:56:19.086595497Z",
+    "ecs": {
+        "version": "9.4.0"
+    },
+    "observer": {
+        "vendor": "Jamf",
+        "product": "Jamf Pro"
+    },
+    "event": {
+        "kind": "event",
+        "category": [
+            "authentication"
+        ],
+        "type": [
+            "start"
+        ],
+        "action": "Successful Login",
+        "outcome": "success",
+        "original": "{\"time\":\"2026-09-23T19:56:19.086595497Z\",\"message\":\"[JSSACCESSLOG] 2026-09-23T19:56:19,086 - username=kftyfgicvdsbhx@buqprrmmj.com, status=Successful Login, ipAddress=89.160.20.128, entryPoint=Single Sign On (OIDC)\"}",
+        "module": "jamf_pro",
+        "dataset": "jamf_pro.access"
+    },
+    "user": {
+        "name": "kftyfgicvdsbhx@buqprrmmj.com"
+    },
+    "source": {
+        "as": {
+            "number": 29518,
+            "organization": {
+                "name": "Bredband2 AB"
+            }
+        },
+        "geo": {
+            "city_name": "Linköping",
+            "continent_name": "Europe",
+            "country_iso_code": "SE",
+            "country_name": "Sweden",
+            "location": {
+                "lat": 58.4167,
+                "lon": 15.6167
+            },
+            "region_iso_code": "SE-E",
+            "region_name": "Östergötland County"
+        },
+        "ip": "89.160.20.128"
+    },
+    "related": {
+        "ip": [
+            "89.160.20.128"
+        ],
+        "user": [
+            "kftyfgicvdsbhx@buqprrmmj.com"
+        ]
+    },
+    "jamf_pro": {
+        "access": {
+            "username": "kftyfgicvdsbhx@buqprrmmj.com",
+            "status": "Successful Login",
+            "ip_address": "89.160.20.128",
+            "entry_point": "Single Sign On (OIDC)"
+        }
+    },
+    "tags": [
+        "forwarded",
+        "jamf_pro-access"
+    ]
+}
+```
+
+The following non-ECS fields are used in access documents:
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| aws.s3.bucket.arn | ARN of the S3 bucket that this log retrieved from. | keyword |
+| aws.s3.bucket.name | Name of the S3 bucket that this log retrieved from. | keyword |
+| aws.s3.object.key | Name of the S3 object that this log retrieved from. | keyword |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.dataset | Event dataset. | constant_keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Event module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| jamf_pro.access.entry_point | The interface through which the access was made, such as Universal API (OAuth), Single Sign On (OIDC), JSS, or Self Service (macOS). | keyword |
+| jamf_pro.access.ip_address | The IP address of the client that performed the access action. | keyword |
+| jamf_pro.access.status | The result status of the access attempt, such as Successful Login or Failed token creation. | keyword |
+| jamf_pro.access.username | The username that performed the access action. | keyword |
+| log.offset | Log offset. | long |
+| message | For log events the message field contains the log message, optimized for viewing in a log viewer. For structured logs without an original message field, other fields can be concatenated to form a human-readable summary of the event. If multiple messages exist, they can be combined into one message. | match_only_text |
+| observer.product | The product name of the observer. | keyword |
+| observer.vendor | Vendor name of the observer. | keyword |
+| related.ip | All of the IPs seen on your event. | ip |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| source.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| source.as.organization.name | Organization name. | keyword |
+| source.as.organization.name.text | Multi-field of `source.as.organization.name`. | match_only_text |
+| source.geo.city_name | City name. | keyword |
+| source.geo.continent_name | Name of the continent. | keyword |
+| source.geo.country_iso_code | Country ISO code. | keyword |
+| source.geo.country_name | Country name. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
+| source.geo.region_iso_code | Region ISO code. | keyword |
+| source.geo.region_name | Region name. | keyword |
+| source.ip | IP address of the source (IPv4 or IPv6). | ip |
+| tags | List of keywords used to tag each event. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+
+
+### Change Management
+
+The change management data stream collects Jamf Pro Log Stream change management
+logs. These logs record configuration changes such as creating, reading, updating,
+or deleting objects in Jamf Pro (computers, policies, configuration profiles, etc.).
+
+Change management events are automatically rerouted from the access data stream.
+No separate input configuration is required.
+
+Documents from the change management data stream can be found with the filter
+`event.dataset: "jamf_pro.change_management"`.
+
+An example event for `change_management` looks as following:
+
+```json
+{
+    "@timestamp": "2026-09-23T19:56:45.940685642Z",
+    "ecs": {
+        "version": "9.4.0"
+    },
+    "event": {
+        "action": "DELETE",
+        "category": [
+            "configuration"
+        ],
+        "dataset": "jamf_pro.change_management",
+        "kind": "event",
+        "module": "jamf_pro",
+        "original": "{\"time\":\"2026-09-23T19:56:45.940685642Z\",\"message\":\"[CHANGEMANAGEMENT] 2026-09-23T19:56:45,940 [INFO ] [eralPool-47] [file                     ] - [dnopnmcns@buqprrmmj.com (ID: -1)] [DELETE] [Computer] [2026-09-23T19:56:45.940+0000]\\n\\tID             2430\\n\\tName ......... ZO-RFLEIOF03I-Z\"}",
+        "type": [
+            "deletion"
+        ]
+    },
+    "jamf_pro": {
+        "change_management": {
+            "actor": {
+                "id": "-1",
+                "name": "dnopnmcns@buqprrmmj.com"
+            },
+            "detail": "ID             2430\n\tName ......... ZO-RFLEIOF03I-Z",
+            "log_level": "INFO",
+            "object": {
+                "id": "2430",
+                "name": "ZO-RFLEIOF03I-Z"
+            },
+            "object_type": "Computer",
+            "operation": "DELETE",
+            "thread": "eralPool-47"
+        }
+    },
+    "observer": {
+        "product": "Jamf Pro",
+        "vendor": "Jamf"
+    },
+    "related": {
+        "user": [
+            "dnopnmcns@buqprrmmj.com"
+        ]
+    },
+    "user": {
+        "id": "-1",
+        "name": "dnopnmcns@buqprrmmj.com"
+    },
+    "tags": [
+        "forwarded",
+        "jamf_pro-change_management"
+    ]
+}
+```
+
+The following non-ECS fields are used in change management documents:
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| aws.s3.bucket.arn | ARN of the S3 bucket that this log retrieved from. | keyword |
+| aws.s3.bucket.name | Name of the S3 bucket that this log retrieved from. | keyword |
+| aws.s3.object.key | Name of the S3 object that this log retrieved from. | keyword |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.dataset | Event dataset. | constant_keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Event module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| jamf_pro.change_management.actor.id | The Jamf Pro internal ID of the actor (-1 for system, 0 for API clients, positive integers for human users). | keyword |
+| jamf_pro.change_management.actor.name | The name or email of the actor who performed the change. | keyword |
+| jamf_pro.change_management.detail | The full detail block of the change management entry, containing configuration settings or object properties. | text |
+| jamf_pro.change_management.log_level | The log level of the change management entry (typically INFO). | keyword |
+| jamf_pro.change_management.object.id | The ID of the object affected by the change, extracted from the detail block. | keyword |
+| jamf_pro.change_management.object.name | The name of the object affected by the change, extracted from the detail block. | keyword |
+| jamf_pro.change_management.object_type | The type of object affected by the change, such as Computer, Policy, or Smart Computer Group. | keyword |
+| jamf_pro.change_management.operation | The change management operation performed (CREATE, READ, UPDATE, DELETE). | keyword |
+| jamf_pro.change_management.thread | The application thread that generated the log entry. | keyword |
+| log.offset | Log offset. | long |
+| observer.product | The product name of the observer. | keyword |
+| observer.vendor | Vendor name of the observer. | keyword |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| tags | List of keywords used to tag each event. | keyword |
+| user.id | Unique identifier of the user. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+
+
+### Dashboards
+
+The integration ships a **Log Stream Overview** dashboard that summarizes
+access and change management events — event volume over time, top actors,
+and a breakdown of change management operations by object type. It is tagged
+**Security Solution**, so it also appears in the Security app, and can be found
+in Kibana under **Dashboards** after installing the integration.
