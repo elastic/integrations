@@ -16,7 +16,11 @@ The Infoblox BloxOne DDI integration collects audit, DHCP lease, DNS data and DN
 
 **Audit** collects administrative activity from the [Infoblox Portal Audit Logging API](https://csp.infoblox.com/apidoc/docs/AuditLog). The API key must have permission to read audit logs; availability may depend on the Infoblox subscription. Use a separate data stream namespace for each Infoblox tenant, as audit IDs are used for deduplication. The stream re-reads a five-minute window to accommodate delayed events and uses the audit ID to reduce duplicates within an Elasticsearch backing index. Events delayed by more than five minutes may be missed, and duplicates can occur across backing-index rollovers.
 
+The API is queried with offset pagination ordered by creation time. If records with the same timestamp are reordered between page requests, records can be missed; the overlap does not guarantee their recovery.
+
 Audit records can contain sensitive request and response bodies, session information, and metadata. Restrict access to the data stream and review your retention policy. The **Preserve original event** option can retain additional sensitive data.
+
+The audit dashboard shows activity over time, outcomes, actions, resource types, users, source IPs, and recent events.
 
 **DHCP Lease** is a Infoblox BloxOne DDI service that stores information about leases. See more details about its API [here](https://csp.infoblox.com/apidoc?url=https%3A%2F%2Fcsp.infoblox.com%2Fapidoc%2Fdocs%2FDhcpLeases).
 
