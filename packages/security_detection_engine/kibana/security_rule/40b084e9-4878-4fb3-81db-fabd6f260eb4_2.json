@@ -1,0 +1,157 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a network connection attempt from an OpenShell sandbox to a cloud instance metadata service (AWS/Azure/GCP IMDS, Alibaba Cloud, ECS task metadata). Sandboxed AI agents have no legitimate reason to reach the metadata endpoint of the host they run on; an attempt indicates a prompt-injected or compromised agent trying to harvest instance credentials, identity tokens, or user-data from the underlying infrastructure. Both allowed and policy-denied attempts are alerted, because a reach for the metadata service is suspicious regardless of the enforcement outcome.",
+        "false_positives": [
+            "Sandbox images or agent tooling that probe the metadata endpoint to detect the cloud provider at startup (for example some SDK auto-configuration routines) can trigger this rule. Validate the calling binary and container, then add a scoped exception for the specific process and sandbox rather than excluding the metadata address."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.action",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "process.name",
+                "process.executable",
+                "process.command_line",
+                "process.parent.executable",
+                "destination.ip",
+                "destination.domain",
+                "destination.port",
+                "http.request.method",
+                "url.path",
+                "rule.name",
+                "message"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Connection to Cloud Instance Metadata Service",
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Connection to Cloud Instance Metadata Service\n\nThe OpenShell Sandbox Supervisor routes all egress from a sandboxed agent through its policy proxy and records every\nconnection decision as an OCSF network activity event. This rule fires when the destination of such a connection is a\nwell-known cloud instance metadata address (`169.254.169.254`, `169.254.170.2`, `169.254.170.23`, `100.100.100.200`,\n`fd00:ec2::254`, or `fd00:ec2::23`) or the GCP `metadata.google.internal` hostname. Agents running inside OpenShell should\nnever need to reach the metadata service of the host or node they run on, so a connection attempt is a strong indicator\nthat the agent is trying to steal cloud credentials, whether the policy proxy ultimately allowed or denied it.\n\n### Possible investigation steps\n\n- Review `event.action` and `event.reason` to determine whether the connection was denied by policy or allowed. An\n  allowed connection means the sandbox network policy permits the metadata endpoint and must be treated as a likely\n  credential exposure.\n- Identify the sandbox (`container.name`, `container.id`) and the calling binary (`process.name`, `process.executable`,\n  `process.pid`) that initiated the connection.\n- Inspect `destination.port`, `url.path`, and `http.request.method` for hints of the metadata path targeted (for example\n  IAM security credentials or identity tokens).\n- Pivot on the same `container.id` for other network events around the alert time to see whether the agent enumerated\n  private addresses or attempted egress to unusual destinations after the metadata request.\n- Review the agent's task, prompt history, and any recently fetched content to determine whether a prompt injection or\n  tool misuse triggered the behavior.\n\n### False positive analysis\n\n- Cloud SDK auto-detection routines occasionally probe the metadata endpoint at startup. Confirm the process and image,\n  then add a narrowly scoped exception for that process and sandbox if the behavior is expected.\n\n### Response and remediation\n\n- If the connection was allowed, treat the instance or node credentials as exposed: rotate the instance profile or\n  managed identity credentials and review cloud audit logs for use of the role from unexpected sources.\n- Stop or isolate the affected sandbox and preserve the supervisor logs and agent transcript for analysis.\n- Tighten the sandbox network policy so the metadata address ranges are explicitly denied.\n\nThis rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with **Paths** set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "query": "FROM logs-openshell.ocsf-* METADATA _id, _version, _index\n| WHERE data_stream.dataset == \"openshell.ocsf\"\n  AND MV_CONTAINS(event.category, \"network\")\n  AND network.direction == \"egress\"\n  AND event.code == \"4001\"\n  AND MV_CONTAINS(event.type, \"connection\")\n  AND event.action IN (\"allowed\", \"denied\")\n  AND (\n    CIDR_MATCH(\n      destination.ip,\n      \"100.100.100.200/32\", \"169.254.169.254/32\",\n      \"169.254.170.2/32\", \"169.254.170.23/32\",\n      \"fd00:ec2::254/128\", \"fd00:ec2::23/128\"\n    )\n    OR destination.domain == \"metadata.google.internal\"\n  )\n| KEEP _id, _version, _index, @timestamp, data_stream.namespace, event.action, event.outcome, event.reason,\n    event.severity, container.name, container.id, process.name, process.executable, process.command_line,\n    process.parent.executable, process.pid, destination.ip, destination.domain, destination.port, http.request.method,\n    url.path, rule.name, message\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": ">=0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "destination.domain",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "destination.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.direction",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "40b084e9-4878-4fb3-81db-fabd6f260eb4",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with Paths set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "severity": "high",
+        "severity_mapping": [
+            {
+                "field": "event.action",
+                "operator": "equals",
+                "severity": "high",
+                "value": "allowed"
+            },
+            {
+                "field": "event.action",
+                "operator": "equals",
+                "severity": "medium",
+                "value": "denied"
+            }
+        ],
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Rule Type: ES|QL",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.005",
+                                "name": "Cloud Instance Metadata API",
+                                "reference": "https://attack.mitre.org/techniques/T1552/005/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATLAS",
+                "tactic": {
+                    "id": "AML.TA0013",
+                    "name": "Credential Access",
+                    "reference": "https://atlas.mitre.org/tactics/AML.TA0013/"
+                }
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 2
+    },
+    "id": "40b084e9-4878-4fb3-81db-fabd6f260eb4_2",
+    "type": "security-rule"
+}
