@@ -30,8 +30,8 @@ request.transforms:
       value: 'created_at asc'
   - set:
       target: url.params._filter
-      value: 'created_at>="[[formatDate ((parseDate .cursor.created_at).Add (parseDuration "-5m")) "RFC3339Nano"]]"'
-      default: 'created_at>="[[formatDate (now (parseDuration "-{{escape_multiline_string initial_interval}}")) "RFC3339Nano"]]"'
+      value: 'created_at>="[[formatDate ((parseDate .cursor.created_at).Add (parseDuration "-5m")) "RFC3339Nano"]]" and created_at<="[[formatDate (now) "RFC3339Nano"]]"'
+      default: 'created_at>="[[formatDate (now (parseDuration "-{{escape_multiline_string initial_interval}}")) "RFC3339Nano"]]" and created_at<="[[formatDate (now) "RFC3339Nano"]]"'
 response.pagination:
   - set:
       target: url.params._offset

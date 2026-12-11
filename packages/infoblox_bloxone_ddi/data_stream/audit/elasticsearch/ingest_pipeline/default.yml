@@ -44,13 +44,11 @@ processors:
       formats: [ISO8601]
       if: ctx.infoblox_bloxone_ddi?.audit?.created_at != null && ctx.infoblox_bloxone_ddi.audit.created_at != ''
       on_failure:
-        - append:
-            tag: append_date_error
-            field: error.message
-            value: '{{{_ingest.on_failure_message}}}'
         - remove:
             tag: remove_invalid_created_at
             field: infoblox_bloxone_ddi.audit.created_at
+        - pipeline:
+            name: '{{ IngestPipeline "error" }}'
   - set:
       tag: set_event_id
       field: event.id
@@ -79,10 +77,8 @@ processors:
       type: ip
       if: ctx.infoblox_bloxone_ddi?.audit?.client_ip != null && ctx.infoblox_bloxone_ddi.audit.client_ip != ''
       on_failure:
-        - append:
-            tag: append_source_ip_error
-            field: error.message
-            value: '{{{_ingest.on_failure_message}}}'
+        - pipeline:
+            name: '{{ IngestPipeline "error" }}'
   - append:
       tag: append_related_ip
       field: related.ip
@@ -138,18 +134,5 @@ processors:
         }
         dropEmptyFields(ctx);
 on_failure:
-  - set:
-      tag: set_pipeline_error
-      field: event.kind
-      value: pipeline_error
-  - append:
-      tag: preserve_failed_event
-      field: tags
-      value: preserve_original_event
-      allow_duplicates: false
-  - append:
-      tag: append_pipeline_error
-      field: error.message
-      value: >-
-        Processor '{{{_ingest.on_failure_processor_type}}}' with tag
-        '{{{_ingest.on_failure_processor_tag}}}' failed: {{{_ingest.on_failure_message}}}
+  - pipeline:
+      name: '{{ IngestPipeline "error" }}'

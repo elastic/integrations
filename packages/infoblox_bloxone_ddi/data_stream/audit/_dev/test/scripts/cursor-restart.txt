@@ -64,7 +64,7 @@ def stamp(value):
     return value.isoformat().replace("+00:00", "Z")
 
 
-expected_filter = f'created_at>="{stamp(watermark - datetime.timedelta(minutes=5))}"'
+expected_lower = stamp(watermark - datetime.timedelta(minutes=5))
 first_filter = None
 page_filter = None
 phase = "initial"
@@ -102,16 +102,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             current_filter = params["_filter"][0]
             if offset == 0:
                 page_filter = current_filter
+                match = re.fullmatch(r'created_at>="([^"]+)" and created_at<="([^"]+)"', current_filter)
+                if not match:
+                    raise ValueError("invalid bounded filter")
+                lower, upper = match.groups()
+                upper_time = datetime.datetime.fromisoformat(upper.replace("Z", "+00:00"))
+                if abs(datetime.datetime.now(datetime.timezone.utc) - upper_time) > datetime.timedelta(minutes=2):
+                    raise ValueError("incorrect upper bound")
                 if first_filter is None:
                     first_filter = current_filter
-                    match = re.fullmatch(r'created_at>="([^"]+)"', current_filter)
-                    if not match:
-                        raise ValueError("invalid initial filter")
-                    start = datetime.datetime.fromisoformat(match.group(1).replace("Z", "+00:00"))
+                    start = datetime.datetime.fromisoformat(lower.replace("Z", "+00:00"))
                     age = datetime.datetime.now(datetime.timezone.utc) - start
                     if not datetime.timedelta(hours=23, minutes=58) <= age <= datetime.timedelta(hours=24, minutes=2):
                         raise ValueError("incorrect initial lookback")
-                elif current_filter != expected_filter:
+                elif lower != expected_lower:
                     raise ValueError("incorrect overlap filter")
                 elif phase == "initial":
                     phase = "overlap"
@@ -120,6 +124,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             data = events if phase == "initial" else [late] + events
             if phase == "restart":
                 data = data + [after_restart]
+            upper = datetime.datetime.fromisoformat(
+                re.fullmatch(r'created_at>="[^"]+" and created_at<="([^"]+)"', page_filter).group(1).replace("Z", "+00:00")
+            )
+            tail = {"id": f"tail-{offset}", "created_at": stamp(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=1))}
+            data = [event for event in data + [tail] if datetime.datetime.fromisoformat(event["created_at"].replace("Z", "+00:00")) <= upper]
             payload = {"results": data[offset:offset + 100]}
             code = 200
         except (KeyError, ValueError) as error:

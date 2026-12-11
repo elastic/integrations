@@ -3,12 +3,38 @@ install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
 simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default event.json
 stdout '"@timestamp": "2025-06-06T12:12:54.000Z"'
 stdout '"id": "12347"'
-stdout '"kind": "event"'
+stdout '"kind": "pipeline_error"'
 stdout '"original": ".*client_ip.*invalid.*"'
 stdout '"client_ip": "invalid"'
-stdout '"error": \{\s*"message": \[\s*"''invalid'' is not an IP string literal\."\s*\]'
+stdout '"error": \{\s*"message": \[\s*"Processor ''convert'' with tag ''convert_source_ip'' failed: ''invalid'' is not an IP string literal\."\s*\]'
+stdout '"preserve_original_event"'
 ! stdout '"source":'
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default invalid-date.json
+stdout '"kind": "pipeline_error"'
+stdout '"id": "12348"'
+stdout '"ip": "192.0.2.1"'
+stdout '"original": ".*invalid-date.*"'
+stdout '"preserve_original_event"'
+stdout 'Processor ''date'' with tag ''parse_created_at'' failed:'
+! stdout '"created_at":'
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default both-invalid.json
+stdout '"kind": "pipeline_error"'
+stdout 'Processor ''date'' with tag ''parse_created_at'' failed:'
+stdout 'Processor ''convert'' with tag ''convert_source_ip'' failed:'
+stdout '"id": "12349"'
+stdout '"preserve_original_event"'
+! stdout '"created_at":'
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default malformed-json.json
+stdout '"kind": "pipeline_error"'
+stdout '"preserve_original_event"'
+stdout 'Processor ''json'' with tag ''parse_audit_event'' failed:'
 uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
 
 -- event.json --
-{"message":"{\"id\":\"12347\",\"created_at\":\"2025-06-06T12:12:54Z\",\"client_ip\":\"invalid\"}","tags":["preserve_original_event"]}
+{"message":"{\"id\":\"12347\",\"created_at\":\"2025-06-06T12:12:54Z\",\"client_ip\":\"invalid\"}"}
+-- invalid-date.json --
+{"message":"{\"id\":\"12348\",\"created_at\":\"invalid-date\",\"client_ip\":\"192.0.2.1\"}"}
+-- both-invalid.json --
+{"message":"{\"id\":\"12349\",\"created_at\":\"invalid-date\",\"client_ip\":\"invalid\"}"}
+-- malformed-json.json --
+{"message":"not-json"}
