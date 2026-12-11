@@ -12,7 +12,11 @@ For more information, refer to [Elastic Managed integrations](https://www.elasti
 
 ## Data streams
 
-The Infoblox BloxOne DDI integration collects logs for three types of events: DHCP lease, DNS data and DNS config.
+The Infoblox BloxOne DDI integration collects audit, DHCP lease, DNS data and DNS config events.
+
+**Audit** collects administrative activity from the [Infoblox Portal Audit Logging API](https://csp.infoblox.com/apidoc/docs/AuditLog). The API key must have permission to read audit logs; availability may depend on the Infoblox subscription. Use a separate data stream namespace for each Infoblox tenant, as audit IDs are used for deduplication. The stream re-reads a five-minute window to accommodate delayed events and uses the audit ID to reduce duplicates within an Elasticsearch backing index. Events delayed by more than five minutes may be missed, and duplicates can occur across backing-index rollovers.
+
+Audit records can contain sensitive request and response bodies, session information, and metadata. Restrict access to the data stream and review your retention policy. The **Preserve original event** option can retain additional sensitive data.
 
 **DHCP Lease** is a Infoblox BloxOne DDI service that stores information about leases. See more details about its API [here](https://csp.infoblox.com/apidoc?url=https%3A%2F%2Fcsp.infoblox.com%2Fapidoc%2Fdocs%2FDhcpLeases).
 
@@ -189,6 +193,118 @@ An example event for `dhcp_lease` looks as following:
 | infoblox_bloxone_ddi.dhcp_lease.type | Lease type. | keyword |
 | input.type | Input type | keyword |
 | log.offset | Log offset | long |
+
+
+### audit
+
+This is the `audit` dataset.
+
+#### Example
+
+An example event for `audit` looks as following:
+
+```json
+{
+    "@timestamp": "2025-06-06T12:12:54.686Z",
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "event": {
+        "action": "Create",
+        "category": [
+            "configuration"
+        ],
+        "id": "12345",
+        "kind": "event",
+        "outcome": "success",
+        "type": [
+            "info"
+        ]
+    },
+    "http": {
+        "request": {
+            "method": "POST"
+        },
+        "response": {
+            "status_code": 201
+        }
+    },
+    "infoblox_bloxone_ddi": {
+        "audit": {
+            "action": "Create",
+            "app_id": "identity",
+            "client_ip": "192.0.2.1",
+            "created_at": "2025-06-06T12:12:54.686Z",
+            "event_metadata": {
+                "source": "portal"
+            },
+            "http_code": 201,
+            "http_method": "POST",
+            "http_url": "/api/identity/v1/apikeys",
+            "id": "12345",
+            "message": "Service API key created",
+            "resource_id": "key-1",
+            "resource_type": "apikeys",
+            "result": "Success",
+            "user_name": "admin@example.com"
+        }
+    },
+    "message": "Service API key created",
+    "related": {
+        "ip": [
+            "192.0.2.1"
+        ],
+        "user": [
+            "admin@example.com"
+        ]
+    },
+    "source": {
+        "ip": "192.0.2.1"
+    },
+    "url": {
+        "original": "/api/identity/v1/apikeys"
+    },
+    "user": {
+        "name": "admin@example.com"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| event.dataset |  | constant_keyword |
+| event.module |  | constant_keyword |
+| infoblox_bloxone_ddi.audit.action | Action performed. | keyword |
+| infoblox_bloxone_ddi.audit.app_id | Application identifier. | keyword |
+| infoblox_bloxone_ddi.audit.client_ip | Client address reported by Infoblox. | keyword |
+| infoblox_bloxone_ddi.audit.created_at | Time the audit event was created. | date |
+| infoblox_bloxone_ddi.audit.event_metadata | Additional event metadata. | flattened |
+| infoblox_bloxone_ddi.audit.event_version | Event version. | keyword |
+| infoblox_bloxone_ddi.audit.http_code | HTTP response status code. | long |
+| infoblox_bloxone_ddi.audit.http_method | HTTP request method. | keyword |
+| infoblox_bloxone_ddi.audit.http_req_body | HTTP request body, which may contain sensitive data. | match_only_text |
+| infoblox_bloxone_ddi.audit.http_resp_body | HTTP response body, which may contain sensitive data. | match_only_text |
+| infoblox_bloxone_ddi.audit.http_url | HTTP request URL. | wildcard |
+| infoblox_bloxone_ddi.audit.id | Audit log identifier. | keyword |
+| infoblox_bloxone_ddi.audit.jwt_logs | JWT-related audit metadata. | flattened |
+| infoblox_bloxone_ddi.audit.message | Audit event message. | match_only_text |
+| infoblox_bloxone_ddi.audit.request_id | Request identifier. | keyword |
+| infoblox_bloxone_ddi.audit.resource_desc | Resource description. | keyword |
+| infoblox_bloxone_ddi.audit.resource_id | Resource identifier. | keyword |
+| infoblox_bloxone_ddi.audit.resource_type | Resource type. | keyword |
+| infoblox_bloxone_ddi.audit.result | Result of the action. | keyword |
+| infoblox_bloxone_ddi.audit.session_id | Session identifier. | keyword |
+| infoblox_bloxone_ddi.audit.session_type | Session type. | keyword |
+| infoblox_bloxone_ddi.audit.subject_groups | Groups of the subject performing the action. | keyword |
+| infoblox_bloxone_ddi.audit.subject_type | Type of subject performing the action. | keyword |
+| infoblox_bloxone_ddi.audit.user_name | Name of the user performing the action. | keyword |
+| input.type | Input type. | keyword |
 
 
 ### dns_config
