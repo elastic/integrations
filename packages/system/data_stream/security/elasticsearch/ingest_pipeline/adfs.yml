@@ -207,6 +207,11 @@ processors:
             tag: discard_invalid_adfs_source_ip
             field: source.ip
             ignore_missing: true
+        - remove:
+            tag: discard_empty_adfs_source
+            field: source
+            if: ctx.source instanceof Map && ctx.source.isEmpty()
+            ignore_missing: true
 on_failure:
   - append:
       tag: report_adfs_audit_normalization_failure
