@@ -1,0 +1,593 @@
+---
+description: Pipeline for processing CIRCL Vulnerability-Lookup KEV assertions.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.3.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: parse_event_original
+      target_field: json
+      if: ctx.event?.original != null
+
+  ####################
+  # Document identity #
+  ####################
+  - fingerprint:
+      tag: fingerprint_document_id
+      fields:
+        - json.uuid
+        - json.status.status_updated_at
+      target_field: _id
+      method: SHA-256
+      if: ctx.json?.uuid != null && ctx.json?.status?.status_updated_at != null
+      description: >-
+        Data streams accept `create` operations only, so an existing `_id` is rejected rather than
+        overwritten. Keying on the assertion UUID together with the exploitation-status timestamp
+        makes an unchanged re-collected record collide and drop. A record whose status timestamp
+        differs lands as a new document, but the API filters on creation time, so status changes of
+        already collected assertions are not refetched by the incremental polls.
+
+  #####################
+  # ECS categorization #
+  #####################
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: enrichment
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: vulnerability
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value: info
+      allow_duplicates: false
+
+  ##############
+  # Timestamps #
+  ##############
+  - date:
+      field: json.status.status_updated_at
+      tag: date_status_updated_at
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.json?.status?.status_updated_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_status_updated_at
+            value: 'failed to parse status.status_updated_at: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.timestamps.first_seen_at
+      tag: date_first_seen_at
+      target_field: event.start
+      formats:
+        - ISO8601
+      if: ctx.json?.timestamps?.first_seen_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_first_seen_at
+            value: 'failed to parse timestamps.first_seen_at: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.timestamps.last_seen_at
+      tag: date_last_seen_at
+      target_field: event.end
+      formats:
+        - ISO8601
+      if: ctx.json?.timestamps?.last_seen_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_last_seen_at
+            value: 'failed to parse timestamps.last_seen_at: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.timestamps.recorded_at
+      tag: date_recorded_at
+      target_field: circl.kev.timestamps.recorded_at
+      formats:
+        - ISO8601
+      if: ctx.json?.timestamps?.recorded_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_recorded_at
+            value: 'failed to parse timestamps.recorded_at: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.timestamps.asserted_at
+      tag: date_asserted_at
+      target_field: circl.kev.timestamps.asserted_at
+      formats:
+        - ISO8601
+      if: ctx.json?.timestamps?.asserted_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_asserted_at
+            value: 'failed to parse timestamps.asserted_at: {{{ _ingest.on_failure_message }}}'
+
+  ####################
+  # Assertion record #
+  ####################
+  - rename:
+      field: json.uuid
+      tag: rename_uuid
+      target_field: event.id
+      ignore_missing: true
+  - rename:
+      field: json.vulnerability.vulnId
+      tag: rename_vuln_id
+      target_field: vulnerability.id
+      ignore_missing: true
+  - remove:
+      field: json.vulnerability.altId
+      tag: remove_empty_alt_id
+      ignore_missing: true
+      if: ctx.json?.vulnerability?.altId instanceof List && (ctx.json.vulnerability.altId.isEmpty() || (ctx.json.vulnerability.altId.size() == 1 && '[]'.equals(ctx.json.vulnerability.altId.get(0))))
+      description: >-
+        `altId` is emitted as an empty array on almost every record, and two records carry the
+        literal two-character string `[]` from an upstream serialization bug rather than an
+        identifier.
+  - rename:
+      field: json.vulnerability.altId
+      tag: rename_alt_id
+      target_field: circl.kev.vulnerability.alt_id
+      ignore_missing: true
+  - rename:
+      field: json.gcve.origin_uuid
+      tag: rename_gcve_origin_uuid
+      target_field: circl.kev.gcve.origin_uuid
+      ignore_missing: true
+  - rename:
+      field: json.gcve.object_uuid
+      tag: rename_gcve_object_uuid
+      target_field: circl.kev.gcve.object_uuid
+      ignore_missing: true
+  - rename:
+      field: json.gcve.gna
+      tag: rename_gcve_gna
+      target_field: circl.kev.gcve.gna
+      ignore_missing: true
+  - rename:
+      field: json.status.exploited
+      tag: rename_status_exploited
+      target_field: circl.kev.status.exploited
+      ignore_missing: true
+  - rename:
+      field: json.status.status_reason
+      tag: rename_status_reason
+      target_field: circl.kev.status.reason
+      ignore_missing: true
+  - rename:
+      field: json.characteristics.severity
+      tag: rename_characteristics_severity
+      target_field: circl.kev.characteristics.severity
+      ignore_missing: true
+  - rename:
+      field: json.characteristics.remote_code_execution
+      tag: rename_characteristics_remote_code_execution
+      target_field: circl.kev.characteristics.remote_code_execution
+      ignore_missing: true
+  - rename:
+      field: json.characteristics.authentication_required
+      tag: rename_characteristics_authentication_required
+      target_field: circl.kev.characteristics.authentication_required
+      ignore_missing: true
+  - rename:
+      field: json.characteristics.local_access_required
+      tag: rename_characteristics_local_access_required
+      target_field: circl.kev.characteristics.local_access_required
+      ignore_missing: true
+  - rename:
+      field: json.scope.asset_exposure
+      tag: rename_scope_asset_exposure
+      target_field: circl.kev.scope.asset_exposure
+      ignore_missing: true
+  - rename:
+      field: json.scope.sector
+      tag: rename_scope_sector
+      target_field: circl.kev.scope.sector
+      ignore_missing: true
+  - rename:
+      field: json.scope.victim_countries
+      tag: rename_scope_victim_countries
+      target_field: circl.kev.scope.victim_countries
+      ignore_missing: true
+  - rename:
+      field: json.scope.observation_regions
+      tag: rename_scope_observation_regions
+      target_field: circl.kev.scope.observation_regions
+      ignore_missing: true
+  - script:
+      lang: painless
+      tag: collect_references
+      description: >-
+        Every reference item carries a `url` but only some carry an `id`, so both arrays are
+        projected in a single pass and written straight to their destination fields.
+      if: ctx.json?.references instanceof List
+      source: |-
+        void put(Map root, String path, def value) {
+          String[] parts = path.splitOnToken('.');
+          Map current = root;
+          for (int i = 0; i < parts.length - 1; i++) {
+            def next = current.get(parts[i]);
+            if (!(next instanceof Map)) {
+              next = new HashMap();
+              current.put(parts[i], next);
+            }
+            current = (Map) next;
+          }
+          current.put(parts[parts.length - 1], value);
+        }
+        def urls = new ArrayList();
+        def ids = new ArrayList();
+        for (def reference : ctx.json.references) {
+          if (!(reference instanceof Map)) {
+            continue;
+          }
+          def url = reference.get('url');
+          if (url instanceof String && !((String) url).trim().isEmpty() && !urls.contains(url)) {
+            urls.add(url);
+          }
+          def id = reference.get('id');
+          if (id instanceof String && !((String) id).trim().isEmpty() && !ids.contains(id)) {
+            ids.add(id);
+          }
+        }
+        if (!urls.isEmpty()) {
+          put(ctx, 'vulnerability.reference', urls);
+        }
+        if (!ids.isEmpty()) {
+          put(ctx, 'circl.kev.references.id', ids);
+        }
+
+  ###############
+  # scope.notes #
+  ###############
+  - rename:
+      field: json.scope.notes
+      tag: rename_scope_notes
+      target_field: circl.kev.scope.notes
+      ignore_missing: true
+  - script:
+      lang: painless
+      tag: parse_scope_notes_segments
+      description: >-
+        `scope.notes` is a machine-synthesized ` | `-delimited string of `Label: value` segments
+        rather than prose, and the label set differs per catalog. Extract only the labels that
+        carry human-readable prose straight into their destination fields; a parse miss leaves the
+        targets unset.
+      if: ctx.circl?.kev?.scope?.notes instanceof String
+      params:
+        segment_targets:
+          'Description': vulnerability.description
+          'Required action': circl.kev.vulnerability.required_action
+          'Notes (KEV)': circl.kev.vulnerability.notes
+      source: |-
+        void put(Map root, String path, def value) {
+          String[] parts = path.splitOnToken('.');
+          Map current = root;
+          for (int i = 0; i < parts.length - 1; i++) {
+            def next = current.get(parts[i]);
+            if (!(next instanceof Map)) {
+              next = new HashMap();
+              current.put(parts[i], next);
+            }
+            current = (Map) next;
+          }
+          current.put(parts[parts.length - 1], value);
+        }
+        def seen = new HashSet();
+        for (def segment : ctx.circl.kev.scope.notes.splitOnToken(' | ')) {
+          int separator = segment.indexOf(': ');
+          if (separator <= 0) {
+            continue;
+          }
+          def target = params.segment_targets.get(segment.substring(0, separator).trim());
+          if (target != null && !seen.contains(target)) {
+            seen.add(target);
+            put(ctx, target, segment.substring(separator + 2).trim());
+          }
+        }
+
+  ##############
+  # evidence[] #
+  ##############
+  - script:
+      lang: painless
+      tag: process_evidence
+      description: >-
+        Keeps every `evidence[]` item as an object under `circl.kev.evidence`. Within each item
+        the `details` object uses three coexisting null conventions - absent key, explicit null and
+        `-` as a placeholder throughout the ENISA CNW data, plus empty strings - so all of them are
+        dropped. A `confidence` that is not numeric is dropped and the document is tagged, because
+        the server-enforced schema allows an arbitrary string. The first item additionally provides
+        `event.provider` and the promoted detail fields listed in `promoted_details`; for each
+        destination the first listed source key that is present wins, and only the key that was
+        promoted is removed from `details`.
+      if: ctx.json?.evidence instanceof List && ctx.json.evidence.size() != 0
+      params:
+        promoted_details:
+          'vulnerability.score.base': ['cvss_score', 'vulnerability_score']
+          'vulnerability.severity': ['cvss_severity', 'vulnerability_severity']
+          'vulnerability.classification': ['vulnerability_class']
+          'threat.group.name': ['threatActorsExploiting']
+          'circl.kev.cwe': ['cwes']
+          'circl.kev.vendor': ['vendorProject', 'vendor']
+          'circl.kev.product': ['product']
+          'circl.kev.vulnerability.name': ['vulnerabilityName', 'title']
+          'circl.kev.euvd': ['euvd']
+          'circl.kev.epss.score': ['epss_score']
+          'circl.kev.epss.percentile': ['epss_percentile']
+          'circl.kev.known_ransomware_campaign_use': ['knownRansomwareCampaignUse']
+          'circl.kev.used_in_malware': ['used_in_malware']
+          'circl.kev.iot': ['iot']
+          'circl.kev.cisa_kev': ['cisa_kev']
+          'circl.kev.not_yet_in_cisa_kev': ['not_yet_in_cisa_kev']
+          'circl.kev.honeypot.connections': ['connections']
+          'circl.kev.honeypot.connections_1d': ['1d']
+          'circl.kev.honeypot.avg_7d': ['7d_avg']
+          'circl.kev.honeypot.avg_30d': ['30d_avg']
+          'circl.kev.honeypot.avg_90d': ['90d_avg']
+          'circl.kev.due_date': ['due_date']
+          'circl.kev.date_added': ['date_added']
+          'circl.kev.added_date': ['added_date']
+          'circl.kev.observation_date': ['observation_date']
+          'circl.kev.date_reported': ['dateReported']
+      source: |-
+        void put(Map root, String path, def value) {
+          String[] parts = path.splitOnToken('.');
+          Map current = root;
+          for (int i = 0; i < parts.length - 1; i++) {
+            def next = current.get(parts[i]);
+            if (!(next instanceof Map)) {
+              next = new HashMap();
+              current.put(parts[i], next);
+            }
+            current = (Map) next;
+          }
+          current.put(parts[parts.length - 1], value);
+        }
+        void tag(def ctx, String value) {
+          if (ctx.tags == null) {
+            ctx.tags = new ArrayList();
+          } else if (ctx.tags instanceof String) {
+            ctx.tags = new ArrayList(Arrays.asList(ctx.tags));
+          }
+          if (!ctx.tags.contains(value)) {
+            ctx.tags.add(value);
+          }
+        }
+        def items = new ArrayList();
+        boolean first = true;
+        for (def raw : ctx.json.evidence) {
+          if (!(raw instanceof Map)) {
+            continue;
+          }
+          def item = new HashMap();
+          for (def key : ['type', 'source', 'signal']) {
+            def value = raw.get(key);
+            if (value instanceof String && !((String) value).trim().isEmpty()) {
+              item.put(key, value);
+            }
+          }
+          def confidence = raw.get('confidence');
+          if (confidence instanceof Number) {
+            item.put('confidence', ((Number) confidence).doubleValue());
+          } else if (confidence instanceof String) {
+            try {
+              item.put('confidence', Double.parseDouble(((String) confidence).trim()));
+            } catch (NumberFormatException e) {
+              tag(ctx, 'circl_kev_confidence_not_numeric');
+            }
+          }
+          if (raw.get('gcve') instanceof Map && !raw.get('gcve').isEmpty()) {
+            item.put('gcve', raw.get('gcve'));
+          }
+          def details = new HashMap();
+          if (raw.get('details') instanceof Map) {
+            for (def entry : raw.get('details').entrySet()) {
+              def value = entry.getValue();
+              if (value == null) {
+                continue;
+              }
+              if (value instanceof String) {
+                def trimmed = ((String) value).trim();
+                if (trimmed.isEmpty() || '-'.equals(trimmed)) {
+                  continue;
+                }
+              }
+              details.put(entry.getKey(), value);
+            }
+          }
+          if (first) {
+            if (item.get('source') != null) {
+              put(ctx, 'event.provider', item.get('source'));
+            }
+            for (def target : params.promoted_details.entrySet()) {
+              for (def sourceKey : target.getValue()) {
+                def value = details.get(sourceKey);
+                if (value == null) {
+                  continue;
+                }
+                details.remove(sourceKey);
+                if (!('threat.group.name'.equals(target.getKey()) && value instanceof String && ((String) value).equalsIgnoreCase('unknown'))) {
+                  put(ctx, target.getKey(), value);
+                }
+                break;
+              }
+            }
+            first = false;
+          }
+          if (!details.isEmpty()) {
+            item.put('details', details);
+          }
+          if (!item.isEmpty()) {
+            items.add(item);
+          }
+        }
+        if (!items.isEmpty()) {
+          put(ctx, 'circl.kev.evidence', items);
+        }
+  - uppercase:
+      field: vulnerability.severity
+      tag: uppercase_vulnerability_severity
+      ignore_missing: true
+      description: >-
+        KEVIntel emits upper case, Shadowserver emits title case and one stray upper case value, so
+        the casing is normalised to stop aggregations splitting buckets.
+  - split:
+      field: circl.kev.cwe
+      tag: split_cwe
+      separator: ','
+      if: ctx.circl?.kev?.cwe instanceof String
+      description: >-
+        The CISA catalog emits `cwes` as a JSON array while the ENISA CNW catalog emits a bare
+        string on the same path, so scalars are normalised into an array.
+  - convert:
+      field: circl.kev.honeypot.connections_1d
+      tag: convert_honeypot_connections_1d
+      type: long
+      ignore_missing: true
+      description: >-
+        Shadowserver emits the one-day counter as a string while its rolling-average siblings are
+        integers, so a non-numeric string is a plausible upstream variation rather than a pipeline
+        error. Drop it and tag the document.
+      on_failure:
+        - remove:
+            field: circl.kev.honeypot.connections_1d
+            tag: remove_non_numeric_honeypot_connections_1d
+            ignore_missing: true
+        - append:
+            field: tags
+            tag: append_non_numeric_honeypot_connections_1d_tag
+            value: circl_kev_honeypot_1d_not_numeric
+            allow_duplicates: false
+  - date:
+      field: circl.kev.due_date
+      tag: date_due_date
+      target_field: circl.kev.due_date
+      formats:
+        - yyyy-MM-dd
+      if: ctx.circl?.kev?.due_date != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_due_date
+            value: 'failed to parse evidence details due_date: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: circl.kev.date_added
+      tag: date_date_added
+      target_field: circl.kev.date_added
+      formats:
+        - yyyy-MM-dd
+      if: ctx.circl?.kev?.date_added != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_date_added
+            value: 'failed to parse evidence details date_added: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: circl.kev.added_date
+      tag: date_added_date
+      target_field: circl.kev.added_date
+      formats:
+        - ISO8601
+      if: ctx.circl?.kev?.added_date != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_added_date
+            value: 'failed to parse evidence details added_date: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: circl.kev.observation_date
+      tag: date_observation_date
+      target_field: circl.kev.observation_date
+      formats:
+        - yyyy-MM-dd
+      if: ctx.circl?.kev?.observation_date != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_observation_date
+            value: 'failed to parse evidence details observation_date: {{{ _ingest.on_failure_message }}}'
+  - date:
+      field: circl.kev.date_reported
+      tag: date_date_reported
+      target_field: circl.kev.date_reported
+      formats:
+        - yyyy/MM/dd
+        - dd/MM/yy
+      if: ctx.circl?.kev?.date_reported != null
+      description: >-
+        The ENISA CNW JSON sub-catalog reports `yyyy/MM/dd` while its CSV sub-catalog reports a
+        two-digit-year day-first `dd/MM/yy` on the same key.
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_date_reported
+            value: 'failed to parse evidence details dateReported: {{{ _ingest.on_failure_message }}}'
+
+  ###########
+  # Cleanup #
+  ###########
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_pipeline_failure
+      value: preserve_original_event
+      allow_duplicates: false
