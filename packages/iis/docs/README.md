@@ -252,8 +252,12 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | host.containerized | If the host is a container. | boolean |
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |
+| iis.error.extended_fault_code | The extended fault code of the failed request (`extended-fault-code`), written by Windows Server 2025. | keyword |
+| iis.error.fault_code | The fault code of the failed request (`fault-code`), written by Windows Server 2025. | keyword |
 | iis.error.queue_name | The IIS application pool name. | keyword |
 | iis.error.reason_phrase | The HTTP reason phrase. | keyword |
+| iis.error.stream_id_ex | The extended HTTP/2 or HTTP/3 stream identifier (`streamid_ex`), written by Windows Server 2025. | keyword |
+| iis.error.transport | The transport protocol of the connection (`transport`), written by Windows Server 2025. | keyword |
 
 
 
