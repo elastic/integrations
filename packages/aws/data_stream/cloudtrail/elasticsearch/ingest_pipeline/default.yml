@@ -1496,20 +1496,11 @@ processors:
                 sb.append(Character.isISOControl(c) ? (char) '_' : c);
               }
               String base = sb.toString();
-              int n = nextSuffix.containsKey(base) ? (int) nextSuffix.get(base) : 0;
-              String nk = base;
-              if (n > 0) {
-                StringBuilder cand = new StringBuilder(base);
-                for (int j = 0; j < n; j++) {
-                  cand.append('_');
-                }
-                nk = cand.toString();
-              }
+              String nk = nextSuffix.containsKey(base) ? (String) nextSuffix.get(base) + '_' : base;
               while (out.containsKey(nk)) {
                 nk = nk + '_';
-                n++;
               }
-              nextSuffix.put(base, n + 1);
+              nextSuffix.put(base, nk);
               out.put(nk, sanitizeKeys(e.getValue()));
             }
             return out;
