@@ -538,6 +538,7 @@ processors:
         }
 
   - set:
+      tag: set_process_name_from_syslog_appname
       field: process.name
       copy_from: _temp.syslog_appname
       if: ctx?.process?.name == null && ctx?._temp?.syslog_appname != null
@@ -937,6 +938,7 @@ processors:
       if: ctx?._temp?.user_parts != null && ctx._temp.user_parts.size() == 2
   # Linux user names have no domain part.
   - set:
+      tag: set_user_name_from_single_part_user
       field: user.name
       value: "{{{_temp.user_parts.0}}}"
       ignore_failure: true
