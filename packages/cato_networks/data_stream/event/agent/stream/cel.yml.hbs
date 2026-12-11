@@ -89,9 +89,9 @@ program: |
         }.encode_json(),
       }
     ).do_request().as(resp,
+      // HTTP 200 with a null eventsFeed, or HTTP 429, both return an error object so the input retries at the next interval without advancing the cursor.
       (resp.StatusCode == 200) ?
         resp.Body.decode_json().as(body,
-          // in case of rate limit and wrong API key, StatusCode will be 200 and eventsFeed will be null
           (body.?data.eventsFeed.orValue(null) != null) ?
             (body.data.eventsFeed.?accounts.orValue([]).filter(account, account.?errorString.orValue("") != "").map(account, account.errorString)).as(account_errors,
               (size(account_errors) > 0) ?
