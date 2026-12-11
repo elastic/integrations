@@ -1,8 +1,10 @@
 # newer versions go on top
-- version: "4.15.1"
+- version: "5.0.0"
   changes:
-    - description: Fix `machine_action.commands` parsing failure by mapping the field as an object with typed subfields and normalizing the nested command keys in the ingest pipeline, instead of forcing the API's object array into a keyword field. The `latest_action` transform destination index is versioned (`logs-microsoft_defender_endpoint_latest.dest_action-1`) so upgraded installs recreate it from the updated template with the new object mapping; the previous unsuffixed `logs-microsoft_defender_endpoint_latest.dest_action` index is no longer written to and can be deleted.
-      type: bugfix
+    - description: |
+        Fix `machine_action.commands` parsing failure by remapping the field from `keyword` to a typed object group and normalizing the nested command keys in the ingest pipeline.
+        Breaking change: the `commands` field type changes from `keyword` to an object, and the `latest_action` transform destination index is re-versioned to `dest_action-1`; the old unsuffixed index can be deleted.
+      type: breaking-change
       link: https://github.com/elastic/integrations/pull/23046
 - version: "4.15.0"
   changes:
