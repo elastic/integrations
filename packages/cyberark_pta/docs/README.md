@@ -1,6 +1,6 @@
 # Idira Privileged Threat Analytics (PTA)
 
-Idira Privileged Threat Analytics (PTA), formerly CyberArk Privileged Threat Analytics, continuously monitors the use of privileged accounts that are managed in the CyberArk Privileged Access Security (PAS) platform. This integration collects analytics from PTA's syslog via CEF-formatted logs.
+Idira Privileged Threat Analytics (PTA), formerly CyberArk Privileged Threat Analytics, continuously monitors the use of privileged accounts that are managed in Idira Privileged Access Manager, Self-Hosted (formerly CyberArk Privileged Access Security). This integration collects analytics from PTA's syslog via CEF-formatted logs.
 
 ### Configuration
 
