@@ -573,24 +573,24 @@ An example event for `knowledge_base` looks as following:
 {
     "@timestamp": "2023-06-29T12:20:46.000Z",
     "agent": {
-        "ephemeral_id": "a8ffa4ea-7be5-4a07-862e-a651864c81d8",
-        "id": "72158f39-2e59-444b-af18-21a1655096ca",
-        "name": "elastic-agent-64381",
+        "ephemeral_id": "a51a930b-4cdb-4afe-8f34-d1fe61a06a15",
+        "id": "57af62f8-beef-4db2-bbc7-027d08b1ada8",
+        "name": "elastic-agent-62802",
         "type": "filebeat",
-        "version": "9.5.6"
+        "version": "9.5.5"
     },
     "data_stream": {
         "dataset": "qualys_vmdr.knowledge_base",
-        "namespace": "69112",
+        "namespace": "99033",
         "type": "logs"
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "72158f39-2e59-444b-af18-21a1655096ca",
+        "id": "57af62f8-beef-4db2-bbc7-027d08b1ada8",
         "snapshot": false,
-        "version": "9.5.6"
+        "version": "9.5.5"
     },
     "event": {
         "agent_id_status": "verified",
@@ -599,7 +599,7 @@ An example event for `knowledge_base` looks as following:
         ],
         "dataset": "qualys_vmdr.knowledge_base",
         "id": "11830",
-        "ingested": "2026-11-29T22:31:56Z",
+        "ingested": "2026-12-11T12:40:00Z",
         "kind": "alert",
         "module": "qualys_vmdr",
         "original": "{\"CATEGORY\":\"CGI\",\"CONSEQUENCE\":\"\",\"CVE_LIST\":[\"CVE-2022-31629\",\"CVE-2022-31628\"],\"DIAGNOSIS\":\"\",\"DISCOVERY\":{\"REMOTE\":\"1\"},\"LAST_SERVICE_MODIFICATION_DATETIME\":\"2023-06-29T12:20:46Z\",\"PATCHABLE\":\"0\",\"PCI_FLAG\":\"1\",\"PUBLISHED_DATETIME\":\"2017-06-05T21:34:49Z\",\"QID\":\"11830\",\"SEVERITY_LEVEL\":\"2\",\"SOFTWARE_LIST\":{\"SOFTWARE\":[{\"PRODUCT\":\"\",\"VENDOR\":\"\"}]},\"SOLUTION\":\"\",\"THREAT_INTELLIGENCE\":{\"THREAT_INTEL\":[{\"id\":\"8\"}]},\"TITLE\":\"\",\"VULN_TYPE\":\"Vulnerability\"}",
@@ -609,6 +609,9 @@ An example event for `knowledge_base` looks as following:
     },
     "input": {
         "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
     },
     "qualys_vmdr": {
         "knowledge_base": {
@@ -761,6 +764,7 @@ An example event for `knowledge_base` looks as following:
 | vulnerability.description | The description of the vulnerability that provides additional context of the vulnerability. For example (https://cve.mitre.org/about/faqs.html#cve_entry_descriptions_created[Common Vulnerabilities and Exposure CVE description]) | keyword |
 | vulnerability.description.text | Multi-field of `vulnerability.description`. | match_only_text |
 | vulnerability.id | The identification (ID) is the number portion of a vulnerability entry. It includes a unique identification number for the vulnerability. For example (https://cve.mitre.org/about/faqs.html#what_is_cve_id)[Common Vulnerabilities and Exposure CVE ID] | keyword |
+| vulnerability.reference | A resource that provides additional information, context, and mitigations for the identified vulnerability. | keyword |
 | vulnerability.severity | The severity of the vulnerability can help with metrics and internal prioritization regarding remediation. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
 
 
