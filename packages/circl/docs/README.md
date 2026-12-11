@@ -274,9 +274,9 @@ An example event for `kev` looks as following:
 {
     "@timestamp": "2026-01-27T00:00:00.000Z",
     "agent": {
-        "ephemeral_id": "9ed1e6e5-f634-4dd0-b5ea-7ed5e261110e",
-        "id": "ba35400b-dcd4-4711-8652-2be26fc69818",
-        "name": "elastic-agent-71262",
+        "ephemeral_id": "75f90f30-ab25-4631-8908-257f71f0f71e",
+        "id": "c2a09d65-e3c6-432b-8cd3-674943ef0b8b",
+        "name": "elastic-agent-35593",
         "type": "filebeat",
         "version": "9.5.5"
     },
@@ -323,14 +323,14 @@ An example event for `kev` looks as following:
     },
     "data_stream": {
         "dataset": "circl.kev",
-        "namespace": "13990",
+        "namespace": "28960",
         "type": "logs"
     },
     "ecs": {
         "version": "9.3.0"
     },
     "elastic_agent": {
-        "id": "ba35400b-dcd4-4711-8652-2be26fc69818",
+        "id": "c2a09d65-e3c6-432b-8cd3-674943ef0b8b",
         "snapshot": false,
         "version": "9.5.5"
     },
@@ -341,7 +341,7 @@ An example event for `kev` looks as following:
         ],
         "dataset": "circl.kev",
         "id": "4b8f2a90-6d15-4c3e-b7a2-9e04c1d85f36",
-        "ingested": "2026-12-11T17:03:05Z",
+        "ingested": "2026-12-11T18:42:43Z",
         "kind": "enrichment",
         "module": "circl",
         "provider": "enisa-cnw-kev",
