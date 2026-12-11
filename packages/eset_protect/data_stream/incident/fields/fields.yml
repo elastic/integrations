@@ -1,0 +1,91 @@
+- name: eset_protect
+  type: group
+  fields:
+    - name: incident
+      type: group
+      fields:
+        - name: affected_assets
+          type: group
+          description: List of assets affected by the incident.
+          fields:
+            - name: device_uuid
+              type: keyword
+              description: Reference to the device.
+            - name: identity_uuid
+              type: keyword
+              description: Reference to the identity.
+        - name: assignee_uuid
+          type: keyword
+          description: User responsible for investigation and remediation.
+        - name: author_uuid
+          type: keyword
+          description: Principal responsible for the first revision of the entity. It might be the identification of the user.
+        - name: create_time
+          type: date
+          description: Timestamp for when the incident was created.
+        - name: description
+          type: match_only_text
+          description: Arbitrary text describing the incident.
+        - name: display_name
+          type: keyword
+          description: Human-readable name of the incident.
+        - name: editor_uuid
+          type: keyword
+          description: >-
+            Principal responsible for the revision of the entity. It might be the identification of the user.
+            Every revision might have a different editor. For non-revisioned entities, the editor denotes the author of the last revision.
+            For just-created entities, `author` and `editor` are the same.
+        - name: indicator_uuids
+          type: keyword
+          description: List of incident indicators.
+        - name: mitre_technique_ids
+          type: keyword
+          description: List of MITRE ATT&CK® techniques used in this incident.
+        - name: owner_uuid
+          type: keyword
+          description: Identifier of the tenant who owns this object.
+        - name: resolve_reason
+          type: keyword
+          description: >-
+            Possible reasons for the resolved incident.
+            INCIDENT_RESOLVE_REASON_UNSPECIFIED: fallback.
+            INCIDENT_RESOLVE_REASON_TRUE_POSITIVE: The incident was a true positive, indicating a genuine security threat.
+            INCIDENT_RESOLVE_REASON_FALSE_POSITIVE: The incident was initially thought to be a security threat but later determined to be a false alarm.
+            INCIDENT_RESOLVE_REASON_SUSPICIOUS: The incident is not a confirmed threat (true positive), but investigating it can provide valuable insights into user behavior patterns and help mitigate potential attacks.
+        - name: response_duration
+          type: double
+          unit: s
+          description: Time taken to respond to the incident.
+        - name: severity
+          type: keyword
+          description: >-
+            Severity levels abstracted to cover all the possible GUIs. Vocabulary leaves the interpretation of the severity level entirely to the API client.
+            INCIDENT_SEVERITY_LEVEL_UNSPECIFIED: fallback.
+            INCIDENT_SEVERITY_LEVEL_LOW: In some GUIs known as `Warning`.
+            INCIDENT_SEVERITY_LEVEL_MEDIUM: In some GUIs known as `Error` or `Threat`.
+            INCIDENT_SEVERITY_LEVEL_HIGH: In some GUIs known as `Critical`.
+        - name: status
+          type: keyword
+          description: >-
+            Defines an enumeration for the incident status.
+            INCIDENT_STATUS_UNSPECIFIED: fallback.
+            INCIDENT_STATUS_OPEN: The incident is OPEN (also known as NEW) and has been reported or detected.
+            INCIDENT_STATUS_IN_PROGRESS: The incident is currently in progress and being actively addressed.
+            INCIDENT_STATUS_CLOSED: The incident has been closed, and the necessary actions have been taken.
+            INCIDENT_STATUS_WAITING_FOR_INPUT: The incident is awaiting input from the customer.
+        - name: tags
+          type: keyword
+          description: List of tags associated with the incident.
+        - name: triage_duration
+          type: double
+          unit: s
+          description: Duration for which the incident remained in the triage status.
+        - name: update_time
+          type: date
+          description: >-
+            Represents the timestamp when the resource was most recently updated.
+            Any change to the resource made by users (create/update/delete) must update this value;
+            changes to the resource made internally by the service should refresh this value unless specified otherwise on the entity level.
+        - name: uuid
+          type: keyword
+          description: Unique identifier of the entity.

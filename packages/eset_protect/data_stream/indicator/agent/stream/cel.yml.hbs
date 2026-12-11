@@ -1,0 +1,149 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.rate_limit:
+  limit: 2
+  burst: 1
+resource.headers:
+  3rd-integration:
+    - Elastic
+resource.url: https://{{region}}.incident-management.eset.systems
+auth.oauth2:
+  user: {{escape_string username}}
+  password: {{escape_string password}}
+  token_url: https://{{region}}.business-account.iam.eset.systems/oauth/token
+state:
+  initial_interval: {{initial_interval}}
+  batch_size: {{batch_size}}
+  grace_period: {{grace_period}}
+redact:
+  fields: ~
+program: |-
+  (
+    // The API filters on the @timestamp of the indicator, but an indicator is
+    // only listed once it has arrived in the ESET PROTECT console
+    // (event.ingested), which can be several minutes later. Each window starts
+    // grace_period before the previous window ended, and the ingest pipeline
+    // deduplicates the overlap by uuid. The window is frozen while paging, and
+    // the cursor moves to the window end only after the last page. The API
+    // filters on whole seconds: startTime is inclusive and endTime is exclusive.
+    state.?want_more.orValue(false) ?
+      state
+    :
+      state.with(
+        {
+          "start_time": (
+            state.?cursor.last_end_time.optMap(t,
+              (timestamp(t) - duration(state.grace_period)).format(time_layout.RFC3339)
+            )
+          ).orValue(
+            state.?start_time.orValue((now - duration(state.initial_interval)).format(time_layout.RFC3339))
+          ),
+          "end_time": now.format(time_layout.RFC3339),
+          "page_token": "",
+          "response_id": "",
+        }
+      )
+  ).as(state,
+    request(
+      "GET",
+      state.url.trim_right("/") + "/v3/indicators?" + {
+        "startTime": [state.start_time],
+        "endTime": [state.end_time],
+        "view": ["INDICATOR_VIEW_FULL"],
+        "pageSize": [string(int(state.batch_size))],
+        ?"pageToken": (state.page_token != "") ? optional.of([state.page_token]) : optional.none(),
+      }.format_query()
+    ).with(
+      {
+        "Header": {
+          ?"Response-Id": (state.response_id != "") ? optional.of([state.response_id]) : optional.none(),
+        },
+      }
+    ).do_request().as(resp,
+      (resp.StatusCode == 202 && resp.Header[?"Response-Id"][0].orValue("") != "") ?
+        // The result is not ready yet; resend the same request with its Response-Id.
+        state.with(
+          {
+            "events": [{"retry": true}],
+            "response_id": resp.Header["Response-Id"][0],
+            "want_more": true,
+          }
+        )
+      : (resp.StatusCode == 404 && state.response_id != "") ?
+        // The Response-Id expired or was already used; resend without it.
+        state.with(
+          {
+            "events": [{"retry": true}],
+            "response_id": "",
+            "want_more": true,
+          }
+        )
+      : (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          string(body.?nextPageToken.orValue("")).as(next,
+            state.with(
+              {
+                "events": (size(body.?indicators.orValue([])) > 0) ?
+                  dyn(body.indicators.map(e, {"message": e.encode_json()}))
+                :
+                  dyn([{"retry": true}]),
+                "page_token": next,
+                "response_id": "",
+                ?"cursor": (next == "") ? optional.of({"last_end_time": state.end_time}) : optional.none(),
+                "want_more": next != "",
+              }
+            )
+          )
+        )
+      :
+        // Error responses have an empty body; the X-Request-Id identifies the
+        // request to ESET support.
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET " + state.url.trim_right("/") + "/v3/indicators: " + (
+                  (size(resp.Body) != 0) ?
+                    string(resp.Body)
+                  :
+                    string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                ) + (resp.Header[?"X-Request-Id"][0].optMap(id, ", X-Request-Id " + id)).orValue(""),
+              },
+            },
+            "want_more": false,
+          }
+        )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event:
+    when:
+      equals:
+        retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
