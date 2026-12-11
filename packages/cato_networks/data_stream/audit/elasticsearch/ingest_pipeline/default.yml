@@ -160,6 +160,7 @@ processors:
       params:
         # Explicit convert target_field names that camelToSnake(key) does not reproduce
         # (consecutive capitals / odd acronyms). Keys are the camelCase After fields.
+        # Kept in sync by _dev/scripts/check_change_type_maps.py (derived from convert targets).
         aliases:
           primaryBWDownstream: primary_bw_downstream
           primaryBWDownstreamMbpsPrecision: primary_bw_downstream_mbps_precision
@@ -173,6 +174,7 @@ processors:
           secondaryBWUpstreamMbpsPrecision: secondary_bw_upstream_mbps_precision
         # Leaf (value) paths that convert_object_to_array turns from numeric-key maps into
         # arrays. Other leaf maps — including numeric-key maps — are quarantined here.
+        # Kept in sync by _dev/scripts/check_change_type_maps.py (derived from convert_object_to_array).
         array_paths:
           - model.links
           - model.possible_platform
@@ -1579,6 +1581,38 @@ processors:
       source: |-
         def convert_to_array(def o){
           if (o instanceof Map) {
+            if (o.size() == 0) {
+              return [];
+            }
+            // fieldsMap index flattening uses numeric keys ({"0": {...}}). A singleton
+            // object ({name: "...", ...}) must become a one-element list; treating it like
+            // an index map would yield [fieldValues...] and break later o.actions access.
+            boolean numericKeys = true;
+            for (def key : o.keySet()) {
+              if (!(key instanceof String)) {
+                numericKeys = false;
+                break;
+              }
+              String s = (String)key;
+              if (s.length() == 0) {
+                numericKeys = false;
+                break;
+              }
+              for (int i = 0; i < s.length(); i++) {
+                if (!Character.isDigit(s.charAt(i))) {
+                  numericKeys = false;
+                  break;
+                }
+              }
+              if (!numericKeys) {
+                break;
+              }
+            }
+            if (!numericKeys) {
+              def singleton = new ArrayList();
+              singleton.add(o);
+              return singleton;
+            }
             def output = [];
             for (entry in o.entrySet()) {
               output.add(entry.getValue());
