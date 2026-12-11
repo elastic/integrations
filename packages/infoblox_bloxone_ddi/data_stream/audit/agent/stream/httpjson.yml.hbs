@@ -1,24 +1,24 @@
 config_version: 2
-interval: {{interval}}
+interval: {{escape_string interval}}
 request.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/httpjson/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-request.proxy_url: {{proxy_url}}
+request.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 request.ssl: {{ssl}}
 {{/if}}
 request.method: GET
-request.url: {{url}}/api/auditlog/v1/logs
+request.url: '{{escape_multiline_string url}}/api/auditlog/v1/logs'
 {{#if http_client_timeout}}
-request.timeout: {{http_client_timeout}}
+request.timeout: {{escape_string http_client_timeout}}
 {{/if}}
 request.transforms:
   - set:
       target: header.Authorization
-      value: 'Token {{api_key}}'
+      value: 'Token {{escape_multiline_string api_key}}'
   - set:
       target: url.params._limit
       value: 100
@@ -31,7 +31,7 @@ request.transforms:
   - set:
       target: url.params._filter
       value: 'created_at>="[[formatDate ((parseDate .cursor.created_at).Add (parseDuration "-5m")) "RFC3339Nano"]]"'
-      default: 'created_at>="[[formatDate (now (parseDuration "-{{initial_interval}}")) "RFC3339Nano"]]"'
+      default: 'created_at>="[[formatDate (now (parseDuration "-{{escape_multiline_string initial_interval}}")) "RFC3339Nano"]]"'
 response.pagination:
   - set:
       target: url.params._offset
@@ -52,7 +52,7 @@ tags:
   - preserve_original_event
 {{/if}}
 {{#each tags as |tag|}}
-  - {{tag}}
+  - {{escape_string tag}}
 {{/each}}
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true

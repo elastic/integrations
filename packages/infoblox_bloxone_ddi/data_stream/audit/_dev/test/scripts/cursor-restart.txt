@@ -1,0 +1,137 @@
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m -container_name AGENT -network_name NETWORK
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK} -timeout 3m audit-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m policy.yml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 102 -timeout 3m ${DATA_STREAM_NAME}
+stdout '"total":\{"value":102,'
+stdout '"id":"shared-000"'
+stdout '"id":"shared-100"'
+stdout '"id":"late"'
+stdout 'team: audit'
+
+exec docker stop ${AGENT}
+docker_signal audit-mock SIGUSR1
+exec docker start ${AGENT}
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 103 -timeout 3m ${DATA_STREAM_NAME}
+stdout '"total":\{"value":103,'
+stdout '"id":"shared-000"'
+stdout '"id":"shared-100"'
+stdout '"id":"late"'
+stdout '"id":"after-restart"'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE}
+docker_down audit-mock
+remove_package -profile ${CONFIG_PROFILES}/${PROFILE}
+
+-- policy.yml --
+input: httpjson
+vars:
+  url: "http://audit-mock:8080/audit'path"
+  api_key: "test'key"
+data_stream:
+  vars:
+    initial_interval: 24h
+    interval: 1s
+    tags:
+      - forwarded
+      - "team: audit 'blue'"
+-- audit-mock/docker-compose.yml --
+version: '2.3'
+services:
+  audit-mock:
+    image: python:3.12-alpine
+    hostname: audit-mock
+    volumes:
+      - ./server.py:/server.py:ro
+    command: ["python", "/server.py"]
+-- audit-mock/server.py --
+import datetime
+import http.server
+import json
+import re
+import signal
+import urllib.parse
+
+now = datetime.datetime.now(datetime.timezone.utc)
+watermark = (now - datetime.timedelta(minutes=10)).replace(microsecond=0)
+
+
+def stamp(value):
+    return value.isoformat().replace("+00:00", "Z")
+
+
+expected_filter = f'created_at>="{stamp(watermark - datetime.timedelta(minutes=5))}"'
+first_filter = None
+page_filter = None
+phase = "initial"
+events = [{"id": f"shared-{i:03d}", "created_at": stamp(watermark)} for i in range(101)]
+late = {"id": "late", "created_at": stamp(watermark - datetime.timedelta(minutes=1))}
+after_restart = {"id": "after-restart", "created_at": stamp(watermark)}
+
+
+def restart(signum, frame):
+    global phase
+    phase = "restart"
+
+
+signal.signal(signal.SIGUSR1, restart)
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def do_GET(self):
+        global first_filter, page_filter, phase
+        url = urllib.parse.urlparse(self.path)
+        params = urllib.parse.parse_qs(url.query)
+        try:
+            if urllib.parse.unquote(url.path) != "/audit'path/api/auditlog/v1/logs":
+                raise ValueError("unexpected path")
+            if self.headers.get("Authorization") != "Token test'key":
+                raise ValueError("unexpected authorization")
+            if self.headers.get("X-Infoblox-Api-Key") or self.headers.get("X-Initial-Interval"):
+                raise ValueError("internal header was sent")
+            if params.get("_order_by") != ["created_at asc"] or params.get("_limit") != ["100"]:
+                raise ValueError("unexpected sort or limit")
+            offset = int(params["_offset"][0])
+            current_filter = params["_filter"][0]
+            if offset == 0:
+                page_filter = current_filter
+                if first_filter is None:
+                    first_filter = current_filter
+                    match = re.fullmatch(r'created_at>="([^"]+)"', current_filter)
+                    if not match:
+                        raise ValueError("invalid initial filter")
+                    start = datetime.datetime.fromisoformat(match.group(1).replace("Z", "+00:00"))
+                    age = datetime.datetime.now(datetime.timezone.utc) - start
+                    if not datetime.timedelta(hours=23, minutes=58) <= age <= datetime.timedelta(hours=24, minutes=2):
+                        raise ValueError("incorrect initial lookback")
+                elif current_filter != expected_filter:
+                    raise ValueError("incorrect overlap filter")
+                elif phase == "initial":
+                    phase = "overlap"
+            elif current_filter != page_filter:
+                raise ValueError("filter changed between pages")
+            data = events if phase == "initial" else [late] + events
+            if phase == "restart":
+                data = data + [after_restart]
+            payload = {"results": data[offset:offset + 100]}
+            code = 200
+        except (KeyError, ValueError) as error:
+            print(f"Mock API rejected request: {error}", flush=True)
+            payload = {"error": str(error)}
+            code = 400
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+http.server.HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
