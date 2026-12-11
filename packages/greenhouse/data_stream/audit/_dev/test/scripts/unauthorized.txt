@@ -18,15 +18,16 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} greenh
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# One error document per poll, so wait for any number of them.
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m ${DATA_STREAM_NAME}
+# One error document per poll. Wait for two, so that the poll after the first rejection is
+# covered too.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -timeout 3m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
 # Every document is an error document with the Greenhouse response.
 exec jq -r '[.hits.hits[]._source | select(.error.message == null)] | length' got_docs.json
 stdout '^0$'
 exec jq -r '.hits.hits[0]._source.error.message' got_docs.json
-stdout '^GET /events: Greenhouse rejected the access token: \{"code":"unauthorized","error":"Access token rejected\."\}\. A new token is requested on the next poll\. If this repeats, check that the OAuth credentials have audit log access\.$'
+stdout '^GET /events: Greenhouse rejected the access token: \{"code":"unauthorized","error":"Access token rejected\."\}\. A new token is requested on the next poll\. If this repeats, check that the URL uses HTTPS, and if it does, contact Greenhouse support with this message\.$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m

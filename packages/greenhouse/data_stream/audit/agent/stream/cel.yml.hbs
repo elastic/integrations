@@ -124,7 +124,8 @@ Rejection enrichment (optional, enrich_rejections):
 State:
   auth_token — shallow-replaced object holding token and expires.
     Cleared to {} on 401 so the fields are absent, not sentinel-valued.
-    The 401 is reported as an error document and the cursor is kept.
+    The 401 is reported as a single error object; the input keeps the last
+    published cursor.
 
 Cursor:
   window_start_time — frozen after_time used for every request in the
@@ -613,22 +614,20 @@ program: |-
               )
             )
           : (resp.StatusCode == 401) ?
-            // Clear the token so that the next poll requests a new one, and keep the cursor. Report the
-            // rejection as an error document: if new tokens are rejected too, collection would otherwise
-            // stop with nothing to alert on.
+            // Clear the token so that the next poll requests a new one. Report the rejection as a single error
+            // object, which the input logs and reports as Degraded health: if new tokens are rejected too,
+            // collection would otherwise stop with nothing to alert on. The input keeps the last published cursor.
             {
               "auth_token": {},
-              "events": [
-                {
-                  "error": {
-                    "code": string(resp.StatusCode),
-                    "id": string(resp.Status),
-                    "message": "GET /events: Greenhouse rejected the access token: " + (
-                      (size(resp.Body) != 0) ? string(resp.Body).trim_space() : string(resp.Status)
-                    ) + ". A new token is requested on the next poll. If this repeats, check that the OAuth credentials have audit log access.",
-                  },
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /events: Greenhouse rejected the access token: " + (
+                    (size(resp.Body) != 0) ? string(resp.Body).trim_space() : string(resp.Status)
+                  ) + ". A new token is requested on the next poll. If this repeats, check that the URL uses HTTPS, and if it does, contact Greenhouse support with this message.",
                 },
-              ],
+              },
               "want_more": false,
             }
           : (resp.StatusCode == 429) ?
