@@ -170,24 +170,6 @@ processors:
       field: event.kind
       tag: set_event_kind
       value: alert
-  - append:
-      field: event.category
-      tag: append_event_category_intrusion_detection
-      value: intrusion_detection
-      allow_duplicates: false
-  - append:
-      field: event.type
-      tag: append_event_type_denied
-      value: denied
-      allow_duplicates: false
-      if: ctx.cyberhaven?.incident?.blocked == true
-      description: The `blocked` field is only present when true.
-  - append:
-      field: event.type
-      tag: append_event_type_allowed
-      value: allowed
-      allow_duplicates: false
-      if: ctx.cyberhaven?.incident?.blocked != true
   - rename:
       field: cyberhaven.incident.id
       target_field: event.id
@@ -211,6 +193,95 @@ processors:
       target_field: event.action
       tag: rename_end_event_action_kind_to_event_action
       ignore_missing: true
+  - script:
+      tag: script_set_event_category_type
+      lang: painless
+      if: ctx._tmp?.end_event instanceof Map
+      description: >-
+        Set event.category and event.type from the triggering event's action.kind (event.action)
+        with the `actions` table, the same mapping as the event data stream. Whether the action
+        was blocked stays in `cyberhaven.incident.blocked`.
+      params:
+        location_sides:
+          - source
+          - destination
+        actions:
+          create: {category: [file], type: [creation]}
+          copy: {category: [file], type: [creation]}
+          move: {category: [file], type: [change]}
+          rename: {category: [file], type: [change]}
+          delete: {category: [file], type: [deletion]}
+          open: {category: [file], type: [access]}
+          save: {category: [file], type: [change]}
+          save_as: {category: [file], type: [creation]}
+          compress: {category: [file], type: [creation]}
+          extract: {category: [file], type: [creation]}
+          upload: {category: [file], type: [access]}
+          download: {category: [file], type: [creation]}
+          share: {category: [file], type: [change]}
+          email_send: {category: [email], type: [info]}
+          email_receive: {category: [email], type: [info]}
+          send_to_printer: {category: [file], type: [access]}
+          clipboard_copy_paste: {category: [], type: [access]}
+          dlp_scan: {category: [file], type: [info]}
+          dar_scan: {category: [file], type: [info]}
+          push: {category: [file], type: [access]}
+          fetch: {category: [file], type: [creation]}
+        unknown_action: {category: [], type: [info]}
+        secondary_categories:
+          web: web
+        fallback_categories:
+          web: web
+          email: email
+          file: file
+          local_file: file
+          network_share: file
+          cloud_file: file
+          removable_storage: file
+        expected_types:
+          email: [info]
+          file: [access, change, creation, deletion, info]
+          web: [access, error, info]
+      source: |-
+        def record = ctx._tmp.end_event;
+        if (!(ctx.event instanceof Map)) {
+          return;
+        }
+        def kind = ctx.event.get('action');
+        def mapping = kind instanceof String ? params.actions.get(kind) : null;
+        if (!(mapping instanceof Map)) {
+          mapping = params.unknown_action;
+        }
+        List types = new ArrayList(mapping.type);
+        List candidates = new ArrayList(mapping.category);
+        Map lookup = candidates.isEmpty() ? params.fallback_categories : params.secondary_categories;
+        for (def side : params.location_sides) {
+          def location = record.get(side);
+          if (!(location instanceof Map)) {
+            continue;
+          }
+          for (def entry : lookup.entrySet()) {
+            if (location.get(entry.getKey()) instanceof Map && !candidates.contains(entry.getValue())) {
+              candidates.add(entry.getValue());
+            }
+          }
+        }
+        List categories = new ArrayList();
+        for (def category : candidates) {
+          def expected = params.expected_types.get(category);
+          if (expected instanceof List && expected.containsAll(types)) {
+            categories.add(category);
+          }
+        }
+        if (!categories.isEmpty() && !types.isEmpty()) {
+          ctx.event.category = categories;
+          ctx.event.type = types;
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_event_category_type_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - script:
       tag: script_set_event_severity
       lang: painless

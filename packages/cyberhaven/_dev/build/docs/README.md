@@ -94,7 +94,7 @@ The package includes the prebuilt detection rule **Cyberhaven External Alerts**,
 
 - It creates one alert per Cyberhaven incident that is not closed in Cyberhaven. Later updates of the same incident (same `event.id`) are suppressed into that alert for 30 days.
 - Alert severity and risk score come from `event.severity`, and the alert is named after the Cyberhaven policy.
-- The alert's highlighted fields include the links into the Cyberhaven console when the **Cyberhaven Console URL** setting is filled in.
+- The alert's highlighted fields include `message`, which holds the Linea AI summary of the incident when Cyberhaven sends one, and the links into the Cyberhaven console when the **Cyberhaven Console URL** setting is filled in.
 - If the generic **External Alerts** rule (rule ID `eb079c62-4481-4d6e-9643-3ca499df7aaa`) is also enabled, add an exception to it for `data_stream.dataset: cyberhaven.incident` so incidents do not create duplicate alerts.
 
 ### Validation
