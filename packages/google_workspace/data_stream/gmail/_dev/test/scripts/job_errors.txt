@@ -24,7 +24,7 @@ cp stdout got_docs.json
 
 exec jq -r '.hits.hits[]._source.error.message | select(. != null)' got_docs.json
 stdout '^POST http://svc-bq-mock:8080/bigquery/v2/projects/1234567890000/jobs: no jobReference in response: '
-stdout '^POST http://svc-bq-mock:8080/bigquery/v2/projects/1234567890000/jobs/job2/cancel: job did not complete within job_status_timeout and was cancelled$'
+stdout '^POST http://svc-bq-mock:8080/bigquery/v2/projects/1234567890000/jobs/job2/cancel: job did not complete within job_status_timeout, cancellation requested$'
 
 exec jq '[.hits.hits[]._source | select(.error.message != null)] | length' got_docs.json
 stdout '^2$'
