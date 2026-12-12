@@ -1,0 +1,89 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}/pethost.panel.v1.PanelService/GetMachine
+state:
+  api_token: {{api_token}}
+{{#if workspace}}
+  workspace: {{workspace}}
+{{/if}}
+redact:
+  fields:
+    - api_token
+program: |-
+  state.with(
+    request(
+      "POST",
+      state.url,
+      {"workspace": state.?workspace.orValue("")}.encode_json()
+    ).with(
+      {
+        "Header": {
+          "Authorization": ["Bearer " + state.api_token],
+          "Content-Type": ["application/json"],
+        },
+      }
+    ).do_request().as(resp,
+      (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          {
+            // One event per project, with the workspace it runs in.
+            "events": body.?projects.orValue([]).map(p,
+              {
+                "message": p.with(
+                  {
+                    "workspace": {
+                      "workspace_id": body.?workspace.workspace_id.orValue(null),
+                      "name": body.?workspace.name.orValue(null),
+                    },
+                  }
+                ).encode_json(),
+              }
+            ),
+            "want_more": false,
+          }
+        )
+      :
+        {
+          "events": {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": string(resp.Status),
+              "message": "POST " + state.url + ": " + (
+                (size(resp.Body) != 0) ?
+                  string(resp.Body)
+                :
+                  string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+              ),
+            },
+          },
+          "want_more": false,
+        }
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
