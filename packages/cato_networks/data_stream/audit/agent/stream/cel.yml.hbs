@@ -23,6 +23,12 @@ state:
   {{/each}}
   api_key: {{api_key}}
   initial_interval: {{initial_interval}}
+  # AuditFeedAccountRecords exposes only `id` and `records` (see the Cato schema,
+  # AuditFeedAccountRecords vs EventsFeedAccountRecords). Do not add `errorString`
+  # to the accounts selection below: it only exists on EventsFeedAccountRecords, so
+  # selecting it fails the whole auditFeed query and the null-auditFeed branch would
+  # then report an error on every poll. Account failures Cato reports as GraphQL
+  # errors or a null auditFeed are already surfaced through the events.error branch.
   query: >-
     query AuditFeed($timeFrame: TimeFrame! $accountIDs: [ID!] $marker: String) {
       auditFeed(timeFrame: $timeFrame accountIDs: $accountIDs marker: $marker) {
