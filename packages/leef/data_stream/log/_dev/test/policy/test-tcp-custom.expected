@@ -1,0 +1,46 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: leef
+      name: test-tcp-custom-leef
+      streams:
+        - data_stream:
+            dataset: leef.log
+          fields:
+            _conf:
+                tz_offset: Europe/Berlin
+          fields_under_root: true
+          framing: delimiter
+          host: 0.0.0.0:6514
+          max_message_size: 100KiB
+          processors:
+            - add_tags:
+                tags:
+                    - test
+          ssl:
+            certificate: /etc/pki/leef.crt
+            key: /etc/pki/leef.key
+          tags:
+            - preserve_original_event
+            - leef-log
+            - custom
+            - 'site: dc1 #a'
+      type: tcp
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-leef.log-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
