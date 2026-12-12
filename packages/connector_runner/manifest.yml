@@ -1,0 +1,49 @@
+format_version: "3.0.2"
+name: connector_runner
+title: Connector runner
+description: Runs requests of Kibana agent-based connectors from inside a private network, with the credentials kept in this integration.
+type: input
+version: "0.1.0"
+source:
+  license: Elastic-2.0
+categories:
+  - custom
+conditions:
+  kibana:
+    version: "^9.7.0"
+  elastic:
+    subscription: basic
+policy_templates:
+  - name: runner
+    type: logs
+    title: Connector runner
+    description: Sends the requests of a Kibana connector to the configured API. Collects no data.
+    input: cel
+    template_path: input.yml.hbs
+    vars:
+      - name: url
+        type: text
+        title: API URL
+        description: Base URL of the API. Requests may only go to this scheme and host.
+        required: true
+        show_user: true
+      - name: token
+        type: password
+        title: Bearer token
+        required: false
+        show_user: true
+        secret: true
+      - name: username
+        type: text
+        title: Basic auth username
+        required: false
+        show_user: true
+      - name: password
+        type: password
+        title: Basic auth password
+        required: false
+        show_user: true
+        secret: true
+owner:
+  github: elastic/workflows-eng
+  type: elastic
