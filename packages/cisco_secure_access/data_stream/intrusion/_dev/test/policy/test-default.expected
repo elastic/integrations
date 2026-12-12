@@ -1,0 +1,70 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cisco_secure_access
+      name: test-default-cisco_secure_access
+      streams:
+        - data_stream:
+            dataset: cisco_secure_access.intrusion
+          decoding.codec.csv:
+            enabled: true
+            fields_names:
+                - timestamp
+                - identities
+                - identity_types
+                - generator_id
+                - signature_id
+                - signature_message
+                - signature_list_id
+                - severity
+                - attack_classification
+                - cves
+                - ip_protocol
+                - session_id
+                - source_ip
+                - source_port
+                - destination_ip
+                - destination_port
+                - action
+                - operation_mode
+                - policy_resource_id
+                - direction
+                - firewall_rule_id
+                - ips_config_type
+                - aws_region
+                - application_id
+                - casi_category_ids
+                - data_center
+                - organization_id
+                - egress_ip
+                - egress
+                - enforced_by
+                - ftd_enforcement_id
+                - ftd_enforcement_name
+                - event_correlation_id
+          file_selectors:
+            - regex: intrusionlogs/.+
+          number_of_workers: 1
+          publisher_pipeline.disable_host: true
+          tags:
+            - cisco-secure-access
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cisco_secure_access.intrusion-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
