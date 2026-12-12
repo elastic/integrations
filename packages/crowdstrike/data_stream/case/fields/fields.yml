@@ -1,0 +1,409 @@
+- name: crowdstrike
+  type: group
+  fields:
+    - name: case
+      type: group
+      description: Falcon Case Management case record returned by POST /cases/entities/cases/v2.
+      fields:
+        - name: access_tags
+          type: keyword
+          description: Access tags on the case. The published schema types this as an array.
+        - name: analysis_results
+          type: group
+          description: Analysis results attached to the case.
+          fields:
+            - name: data_domains
+              type: keyword
+              description: Data domains represented in the analysis, such as Endpoint.
+            - name: alerts
+              type: group
+              description: Alerts included in the analysis.
+              fields:
+                - name: records
+                  type: group
+                  description: Alert analysis records.
+                  fields:
+                    - name: id
+                      type: keyword
+                      description: Alert indicator identifier.
+            - name: cloud_assets
+              type: group
+              description: Cloud assets included in the analysis.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Cloud asset analysis records. The live samples leave this array empty.
+            - name: events
+              type: group
+              description: Events included in the analysis.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Event analysis records. The live samples leave this array empty.
+            - name: files
+              type: group
+              description: Files included in the analysis.
+              fields:
+                - name: records
+                  type: group
+                  description: File analysis records.
+                  fields:
+                    - name: filename
+                      type: keyword
+                      description: File name.
+                    - name: md5
+                      type: keyword
+                      description: MD5 hash of the file.
+                    - name: path
+                      type: keyword
+                      description: File path.
+                    - name: sha256
+                      type: keyword
+                      description: SHA-256 hash of the file.
+            - name: hashes
+              type: group
+              description: Hashes included in the analysis.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Hash analysis records. The live samples leave this array empty.
+            - name: hosts
+              type: group
+              description: Hosts included in the analysis.
+              fields:
+                - name: records
+                  type: group
+                  description: Host analysis records.
+                  fields:
+                    - name: agent_ip
+                      type: ip
+                      description: Sensor agent IP address.
+                    - name: aid
+                      type: keyword
+                      description: Falcon agent identifier.
+                    - name: cloud_instance_id
+                      type: keyword
+                      description: Cloud instance identifier.
+                    - name: device_ip
+                      type: ip
+                      description: Device IP address.
+                    - name: host_id
+                      type: keyword
+                      description: Host identifier.
+                    - name: hostname
+                      type: keyword
+                      description: Host name.
+                    - name: local_ip
+                      type: ip
+                      description: Local IP address.
+                    - name: observed_ip
+                      type: ip
+                      description: Observed IP address.
+            - name: leads
+              type: group
+              description: Leads included in the analysis.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Lead analysis records. The live samples leave this array empty.
+            - name: users
+              type: group
+              description: Users included in the analysis.
+              fields:
+                - name: records
+                  type: group
+                  description: User analysis records.
+                  fields:
+                    - name: email_addresses
+                      type: keyword
+                      description: Email addresses associated with the user.
+                    - name: idp_user_id
+                      type: keyword
+                      description: Identity provider user identifier.
+                    - name: sid
+                      type: keyword
+                      description: Windows security identifier.
+                    - name: user_full_name
+                      type: keyword
+                      description: User display name from the analysis.
+                    - name: user_id
+                      type: keyword
+                      description: User identifier.
+                    - name: user_principal_id
+                      type: keyword
+                      description: User principal identifier.
+                    - name: user_token_key_id
+                      type: keyword
+                      description: User token key identifier.
+                    - name: username
+                      type: keyword
+                      description: User name from the analysis.
+        - name: assigned_to
+          type: group
+          description: User assigned to the case. Unassigned cases send null.
+          fields:
+            - name: email
+              type: keyword
+              description: Assignee email address.
+            - name: full_name
+              type: keyword
+              description: Assignee display name.
+            - name: uuid
+              type: keyword
+              description: Assignee UUID.
+        - name: assigned_to_groups
+          type: flattened
+          description: Groups assigned to the case. The live samples send null and do not show the element shape.
+        - name: cid
+          type: keyword
+          description: CrowdStrike customer ID (CID) that owns the case.
+        - name: consistency
+          type: group
+          description: Consistency metadata for the case record.
+          fields:
+            - name: consistent
+              type: boolean
+              description: Whether the case record is consistent.
+            - name: version
+              type: long
+              description: Consistency version.
+        - name: created_by
+          type: group
+          description: User that created the case.
+          fields:
+            - name: email
+              type: keyword
+              description: Creator email address.
+            - name: full_name
+              type: keyword
+              description: Creator display name.
+            - name: uuid
+              type: keyword
+              description: Creator UUID.
+        - name: created_timestamp
+          type: date_nanos
+          description: Time the case was created, from the API as RFC3339Nano.
+        - name: creation_actor
+          type: group
+          description: Actor that created the case. Some cases send only an empty type.
+          fields:
+            - name: type
+              type: keyword
+              description: Creation actor type, such as user.
+            - name: user
+              type: group
+              description: User that created the case, when the actor type is user.
+              fields:
+                - name: email
+                  type: keyword
+                  description: Creator email address.
+                - name: full_name
+                  type: keyword
+                  description: Creator display name.
+                - name: uuid
+                  type: keyword
+                  description: Creator UUID.
+        - name: description
+          type: match_only_text
+          description: Case description.
+        - name: description_format
+          type: keyword
+          description: Format of the case description, such as markdown.
+        - name: description_tagged_users
+          type: flattened
+          description: Users tagged in the description. The published schema types this as an array and does not specify the element shape.
+        - name: end_timestamp
+          type: date_nanos
+          description: Time the case ended. Cases may send null.
+        - name: evidence
+          type: group
+          description: Evidence linked to the case. Each evidence type contains a records array.
+          fields:
+            - name: adversary_evidence
+              type: group
+              description: Adversary evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Adversary evidence records. The live samples leave this array empty.
+            - name: alerts
+              type: group
+              description: Alert evidence linked to the case.
+              fields:
+                - name: records
+                  type: group
+                  description: Alert evidence records.
+                  fields:
+                    - name: id
+                      type: keyword
+                      description: Alert evidence identifier.
+                    - name: selector
+                      type: group
+                      description: Selector for the linked alert.
+                      fields:
+                        - name: id
+                          type: keyword
+                          description: Alert selector identifier.
+            - name: custom_evidence
+              type: group
+              description: Custom evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Custom evidence records. The live samples leave this array empty.
+            - name: events
+              type: group
+              description: Event evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Event evidence records. The live samples leave this array empty.
+            - name: hash_evidence
+              type: group
+              description: Hash evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Hash evidence records. The live samples leave this array empty.
+            - name: host_evidence
+              type: group
+              description: Host evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Host evidence records. The live samples leave this array empty.
+            - name: host_group_evidence
+              type: group
+              description: Host group evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Host group evidence records. The live samples leave this array empty.
+            - name: investigations
+              type: group
+              description: Investigations linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Investigation records. The live samples leave this array empty.
+            - name: leads
+              type: group
+              description: Lead evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Lead evidence records. The live samples leave this array empty.
+            - name: report_evidence
+              type: group
+              description: Report evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: Report evidence records. The live samples leave this array empty.
+            - name: users
+              type: group
+              description: User evidence linked to the case.
+              fields:
+                - name: records
+                  type: flattened
+                  description: User evidence records. The live samples leave this array empty.
+        - name: fields
+          type: flattened
+          description: Custom case fields. The published schema types this as an array and does not specify the element shape.
+        - name: id
+          type: keyword
+          description: Case identifier.
+        - name: last_updated_by
+          type: group
+          description: User that last updated the case.
+          fields:
+            - name: email
+              type: keyword
+              description: Last updater email address.
+            - name: full_name
+              type: keyword
+              description: Last updater display name.
+            - name: uuid
+              type: keyword
+              description: Last updater UUID.
+        - name: name
+          type: keyword
+          description: Case name.
+        - name: read_only
+          type: group
+          description: Read-only state of the case.
+          fields:
+            - name: is_read_only
+              type: boolean
+              description: Whether the case is read only.
+        - name: reference_id
+          type: keyword
+          description: Human-readable case reference identifier.
+        - name: severity
+          type: long
+          description: Numeric case severity.
+        - name: severity_info
+          type: group
+          description: Severity details.
+          fields:
+            - name: level
+              type: keyword
+              description: Severity level name, such as Critical or Low.
+        - name: sla
+          type: group
+          description: SLA attached to the case. The live samples do not include this object.
+          fields:
+            - name: id
+              type: keyword
+              description: SLA identifier.
+            - name: name
+              type: keyword
+              description: SLA name.
+        - name: start_timestamp
+          type: date_nanos
+          description: Time the case started. Cases may send null.
+        - name: status
+          type: keyword
+          description: Case status, such as new.
+        - name: tags
+          type: keyword
+          description: Case tags.
+        - name: template
+          type: group
+          description: Primary template applied to the case. The live samples do not include this object.
+          fields:
+            - name: id
+              type: keyword
+              description: Template identifier.
+        - name: templates
+          type: flattened
+          description: Templates associated with the case. The live samples do not include this array.
+        - name: update_actor
+          type: group
+          description: Actor that updated the case. Some cases send only an empty type.
+          fields:
+            - name: type
+              type: keyword
+              description: Update actor type, such as user.
+            - name: user
+              type: group
+              description: User that updated the case, when the actor type is user.
+              fields:
+                - name: email
+                  type: keyword
+                  description: Updater email address.
+                - name: full_name
+                  type: keyword
+                  description: Updater display name.
+                - name: uuid
+                  type: keyword
+                  description: Updater UUID.
+        - name: updated_timestamp
+          type: date_nanos
+          description: Time the case was last updated, from the API as RFC3339Nano. The collector uses this as the inclusive cursor.
+        - name: version
+          type: long
+          description: Case record version.
+        - name: workflows
+          type: flattened
+          description: Workflows attached to the case. The published schema types this as an array and does not specify the element shape.

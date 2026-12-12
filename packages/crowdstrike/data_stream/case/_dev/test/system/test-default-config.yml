@@ -1,0 +1,22 @@
+wait_for_data_timeout: 1m
+input: cel
+service: crowdstrike-case
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  client_id: xxxx
+  client_secret: xxxx
+  token_url: http://{{Hostname}}:{{Port}}/oauth2/token
+data_stream:
+  vars:
+    interval: 2s
+    batch_size: 1
+    initial_interval: 24h
+    preserve_original_event: true
+    preserve_duplicate_custom_fields: true
+assert:
+  # batch_size 1 returns one case id per query page. Each page is then read
+  # with POST /cases/entities/cases/v2, which is what gets indexed. The first
+  # poll indexes cs-case-0001, cs-case-0002, and cs-case-0003. The next poll
+  # reads cs-case-0003 again and cs-case-0004. The repeated case keeps the
+  # same document. cs-case-0004 is the fourth document.
+  hit_count: 4

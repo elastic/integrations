@@ -1,0 +1,55 @@
+# Use of "*" to use all namespaces defined.
+source:
+  index:
+    - "logs-crowdstrike.case-*"
+  query:
+    bool:
+      filter:
+        - term:
+            event.kind: state
+      must_not:
+        - exists:
+            field: error.message
+        - term:
+            event.kind: pipeline_error
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+# The version suffix on the dest.index should be incremented if a breaking
+# change is made to the index mapping. You must also bump the
+# fleet_transform_version for any change to this transform configuration to
+# take effect. The old destination index is not automatically removed.
+dest:
+  index: "logs-crowdstrike_latest.dest_case-1"
+  aliases:
+    - alias: "logs-crowdstrike_latest.case"
+      move_on_creation: true
+latest:
+  unique_key:
+    - event.dataset
+    - data_stream.namespace
+    - event.id
+  # @timestamp is the parsed case updated_timestamp. The custom field is
+  # removed after it is copied, so the sort key has to be @timestamp.
+  sort: "@timestamp"
+description: >-
+  Latest Falcon case per case id. A later update replaces the current status,
+  assignee, and severity. The case data stream keeps every snapshot.
+frequency: 5m
+settings:
+  # This is required to prevent the transform from clobbering Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "event.ingested"
+    # Updated to 120s because of refresh delay in Serverless. With default 60s,
+    # sometimes transform wouldn't process all documents.
+    delay: 120s
+_meta:
+  managed: true
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation.
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false

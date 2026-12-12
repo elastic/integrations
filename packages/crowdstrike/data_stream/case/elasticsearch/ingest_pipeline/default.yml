@@ -1,0 +1,554 @@
+---
+description: Pipeline for processing CrowdStrike Falcon case records.
+processors:
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags_e6856012
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - set:
+      field: ecs.version
+      tag: set_ecs_version_dbf680ba
+      value: 8.17.0
+  - set:
+      field: event.kind
+      tag: set_event_kind_c4a81b27
+      value: state
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor_a91c3e04
+      value: CrowdStrike
+  - set:
+      field: observer.product
+      tag: set_observer_product_b18d4f55
+      value: Falcon
+  - rename:
+      field: message
+      tag: rename_message_to_event_original_176375fd
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message_9ecc8509
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - terminate:
+      tag: data_collection_error_4bdbb3d0
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - json:
+      field: event.original
+      tag: json_event_original_cf62be16
+      target_field: crowdstrike.case
+      on_failure:
+        - append:
+            tag: append_error_message_cea45f41
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: crowdstrike.case.created_timestamp
+      tag: date_created_timestamp_305de263
+      target_field: crowdstrike.case.created_timestamp
+      formats:
+        - ISO8601
+      if: ctx.crowdstrike?.case?.created_timestamp != null && ctx.crowdstrike.case.created_timestamp != ''
+      on_failure:
+        - append:
+            tag: append_error_message_ca63e3f9
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: crowdstrike.case.start_timestamp
+      tag: date_start_timestamp_6a21c8e0
+      target_field: crowdstrike.case.start_timestamp
+      formats:
+        - ISO8601
+      if: ctx.crowdstrike?.case?.start_timestamp != null && ctx.crowdstrike.case.start_timestamp != ''
+      on_failure:
+        - append:
+            tag: append_error_message_1b90de44
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: crowdstrike.case.end_timestamp
+      tag: date_end_timestamp_8d44aa17
+      target_field: crowdstrike.case.end_timestamp
+      formats:
+        - ISO8601
+      if: ctx.crowdstrike?.case?.end_timestamp != null && ctx.crowdstrike.case.end_timestamp != ''
+      on_failure:
+        - append:
+            tag: append_error_message_2c71bb08
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: crowdstrike.case.updated_timestamp
+      tag: date_updated_timestamp_2db0612d
+      target_field: crowdstrike.case.updated_timestamp
+      formats:
+        - ISO8601
+      if: ctx.crowdstrike?.case?.updated_timestamp != null && ctx.crowdstrike.case.updated_timestamp != ''
+      on_failure:
+        - append:
+            tag: append_error_message_d375f9f0
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: '@timestamp'
+      tag: set_@timestamp_from_updated_timestamp_e2b5a13f
+      copy_from: crowdstrike.case.updated_timestamp
+      ignore_empty_value: true
+  - set:
+      field: event.start
+      tag: set_event_start_from_start_timestamp_91ab4402
+      copy_from: crowdstrike.case.start_timestamp
+      ignore_empty_value: true
+  - set:
+      field: event.end
+      tag: set_event_end_from_end_timestamp_44c0d8a1
+      copy_from: crowdstrike.case.end_timestamp
+      ignore_empty_value: true
+  - set:
+      field: event.created
+      tag: set_event_created_from_created_timestamp_4c8e1a27
+      copy_from: crowdstrike.case.created_timestamp
+      ignore_empty_value: true
+  - set:
+      field: event.id
+      tag: set_event_id_from_id_c0e91a77
+      copy_from: crowdstrike.case.id
+      ignore_empty_value: true
+  - convert:
+      field: crowdstrike.case.severity
+      tag: convert_severity_to_long_f6de1f3a
+      type: long
+      if: ctx.crowdstrike?.case?.severity != ""
+      ignore_missing: true
+      on_failure:
+        - append:
+            tag: append_error_message_3dc98c2e
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.severity
+      tag: set_event_severity_from_severity_77a1c904
+      copy_from: crowdstrike.case.severity
+      ignore_empty_value: true
+  - set:
+      field: message
+      tag: set_message_from_description_7c658bcb
+      copy_from: crowdstrike.case.description
+      ignore_empty_value: true
+  - set:
+      field: user.email
+      tag: set_user_email_from_assigned_to_email_5e20ab11
+      copy_from: crowdstrike.case.assigned_to.email
+      ignore_empty_value: true
+  - set:
+      field: user.id
+      tag: set_user_id_from_assigned_to_uuid_9d417aba
+      copy_from: crowdstrike.case.assigned_to.uuid
+      ignore_empty_value: true
+  - set:
+      field: user.full_name
+      tag: set_user_full_name_from_assigned_to_full_name_bee7f745
+      copy_from: crowdstrike.case.assigned_to.full_name
+      ignore_empty_value: true
+  - set:
+      field: organization.id
+      tag: set_organization_id_from_cid_f1f85848
+      copy_from: crowdstrike.case.cid
+      ignore_empty_value: true
+  - append:
+      field: related.user
+      tag: append_user_email_into_related_user_a8ac1a82
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.user
+      tag: append_user_id_into_related_user_23cff8dc
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_full_name_into_related_user_14de90c3
+      value: '{{{user.full_name}}}'
+      allow_duplicates: false
+      if: ctx.user?.full_name != null
+  - foreach:
+      tag: foreach_crowdstrike_case_tags_a1915566
+      field: crowdstrike.case.tags
+      if: ctx.crowdstrike?.case?.tags instanceof List
+      processor:
+        append:
+          field: tags
+          tag: append_case_tags_into_tags_e40f4f7c
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.user
+      tag: append_created_by_email_into_related_user_6b1c0a21
+      value: '{{{crowdstrike.case.created_by.email}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.created_by?.email != null && ctx.crowdstrike.case.created_by.email != ''
+  - append:
+      field: related.user
+      tag: append_created_by_uuid_into_related_user_7c2d1b32
+      value: '{{{crowdstrike.case.created_by.uuid}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.created_by?.uuid != null && ctx.crowdstrike.case.created_by.uuid != ''
+  - append:
+      field: related.user
+      tag: append_created_by_full_name_into_related_user_8d3e2c43
+      value: '{{{crowdstrike.case.created_by.full_name}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.created_by?.full_name != null && ctx.crowdstrike.case.created_by.full_name != ''
+  - append:
+      field: related.user
+      tag: append_last_updated_by_email_into_related_user_9e4f3d54
+      value: '{{{crowdstrike.case.last_updated_by.email}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.last_updated_by?.email != null && ctx.crowdstrike.case.last_updated_by.email != ''
+  - append:
+      field: related.user
+      tag: append_last_updated_by_uuid_into_related_user_af504e65
+      value: '{{{crowdstrike.case.last_updated_by.uuid}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.last_updated_by?.uuid != null && ctx.crowdstrike.case.last_updated_by.uuid != ''
+  - append:
+      field: related.user
+      tag: append_last_updated_by_full_name_into_related_user_b0615f76
+      value: '{{{crowdstrike.case.last_updated_by.full_name}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.last_updated_by?.full_name != null && ctx.crowdstrike.case.last_updated_by.full_name != ''
+  - append:
+      field: related.user
+      tag: append_creation_actor_email_into_related_user_c1726087
+      value: '{{{crowdstrike.case.creation_actor.user.email}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.creation_actor?.user?.email != null && ctx.crowdstrike.case.creation_actor.user.email != ''
+  - append:
+      field: related.user
+      tag: append_creation_actor_uuid_into_related_user_d2837198
+      value: '{{{crowdstrike.case.creation_actor.user.uuid}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.creation_actor?.user?.uuid != null && ctx.crowdstrike.case.creation_actor.user.uuid != ''
+  - append:
+      field: related.user
+      tag: append_creation_actor_full_name_into_related_user_e39482a9
+      value: '{{{crowdstrike.case.creation_actor.user.full_name}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.creation_actor?.user?.full_name != null && ctx.crowdstrike.case.creation_actor.user.full_name != ''
+  - append:
+      field: related.user
+      tag: append_update_actor_email_into_related_user_f4a593ba
+      value: '{{{crowdstrike.case.update_actor.user.email}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.update_actor?.user?.email != null && ctx.crowdstrike.case.update_actor.user.email != ''
+  - append:
+      field: related.user
+      tag: append_update_actor_uuid_into_related_user_05b6a4cb
+      value: '{{{crowdstrike.case.update_actor.user.uuid}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.update_actor?.user?.uuid != null && ctx.crowdstrike.case.update_actor.user.uuid != ''
+  - append:
+      field: related.user
+      tag: append_update_actor_full_name_into_related_user_16c7b5dc
+      value: '{{{crowdstrike.case.update_actor.user.full_name}}}'
+      allow_duplicates: false
+      if: ctx.crowdstrike?.case?.update_actor?.user?.full_name != null && ctx.crowdstrike.case.update_actor.user.full_name != ''
+  - foreach:
+      tag: foreach_analysis_host_name_27d8c6ed
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: host.name
+          tag: append_analysis_hostname_into_host_name_38e9d7fe
+          value: '{{{_ingest._value.hostname}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_related_hosts_49f0e80f
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: related.hosts
+          tag: append_analysis_hostname_into_related_hosts_5a01f910
+          value: '{{{_ingest._value.hostname}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_agent_ip_related_8d342c43
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_analysis_agent_ip_into_related_ip_9e453d54
+          value: '{{{_ingest._value.agent_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_local_ip_related_af564e65
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_analysis_local_ip_into_related_ip_b0675f76
+          value: '{{{_ingest._value.local_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_device_ip_related_c1786087
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_analysis_device_ip_into_related_ip_d2897198
+          value: '{{{_ingest._value.device_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_observed_ip_related_e39a82a9
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_analysis_observed_ip_into_related_ip_f4ab93ba
+          value: '{{{_ingest._value.observed_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_agent_ip_host_05bc4cb
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: host.ip
+          tag: append_analysis_agent_ip_into_host_ip_16cd5dc
+          value: '{{{_ingest._value.agent_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_local_ip_host_27de6ed
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: host.ip
+          tag: append_analysis_local_ip_into_host_ip_38ef7fe
+          value: '{{{_ingest._value.local_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_device_ip_host_490f80f
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: host.ip
+          tag: append_analysis_device_ip_into_host_ip_5a10910
+          value: '{{{_ingest._value.device_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_observed_ip_host_6b21a21
+      field: crowdstrike.case.analysis_results.hosts.records
+      if: ctx.crowdstrike?.case?.analysis_results?.hosts?.records instanceof List
+      processor:
+        append:
+          field: host.ip
+          tag: append_analysis_observed_ip_into_host_ip_7c32b32
+          value: '{{{_ingest._value.observed_ip}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_username_8d43c43
+      field: crowdstrike.case.analysis_results.users.records
+      if: ctx.crowdstrike?.case?.analysis_results?.users?.records instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_analysis_username_into_related_user_9e54d54
+          value: '{{{_ingest._value.username}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_user_full_name_af65e65
+      field: crowdstrike.case.analysis_results.users.records
+      if: ctx.crowdstrike?.case?.analysis_results?.users?.records instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_analysis_user_full_name_into_related_user_b076f76
+          value: '{{{_ingest._value.user_full_name}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_user_sid_c187087
+      field: crowdstrike.case.analysis_results.users.records
+      if: ctx.crowdstrike?.case?.analysis_results?.users?.records instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_analysis_sid_into_related_user_d298198
+          value: '{{{_ingest._value.sid}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_user_id_e3a929a9
+      field: crowdstrike.case.analysis_results.users.records
+      if: ctx.crowdstrike?.case?.analysis_results?.users?.records instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_analysis_user_id_into_related_user_f4ba3ba
+          value: '{{{_ingest._value.user_id}}}'
+          allow_duplicates: false
+  - script:
+      lang: painless
+      tag: append_analysis_email_addresses_into_related_user_05cb4cb
+      description: Appends analysis user email addresses onto related.user.
+      if: ctx.crowdstrike?.case?.analysis_results?.users?.records instanceof List
+      source: |-
+        if (!(ctx.related instanceof Map)) {
+          ctx.related = new HashMap();
+        }
+        if (!(ctx.related.user instanceof List)) {
+          def existing = ctx.related.user;
+          ctx.related.user = new ArrayList();
+          if (existing != null && existing != '') {
+            ctx.related.user.add(existing);
+          }
+        }
+        for (def record : ctx.crowdstrike.case.analysis_results.users.records) {
+          if (!(record instanceof Map) || !(record.email_addresses instanceof List)) {
+            continue;
+          }
+          for (def email : record.email_addresses) {
+            if (email != null && email != '' && !ctx.related.user.contains(email)) {
+              ctx.related.user.add(email);
+            }
+          }
+        }
+  - foreach:
+      tag: foreach_analysis_file_name_16dc5dc
+      field: crowdstrike.case.analysis_results.files.records
+      if: ctx.crowdstrike?.case?.analysis_results?.files?.records instanceof List
+      processor:
+        append:
+          field: file.name
+          tag: append_analysis_filename_into_file_name_27ed6ed
+          value: '{{{_ingest._value.filename}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_file_path_380e7fe
+      field: crowdstrike.case.analysis_results.files.records
+      if: ctx.crowdstrike?.case?.analysis_results?.files?.records instanceof List
+      processor:
+        append:
+          field: file.path
+          tag: append_analysis_path_into_file_path_491f80f
+          value: '{{{_ingest._value.path}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_file_sha256_5a20910
+      field: crowdstrike.case.analysis_results.files.records
+      if: ctx.crowdstrike?.case?.analysis_results?.files?.records instanceof List
+      processor:
+        append:
+          field: file.hash.sha256
+          tag: append_analysis_sha256_into_file_hash_6b31a21
+          value: '{{{_ingest._value.sha256}}}'
+          allow_duplicates: false
+  - foreach:
+      tag: foreach_analysis_file_md5_7c42b32
+      field: crowdstrike.case.analysis_results.files.records
+      if: ctx.crowdstrike?.case?.analysis_results?.files?.records instanceof List
+      processor:
+        append:
+          field: file.hash.md5
+          tag: append_analysis_md5_into_file_hash_8d53c43
+          value: '{{{_ingest._value.md5}}}'
+          allow_duplicates: false
+  - convert:
+      field: crowdstrike.case.version
+      tag: convert_version_to_long_0ae4a706
+      type: long
+      if: ctx.crowdstrike?.case?.version != ""
+      ignore_missing: true
+      on_failure:
+        - append:
+            tag: append_error_message_66658c56
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - fingerprint:
+      tag: fingerprint_b7759f38
+      fields:
+        - crowdstrike.case.id
+        - crowdstrike.case.updated_timestamp
+      target_field: _id
+      ignore_missing: true
+  - remove:
+      field:
+        - crowdstrike.case.assigned_to.email
+        - crowdstrike.case.assigned_to.full_name
+        - crowdstrike.case.assigned_to.uuid
+        - crowdstrike.case.cid
+        - crowdstrike.case.created_timestamp
+        - crowdstrike.case.description
+        - crowdstrike.case.end_timestamp
+        - crowdstrike.case.id
+        - crowdstrike.case.severity
+        - crowdstrike.case.start_timestamp
+        - crowdstrike.case.tags
+        - crowdstrike.case.updated_timestamp
+      tag: remove_custom_duplicate_fields_b52de211
+      ignore_missing: true
+      if: ctx.tags == null || !(ctx.tags.contains('preserve_duplicate_custom_fields'))
+  - script:
+      lang: painless
+      description: Drops null/empty values recursively.
+      tag: painless_remove_null_f6a89620
+      source: |-
+        boolean drop(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(v -> drop(v));
+            return (((Map) object).size() == 0);
+          } else if (object instanceof List) {
+            ((List) object).removeIf(v -> drop(v));
+            return (((List) object).length == 0);
+          }
+          return false;
+        }
+        drop(ctx);
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_processor_4fd8ffa8
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_tags_9fe66b2c
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message_6906b116
+      field: error.message
+      value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_72b1902f
+      value: pipeline_error
+  - append:
+      tag: append_tags_279d5a5c
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
