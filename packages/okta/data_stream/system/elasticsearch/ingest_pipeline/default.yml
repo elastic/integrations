@@ -506,6 +506,48 @@ processors:
           }
           ctx.okta.security_context.user_behaviors = dst;
         }
+  - script:
+      tag: script_ip_service_categories
+      description: >-
+        Map securityContext.ipDetails.ipServiceCategories to deduplicated
+        service types and operators, and set is_anonymous when any category
+        reports whether the service is an anonymizer.
+      lang: painless
+      if: ctx.json?.securityContext?.ipDetails?.ipServiceCategories instanceof List
+      source: |
+        def types = new ArrayList();
+        def operators = new ArrayList();
+        def anonymous = null;
+        for (def c: ctx.json.securityContext.ipDetails.ipServiceCategories) {
+          if (!(c instanceof Map)) {
+            continue;
+          }
+          if (c.type instanceof String && c.type != '' && !types.contains(c.type)) {
+            types.add(c.type);
+          }
+          if (c.operator instanceof String && c.operator != '' && !operators.contains(c.operator)) {
+            operators.add(c.operator);
+          }
+          if (c.isAnonymous instanceof Boolean) {
+            anonymous = anonymous == true || c.isAnonymous;
+          }
+        }
+        def dst = new HashMap();
+        if (types.size() != 0) {
+          dst.service_type = types;
+        }
+        if (operators.size() != 0) {
+          dst.service_operator = operators;
+        }
+        if (anonymous != null) {
+          dst.is_anonymous = anonymous;
+        }
+        if (dst.size() != 0) {
+          if (ctx.okta.security_context == null) {
+            ctx.okta.security_context = new HashMap();
+          }
+          ctx.okta.security_context.ip_details = dst;
+        }
   - rename:
       tag: rename_ipChain_05b272ea
       field: json.request.ipChain
