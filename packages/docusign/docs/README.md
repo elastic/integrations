@@ -4,25 +4,29 @@
 
 ## Overview
 
-The DocuSign integration for Elastic collects an inventory of DocuSign accounts through the DocuSign Admin API.
+The DocuSign integration for Elastic collects inventories of DocuSign accounts and users through the DocuSign APIs.
 
 ### Compatibility
 
-This integration uses the DocuSign Admin API v2. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
+This integration uses the DocuSign Admin API v2 and the DocuSign eSignature REST API v2.1. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
 
 ### How it works
 
-Elastic Agent signs a JWT with the private key of a DocuSign app, exchanges it for an access token that impersonates a DocuSign administrator (the OAuth JWT Grant), and polls the DocuSign Admin API. The `accounts` data stream lists the accounts of the organizations the impersonated user administers.
+Elastic Agent signs a JWT with the private key of a DocuSign app, exchanges it for an access token that impersonates a DocuSign administrator (the OAuth JWT Grant), and polls the DocuSign APIs:
+
+- The `users` data stream lists the users of every account the impersonated user can access.
+- The `accounts` data stream lists the accounts of the organizations the impersonated user administers.
 
 ## What data does this integration collect?
 
 The DocuSign integration collects the following types of data:
 
+- `users`: the users of each DocuSign account, with their status, administrator flag and permission profile.
 - `accounts`: the DocuSign accounts of the organization, with the organization's reserved domains and identity providers.
 
 ### Supported use cases
 
-- Keep an up-to-date list of DocuSign accounts, with the reserved domains and identity providers of their organization.
+- Keep an up-to-date list of DocuSign accounts, users and administrators, and use it to give context to other DocuSign data.
 
 ## What do I need to use this integration?
 
@@ -56,7 +60,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    https://account.docusign.com/oauth/auth?response_type=code&scope=signature%20impersonation%20organization_read&client_id=<INTEGRATION_KEY>&redirect_uri=<REDIRECT_URI>
    ```
 
-   For a developer account, use `account-d.docusign.com` instead of `account.docusign.com`.
+   For a developer account, use `account-d.docusign.com` instead of `account.docusign.com`. The `organization_read` scope is needed only by the `accounts` data stream.
 
 #### Vendor resources
 
@@ -71,15 +75,19 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - **Integration Key**: the integration key of the app.
    - **User ID**: the user ID of the administrator who granted consent.
    - **Private Key**: the RSA private key of the app, as a PEM block.
-4. Adjust the `accounts` data stream settings: **Interval** (default `24h`). Each run lists all accounts again. Keep the interval at `24h` or less. Refer to [Current accounts](#current-accounts).
+4. Turn the data streams you want on or off, and adjust their settings:
+   - `users`: **Interval** (default `24h`). Each run lists all users again. **Batch Size** (default and maximum `100`).
+   - `accounts`: **Interval** (default `24h`). Each run lists all accounts again.
+
+   Keep the `users` and `accounts` intervals at `24h` or less. Refer to [Current users and accounts](#current-users-and-accounts).
 5. Save the integration.
 
 ### Validation
 
 1. In Kibana, go to **Discover**.
-2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.accounts"`.
-3. Check that documents arrive. The first documents appear after the first collection run. The `logs-*` data view also matches the index of the latest transform; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
-4. A few minutes after the first run, check that `logs-docusign_latest.accounts` has documents.
+2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.users"` or `"docusign.accounts"`.
+3. Check that documents arrive. The first `users` and `accounts` documents appear after the first collection run. The `logs-*` data view also matches the indices of the latest transforms; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
+4. A few minutes after the first `users` and `accounts` run, check that `logs-docusign_latest.users` and `logs-docusign_latest.accounts` have documents.
 
 ## Troubleshooting
 
@@ -87,30 +95,32 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 - A data stream reports `the DocuSign integration needs Elastic Agent 9.5.8 or later`: the agent is too old to authenticate to DocuSign, and the integration makes no requests. Upgrade the agent. Fleet does not prevent older agents from running the integration.
 - The integration fails to start with a token error such as `invalid_grant` or `consent_required`: check that the administrator has granted consent to the app for all three scopes, and that **Environment**, **Integration Key**, **User ID** and **Private Key** belong to the same DocuSign environment and app.
-- The `accounts` data stream reports `401` or `403`: the consent probably does not include the `organization_read` scope, or the impersonated user is not an organization administrator. Grant consent again with the URL in the set up steps.
+- The `accounts` data stream reports `401` or `403` while the other data streams work: the consent probably does not include the `organization_read` scope. Grant consent again with the URL in the set up steps.
+- The `users` data stream reports an error for one account: the impersonated user may be a member of an account it cannot list users in. Users of the other accounts are still collected.
 - The request tracer (**Enable request tracing**) writes the requests and responses of the token exchange, including tokens, to the agent's logs. Turn it on only while debugging.
 
 ## Performance and scaling
 
-Each `accounts` run lists every account again. The ingest pipeline sets the document ID from the content of each record and the UTC day it was collected, so an unchanged account is stored once a day, repeated runs and agent restarts within the same day do not store it again, and a changed one is stored as a new document. On self-managed and Elastic Cloud Hosted deployments, the ILM policy of the `accounts` data stream rolls an index over after 7 days and deletes it 23 days after that, so documents are kept for 23 to 30 days. On Elastic Cloud Serverless, the data stream lifecycle keeps them for 30 days. The data stream therefore holds up to about 30 documents for each account. To keep them for longer, edit the `logs-docusign.accounts-default_policy` ILM policy, or the data stream lifecycle on Serverless.
+Each `users` and `accounts` run lists every user or account again. The ingest pipelines set the document ID from the content of each record and the UTC day it was collected, so an unchanged user or account is stored once a day, repeated runs and agent restarts within the same day do not store it again, and a changed one is stored as a new document. On self-managed and Elastic Cloud Hosted deployments, the ILM policies of the `users` and `accounts` data streams roll an index over after 7 days and delete it 23 days after that, so documents are kept for 23 to 30 days. On Elastic Cloud Serverless, the data stream lifecycle keeps them for 30 days. The data streams therefore hold up to about 30 documents for each user in each account and for each account. To keep them for longer, edit the `logs-docusign.users-default_policy` and `logs-docusign.accounts-default_policy` ILM policies, or the data stream lifecycle on Serverless.
 
-The latest transform keeps one document for each account. Size the cluster for the source data stream plus this destination index. Refer to [Current accounts](#current-accounts).
+The latest transforms keep one document for each user in each account and for each account. Size the cluster for the source data streams plus these destination indices. Refer to [Current users and accounts](#current-users-and-accounts).
 
-### Current accounts
+### Current users and accounts
 
-The `accounts` data stream holds one document for each account for each day it was collected, so counting documents in it over more than a day counts each account several times. The integration installs a latest transform that keeps the current state:
+The `users` and `accounts` data streams hold one document for each user or account for each day it was collected, so counting documents in them over more than a day counts each user or account several times. The integration installs two latest transforms that keep the current state:
 
 | Transform | Source | Destination alias | Key |
 |---|---|---|---|
+| `latest_users` | `logs-docusign.users-*` | `logs-docusign_latest.users` | `data_stream.namespace`, `docusign.users.account.id`, `user.id` |
 | `latest_accounts` | `logs-docusign.accounts-*` | `logs-docusign_latest.accounts` | `data_stream.namespace`, `docusign.accounts.account.id` |
 
-The destination holds the most recently collected document for each key. When an account changes, the transform replaces its document. Use the alias to count accounts. The `@timestamp` of each destination document is the time the account was last collected, so a time range of the last 3 days, or no time filter, on the alias shows all current accounts. Narrower time ranges miss accounts until the next run.
+Each destination holds the most recently collected document for each key. A user who belongs to several accounts has one document for each account. When a user or account changes, the transform replaces its document. Use the aliases to count users, administrators or accounts. The `@timestamp` of each destination document is the time the user or account was last collected, so a time range of the last 3 days, or no time filter, on the aliases shows all current users and accounts. Narrower time ranges miss users and accounts until the next run.
 
-The destination index uses the `lookup` index mode, so you can use it in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join). Lookup indices have a single shard.
+The destination indices use the `lookup` index mode, so you can use them in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join), for example to add a user's administrator flag or status to events that name the user. A user who belongs to several accounts matches one document for each account, so join on the account ID as well as the user ID. Lookup indices have a single shard.
 
-The transform removes an account whose newest document is more than 3 days old, so accounts that are deleted in DocuSign drop out of the destination up to 3 days after they were last collected. At the default `24h` **Interval** this allows one failed run. If you set the **Interval** to more than about 2 days, or collection fails for more than about 2 days, accounts that still exist drop out of the destination until the next successful run. Keep the interval at `24h` or less, and fix collection failures within 2 days.
+The transforms remove a user or account whose newest document is more than 3 days old, so users and accounts that are deleted in DocuSign drop out of the destinations up to 3 days after they were last collected. At the default `24h` **Interval** this allows one failed run. If you set the `users` or `accounts` **Interval** to more than about 2 days, or collection fails for more than about 2 days, users and accounts that still exist drop out of the destinations until the next successful run. Keep the interval at `24h` or less, and fix collection failures within 2 days.
 
-The transform reads documents that have `event.kind: asset`, so collection errors and documents that failed in the ingest pipeline are not included. It does not read the cold or frozen data tiers.
+The transforms read documents that have `event.kind: asset`, so collection errors and documents that failed in the ingest pipeline are not included. They do not read the cold or frozen data tiers.
 
 For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.
 
@@ -149,13 +159,183 @@ To collect logs via API endpoint, configure the following parameters:
 
 These APIs are used with this integration:
 
+- `users`: OAuth user info (`GET /oauth/userinfo`, described in [How to get an access token with JWT Grant](https://developers.docusign.com/platform/auth/jwt-get-token/)) to find the accounts and their base URIs, and [eSignature Users: list](https://developers.docusign.com/docs/esign-rest-api/reference/users/users/list/) (`GET /restapi/v2.1/accounts/{accountId}/users`).
 - `accounts`: [Admin API Organizations: getOrganizations](https://developers.docusign.com/docs/admin-api/reference/organization/organization/getorganizations/) (`GET /Management/v2/organizations`).
 
 ### Vendor documentation links
 
 - [DocuSign Admin API](https://developers.docusign.com/docs/admin-api/)
+- [DocuSign eSignature REST API](https://developers.docusign.com/docs/esign-rest-api/)
 
 ### Data streams
+
+#### users
+
+The `users` data stream provides an inventory of DocuSign users, one document for each user in each account.
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| docusign.users.account.base_uri | Base URI of the eSignature API for the account, for example `https://na3.docusign.net`. | keyword |
+| docusign.users.account.id | ID of the DocuSign eSignature account the user was listed in. One document is indexed for each account a user belongs to. | keyword |
+| docusign.users.account.is_default | Whether the account is the default account of the impersonated user. | boolean |
+| docusign.users.account.name | Name of the DocuSign eSignature account the user was listed in. | keyword |
+| docusign.users.company | Company of the user. | keyword |
+| docusign.users.created_date_time | When the user was created. | date |
+| docusign.users.default_account_id | ID of the default account of the user. | keyword |
+| docusign.users.first_name | First name of the user. | keyword |
+| docusign.users.is_admin | Whether the user is an administrator of the account. | boolean |
+| docusign.users.is_nar_enabled | Whether National Archives and Records Administration (NARA) compliance is enabled for the user. | boolean |
+| docusign.users.job_title | Job title of the user. | keyword |
+| docusign.users.last_name | Last name of the user. | keyword |
+| docusign.users.permission_profile_id | ID of the permission profile of the user in the account. The profile name is in `user.roles`. | keyword |
+| docusign.users.status | Status of the user in the account, one of `ActivationRequired`, `ActivationSent`, `Active`, `Closed` or `Disabled`. | keyword |
+| docusign.users.unmapped | Fields of the user object that have no dedicated field, and dates and booleans that could not be converted, under their original names. | flattened |
+| docusign.users.uri | URI of the user, relative to the account. | keyword |
+| docusign.users.user_added_to_account_date_time | When the user was added to the account. | date |
+| docusign.users.user_profile_last_modified_date | When the profile of the user was last modified. | date |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| entity.name.text | Multi-field of `entity.name`. | match_only_text |
+| entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| entity.sub_type | The specific type designation for the entity as defined by its provider or system. This field provides more granular classification than the type field. Examples: `aws_s3_bucket`, `gcp_cloud_storage_bucket`, `azure_blob_container` would all map to entity type `bucket`.  `hardware` , `virtual` , `container` , `node` , `cloud_instance` would all map to entity type `host`. | keyword |
+| entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
+| error.message | Error message. | match_only_text |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.offset | Log offset. | long |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| tags | List of keywords used to tag each event. | keyword |
+| user.email | User email address. | keyword |
+| user.entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| user.full_name | User's full name, if available. | keyword |
+| user.full_name.text | Multi-field of `user.full_name`. | match_only_text |
+| user.id | Unique identifier of the user. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+| user.roles | Array of user roles at the time of the event. | keyword |
+
+
+An example event for `users` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-07T03:15:19.281Z",
+    "agent": {
+        "ephemeral_id": "bf21bdcf-3453-4280-9c42-96b439a1b63e",
+        "id": "1ab95995-ecff-462e-a8aa-6860456bd4c1",
+        "name": "elastic-agent-19912",
+        "type": "filebeat",
+        "version": "9.6.0"
+    },
+    "data_stream": {
+        "dataset": "docusign.users",
+        "namespace": "27746",
+        "type": "logs"
+    },
+    "docusign": {
+        "users": {
+            "account": {
+                "base_uri": "https://demo.docusign.net",
+                "id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+                "is_default": true,
+                "name": "Example Corp"
+            },
+            "company": "Example Corp",
+            "created_date_time": "2024-03-11T09:15:27.360Z",
+            "default_account_id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+            "first_name": "Alice",
+            "is_admin": true,
+            "is_nar_enabled": false,
+            "job_title": "IT Administrator",
+            "last_name": "Example",
+            "permission_profile_id": "10868123",
+            "status": "Active",
+            "uri": "/users/25f76297-6280-4a5c-beaf-2637d62d60be",
+            "user_added_to_account_date_time": "2024-03-11T09:15:27.360Z",
+            "user_profile_last_modified_date": "2026-10-02T14:22:05.183Z"
+        }
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "1ab95995-ecff-462e-a8aa-6860456bd4c1",
+        "snapshot": true,
+        "version": "9.6.0"
+    },
+    "entity": {
+        "id": "25f76297-6280-4a5c-beaf-2637d62d60be",
+        "last_seen_timestamp": "2026-12-07T03:15:19.281Z",
+        "name": "Alice Example",
+        "source": "docusign",
+        "sub_type": "CompanyUser",
+        "type": [
+            "user"
+        ]
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "iam"
+        ],
+        "dataset": "docusign.users",
+        "ingested": "2026-12-07T03:15:23Z",
+        "kind": "asset",
+        "module": "docusign",
+        "original": "{\"account\":{\"account_id\":\"59aea9fd-ac35-4ff9-a6cb-0f52a6009492\",\"account_name\":\"Example Corp\",\"base_uri\":\"https://demo.docusign.net\",\"is_default\":true},\"company\":\"Example Corp\",\"createdDateTime\":\"2024-03-11T09:15:27.3600000Z\",\"defaultAccountId\":\"59aea9fd-ac35-4ff9-a6cb-0f52a6009492\",\"email\":\"alice@example.com\",\"firstName\":\"Alice\",\"isAdmin\":\"True\",\"isNAREnabled\":\"false\",\"jobTitle\":\"IT Administrator\",\"lastName\":\"Example\",\"permissionProfileId\":\"10868123\",\"permissionProfileName\":\"Account Administrator\",\"uri\":\"/users/25f76297-6280-4a5c-beaf-2637d62d60be\",\"userAddedToAccountDateTime\":\"2024-03-11T09:15:27.3600000Z\",\"userId\":\"25f76297-6280-4a5c-beaf-2637d62d60be\",\"userName\":\"Alice Example\",\"userProfileLastModifiedDate\":\"2026-10-02T14:22:05.1830000Z\",\"userStatus\":\"Active\",\"userType\":\"CompanyUser\"}",
+        "type": [
+            "user",
+            "info"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
+    },
+    "related": {
+        "user": [
+            "25f76297-6280-4a5c-beaf-2637d62d60be",
+            "Alice Example",
+            "alice@example.com"
+        ]
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "docusign-users"
+    ],
+    "user": {
+        "email": "alice@example.com",
+        "entity": {
+            "id": "25f76297-6280-4a5c-beaf-2637d62d60be"
+        },
+        "full_name": "Alice Example",
+        "id": "25f76297-6280-4a5c-beaf-2637d62d60be",
+        "name": "Alice Example",
+        "roles": [
+            "Account Administrator"
+        ]
+    }
+}
+```
 
 #### accounts
 
@@ -170,7 +350,7 @@ The `accounts` data stream provides an inventory of DocuSign accounts, one docum
 | data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | docusign.accounts.account.external_account_id | Numeric external ID of the account. | keyword |
-| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. | keyword |
+| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. This is the same account ID as `docusign.users.account.id`. | keyword |
 | docusign.accounts.account.name | Name of the account. | keyword |
 | docusign.accounts.account.site_id | ID of the DocuSign site that hosts the account. | keyword |
 | docusign.accounts.organization.created_by | ID of the user who created the organization. | keyword |
@@ -357,6 +537,11 @@ An example event for `accounts` looks as following:
 |---|---|
 | data_retention | 30d |
 
+#### users Policy
+| Key | Value |
+|---|---|
+| data_retention | 30d |
+
 
 
 ### Transforms used
@@ -375,7 +560,7 @@ An example event for `accounts` looks as following:
 | data_stream.namespace | Data stream namespace. | keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | docusign.accounts.account.external_account_id | Numeric external ID of the account. | keyword |
-| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. | keyword |
+| docusign.accounts.account.id | ID (GUID) of the DocuSign eSignature account. This is the same account ID as `docusign.users.account.id`. | keyword |
 | docusign.accounts.account.name | Name of the account. | keyword |
 | docusign.accounts.account.site_id | ID of the DocuSign site that hosts the account. | keyword |
 | docusign.accounts.organization.created_by | ID of the user who created the organization. | keyword |
@@ -417,4 +602,67 @@ An example event for `accounts` looks as following:
 | organization.name.text | Multi-field of `organization.name`. | match_only_text |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
 | tags | List of keywords used to tag each event. | keyword |
+
+#### latest_users
+* Description: Latest DocuSign users. Each run of the users data stream lists every user again, and an unchanged user is stored once a day. This transform keeps the most recent document for each user in each account, so the destination index holds the current users, administrators and their status.
+* Source Index: logs-docusign.users-\*
+* Destination Index: logs-docusign_latest.dest_users-1
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | Data stream namespace. | keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| docusign.users.account.base_uri | Base URI of the eSignature API for the account, for example `https://na3.docusign.net`. | keyword |
+| docusign.users.account.id | ID of the DocuSign eSignature account the user was listed in. One document is indexed for each account a user belongs to. | keyword |
+| docusign.users.account.is_default | Whether the account is the default account of the impersonated user. | boolean |
+| docusign.users.account.name | Name of the DocuSign eSignature account the user was listed in. | keyword |
+| docusign.users.company | Company of the user. | keyword |
+| docusign.users.created_date_time | When the user was created. | date |
+| docusign.users.default_account_id | ID of the default account of the user. | keyword |
+| docusign.users.first_name | First name of the user. | keyword |
+| docusign.users.is_admin | Whether the user is an administrator of the account. | boolean |
+| docusign.users.is_nar_enabled | Whether National Archives and Records Administration (NARA) compliance is enabled for the user. | boolean |
+| docusign.users.job_title | Job title of the user. | keyword |
+| docusign.users.last_name | Last name of the user. | keyword |
+| docusign.users.permission_profile_id | ID of the permission profile of the user in the account. The profile name is in `user.roles`. | keyword |
+| docusign.users.status | Status of the user in the account, one of `ActivationRequired`, `ActivationSent`, `Active`, `Closed` or `Disabled`. | keyword |
+| docusign.users.unmapped | Fields of the user object that have no dedicated field, and dates and booleans that could not be converted, under their original names. | flattened |
+| docusign.users.uri | URI of the user, relative to the account. | keyword |
+| docusign.users.user_added_to_account_date_time | When the user was added to the account. | date |
+| docusign.users.user_profile_last_modified_date | When the profile of the user was last modified. | date |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| entity.name.text | Multi-field of `entity.name`. | match_only_text |
+| entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| entity.sub_type | The specific type designation for the entity as defined by its provider or system. This field provides more granular classification than the type field. Examples: `aws_s3_bucket`, `gcp_cloud_storage_bucket`, `azure_blob_container` would all map to entity type `bucket`.  `hardware` , `virtual` , `container` , `node` , `cloud_instance` would all map to entity type `host`. | keyword |
+| entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
+| error.message | Error message. | match_only_text |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| log.offset | Log offset. | long |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| tags | List of keywords used to tag each event. | keyword |
+| user.email | User email address. | keyword |
+| user.entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| user.full_name | User's full name, if available. | keyword |
+| user.full_name.text | Multi-field of `user.full_name`. | match_only_text |
+| user.id | Unique identifier of the user. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+| user.roles | Array of user roles at the time of the event. | keyword |
 

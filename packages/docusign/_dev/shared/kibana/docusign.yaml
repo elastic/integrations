@@ -6,10 +6,23 @@
 #   kb-dashboard compile --input-dir _dev/shared/kibana \
 #     --output-dir kibana/dashboard --format elastic-integrations
 #
-# Inventory panels read the latest transform alias
-# logs-docusign_latest.accounts, which holds one document for each account.
-# Its @timestamp is the last time the account was collected, so inventory
-# panels set time_field to "" to ignore the dashboard time range.
+# Inventory panels read the latest transform aliases
+# logs-docusign_latest.users and logs-docusign_latest.accounts, which hold
+# one document for each user in each account and for each account. Their
+# @timestamp is the last time the user or account was collected, so
+# inventory panels set time_field to "" to ignore the dashboard time range.
+
+.nav: &nav
+  title: ''
+  hide_title: true
+  size: {w: 48, h: 2}
+  links:
+    layout: horizontal
+    items:
+      - label: User inventory
+        dashboard: docusign-user-inventory
+      - label: Account inventory
+        dashboard: docusign-account-inventory
 
 .inventory_settings: &inventory_settings
   sync:
@@ -20,6 +33,198 @@
     apply_global_timerange: false
 
 dashboards:
+
+  # ---------------------------------------------------------------------------
+  # User inventory
+  # ---------------------------------------------------------------------------
+  - id: docusign-user-inventory
+    minimum_kibana_version: '9.5.8'
+    name: '[Logs DocuSign] User inventory'
+    description: >-
+      Current DocuSign users from the latest users transform: one row for each
+      user in each account, with status, administrator flag, permission profile
+      and account. The panels ignore the dashboard time range.
+    settings: *inventory_settings
+    filters:
+      - field: data_stream.dataset
+        equals: docusign.users
+    controls:
+      - type: options
+        label: Account
+        data_view: logs-*
+        field: docusign.users.account.name
+      - type: options
+        label: Status
+        data_view: logs-*
+        field: docusign.users.status
+      - type: options
+        label: Administrator
+        data_view: logs-*
+        field: docusign.users.is_admin
+      - type: options
+        label: Permission profile
+        data_view: logs-*
+        field: user.roles
+    panels:
+      - *nav
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.users
+            | STATS users = COUNT_DISTINCT(user.id)
+          primary:
+            field: users
+            label: Users
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.users
+            | WHERE docusign.users.status == "Active"
+            | STATS users = COUNT_DISTINCT(user.id)
+          primary:
+            field: users
+            label: Active users
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.users
+            | WHERE docusign.users.status == "Active" AND docusign.users.is_admin == true
+            | STATS admins = COUNT_DISTINCT(user.id)
+          primary:
+            field: admins
+            label: Active administrators
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.users
+            | STATS accounts = COUNT_DISTINCT(docusign.users.account.id)
+          primary:
+            field: accounts
+            label: Accounts
+      - title: Breakdowns
+        section:
+          panels:
+            - title: Users by status
+              size: {w: 12, h: 10}
+              esql:
+                type: pie
+                time_field: ''
+                query: |
+                  FROM logs-docusign_latest.users
+                  | EVAL status = COALESCE(docusign.users.status, "Unknown")
+                  | STATS users = COUNT_DISTINCT(user.id) BY status
+                  | SORT users DESC
+                metrics:
+                  - field: users
+                    label: Users
+                breakdowns:
+                  - field: status
+                    label: Status
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+            - title: Users by permission profile
+              size: {w: 12, h: 10}
+              esql:
+                type: pie
+                time_field: ''
+                query: |
+                  FROM logs-docusign_latest.users
+                  | MV_EXPAND user.roles
+                  | EVAL profile = COALESCE(user.roles, "Unknown")
+                  | STATS users = COUNT_DISTINCT(user.id) BY profile
+                  | SORT users DESC
+                  | LIMIT 10
+                metrics:
+                  - field: users
+                    label: Users
+                breakdowns:
+                  - field: profile
+                    label: Permission profile
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+            - title: Users by account
+              size: {w: 24, h: 10}
+              esql:
+                type: datatable
+                time_field: ''
+                query: |
+                  FROM logs-docusign_latest.users
+                  | STATS users = COUNT_DISTINCT(user.id), active = COUNT_DISTINCT(CASE(docusign.users.status == "Active", user.id)), admins = COUNT_DISTINCT(CASE(docusign.users.is_admin == true, user.id)) BY docusign.users.account.name, docusign.users.account.id
+                  | SORT users DESC
+                  | LIMIT 50
+                breakdowns:
+                  - field: docusign.users.account.name
+                    label: Account
+                  - field: docusign.users.account.id
+                    label: Account ID
+                metrics:
+                  - field: users
+                    label: Users
+                  - field: active
+                    label: Active
+                  - field: admins
+                    label: Administrators
+                paging:
+                  enabled: true
+                  page_size: 10
+      - title: Users
+        section:
+          panels:
+            - title: Users (first 1000 by name)
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                time_field: ''
+                query: |
+                  FROM logs-docusign_latest.users
+                  | EVAL roles = MV_CONCAT(user.roles, ", ")
+                  | KEEP user.name, user.email, user.id, docusign.users.status, docusign.users.is_admin, roles, docusign.users.account.name, docusign.users.account.id, docusign.users.created_date_time, @timestamp
+                  | SORT user.name ASC, docusign.users.account.name ASC
+                  | LIMIT 1000
+                breakdowns:
+                  - field: user.name
+                    label: Name
+                  - field: user.email
+                    label: Email
+                  - field: user.id
+                    label: User ID
+                  - field: docusign.users.status
+                    label: Status
+                  - field: docusign.users.is_admin
+                    label: Administrator
+                  - field: roles
+                    label: Permission profile
+                  - field: docusign.users.account.name
+                    label: Account
+                  - field: docusign.users.account.id
+                    label: Account ID
+                  - field: docusign.users.created_date_time
+                    label: Created
+                  - field: '@timestamp'
+                    label: Last collected
+                paging:
+                  enabled: true
+                  page_size: 20
 
   # ---------------------------------------------------------------------------
   # Account inventory
@@ -49,6 +254,7 @@ dashboards:
         data_view: logs-*
         field: organization.name
     panels:
+      - *nav
       - title: ''
         hide_title: true
         size: {w: 12, h: 5}
