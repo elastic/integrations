@@ -1,0 +1,130 @@
+title: "MDM commands"
+type: logs
+streams:
+  - input: cel
+    title: "MDM commands"
+    description: >-
+      Collect Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from GET /api/v2/mdm/commands.
+    template_path: cel.yml.hbs
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: >-
+          How often to list MDM commands. A list call on a large tenant can take up to about 95 seconds.
+        multi: false
+        required: true
+        show_user: true
+        default: 1h
+      - name: initial_interval
+        type: text
+        title: Initial interval
+        description: How far back the first collection looks.
+        multi: false
+        required: true
+        show_user: true
+        default: 720h
+      - name: command_types
+        type: text
+        title: Command types
+        description: >-
+          Comma-separated MDM command types to collect. These values are sent as the RSQL `command` filter. Leave the field empty to collect every command type the API returns.
+        multi: false
+        required: false
+        show_user: true
+        default: ERASE_DEVICE,DEVICE_LOCK,ENABLE_LOST_MODE,DISABLE_LOST_MODE
+      - name: client_types
+        type: text
+        title: Device types
+        description: >-
+          Comma-separated client types to keep, such as COMPUTER or MOBILE_DEVICE. Leave empty to keep every client type the API returns. Device type is filtered on the returned commands.
+        multi: false
+        required: false
+        show_user: true
+        default: ""
+      - name: resolve_issuer
+        type: bool
+        title: Resolve issuer
+        description: >-
+          Look up who sent computer Erase Device and Device Lock commands. Requires the Read Computers privilege. Lost Mode commands are collected without a user. A failed lookup still publishes the command.
+        multi: false
+        required: true
+        show_user: true
+        default: true
+      - name: page_size
+        type: integer
+        title: Page size
+        description: >-
+          Page size for GET /api/v2/mdm/commands. The API default is 100 and it documents no maximum.
+        multi: false
+        required: true
+        show_user: false
+        default: 500
+      - name: http_client_timeout
+        type: text
+        title: HTTP client timeout
+        description: >-
+          HTTP client timeout. Set this above the slowest command-list call.
+        multi: false
+        required: true
+        show_user: false
+        default: 120s
+      - name: scopes
+        type: text
+        title: OAuth scopes
+        description: >-
+          Optional space-separated list of api-role:{id} scopes. Leave empty to use every role granted to the API client.
+        multi: false
+        required: false
+        show_user: true
+        default: ""
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the source command in `event.original`.
+        multi: false
+        required: true
+        show_user: false
+        default: false
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: >-
+          The request tracer logs requests and responses to the agent filesystem for debugging. The OAuth client secret is in the token request body, so a trace stores that secret. Enable this only while debugging.
+        multi: false
+        required: false
+        show_user: false
+        default: false
+      - name: proxy_url
+        type: text
+        title: Proxy URL
+        description: >-
+          HTTP proxy for Jamf API requests, in the form http[s]://<user>:<password>@<server name/ip>:<port>.
+        multi: false
+        required: false
+        show_user: false
+      - name: ssl
+        type: yaml
+        title: SSL
+        description: >-
+          TLS configuration for the Jamf API connection. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to add to each event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors applied in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
