@@ -144,6 +144,18 @@ processors:
         - _tmp.savings_plan_start_time
         - _tmp.savings_plan_total_commitment_to_date
         - _tmp.savings_plan_used_commitment
+  - script:
+      tag: remove_empty_object_values
+      lang: painless
+      description: >-
+        CUR 2.0 writes `{}` in columns that do not apply to a line item, for
+        example the savings plan and reservation columns of tax and discount
+        lines. Treat these as missing so the convert processors below do not
+        fail. resource_tags and cost_category are JSON maps and keep `{}`.
+      if: ctx._tmp instanceof Map
+      source: >-
+        ctx._tmp.entrySet().removeIf(e -> e.getValue() == '{}' &&
+        e.getKey() != 'resource_tags' && e.getKey() != 'cost_category');
   - convert:
       tag: convert_discount_total_discount_to_double
       field: _tmp.discount_total_discount
@@ -677,7 +689,7 @@ processors:
       tag: sort_tags_alphabetically
       lang: painless
       description: "Sorts map keys alphabetically and converts back to a string"
-      if: "ctx.temp_tags_obj != null"
+      if: ctx.temp_tags_obj instanceof Map
       source: >-
         Map sortedTags = new TreeMap();
         sortedTags.putAll(ctx.temp_tags_obj);
@@ -714,7 +726,7 @@ processors:
   - script:
       tag: sort_cost_categories_alphabetically
       lang: painless
-      if: "ctx.temp_cost_category_obj != null"
+      if: ctx.temp_cost_category_obj instanceof Map
       description: "Sorts map keys alphabetically and converts back to a string"
       source: >-
         Map sortedCostCategories = new TreeMap();
