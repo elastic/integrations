@@ -18,12 +18,12 @@ processors:
     tag: set_event_outcome_49ff15b2
     field: event.outcome
     value: success
-    if: ctx.keycloak?.login?.type != null && ctx.keycloak.login.type.equalsIgnoreCase('login')
+    if: ctx.keycloak?.login?.type != null && !ctx.keycloak.login.type.toUpperCase().endsWith('_ERROR')
 - set:
     tag: set_event_outcome_2daf08fa
     field: event.outcome
     value: failure
-    if: ctx.keycloak?.login?.type != null && ctx.keycloak.login.type.equalsIgnoreCase('login_error')
+    if: ctx.keycloak?.login?.type != null && ctx.keycloak.login.type.toUpperCase().endsWith('_ERROR')
 - set:
     tag: set_event_outcome_6f947b7c
     field: event.outcome
@@ -278,6 +278,12 @@ processors:
     field: related.user
     value: "{{{user.target.id}}}"
     if: ctx.user?.target?.id != null
+- append:
+    tag: append_related_user_6c1f0e3b
+    field: related.user
+    value: "{{{user.name}}}"
+    allow_duplicates: false
+    if: ctx.user?.name != null
 - append:
     tag: append_related_hosts_12369daa
     field: related.hosts
