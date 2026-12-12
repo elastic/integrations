@@ -1,0 +1,589 @@
+---
+description: Pipeline for normalizing 1Password Events API v3 audit events
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '8.11.0'
+  - remove:
+      tag: remove_agentless_tags
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: >-
+        Renames the original `message` field to `event.original` to store a copy of the original message.
+        The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original_to_onepassword
+      field: event.original
+      target_field: onepassword
+  - fail:
+      tag: fail_not_json_object
+      if: '!(ctx.onepassword instanceof Map)'
+      message: event.original is not a JSON object
+  ##############
+  ## Clean-up ##
+  ##############
+  - script:
+      tag: script_drop_empty_values
+      lang: painless
+      description: >-
+        The API sends zero values explicitly. Drops nulls, empty strings, empty
+        objects and lists, and zero timestamps, so that they don't become bogus
+        data. Numbers and booleans are kept. The content of diff.old_value and
+        diff.new_value is free-form and kept as it is.
+      params:
+        zero_time_prefixes:
+          - '0001-01-01T00:00:00'
+          - '1970-01-01T00:00:00'
+      source: |-
+        boolean blank(def v) {
+          return v == null || v == '' || (v instanceof Map && ((Map) v).isEmpty()) || (v instanceof List && ((List) v).isEmpty());
+        }
+        boolean prune(def v, List zeroTimes) {
+          if (v instanceof String) {
+            for (String z : zeroTimes) {
+              if (((String) v).startsWith(z)) {
+                return true;
+              }
+            }
+          } else if (v instanceof Map) {
+            ((Map) v).values().removeIf(x -> prune(x, zeroTimes));
+          } else if (v instanceof List) {
+            ((List) v).removeIf(x -> prune(x, zeroTimes));
+          }
+          return blank(v);
+        }
+        Map op = ctx.onepassword;
+        def oldValue = null;
+        def newValue = null;
+        if (op.diff instanceof Map) {
+          oldValue = op.diff.remove('old_value');
+          newValue = op.diff.remove('new_value');
+        }
+        prune(op, params.zero_time_prefixes);
+        if (!blank(oldValue) || !blank(newValue)) {
+          if (!(op.diff instanceof Map)) {
+            op.diff = new HashMap();
+          }
+          if (!blank(oldValue)) {
+            op.diff.old_value = oldValue;
+          }
+          if (!blank(newValue)) {
+            op.diff.new_value = newValue;
+          }
+        }
+  - script:
+      tag: script_normalize_targets
+      lang: painless
+      if: ctx.onepassword?.targets instanceof List
+      description: >-
+        Normalizes every target to {type, id, payload}, and copies the details
+        of the first target of each type to _temp.target.<type> for the ECS
+        mappings below.
+      source: |-
+        List targets = new ArrayList();
+        Map first = new HashMap();
+        for (def t : ctx.onepassword.targets) {
+          if (!(t instanceof Map)) {
+            continue;
+          }
+          Map target = new HashMap();
+          String key = null;
+          if (t.type instanceof String) {
+            target.type = t.type;
+            key = t.type.replace('-', '_');
+          }
+          if (t.id != null) {
+            target.id = t.id;
+          }
+          def payload = key != null ? t.get(key) : null;
+          if (payload instanceof Map) {
+            target.payload = payload;
+          }
+          if (key != null && !first.containsKey(key)) {
+            // An id in the details can be an internal number.
+            Map details = payload instanceof Map ? new HashMap(payload) : new HashMap();
+            if (t.id != null) {
+              details.id = t.id;
+            }
+            if (!details.isEmpty()) {
+              first.put(key, details);
+            }
+          }
+          if (!target.isEmpty()) {
+            targets.add(target);
+          }
+        }
+        if (targets.isEmpty()) {
+          ctx.onepassword.remove('targets');
+        } else {
+          ctx.onepassword.targets = targets;
+        }
+        if (!first.isEmpty()) {
+          ctx._temp = ['target': first];
+        }
+  #######################
+  ## ECS Event Mapping ##
+  #######################
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: event
+  - rename:
+      tag: rename_onepassword_id_to_event_id
+      field: onepassword.id
+      target_field: event.id
+      ignore_missing: true
+  - fingerprint:
+      tag: fingerprint_event_id_to_id
+      description: Sets the document ID from the event ID, so that an event collected twice is stored once.
+      fields:
+        - event.id
+      target_field: _id
+      ignore_missing: true
+      if: ctx.event?.id != null
+  # Sets event.created from the @timestamp field generated by the agent before it is overwritten below.
+  - set:
+      tag: set_event_created
+      field: event.created
+      copy_from: '@timestamp'
+      if: ctx['@timestamp'] != null
+  - date:
+      tag: date_onepassword_create_time
+      field: onepassword.create_time
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.onepassword?.create_time != null
+  - date:
+      tag: date_onepassword_insert_time
+      description: Falls back to the time 1Password stored the event when the event has no create_time.
+      field: onepassword.insert_time
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.onepassword?.create_time == null && ctx.onepassword?.insert_time != null
+  - rename:
+      tag: rename_onepassword_action_to_event_action
+      field: onepassword.action
+      target_field: event.action
+      ignore_missing: true
+  - set:
+      tag: set_event_outcome_success
+      field: event.outcome
+      value: success
+      if: "['success', 'report'].contains(ctx.onepassword?.outcome?.result)"
+  - set:
+      tag: set_event_outcome_failure
+      field: event.outcome
+      value: failure
+      if: "['failure', 'timeout'].contains(ctx.onepassword?.outcome?.result)"
+  - set:
+      tag: set_event_reason
+      field: event.reason
+      copy_from: onepassword.outcome.reason
+      if: ctx.onepassword?.outcome?.reason != null
+  - script:
+      tag: script_set_event_category_and_type
+      lang: painless
+      if: ctx.onepassword?.category instanceof String
+      description: >-
+        Sets event.category and event.type from onepassword.category and the
+        verb at the end of event.action ("target[.attribute].verb").
+      params:
+        actions:
+          user.delegated-session.create:
+            category: [authentication]
+            type: [start]
+          service-account.token.create:
+            category: [iam]
+            type: [admin, creation]
+          service-account.token.delete:
+            category: [iam]
+            type: [admin, deletion]
+          service-account.token.rename:
+            category: [iam]
+            type: [admin, change]
+          migrating-user.create:
+            category: [iam]
+            type: [user, creation]
+        fixed:
+          sign-in:
+            category: [authentication]
+            type: [start]
+          vault-item-usage:
+            category: [file]
+            type: [access]
+          item-usage:
+            category: [file]
+            type: [access]
+        iam:
+          user: user
+          group: group
+          invitation: user
+          service-account: user
+          access-token: admin
+          oauth-app: admin
+        attribute_change_verbs: [add, remove]
+        item_usage_types:
+          create: creation
+          update: change
+          delete: deletion
+          restore: change
+        verbs:
+          create: creation
+          add: creation
+          delete: deletion
+          remove: deletion
+          purge: deletion
+          view: access
+          fetch: access
+          export: access
+        default_type: change
+      source: |-
+        String action = ctx.event.action instanceof String ? ctx.event.action : '';
+        String[] parts = action.splitOnToken('.');
+        String verb = parts[parts.length - 1];
+        def fixed = params.actions[action];
+        if (fixed == null) {
+          fixed = params.fixed[ctx.onepassword.category];
+        }
+        if (fixed != null) {
+          ctx.event.category = new ArrayList(fixed.category);
+          ctx.event.type = new ArrayList(fixed.type);
+          if (ctx.event.category.contains('file') && params.item_usage_types.containsKey(verb)) {
+            ctx.event.type = [params.item_usage_types[verb]];
+          }
+          return;
+        }
+        String type = params.verbs.getOrDefault(verb, params.default_type);
+        if (parts.length > 2 && params.attribute_change_verbs.contains(verb)) {
+          type = params.default_type;
+        }
+        def iam = params.iam[ctx.onepassword.category];
+        // Only "<category>.<verb>" creates or deletes the user or group itself.
+        if ((iam == 'user' || iam == 'group') && (parts.length != 2 || parts[0] != ctx.onepassword.category)) {
+          type = type == 'access' ? type : params.default_type;
+        }
+        if (iam != null) {
+          ctx.event.category = ['iam'];
+          // iam allows no access type.
+          ctx.event.type = [iam, type == 'access' ? 'info' : type];
+        } else {
+          ctx.event.category = ['configuration'];
+          ctx.event.type = [type];
+        }
+  ######################
+  ## ECS User Mapping ##
+  ######################
+  - rename:
+      tag: rename_onepassword_actor_id_to_user_id
+      field: onepassword.actor.id
+      target_field: user.id
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_actor_email_to_user_email
+      field: onepassword.actor.email
+      target_field: user.email
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_actor_name_to_user_full_name
+      field: onepassword.actor.name
+      target_field: user.full_name
+      ignore_missing: true
+  - set:
+      tag: set_user_name
+      field: user.name
+      copy_from: user.full_name
+      if: ctx.user?.full_name != null
+  ########################
+  ## ECS Target Mapping ##
+  ########################
+  - rename:
+      tag: rename_target_user_id_to_user_target_id
+      field: _temp.target.user.id
+      target_field: user.target.id
+      ignore_missing: true
+  - rename:
+      tag: rename_target_user_email_to_user_target_email
+      field: _temp.target.user.email
+      target_field: user.target.email
+      ignore_missing: true
+  - rename:
+      tag: rename_target_user_name_to_user_target_full_name
+      field: _temp.target.user.name
+      target_field: user.target.full_name
+      ignore_missing: true
+  - set:
+      tag: set_user_target_name
+      field: user.target.name
+      copy_from: user.target.full_name
+      if: ctx.user?.target?.full_name != null
+  - rename:
+      tag: rename_target_group_id_to_group_id
+      field: _temp.target.group.id
+      target_field: group.id
+      ignore_missing: true
+  - rename:
+      tag: rename_target_group_name_to_group_name
+      field: _temp.target.group.name
+      target_field: group.name
+      ignore_missing: true
+  - rename:
+      tag: rename_target_vault_id_to_onepassword_vault_id
+      field: _temp.target.vault.id
+      target_field: onepassword.vault.id
+      ignore_missing: true
+  - rename:
+      tag: rename_target_vault_type_to_onepassword_vault_type
+      field: _temp.target.vault.type
+      target_field: onepassword.vault.type
+      ignore_missing: true
+  - rename:
+      tag: rename_target_vault_item_id_to_onepassword_item_id
+      field: _temp.target.vault_item.id
+      target_field: onepassword.item.id
+      ignore_missing: true
+  - rename:
+      tag: rename_target_vault_item_version_to_onepassword_item_version
+      field: _temp.target.vault_item.version
+      target_field: onepassword.item.version
+      ignore_missing: true
+  - rename:
+      tag: rename_target_sign_in_stage
+      field: _temp.target.sign_in.stage
+      target_field: onepassword.sign_in.stage
+      ignore_missing: true
+  - rename:
+      tag: rename_target_sign_in_factor
+      field: _temp.target.sign_in.factor
+      target_field: onepassword.sign_in.factor
+      ignore_missing: true
+  - rename:
+      tag: rename_target_sign_in_firewall_rule_type
+      field: _temp.target.sign_in.firewall_rule_type
+      target_field: onepassword.sign_in.firewall_rule_type
+      ignore_missing: true
+  - rename:
+      tag: rename_target_sign_in_firewall_rule_value
+      field: _temp.target.sign_in.firewall_rule_value
+      target_field: onepassword.sign_in.firewall_rule_value
+      ignore_missing: true
+  #########################
+  ## ECS Context Mapping ##
+  #########################
+  - rename:
+      tag: rename_onepassword_context_account_id_to_organization_id
+      field: onepassword.context.account.id
+      target_field: organization.id
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_context_account_name_to_organization_name
+      field: onepassword.context.account.name
+      target_field: organization.name
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_context_device_id_to_device_id
+      field: onepassword.context.device.id
+      target_field: device.id
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_context_device_model_to_device_model_name
+      field: onepassword.context.device.model
+      target_field: device.model.name
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_context_os_name_to_host_os_name
+      field: onepassword.context.os.name
+      target_field: host.os.name
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_context_os_version_to_host_os_version
+      field: onepassword.context.os.version
+      target_field: host.os.version
+      ignore_missing: true
+  - rename:
+      tag: rename_onepassword_context_user_agent_to_user_agent_original
+      field: onepassword.context.user_agent
+      target_field: user_agent.original
+      ignore_missing: true
+  - user_agent:
+      tag: user_agent_user_agent_original
+      field: user_agent.original
+      ignore_missing: true
+  ########################
+  ## ECS Source Mapping ##
+  ########################
+  - rename:
+      tag: rename_onepassword_context_location_ip_address_to_source_ip
+      field: onepassword.context.location.ip_address
+      target_field: source.ip
+      ignore_missing: true
+  - geoip:
+      tag: geoip_source_ip_to_source_geo
+      field: source.ip
+      target_field: source.geo
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - geoip:
+      tag: geoip_source_ip_to_source_as
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - rename:
+      tag: rename_source_as_asn_to_source_as_number
+      field: source.as.asn
+      target_field: source.as.number
+      ignore_missing: true
+  - convert:
+      tag: convert_source_as_number_to_long
+      field: source.as.number
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_source_as_number_on_convert_failure
+            field: source.as.number
+            ignore_missing: true
+        - append:
+            tag: append_error_message_source_as_number_convert_failure
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      tag: rename_source_as_organization_name_to_source_as_organization_name
+      field: source.as.organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+  #########################
+  ## ECS Related Mapping ##
+  #########################
+  - append:
+      tag: append_user_id_to_related_user
+      field: related.user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      tag: append_user_email_to_related_user
+      field: related.user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      tag: append_user_full_name_to_related_user
+      field: related.user
+      value: '{{{user.full_name}}}'
+      allow_duplicates: false
+      if: ctx.user?.full_name != null
+  - script:
+      tag: script_append_user_targets_to_related_user
+      lang: painless
+      if: ctx.onepassword?.targets instanceof List
+      source: |-
+        for (def t : ctx.onepassword.targets) {
+          if (t.type != 'user') {
+            continue;
+          }
+          List values = [t.id];
+          if (t.payload instanceof Map) {
+            values.add(t.payload.email);
+            values.add(t.payload.name);
+          }
+          for (def v : values) {
+            if (!(v instanceof String) || v.isEmpty()) {
+              continue;
+            }
+            if (ctx.related == null) {
+              ctx.related = new HashMap();
+            }
+            if (!(ctx.related.user instanceof List)) {
+              ctx.related.user = new ArrayList();
+            }
+            if (!ctx.related.user.contains(v)) {
+              ctx.related.user.add(v);
+            }
+          }
+        }
+  - append:
+      tag: append_source_ip_to_related_ip
+      field: related.ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  #############
+  ## Cleanup ##
+  #############
+  - remove:
+      tag: remove_cleanup
+      field:
+        - onepassword.create_time
+        - onepassword.context.location # Use the included GeoIP processor
+        - _temp
+      ignore_missing: true
+  - script:
+      tag: script_remove_emptied_objects
+      lang: painless
+      description: >-
+        Removes the objects in onepassword that the ECS renames above left
+        empty. diff is skipped, as its values are free-form.
+      source: |-
+        boolean emptied(def v) {
+          if (v instanceof Map) {
+            ((Map) v).values().removeIf(x -> emptied(x));
+            return ((Map) v).isEmpty();
+          }
+          return false;
+        }
+        ctx.onepassword.entrySet().removeIf(e -> e.getKey() != 'diff' && emptied(e.getValue()));
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - set:
+      tag: set_event_kind_pipeline_error
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_tags_preserve_original_event
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'

@@ -1,0 +1,378 @@
+rules:
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    user: test-client-id
+    password: test-client-secret
+    query_params:
+      grant_type: client_credentials
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    query_params:
+      grant_type: client_credentials
+      client_id: test-client-id
+      client_secret: test-client-secret
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    user: test-client-no-scope
+    password: test-client-secret
+    query_params:
+      grant_type: client_credentials
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token-no-scope","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    user: test-client-expired
+    password: test-client-secret
+    query_params:
+      grant_type: client_credentials
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token-expired","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    user: test-client-malformed
+    password: test-client-secret
+    query_params:
+      grant_type: client_credentials
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token-malformed","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    user: test-client-unexpected-json
+    password: test-client-secret
+    query_params:
+      grant_type: client_credentials
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token-unexpected-json","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":"invalid_client"}
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    query_params:
+      page_token: "{page_token:.*}"
+      start_time: "{start_time:.*}"
+    responses:
+      - status_code: 400
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"type":"invalid_argument","message":"page_token cannot be combined with start_time or end_time"}
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    query_params:
+      page_token: "CiAKGjIwMjYtMTEtMDJUMTg6NDE6MDcuNVoSAkE1EOgH"
+      max_page_size: "1000"
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token$'
+      User-Agent:
+        - '^1Password-Elastic-Filebeat/[0-9]+\.[0-9]+\.[0-9]+ \(events-api-v3\)$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "results": [
+              {
+                "id": "AZUKC57Q3557JJECBYMCZCA5EJ",
+                "create_time": "2026-11-03T07:12:55Z",
+                "insert_time": "{{ (now "-2h").UTC.Format "2006-01-02T15:04:05" }}.20431Z",
+                "category": "sign-in",
+                "action": "sign-in.evaluate",
+                "actor": {"type": "user", "id": "PLTUBKP2TVP52DD44KV7L75GYJ", "name": "Bob Smith", "email": "bob.smith@example.com"},
+                "context": {
+                  "account": {"id": "VCPJSNCVKVZT32DXYFI4JTW5N4", "name": "Example Corp"},
+                  "origin": "password_manager",
+                  "location": {"ip_address": "203.0.113.45", "region_code": "CA", "city": "Montreal", "latitude": 45.5, "longitude": -73.57},
+                  "device": {"id": "sr3ewm5slsim5omzdud6x7u536", "name": "Firefox extension", "model": "151.0"},
+                  "client": {"name": "1Password Extension", "version": "81224010"},
+                  "os": {"name": "Windows", "version": "10.0.26100"},
+                  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0"
+                },
+                "outcome": {"result": "failure", "reason": "firewall-rule-blocked"},
+                "targets": [
+                  {"type": "sign-in", "id": "UJ4XQ2MZK7WBNHC5RTD3LPVY6G", "sign_in": {"stage": "firewall", "firewall_rule_type": "country", "firewall_rule_value": "CA"}}
+                ],
+                "correlation_id": "AWSIIC3OY7MRPAUIBBOLQG4J2V"
+              },
+              {
+                "id": "6WRHHYOEOT7ALNCJD7YXLC6RZ2",
+                "create_time": "2026-11-03T09:15:42Z",
+                "insert_time": "{{ (now "-1h").UTC.Format "2006-01-02T15:04:05" }}.12Z",
+                "category": "group",
+                "action": "group.membership.add",
+                "actor": {"type": "user", "id": "JC2TWLDODIVXHQ32PVHU4IYD7X", "name": "Charlie Davis", "email": "charlie.davis@example.com"},
+                "context": {
+                  "account": {"id": "VCPJSNCVKVZT32DXYFI4JTW5N4", "name": "Example Corp"},
+                  "origin": "password_manager",
+                  "location": {"ip_address": "", "region_code": "", "city": "", "latitude": 0, "longitude": 0},
+                  "session": {"id": "ETISC5H5DEJFLZQLYH5NNVL3BF", "login_time": "2026-11-03T09:10:03.993001Z"},
+                  "device": {"id": "", "name": "", "model": ""},
+                  "client": {"name": "1Password CLI", "version": "2031001"},
+                  "os": {"name": "", "version": ""},
+                  "user_agent": ""
+                },
+                "outcome": {"result": "success", "reason": ""},
+                "targets": [
+                  {"type": "group", "id": "ZE476ZUIQ23PA5OJI2DZA5RQDN", "group": {"id": "ZE476ZUIQ23PA5OJI2DZA5RQDN", "name": "Example Engineering"}},
+                  {"type": "user", "id": "PLTUBKP2TVP52DD44KV7L75GYJ", "user": {"id": "PLTUBKP2TVP52DD44KV7L75GYJ", "name": "Bob Smith", "email": "bob.smith@example.com"}}
+                ],
+                "correlation_id": ""
+              }
+            ],
+            "next_page_token": ""
+          }
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    query_params:
+      start_time: '{start_time:[0-9T:-]+\.12Z}'
+      max_page_size: "1000"
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token$'
+      User-Agent:
+        - '^1Password-Elastic-Filebeat/[0-9]+\.[0-9]+\.[0-9]+ \(events-api-v3\)$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "results": [
+              {
+                "id": "BRCUTCKKXG57BDKESJ654YQR2Y",
+                "create_time": "2026-11-04T11:20:18Z",
+                "insert_time": "{{ (now "-30m").UTC.Format "2006-01-02T15:04:05" }}.004417Z",
+                "category": "user",
+                "action": "user.suspend",
+                "actor": {"type": "user", "id": "FHZDCDORVIJ47FIAWB7YG7ALGV", "name": "Alice Johnson", "email": "alice.johnson@example.com"},
+                "context": {
+                  "account": {"id": "VCPJSNCVKVZT32DXYFI4JTW5N4", "name": "Example Corp"},
+                  "origin": "password_manager",
+                  "location": {"ip_address": "198.51.100.24", "region_code": "CA", "city": "Toronto", "latitude": 43.65, "longitude": -79.38},
+                  "session": {"id": "5LJ35PMWQK77PZYY4QPJUJGE2M", "login_time": "2026-11-04T11:02:40.31Z"},
+                  "device": {"id": "bsopj47kvr3jpytp4wxg34zrb7", "name": "1Password for Mac", "model": "8.12.4"},
+                  "client": {"name": "1Password for Mac", "version": "81204002"},
+                  "os": {"name": "MacOSX", "version": "26.5.0"},
+                  "user_agent": ""
+                },
+                "outcome": {"result": "success", "reason": ""},
+                "targets": [
+                  {"type": "user", "id": "JC2TWLDODIVXHQ32PVHU4IYD7X", "user": {"id": "JC2TWLDODIVXHQ32PVHU4IYD7X", "name": "Charlie Davis", "email": "charlie.davis@example.com"}}
+                ],
+                "correlation_id": "4CVMNS2MLSSMDW6PRVFXTZ2TTJ"
+              }
+            ],
+            "next_page_token": ""
+          }
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    query_params:
+      start_time: '{start_time:[0-9T:-]+\.004417Z}'
+      max_page_size: "1000"
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token$'
+      User-Agent:
+        - '^1Password-Elastic-Filebeat/[0-9]+\.[0-9]+\.[0-9]+ \(events-api-v3\)$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"results":[],"next_page_token":""}
+  # A repeat request means the cursor regressed: it returns an extra, uncounted event.
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    query_params:
+      start_time: '{start_time:[0-9T:-]+Z}'
+      max_page_size: "1000"
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token$'
+      User-Agent:
+        - '^1Password-Elastic-Filebeat/[0-9]+\.[0-9]+\.[0-9]+ \(events-api-v3\)$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{- if eq .req_num 1 -}}
+          {
+            "results": [
+              {
+                "id": "77AHJJ6N65LNCKSZ2VDHLQTUAT",
+                "create_time": "2026-11-02T18:36:31Z",
+                "insert_time": "{{ (now "-3h").UTC.Format "2006-01-02T15:04:05" }}.883698939Z",
+                "category": "vault",
+                "action": "vault.access.update",
+                "actor": {"type": "user", "id": "FHZDCDORVIJ47FIAWB7YG7ALGV", "name": "Alice Johnson", "email": "alice.johnson@example.com"},
+                "context": {
+                  "account": {"id": "VCPJSNCVKVZT32DXYFI4JTW5N4", "name": "Example Corp"},
+                  "origin": "password_manager",
+                  "location": {"ip_address": "192.0.2.10", "region_code": "CA", "city": "Toronto", "latitude": 43.65, "longitude": -79.38},
+                  "session": {"id": "DOTGR7LAAXFUK3Q6R6227YNBV5", "login_time": "2026-11-02T18:29:46.871840158Z"},
+                  "device": {"id": "6dcf2qshbtsudgh7boicntzopz", "name": "Chrome extension", "model": "149.0.7827.22"},
+                  "client": {"name": "1Password Extension", "version": "81224010"},
+                  "os": {"name": "MacOSX", "version": "26.5.0"},
+                  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+                },
+                "outcome": {"result": "success", "reason": ""},
+                "targets": [
+                  {"type": "vault", "id": "t3wxiekrv5ykjpghityroc5xxc", "vault": {"id": "t3wxiekrv5ykjpghityroc5xxc", "type": "U", "type_description": "user-created"}},
+                  {"type": "user", "id": "PLTUBKP2TVP52DD44KV7L75GYJ", "user": {"id": "PLTUBKP2TVP52DD44KV7L75GYJ", "name": "Bob Smith", "email": "bob.smith@example.com"}}
+                ],
+                "diff": {"type": "user-vault-access-change", "old_value": {"acl": 15730672}, "new_value": {"acl": 15730674}},
+                "correlation_id": "XHWWZ2RPWKZQHUI6M4UJRIYIRZ"
+              },
+              {
+                "id": "WW63KCYWM3I4HCKF6KESRVH6LL",
+                "create_time": "2026-11-02T18:41:07Z",
+                "insert_time": "{{ (now "-170m").UTC.Format "2006-01-02T15:04:05" }}.5Z",
+                "category": "vault-item-usage",
+                "action": "vault-item.concealed-field.reveal",
+                "actor": {"type": "user", "id": "FHZDCDORVIJ47FIAWB7YG7ALGV", "name": "Alice Johnson", "email": "alice.johnson@example.com"},
+                "context": {
+                  "account": {"id": "VCPJSNCVKVZT32DXYFI4JTW5N4", "name": "Example Corp"},
+                  "origin": "password_manager",
+                  "location": {"ip_address": "192.0.2.10", "region_code": "CA", "city": "Toronto", "latitude": 43.65, "longitude": -79.38},
+                  "session": {"id": "DOTGR7LAAXFUK3Q6R6227YNBV5", "login_time": "2026-11-02T18:29:46.871840158Z"},
+                  "device": {"id": "6dcf2qshbtsudgh7boicntzopz", "name": "Chrome extension", "model": "149.0.7827.22"},
+                  "client": {"name": "1Password Extension", "version": "81224010"},
+                  "os": {"name": "MacOSX", "version": "26.5.0"},
+                  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+                },
+                "outcome": {"result": "success", "reason": ""},
+                "targets": [
+                  {"type": "vault", "id": "t3wxiekrv5ykjpghityroc5xxc", "vault": {"id": "t3wxiekrv5ykjpghityroc5xxc", "type": "U", "type_description": "user-created"}},
+                  {"type": "vault-item", "id": "3cbn6likyha7bszzntu3tvotlq", "vault_item": {"id": "3cbn6likyha7bszzntu3tvotlq", "version": 3}}
+                ],
+                "correlation_id": "JFWEOBIFRALGWNLJ6STG5KVK3F"
+              }
+            ],
+            "next_page_token": "CiAKGjIwMjYtMTEtMDJUMTg6NDE6MDcuNVoSAkE1EOgH"
+          }
+          {{- else -}}
+          {
+            "results": [
+              {
+                "id": "422IBNVU72VUEKDCKVKDZUWUTE",
+                "create_time": "2026-11-01T00:00:01Z",
+                "insert_time": "{{ (now "-3h").UTC.Format "2006-01-02T15:04:05" }}.25Z",
+                "category": "vault",
+                "action": "vault.access.update",
+                "actor": {"type": "user", "id": "FHZDCDORVIJ47FIAWB7YG7ALGV", "name": "Alice Johnson", "email": "alice.johnson@example.com"},
+                "context": {
+                  "account": {"id": "VCPJSNCVKVZT32DXYFI4JTW5N4", "name": "Example Corp"},
+                  "origin": "password_manager",
+                  "location": {"ip_address": "192.0.2.10", "region_code": "CA", "city": "Toronto", "latitude": 43.65, "longitude": -79.38},
+                  "session": {"id": "DOTGR7LAAXFUK3Q6R6227YNBV5", "login_time": "2026-11-01T00:00:00.5Z"},
+                  "device": {"id": "6dcf2qshbtsudgh7boicntzopz", "name": "Chrome extension", "model": "149.0.7827.22"},
+                  "client": {"name": "1Password Extension", "version": "81224010"},
+                  "os": {"name": "MacOSX", "version": "26.5.0"},
+                  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+                },
+                "outcome": {"result": "success", "reason": ""},
+                "targets": [
+                  {"type": "vault", "id": "t3wxiekrv5ykjpghityroc5xxc", "vault": {"id": "t3wxiekrv5ykjpghityroc5xxc", "type": "U", "type_description": "user-created"}}
+                ],
+                "correlation_id": "SKKK23V45KBZDQDCRFRD2T3LID"
+              }
+            ],
+            "next_page_token": ""
+          }
+          {{- end -}}
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token-no-scope$'
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"type":"permission_denied","message":"the application is not permitted to view audit events"}
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token-expired$'
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {}
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token-malformed$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "text/html"
+        body: |-
+          <html><body><h1>Example Corp web proxy</h1><p>Request held for inspection.</p></body></html>
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token-unexpected-json$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":"proxy failure"}

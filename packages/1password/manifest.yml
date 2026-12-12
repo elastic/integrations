@@ -1,7 +1,8 @@
-format_version: "3.3.2"
+format_version: "3.6.0"
 name: 1password
 title: "1Password"
-version: "1.40.0"
+# Also bump the fallback User-Agent version in data_stream/audit_events_v3/agent/stream/cel.yml.hbs.
+version: "1.41.0"
 description: Collect logs from 1Password with Elastic Agent.
 type: integration
 categories:
@@ -39,8 +40,13 @@ policy_templates:
         team: security-service-integrations
     inputs:
       - type: httpjson
-        title: Collect events from 1Password Events API
-        description: Collect sign-in attempt, item usages, and audit events from 1Password via the 1Password Events API
+        title: DEPRECATED - Collect events from 1Password Events API
+        description: "Collect sign-in attempt, item usages, and audit events from 1Password via the legacy 1Password Events API. This option is deprecated since version 1.41.0 and will be removed in a future release. Enable `Collect events from 1Password Events API v3` instead, and deactivate this option once events from v3 are arriving."
+        deprecated:
+          since: "1.41.0"
+          description: "Collecting events from the legacy 1Password Events API is deprecated. Use `Collect events from 1Password Events API v3` instead."
+          replaced_by:
+            input: cel
         vars:
           - name: url
             type: text
@@ -95,6 +101,53 @@ policy_templates:
             type: bool
             multi: false
             default: false
+      - type: cel
+        title: Collect events from 1Password Events API v3
+        description: |
+          Collect all 1Password events from the Events API v3 as one stream: audit events, sign-in attempts and item usages arrive together, so there are no separate options for each event type. To connect, create an OAuth application with the client credentials grant and the View audit events permission in your 1Password account, then enter its client ID and client secret here. The first time it runs, it collects events from the last 30 days by default; set Initial Interval to collect less. If you also keep the legacy Events API option turned on, expect duplicate events and two sets of dashboards until you turn the legacy option off.
+        vars:
+          - name: url
+            type: text
+            title: 1Password API URL
+            description: |
+              The 1Password API URL for your account's region, without a trailing slash: https://api.1password.com, https://api.ent.1password.com, https://api.1password.ca or https://api.1password.eu.
+            show_user: true
+            required: true
+            default: https://api.1password.com
+          - name: client_id
+            type: text
+            title: Client ID
+            description: The client ID of the 1Password OAuth application.
+            show_user: true
+            required: true
+          - name: client_secret
+            type: password
+            title: Client Secret
+            description: The client secret of the 1Password OAuth application.
+            show_user: true
+            required: true
+            secret: true
+          - name: http_client_timeout
+            type: text
+            title: HTTP Client Timeout
+            description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+            multi: false
+            required: false
+            show_user: false
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>
+            multi: false
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+            multi: false
+            required: false
+            show_user: false
 owner:
   github: elastic/security-service-integrations
   type: elastic
