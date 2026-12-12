@@ -14,8 +14,38 @@
           type: keyword
           description: Identity of the person that canceled the action.
         - name: commands
-          type: keyword
-          description: Commands to run. Allowed values are PutFile, RunScript, GetFile.
+          type: group
+          fields:
+            - name: index
+              type: long
+              description: Position of the command within the machine action's command sequence.
+            - name: command_status
+              type: keyword
+              description: 'Status of the command. For example: Created, Completed, Failed.'
+            - name: start_time
+              type: date
+              description: Date and time when the command started running.
+            - name: end_time
+              type: date
+              description: Date and time when the command finished running.
+            - name: errors
+              type: keyword
+              description: Errors reported while the command ran.
+            - name: command
+              type: group
+              fields:
+                - name: type
+                  type: keyword
+                  description: 'Type of the command. Allowed values are PutFile, RunScript, GetFile.'
+                - name: params
+                  type: group
+                  fields:
+                    - name: key
+                      type: keyword
+                      description: Name of the command parameter.
+                    - name: value
+                      type: keyword
+                      description: Value of the command parameter.
         - name: computer_dns_name
           type: keyword
           description: Name of the machine on which the action was executed.
