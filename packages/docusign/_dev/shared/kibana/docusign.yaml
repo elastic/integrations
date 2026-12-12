@@ -1,0 +1,169 @@
+# DocuSign dashboards.
+#
+# Compile with the kb-dashboard version pinned in
+# .github/workflows/validate-yaml-dashboards.requirements.txt:
+#
+#   kb-dashboard compile --input-dir _dev/shared/kibana \
+#     --output-dir kibana/dashboard --format elastic-integrations
+#
+# Inventory panels read the latest transform alias
+# logs-docusign_latest.accounts, which holds one document for each account.
+# Its @timestamp is the last time the account was collected, so inventory
+# panels set time_field to "" to ignore the dashboard time range.
+
+.inventory_settings: &inventory_settings
+  sync:
+    cursor: true
+    tooltips: false
+    colors: false
+  controls:
+    apply_global_timerange: false
+
+dashboards:
+
+  # ---------------------------------------------------------------------------
+  # Account inventory
+  # ---------------------------------------------------------------------------
+  - id: docusign-account-inventory
+    minimum_kibana_version: '9.5.8'
+    name: '[Logs DocuSign] Account inventory'
+    description: >-
+      Current DocuSign accounts from the latest accounts transform, with their
+      site and organization, and the reserved domains and identity providers
+      of each organization. The panels ignore the dashboard time range.
+    settings: *inventory_settings
+    filters:
+      - field: data_stream.dataset
+        equals: docusign.accounts
+    controls:
+      - type: options
+        label: Account
+        data_view: logs-*
+        field: docusign.accounts.account.name
+      - type: options
+        label: Site ID
+        data_view: logs-*
+        field: docusign.accounts.account.site_id
+      - type: options
+        label: Organization
+        data_view: logs-*
+        field: organization.name
+    panels:
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.accounts
+            | STATS accounts = COUNT_DISTINCT(docusign.accounts.account.id)
+          primary:
+            field: accounts
+            label: Accounts
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.accounts
+            | STATS organizations = COUNT_DISTINCT(organization.id)
+          primary:
+            field: organizations
+            label: Organizations
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.accounts
+            | MV_EXPAND docusign.accounts.organization.reserved_domains.host_name
+            | STATS domains = COUNT_DISTINCT(docusign.accounts.organization.reserved_domains.host_name)
+          primary:
+            field: domains
+            label: Reserved domains
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          time_field: ''
+          query: |
+            FROM logs-docusign_latest.accounts
+            | MV_EXPAND docusign.accounts.organization.identity_providers.id
+            | STATS idps = COUNT_DISTINCT(docusign.accounts.organization.identity_providers.id)
+          primary:
+            field: idps
+            label: Identity providers
+      - title: Accounts
+        section:
+          panels:
+            - title: Accounts (first 1000 by name)
+              size: {w: 48, h: 14}
+              esql:
+                type: datatable
+                time_field: ''
+                query: |
+                  FROM logs-docusign_latest.accounts
+                  | KEEP docusign.accounts.account.name, docusign.accounts.account.id, docusign.accounts.account.site_id, docusign.accounts.account.external_account_id, organization.name, organization.id, @timestamp
+                  | SORT docusign.accounts.account.name ASC
+                  | LIMIT 1000
+                breakdowns:
+                  - field: docusign.accounts.account.name
+                    label: Account
+                  - field: docusign.accounts.account.id
+                    label: Account ID
+                  - field: docusign.accounts.account.site_id
+                    label: Site ID
+                  - field: docusign.accounts.account.external_account_id
+                    label: External account ID
+                  - field: organization.name
+                    label: Organization
+                  - field: organization.id
+                    label: Organization ID
+                  - field: '@timestamp'
+                    label: Last collected
+                paging:
+                  enabled: true
+                  page_size: 20
+      - title: Organizations
+        section:
+          panels:
+            - title: Organization reserved domains and identity providers
+              description: >-
+                Reserved domains and identity providers of each organization. The
+                values in each column are listed separately, so a domain's status is
+                not shown next to its host name.
+              size: {w: 48, h: 12}
+              esql:
+                type: datatable
+                time_field: ''
+                query: |
+                  FROM logs-docusign_latest.accounts
+                  | STATS organization = MAX(organization.name), accounts = COUNT_DISTINCT(docusign.accounts.account.id), domains = VALUES(docusign.accounts.organization.reserved_domains.host_name), domain_statuses = VALUES(docusign.accounts.organization.reserved_domains.status), idps = VALUES(docusign.accounts.organization.identity_providers.friendly_name), idp_types = VALUES(docusign.accounts.organization.identity_providers.type) BY organization.id
+                  | EVAL domains = MV_CONCAT(domains, ", "), domain_statuses = MV_CONCAT(domain_statuses, ", "), idps = MV_CONCAT(idps, ", "), idp_types = MV_CONCAT(idp_types, ", ")
+                  | SORT organization ASC
+                  | LIMIT 100
+                breakdowns:
+                  - field: organization
+                    label: Organization
+                  - field: organization.id
+                    label: Organization ID
+                  - field: domains
+                    label: Reserved domains
+                  - field: domain_statuses
+                    label: Domain statuses
+                  - field: idps
+                    label: Identity providers
+                  - field: idp_types
+                    label: Identity provider types
+                metrics:
+                  - field: accounts
+                    label: Accounts
+                paging:
+                  enabled: true
+                  page_size: 10

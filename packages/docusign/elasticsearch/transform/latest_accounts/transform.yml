@@ -1,0 +1,73 @@
+# Use of "*" to use all namespaces defined.
+source:
+  index:
+    - "logs-docusign.accounts-*"
+  query:
+    bool:
+      filter:
+        # Only account records. Collection errors are dropped by the pipeline's
+        # terminate processor before event.kind is set, and pipeline failures
+        # have event.kind: pipeline_error. Documents with an error.message from
+        # a single date conversion are kept: they are complete account records,
+        # and leaving them out would drop the account from the current state.
+        - term:
+            event.kind: asset
+      must_not:
+        # The initial run scans the whole source index pattern, so without this
+        # guard it would read documents out of searchable-snapshot storage.
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  # The version suffix on the dest.index should be incremented if a breaking
+  # change is made to the index mapping or settings (for example index.mode).
+  # You must also bump the fleet_transform_version for any change to this
+  # transform configuration to take effect. The old destination index is not
+  # automatically removed. We are dependent on
+  # https://github.com/elastic/package-spec/issues/523 to give us that ability
+  # in order to prevent having duplicate data and prevent query time field type
+  # conflicts.
+  index: "logs-docusign_latest.dest_accounts-1"
+  aliases:
+    - alias: "logs-docusign_latest.accounts"
+      move_on_creation: true
+latest:
+  # The namespace keeps integration policies in different namespaces from
+  # overwriting each other's documents.
+  unique_key:
+    - data_stream.namespace
+    - docusign.accounts.account.id
+  # @timestamp is the time the input collected the account, with millisecond
+  # precision. event.ingested has second precision and reflects when the
+  # document reached Elasticsearch, which can be later for documents that
+  # were retried.
+  sort: "@timestamp"
+description: >-
+  Latest DocuSign accounts. Each run of the accounts data stream lists every account again, and an unchanged account is stored once a day. This transform keeps the most recent document for each account, so the destination index holds the current accounts with their names, sites and organizations.
+frequency: 5m
+settings:
+  # This is required to prevent the transform from clobbering the Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "event.ingested"
+    # Updated to 120s because of refresh delay in Serverless. With default 60s,
+    # sometimes transform wouldn't process all documents.
+    delay: 120s
+# The ingest pipeline sets _id from a fingerprint of the account record and
+# the UTC day it was collected, so every account that still exists is indexed
+# again on each day with a successful run. A 3 day retention covers the
+# default 24h interval, one missed run and a day of margin. Accounts that are
+# removed in DocuSign drop out up to 3 days after they were last collected.
+retention_policy:
+  time:
+    field: "@timestamp"
+    max_age: 3d
+_meta:
+  managed: false
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation.
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false

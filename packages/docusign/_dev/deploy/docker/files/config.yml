@@ -1,0 +1,139 @@
+rules:
+  # Shared by all data streams: OAuth JWT bearer grant at {oauth_url}/oauth/token.
+  # The stream http-server merges form parameters into the URL query before
+  # matching, so the form body is matched with query_params.
+  - path: /oauth/token
+    methods: [POST]
+    query_params:
+      grant_type: urn:ietf:params:oauth:grant-type:jwt-bearer
+      assertion: "{assertion:[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+}"
+    request_headers:
+      Content-Type:
+        - application/x-www-form-urlencoded
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"access_token":"test-access-token","token_type":"Bearer","expires_in":3600}'
+  # accounts data stream: Admin API at {admin_url}, which the system test sets
+  # to http://{{Hostname}}:{{Port}}/admin.
+  #
+  # Each collection run makes this one request and publishes one document per
+  # account: three accounts in the first organization and none in the second,
+  # which has no accounts. The first two runs see the same three accounts;
+  # later runs see no organizations. The pipeline gives identical accounts
+  # collected on the same day the same document ID, so the hit count stays at
+  # three. A program that published anything for the organization with no
+  # accounts would add to the hit count.
+  - path: /admin/Management/v2/organizations
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "^Bearer test-access-token$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ if le .req_num 2 }}{{ minify_json `
+          {
+            "organizations": [
+              {
+                "id": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "name": "Example Corp",
+                "description": "Example Corp organization",
+                "default_account_id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+                "default_permission_profile_id": "289b36ab-ded9-473d-a2bc-ea1f4a1814dd",
+                "created_on": "2024-03-11T09:15:27.36Z",
+                "created_by": "03343a6d-1821-4f46-afad-b7a440c74917",
+                "last_modified_on": "2026-10-02T14:22:05.183Z",
+                "last_modified_by": "25f76297-6280-4a5c-beaf-2637d62d60be",
+                "accounts": [
+                  {
+                    "id": "59aea9fd-ac35-4ff9-a6cb-0f52a6009492",
+                    "name": "Example Corp",
+                    "external_account_id": 18452367,
+                    "site_id": 1
+                  },
+                  {
+                    "id": "9fb11ec3-4a00-41d6-b879-56971a005b00",
+                    "name": "Example Corp Sandbox",
+                    "external_account_id": 18452391,
+                    "site_id": 1
+                  },
+                  {
+                    "id": "4d6b2d8d-9c18-4cf1-8407-fca103b40a62",
+                    "name": "Example Corp EU",
+                    "external_account_id": 30715528,
+                    "site_id": 2
+                  }
+                ],
+                "users": [
+                  {"id": "03343a6d-1821-4f46-afad-b7a440c74917"},
+                  {"id": "25f76297-6280-4a5c-beaf-2637d62d60be"},
+                  {"id": "1f9aa7db-a364-4fec-9545-d08a0bc5dcd5"},
+                  {"id": "e8a18509-b016-4455-956c-df4bcf9da06d"},
+                  {"id": "a4ec0d8e-5565-431b-b3d9-06034efc7f48"}
+                ],
+                "reserved_domains": [
+                  {
+                    "id": "996f6137-e037-4972-a5ae-bbaaf29c1035",
+                    "status": "active",
+                    "host_name": "example.com",
+                    "txt_token": "docusign=82e9eb3d-bf81-4d2b-9f18-d6e8ce5e58e1",
+                    "identity_provider_id": "110f9886-9ff0-4761-a8a1-222c9eb1ec32",
+                    "settings": [
+                      {"key": "auto_activate_memberships", "value": "true"}
+                    ],
+                    "links": [
+                      {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/reserved_domains/996f6137-e037-4972-a5ae-bbaaf29c1035"}
+                    ]
+                  }
+                ],
+                "identity_providers": [
+                  {
+                    "id": "110f9886-9ff0-4761-a8a1-222c9eb1ec32",
+                    "friendly_name": "Example Corp SSO",
+                    "auto_provision_users": true,
+                    "type": "saml_20",
+                    "saml_20": {
+                      "issuer": "https://sso.example.com/saml2",
+                      "sign_authn_request": true,
+                      "allow_saml_requests": true,
+                      "binding_type": "post",
+                      "sign_out_requests": false,
+                      "sign_out_responses": false,
+                      "logout_uri": "https://sso.example.com/saml2/logout"
+                    },
+                    "links": [
+                      {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/identity_providers/110f9886-9ff0-4761-a8a1-222c9eb1ec32"}
+                    ]
+                  }
+                ],
+                "links": [
+                  {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db"}
+                ]
+              },
+              {
+                "id": "19eec9d1-262e-404c-b88c-63afd512ed3d",
+                "name": "Example Labs",
+                "default_permission_profile_id": "0b874b5e-e38a-4b3f-bbf2-4a38c8e792db",
+                "created_on": "2026-11-20T16:05:41.02Z",
+                "created_by": "03343a6d-1821-4f46-afad-b7a440c74917",
+                "last_modified_on": "2026-11-20T16:05:41.02Z",
+                "last_modified_by": "03343a6d-1821-4f46-afad-b7a440c74917",
+                "accounts": [],
+                "users": [
+                  {"id": "03343a6d-1821-4f46-afad-b7a440c74917"}
+                ],
+                "reserved_domains": [],
+                "identity_providers": [],
+                "links": [
+                  {"rel": "self", "href": "https://api-d.docusign.net/management/v2/organizations/19eec9d1-262e-404c-b88c-63afd512ed3d"}
+                ]
+              }
+            ]
+          }
+          `}}{{ else }}{"organizations":[]}{{ end }}
