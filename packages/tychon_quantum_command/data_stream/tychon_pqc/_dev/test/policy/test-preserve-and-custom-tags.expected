@@ -1,0 +1,62 @@
+inputs:
+  - data_stream:
+      namespace: ep
+    meta:
+      package:
+        name: tychon_quantum_command
+    name: test-preserve-and-custom-tags-tychon_quantum_command
+    streams:
+      - data_stream:
+          dataset: tychon_quantum_command.tychon_pqc
+        fields_under_root: true
+        paths:
+          - 'C:\ProgramData\Tychon # West\*.ndjson'
+          - /var/log/tychon-pqc/O'Brien's logs/*.ndjson
+          - '/var/log/tychon-pqc/archive: west/*.ndjson'
+        processors:
+          - add_locale: null
+          - copy_fields:
+              fields:
+                - from: message
+                  to: event.original
+              fail_on_error: false
+              ignore_missing: true
+          - decode_json_fields:
+              expand_keys: false
+              fields:
+                - message
+              target: tychon.raw
+              when:
+                regexp:
+                  message: '^[[:space:]]*\{'
+          - add_fields:
+              fields:
+                site: west
+              target: labels
+        prospector.scanner.exclude_files:
+          - .gz$
+        tags:
+          - preserve_original_event
+          - 'site # west'
+          - 'true'
+          - owner "A"
+          - |-
+            line one
+            line two
+    type: filestream
+    use_output: default
+output_permissions:
+  default:
+    _elastic_agent_checks:
+      cluster:
+        - monitor
+    _elastic_agent_monitoring:
+      indices: []
+    uuid-for-permissions-on-related-indices:
+      indices:
+        - names:
+            - logs-tychon_quantum_command.tychon_pqc-ep
+          privileges:
+            - auto_configure
+            - create_doc
+secret_references: []

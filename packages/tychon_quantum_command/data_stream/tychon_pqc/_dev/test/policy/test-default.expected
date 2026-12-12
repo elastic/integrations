@@ -1,0 +1,43 @@
+inputs:
+  - data_stream:
+      namespace: ep
+    meta:
+      package:
+        name: tychon_quantum_command
+    name: test-default-tychon_quantum_command
+    streams:
+      - data_stream:
+          dataset: tychon_quantum_command.tychon_pqc
+        fields_under_root: true
+        parsers:
+          - ndjson:
+              expand_keys: true
+              overwrite_keys: true
+              target: tychon.raw
+        paths:
+          - C:\ProgramData\Tychon\output\*.ndjson
+          - /var/log/tychon-pqc/*.ndjson
+        processors:
+          - add_locale: null
+        prospector.scanner.exclude_files:
+          - .gz$
+        tags:
+          - tychon
+          - quantum
+    type: filestream
+    use_output: default
+output_permissions:
+  default:
+    _elastic_agent_checks:
+      cluster:
+        - monitor
+    _elastic_agent_monitoring:
+      indices: []
+    uuid-for-permissions-on-related-indices:
+      indices:
+        - names:
+            - logs-tychon_quantum_command.tychon_pqc-ep
+          privileges:
+            - auto_configure
+            - create_doc
+secret_references: []

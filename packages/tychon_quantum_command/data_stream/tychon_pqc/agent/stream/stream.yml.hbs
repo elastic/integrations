@@ -1,0 +1,57 @@
+paths:
+{{#each windows_paths}}
+  - {{escape_string this}}
+{{/each}}
+{{#each linux_paths}}
+  - {{escape_string this}}
+{{/each}}
+{{#each paths}}
+  - {{escape_string this}}
+{{/each}}
+
+prospector.scanner.exclude_files: ['.gz$']
+
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#if tags}}
+{{#each tags}}
+  - {{escape_string this}}
+{{/each}}
+{{else}}
+  - tychon
+  - quantum
+{{/if}}
+
+fields_under_root: true
+
+{{#unless preserve_original_event}}
+parsers:
+  - ndjson:
+      target: tychon.raw
+      overwrite_keys: true
+      expand_keys: true
+
+{{/unless}}
+processors:
+- add_locale: ~
+{{#if preserve_original_event}}
+- copy_fields:
+    fields:
+      - from: message
+        to: event.original
+    fail_on_error: false
+    ignore_missing: true
+- decode_json_fields:
+    fields: [message]
+    target: tychon.raw
+    # Match the NDJSON parser's handling of dotted keys under a non-root target.
+    expand_keys: false
+    when:
+      regexp:
+        message: '^[[:space:]]*\{'
+{{/if}}
+{{#if processors}}
+{{processors}}
+{{/if}}
