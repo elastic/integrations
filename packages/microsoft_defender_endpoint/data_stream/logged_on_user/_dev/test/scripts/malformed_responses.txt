@@ -1,0 +1,139 @@
+# Malformed responses, one run (1h interval). The device list has a row with a
+# null id and a row with a numeric id, which are skipped. Device 1 returns 200
+# with "value": null, device 2 returns 200 with an HTML body and device 4
+# returns 200 without "value": each gives an error document (code 200) and the
+# run continues. Device 3 has one user. A
+# malformed response must never fail the whole evaluation, which would retry
+# the same device on every later run.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} mde-logon-users-malformed-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq '[.hits.hits[]._source | select(.error.code != null)] | length' got_docs.json
+stdout '^3$'
+exec jq -r '[.hits.hits[]._source | select(.error.code != null) | .error.message] | sort | join(" | ")' got_docs.json
+stdout '1111111111111111111111111111111111111111/logonusers: response is not a JSON object with a list of users'
+stdout '1212121212121212121212121212121212121212/logonusers: response is not a JSON object with a list of users'
+stdout '1414141414141414141414141414141414141414/logonusers: response is not a JSON object with a list of users'
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset") | .user.name] | sort | join(",")' got_docs.json
+stdout '^heidi$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down mde-logon-users-malformed-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://mde-logon-users-malformed-mock:8090
+  login_url: http://mde-logon-users-malformed-mock:8090
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-malformed
+data_stream:
+  vars:
+    interval: 1h
+    page_size: 10
+    enable_request_tracer: false
+-- mde-logon-users-malformed-mock/docker-compose.yml --
+version: '3.0'
+services:
+  mde-logon-users-malformed-mock:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: mde-logon-users-malformed-mock
+    ports:
+      - 8090
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- mde-logon-users-malformed-mock/config.yml --
+rules:
+  - path: /tenant-malformed/oauth2/v2.0/token
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type": "Bearer", "expires_in": 3599, "ext_expires_in": 3599, "access_token": "test-tenant-malformed-token"}
+  # Device list with two unusable rows.
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "10"
+      $skip: "0"
+    request_headers:
+      Authorization:
+        - "Bearer test-tenant-malformed-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": null, "computerDnsName": "no-id.example.com"}, {"id": 12345}, {"id": "1111111111111111111111111111111111111111", "computerDnsName": "ws-example-11.example.com", "osPlatform": "Windows11"}, {"id": "1212121212121212121212121212121212121212", "computerDnsName": "ws-example-12.example.com", "osPlatform": "Windows11"}, {"id": "1313131313131313131313131313131313131313", "computerDnsName": "ws-example-13.example.com", "osPlatform": "Windows11"}, {"id": "1414141414141414141414141414141414141414", "computerDnsName": "ws-example-14.example.com", "osPlatform": "Windows11"}]}
+  # Device 1: value is null.
+  - path: /api/machines/1111111111111111111111111111111111111111/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-tenant-malformed-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": null}
+  # Device 2: HTML, for example from a proxy.
+  - path: /api/machines/1212121212121212121212121212121212121212/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-tenant-malformed-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "text/html"
+        body: |-
+          <html><body>Proxy error</body></html>
+  # Device 4: a JSON object without "value".
+  - path: /api/machines/1414141414141414141414141414141414141414/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-tenant-malformed-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"@odata.context": "https://api.security.microsoft.com/api/$metadata#LogonUsers"}
+  # Device 3 has one user.
+  - path: /api/machines/1313131313131313131313131313131313131313/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-tenant-malformed-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": "example\\heidi", "accountName": "heidi", "accountDomain": "example", "firstSeen": "2026-12-01T08:00:00Z", "lastSeen": "2026-12-07T08:00:00Z", "logonTypes": "Interactive", "isDomainAdmin": false}]}

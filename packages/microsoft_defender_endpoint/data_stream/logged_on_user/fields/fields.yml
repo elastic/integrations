@@ -1,0 +1,43 @@
+- name: microsoft_defender_endpoint
+  type: group
+  fields:
+    - name: logged_on_user
+      type: group
+      fields:
+        - name: first_seen
+          type: date
+          description: First time the account was seen on the device.
+        - name: id
+          type: keyword
+          description: Account identifier in the form DOMAIN\name, as returned by the API (id). When the API leaves it out, it is built from accountDomain and accountName, or is accountName alone when there is no domain.
+        - name: is_domain_admin
+          type: boolean
+          description: Whether the account is a domain administrator, as reported by the API (isDomainAdmin).
+        - name: is_only_network_user
+          type: boolean
+          description: Whether the account is a network-only user, as reported by the API (isOnlyNetworkUser). Can be absent.
+        - name: last_seen
+          type: date
+          description: Last time the account was seen on the device.
+        - name: least_prevalent_machine_id
+          type: keyword
+          description: Least prevalent device ID for the account (leastPrevalentMachineId). The API returns this field but does not document it, and it can be absent.
+        - name: log_on_machines_count
+          type: long
+          description: Number of devices for the account (logOnMachinesCount). The API returns this field but does not document it, and it can be absent.
+        - name: logon_types
+          type: keyword
+          normalize:
+            - array
+          description: Logon types of the account on the device, for example Interactive, RemoteInteractive, Network, Batch or Service. The API returns them as one comma-separated string; it is split into a sorted array of distinct values.
+        - name: machine_tags
+          type: keyword
+          normalize:
+            - array
+          description: Tags of the device, from the List machines API. Added by the collector, not part of the logon users API response.
+        - name: most_prevalent_machine_id
+          type: keyword
+          description: Most prevalent device ID for the account (mostPrevalentMachineId). The API returns this field but does not document it, and it can be absent.
+        - name: rbac_group_name
+          type: keyword
+          description: Device group (RBAC group) of the device, from the List machines API. Added by the collector, not part of the logon users API response.

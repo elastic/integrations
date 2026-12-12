@@ -1,0 +1,252 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+# The machines and logon users APIs each allow 100 calls per minute and 1,500
+# per hour, counted per API, tenant and application. A burst of 50 followed by
+# 0.4 requests per second sends at most 74 requests in any minute and 1,490 in
+# any hour. The input's default retries of 429 (after Retry-After, which
+# Microsoft sends for both limits) and 5xx responses are not rate limited.
+resource.rate_limit.limit: 0.4
+resource.rate_limit.burst: 50
+resource.url: {{url}}
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: {{login_url}}/{{tenant_id}}/oauth2/v2.0/token
+  scopes: {{token_scopes}}
+{{#if oauth_endpoint_params}}
+  endpoint_params: {{oauth_endpoint_params}}
+{{/if}}
+state:
+  page_size: {{page_size}}
+  lookback_days: {{lookback_days}}
+redact:
+  fields: ~
+# One evaluation per device, plus one per device list page. 100,000 is about
+# 69 hours at 0.4 requests per second, more than the largest estate the latest
+# state supports (about 72,000 devices, see the README), so a run is not cut
+# short; one that reaches it continues with the remaining devices in the next
+# run.
+max_executions: 100000
+program: |-
+  // Phase 1 lists the devices seen within the lookback period from
+  // /api/machines, one page per evaluation, into state.pending
+  // (state.list_since and state.list_skip hold the filter time and offset).
+  // Phase 2 reads /api/machines/{id}/logonusers for each device in
+  // state.machines and publishes each user with the device as "machine" and
+  // the run start time as "collection_started".
+  // A device with no users, or a 404, publishes a placeholder that the agent
+  // drops, because an empty event list would end the run.
+  // The input retries 429 and 5xx responses before the program sees them.
+  // A 401, 403 or 429 after those retries, or five failed devices in a row,
+  // end the run and drop the device list; any other failure of one device
+  // publishes an error and the run moves on to the next device.
+  (state.?machines.orValue([]).size() > 0) ?
+    state.machines[0].as(m,
+      ("GET /api/machines/" + m.id + "/logonusers: ").as(what,
+        try(
+          request(
+            "GET",
+            state.url.trim_right("/") + "/api/machines/" + m.id + "/logonusers"
+          ).do_request(),
+          "transport_error"
+        ).as(resp,
+          has(resp.transport_error) ?
+            {
+              "ok": false,
+              "fatal": false,
+              "error": {"message": what + string(resp.transport_error)},
+            }
+          : (resp.StatusCode == 200) ?
+            try(resp.Body.decode_json(), "decode_error").as(body,
+              (type(body) == map && !has(body.decode_error) && type(body.?value.orValue(null)) == list) ?
+                {"ok": true, "users": body.value.filter(u, type(u) == map)}
+              :
+                {
+                  "ok": false,
+                  "fatal": false,
+                  "error": {
+                    "code": "200",
+                    "id": string(resp.Status),
+                    "message": what + "response is not a JSON object with a list of users",
+                  },
+                }
+            )
+          : (resp.StatusCode == 404) ?
+            // The device was removed after it was listed.
+            {"ok": true, "users": []}
+          :
+            {
+              "ok": false,
+              "fatal": resp.StatusCode in [401, 403, 429],
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": what + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+              },
+            }
+        )
+      ).as(out,
+        out.ok ?
+          state.with(
+            {
+              "machines": tail(state.machines),
+              "consecutive_errors": 0,
+              "events": (size(out.users) > 0) ?
+                dyn(
+                  out.users.map(u,
+                    {
+                      "message": u.with(
+                        {
+                          "machine": m,
+                          "collection_started": state.?run_started.orValue(now.format(time_layout.RFC3339)),
+                        }
+                      ).encode_json(),
+                    }
+                  )
+                )
+              :
+                dyn([{"retry": true}]),
+              "want_more": size(state.machines) > 1,
+            }
+          )
+        : (out.fatal || int(state.?consecutive_errors.orValue(0)) + 1 >= 5) ?
+          state.drop("machines").with(
+            {
+              "consecutive_errors": 0,
+              "events": {"error": out.error},
+              "want_more": false,
+            }
+          )
+        :
+          // A single error object is indexed as an error document and marks
+          // the input Degraded; with want_more the run still continues.
+          state.with(
+            {
+              "machines": tail(state.machines),
+              "consecutive_errors": int(state.?consecutive_errors.orValue(0)) + 1,
+              "events": {"error": out.error},
+              "want_more": size(state.machines) > 1,
+            }
+          )
+      )
+    )
+  :
+    state.?list_since.orValue(
+      (now - duration(string(int(state.lookback_days) * 24) + "h")).format(time_layout.RFC3339)
+    ).as(since,
+      try(
+        request(
+          "GET",
+          state.url.trim_right("/") + "/api/machines?" + {
+            "$filter": ["lastSeen gt " + since],
+            "$top": [string(int(state.page_size))],
+            "$skip": [string(int(state.?list_skip.orValue(0)))],
+          }.format_query()
+        ).do_request(),
+        "transport_error"
+      ).as(resp,
+        has(resp.transport_error) ?
+          {"error": {"message": "GET /api/machines: " + string(resp.transport_error)}}
+        : (resp.StatusCode != 200) ?
+          {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": string(resp.Status),
+              "message": "GET /api/machines: " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+            },
+          }
+        :
+          try(resp.Body.decode_json().?value.orValue(null), "decode_error").as(v,
+            (type(v) == list) ?
+              {"rows": v}
+            :
+              {
+                "error": {
+                  "code": "200",
+                  "id": string(resp.Status),
+                  "message": "GET /api/machines: response is not a JSON object with a list of devices",
+                },
+              }
+          )
+      ).as(out,
+        has(out.error) ?
+          // Any failure ends the run; the next run lists the devices again.
+          state.drop(["list_since", "list_skip", "pending"]).with(
+            {
+              "events": {"error": out.error},
+              "want_more": false,
+            }
+          )
+        :
+          // Only the device fields that the pipeline uses are kept.
+          out.rows.filter(r,
+            type(r) == map && type(r.?id.orValue(null)) == string && r.id != ""
+          ).map(r,
+            {
+              "id": r.id,
+              ?"computerDnsName": r.?computerDnsName,
+              ?"osPlatform": r.?osPlatform,
+              ?"version": r.?version,
+              ?"lastIpAddress": r.?lastIpAddress,
+              ?"rbacGroupName": r.?rbacGroupName,
+              ?"machineTags": r.?machineTags,
+            }
+          ).as(page,
+            // The first page of a run records the run start time.
+            (has(state.list_since) ? state.run_started : now.format(time_layout.RFC3339)).as(started,
+              (size(out.rows) == int(state.page_size)) ?
+                state.with(
+                  {
+                    "list_since": since,
+                    "list_skip": int(state.?list_skip.orValue(0)) + size(out.rows),
+                    "pending": state.?pending.orValue([]) + page,
+                    "run_started": started,
+                    "events": [{"retry": true}],
+                    "want_more": true,
+                  }
+                )
+              :
+                // Last page: start reading logon users.
+                (state.?pending.orValue([]) + page).as(all,
+                  state.drop(["list_since", "list_skip", "pending"]).with(
+                    {
+                      "machines": all,
+                      "run_started": started,
+                      "consecutive_errors": 0,
+                      "events": [{"retry": true}],
+                      "want_more": size(all) > 0,
+                    }
+                  )
+                )
+            )
+          )
+      )
+    )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

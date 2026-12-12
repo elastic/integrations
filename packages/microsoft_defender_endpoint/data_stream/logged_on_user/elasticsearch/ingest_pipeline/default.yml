@@ -1,0 +1,452 @@
+---
+description: Pipeline for processing Microsoft Defender for Endpoint logged-on users.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: 8.11.0
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+
+  # Parse the user record. The collector adds the device it was read for as
+  # "machine"; the rest of the record is the API response.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+  - fail:
+      tag: fail_json_not_object
+      if: '!(ctx.json instanceof Map)'
+      message: The logged-on user record is not a JSON object.
+  - script:
+      tag: script_drop_empty_json_values
+      lang: painless
+      description: Drops null, empty or whitespace-only string, empty-array and empty-object values from the user record and its machine object, and null or empty string items from their arrays.
+      source: |-
+        boolean isEmpty(def v) {
+          if (v instanceof List) {
+            v.removeIf(e -> e == null || (e instanceof String && e.trim().isEmpty()));
+            return v.isEmpty();
+          }
+          if (v instanceof Map) {
+            return v.isEmpty();
+          }
+          return v == null || (v instanceof String && v.trim().isEmpty());
+        }
+        if (ctx.json.machine instanceof Map) {
+          def machineKeys = new ArrayList(ctx.json.machine.keySet());
+          for (def k : machineKeys) {
+            if (isEmpty(ctx.json.machine[k])) {
+              ctx.json.machine.remove(k);
+            }
+          }
+        }
+        def keys = new ArrayList(ctx.json.keySet());
+        for (def k : keys) {
+          if (isEmpty(ctx.json[k])) {
+            ctx.json.remove(k);
+          }
+        }
+  # A record without a device or an account cannot be identified, so fail
+  # instead of indexing an empty document.
+  - fail:
+      tag: fail_missing_machine_id
+      if: ctx.json.machine?.id == null
+      message: The logged-on user record has no machine id.
+  - fail:
+      tag: fail_missing_account
+      if: ctx.json.id == null && ctx.json.accountName == null
+      message: The logged-on user record has no id and no accountName.
+  # The document ID and the latest_user transform need the account ID, so build
+  # it as DOMAIN\name, or the name alone, when the API leaves it out.
+  - set:
+      field: json.id
+      tag: set_id_from_account_domain_and_name
+      value: '{{{json.accountDomain}}}\{{{json.accountName}}}'
+      if: ctx.json.id == null && ctx.json.accountDomain != null
+  - set:
+      field: json.id
+      tag: set_id_from_account_name
+      copy_from: json.accountName
+      if: ctx.json.id == null
+
+  # _id: device + account + UTC day on which the collection run started, so a
+  # record read again by a run that started on the same day (for example after
+  # an agent restart) is indexed once. The input adds the run start time as
+  # collection_started; @timestamp is the fallback. _id is unique within one
+  # backing index only, so a rollover on the same day can add one extra copy.
+  - set:
+      field: _tmp.collection_started
+      tag: set_collection_started
+      copy_from: json.collection_started
+      if: ctx.json.collection_started != null
+  - set:
+      field: _tmp.collection_started
+      tag: set_collection_started_from_timestamp
+      copy_from: '@timestamp'
+      if: ctx._tmp?.collection_started == null && ctx['@timestamp'] != null
+  - date:
+      field: _tmp.collection_started
+      tag: date_collection_day
+      description: Sets the UTC day on which the collection run started, used only in the document ID.
+      target_field: _tmp.collection_day
+      formats:
+        - ISO8601
+      timezone: UTC
+      output_format: yyyy-MM-dd
+      if: ctx._tmp?.collection_started != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_collection_day
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - fingerprint:
+      tag: fingerprint_device_account_and_collection_day
+      if: ctx._tmp?.collection_day != null
+      fields:
+        - json.machine.id
+        - json.id
+        - _tmp.collection_day
+      target_field: _id
+      ignore_missing: true
+
+  - remove:
+      field: host
+      tag: remove_collector_host
+      ignore_missing: true
+      description: host.* describes the device the user logged on to, not the collecting agent.
+  - rename:
+      field: json.machine.id
+      tag: rename_machine_id_to_host_id
+      target_field: host.id
+      ignore_missing: true
+  - rename:
+      field: json.machine.computerDnsName
+      tag: rename_machine_computer_dns_name_to_host_name
+      target_field: host.name
+      ignore_missing: true
+  - set:
+      field: host.hostname
+      tag: set_host_hostname_from_host_name
+      copy_from: host.name
+      ignore_empty_value: true
+  - rename:
+      field: json.machine.osPlatform
+      tag: rename_machine_os_platform_to_host_os_platform
+      target_field: host.os.platform
+      ignore_missing: true
+  - script:
+      tag: script_set_host_os_type
+      lang: painless
+      description: Sets host.os.type from the Defender OS platform name.
+      if: ctx.host?.os?.platform instanceof String
+      params:
+        os_type:
+          - linux
+          - macos
+          - unix
+          - windows
+          - ios
+          - android
+      source: |-
+        String platform = ctx.host.os.platform.toLowerCase();
+        for (String os : params.os_type) {
+          if (platform.contains(os)) {
+            ctx.host.os.type = os;
+            return;
+          }
+        }
+        if (platform.contains('centos') || platform.contains('ubuntu')) {
+          ctx.host.os.type = 'linux';
+        }
+  - rename:
+      field: json.machine.version
+      tag: rename_machine_version_to_host_os_version
+      target_field: host.os.version
+      ignore_missing: true
+  - convert:
+      field: json.machine.lastIpAddress
+      tag: convert_machine_last_ip_address_to_ip
+      target_field: _tmp.last_ip_address
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_machine_last_ip_address
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - append:
+      field: host.ip
+      tag: append_machine_last_ip_address_to_host_ip
+      value: '{{{_tmp.last_ip_address}}}'
+      allow_duplicates: false
+      if: ctx._tmp?.last_ip_address != null
+  - rename:
+      field: json.machine.rbacGroupName
+      tag: rename_machine_rbac_group_name
+      target_field: microsoft_defender_endpoint.logged_on_user.rbac_group_name
+      ignore_missing: true
+  - rename:
+      field: json.machine.machineTags
+      tag: rename_machine_tags
+      target_field: microsoft_defender_endpoint.logged_on_user.machine_tags
+      ignore_missing: true
+
+  # user.*
+  - rename:
+      field: json.accountName
+      tag: rename_account_name_to_user_name
+      target_field: user.name
+      ignore_missing: true
+  - rename:
+      field: json.accountDomain
+      tag: rename_account_domain_to_user_domain
+      target_field: user.domain
+      ignore_missing: true
+  - rename:
+      field: json.accountSid
+      tag: rename_account_sid_to_user_id
+      target_field: user.id
+      ignore_missing: true
+
+  # microsoft_defender_endpoint.logged_on_user.*
+  - rename:
+      field: json.id
+      tag: rename_id
+      target_field: microsoft_defender_endpoint.logged_on_user.id
+      ignore_missing: true
+  - rename:
+      field: json.firstSeen
+      tag: rename_first_seen
+      target_field: microsoft_defender_endpoint.logged_on_user.first_seen
+      ignore_missing: true
+  - rename:
+      field: json.lastSeen
+      tag: rename_last_seen
+      target_field: microsoft_defender_endpoint.logged_on_user.last_seen
+      ignore_missing: true
+  - rename:
+      field: json.logonTypes
+      tag: rename_logon_types
+      target_field: microsoft_defender_endpoint.logged_on_user.logon_types
+      ignore_missing: true
+  # The API returns a comma-separated string whose order varies between requests.
+  - script:
+      tag: script_split_logon_types
+      lang: painless
+      description: Splits the comma-separated logon types into a sorted array of distinct values.
+      if: ctx.microsoft_defender_endpoint?.logged_on_user?.logon_types instanceof String
+      source: |-
+        def types = new ArrayList();
+        for (def t : ctx.microsoft_defender_endpoint.logged_on_user.logon_types.splitOnToken(',')) {
+          def v = t.trim();
+          if (!v.isEmpty() && !types.contains(v)) {
+            types.add(v);
+          }
+        }
+        Collections.sort(types);
+        if (types.isEmpty()) {
+          ctx.microsoft_defender_endpoint.logged_on_user.remove('logon_types');
+        } else {
+          ctx.microsoft_defender_endpoint.logged_on_user.logon_types = types;
+        }
+  - rename:
+      field: json.isDomainAdmin
+      tag: rename_is_domain_admin
+      target_field: microsoft_defender_endpoint.logged_on_user.is_domain_admin
+      ignore_missing: true
+  - rename:
+      field: json.isOnlyNetworkUser
+      tag: rename_is_only_network_user
+      target_field: microsoft_defender_endpoint.logged_on_user.is_only_network_user
+      ignore_missing: true
+  - rename:
+      field: json.logOnMachinesCount
+      tag: rename_log_on_machines_count
+      target_field: microsoft_defender_endpoint.logged_on_user.log_on_machines_count
+      ignore_missing: true
+  - convert:
+      field: microsoft_defender_endpoint.logged_on_user.log_on_machines_count
+      tag: convert_log_on_machines_count_to_long
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.logged_on_user.log_on_machines_count
+            tag: remove_log_on_machines_count_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_log_on_machines_count
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: json.mostPrevalentMachineId
+      tag: rename_most_prevalent_machine_id
+      target_field: microsoft_defender_endpoint.logged_on_user.most_prevalent_machine_id
+      ignore_missing: true
+  - rename:
+      field: json.leastPrevalentMachineId
+      tag: rename_least_prevalent_machine_id
+      target_field: microsoft_defender_endpoint.logged_on_user.least_prevalent_machine_id
+      ignore_missing: true
+
+  # Dates.
+  - date:
+      field: microsoft_defender_endpoint.logged_on_user.first_seen
+      tag: date_first_seen
+      target_field: microsoft_defender_endpoint.logged_on_user.first_seen
+      timezone: UTC
+      formats:
+        - ISO8601
+      if: ctx.microsoft_defender_endpoint?.logged_on_user?.first_seen != null
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.logged_on_user.first_seen
+            tag: remove_first_seen_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_first_seen
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: microsoft_defender_endpoint.logged_on_user.last_seen
+      tag: date_last_seen
+      target_field: microsoft_defender_endpoint.logged_on_user.last_seen
+      timezone: UTC
+      formats:
+        - ISO8601
+      if: ctx.microsoft_defender_endpoint?.logged_on_user?.last_seen != null
+      on_failure:
+        - remove:
+            field: microsoft_defender_endpoint.logged_on_user.last_seen
+            tag: remove_last_seen_on_failure
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_error_message_last_seen
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # observer.*
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: Microsoft
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: Microsoft Defender for Endpoint
+
+  # event.*: an inventory record. @timestamp is the collection time set by the
+  # input, because the records have no time of their own.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: asset
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: iam
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value:
+        - info
+        - user
+      allow_duplicates: false
+
+  # related.*
+  - append:
+      field: related.user
+      tag: append_related_user_from_user_name
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_related_user_from_user_id
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.hosts
+      tag: append_related_hosts_from_host_id
+      value: '{{{host.id}}}'
+      allow_duplicates: false
+      if: ctx.host?.id != null
+  - append:
+      field: related.hosts
+      tag: append_related_hosts_from_host_name
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null
+  - append:
+      field: related.ip
+      tag: append_related_ip_from_last_ip_address
+      value: '{{{_tmp.last_ip_address}}}'
+      allow_duplicates: false
+      if: ctx._tmp?.last_ip_address != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_on_failure
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event
+      value: preserve_original_event
+      allow_duplicates: false

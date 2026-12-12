@@ -1,0 +1,198 @@
+# Failed logon users requests, one run (1h interval), nine devices. The
+# input retries each 5xx response with backoff before the CEL program sees it,
+# so this test takes a few minutes. Device 1 fails with 500 (an error
+# document, and the run continues), device 9 was removed (404: no document,
+# not a failure), device 2 has one user, devices 3 to 7 fail with 503. After
+# five failed devices in a row the run stops, so device 8 is never requested:
+# 6 error documents and 1 user, and no user from device 8.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} mde-logon-users-failures-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 7 -confirm 20s -timeout 10m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq '[.hits.hits[]._source | select(.error.code != null)] | length' got_docs.json
+stdout '^6$'
+exec jq -r '[.hits.hits[]._source | select(.error.code != null) | .error.code] | sort | join(",")' got_docs.json
+stdout '^500,503,503,503,503,503$'
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset") | .user.name] | sort | join(",")' got_docs.json
+stdout '^dave$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down mde-logon-users-failures-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://mde-logon-users-failures-mock:8090
+  login_url: http://mde-logon-users-failures-mock:8090
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-failures
+data_stream:
+  vars:
+    interval: 1h
+    page_size: 10
+    enable_request_tracer: false
+-- mde-logon-users-failures-mock/docker-compose.yml --
+version: '3.0'
+services:
+  mde-logon-users-failures-mock:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: mde-logon-users-failures-mock
+    ports:
+      - 8090
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- mde-logon-users-failures-mock/config.yml --
+rules:
+  - path: /tenant-failures/oauth2/v2.0/token
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type": "Bearer", "expires_in": 3599, "ext_expires_in": 3599, "access_token": "test-failures-token"}
+  # Nine devices on one page.
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "10"
+      $skip: "0"
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": "0101010101010101010101010101010101010101", "computerDnsName": "ws-example-01.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0909090909090909090909090909090909090909", "computerDnsName": "ws-example-09.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0202020202020202020202020202020202020202", "computerDnsName": "ws-example-02.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0303030303030303030303030303030303030303", "computerDnsName": "ws-example-03.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0404040404040404040404040404040404040404", "computerDnsName": "ws-example-04.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0505050505050505050505050505050505050505", "computerDnsName": "ws-example-05.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0606060606060606060606060606060606060606", "computerDnsName": "ws-example-06.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0707070707070707070707070707070707070707", "computerDnsName": "ws-example-07.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}, {"id": "0808080808080808080808080808080808080808", "computerDnsName": "ws-example-08.example.com", "osPlatform": "Windows11", "lastIpAddress": "192.0.2.21", "healthStatus": "Active"}]}
+  # Device 1 fails: an error document, and the run continues.
+  - path: /api/machines/0101010101010101010101010101010101010101/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 500
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "InternalServerError", "message": "Example failure."}}
+  # Device 9 was removed after it was listed.
+  - path: /api/machines/0909090909090909090909090909090909090909/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "ResourceNotFound", "message": "Machine was not found."}}
+  # Device 2 has one user.
+  - path: /api/machines/0202020202020202020202020202020202020202/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": "example\\dave", "accountName": "dave", "accountDomain": "example", "accountSid": null, "firstSeen": "2026-12-01T08:00:00Z", "lastSeen": "2026-12-07T08:00:00Z", "logonTypes": "Interactive", "isDomainAdmin": false, "isOnlyNetworkUser": null}]}
+  # Device 3 fails (five devices in a row with devices 3 to 7).
+  - path: /api/machines/0303030303030303030303030303030303030303/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "ServiceUnavailable", "message": "Example failure."}}
+  - path: /api/machines/0404040404040404040404040404040404040404/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "ServiceUnavailable", "message": "Example failure."}}
+  - path: /api/machines/0505050505050505050505050505050505050505/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "ServiceUnavailable", "message": "Example failure."}}
+  - path: /api/machines/0606060606060606060606060606060606060606/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "ServiceUnavailable", "message": "Example failure."}}
+  - path: /api/machines/0707070707070707070707070707070707070707/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error": {"code": "ServiceUnavailable", "message": "Example failure."}}
+  # Device 8 must not be requested: the run stops after five failures in a row.
+  - path: /api/machines/0808080808080808080808080808080808080808/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-failures-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value": [{"id": "example\\eve", "accountName": "eve", "accountDomain": "example", "accountSid": null, "firstSeen": "2026-12-01T08:00:00Z", "lastSeen": "2026-12-07T08:00:00Z", "logonTypes": "Interactive", "isDomainAdmin": false, "isOnlyNetworkUser": null}]}
