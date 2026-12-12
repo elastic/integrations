@@ -21,7 +21,7 @@ processors:
         # generic sshd patterns, which would store "error:" or the PAM error text
         # in system.auth.ssh.event. The PAM error text can itself contain " for ".
         - '^error: %{SSH_MAX_AUTH_TRIES:_temp.ssh_max_auth_tries} for (?:invalid user )?%{DATA:user.name} from %{IPORHOST:source.address} port %{NUMBER:source.port:long} ssh2(?: \[preauth\])?$'
-        - '^error: PAM: %{GREEDYDATA:_temp.ssh_pam_error} for (?:illegal user )?(?:%{NOTSPACE:user.name})?\s*from %{IPORHOST:source.address}$'
+        - '^error: PAM: %{GREEDYDATA:_temp.ssh_pam_error} for (?:illegal user )?(?:%{DATA:user.name})?\s*from %{IPORHOST:source.address}$'
         - '^%{DATA:system.auth.ssh.event} %{DATA:system.auth.ssh.method} for (?:invalid user )?%{DATA:user.name} from %{IPORHOST:source.address} port %{NUMBER:source.port:long} ssh2(: %{GREEDYDATA:system.auth.ssh.signature})?'
         - '^%{DATA:system.auth.ssh.event} user %{DATA:user.name} from %{IPORHOST:source.address}'
         - '^Did not receive identification string from %{IPORHOST:system.auth.ssh.dropped_ip}'
@@ -94,7 +94,7 @@ processors:
       ignore_failure: true
       if: ctx.message != null && ctx.message.startsWith('password check failed')
       patterns:
-        - 'for user \(?%{USERNAME:_temp.pam_user}\)?'
+        - '^password check failed for user \(?%{USERNAME:_temp.pam_user}\)?'
   - set:
       tag: set_process_name-log_syslog_appname
       field: process.name
@@ -418,7 +418,8 @@ processors:
         (ctx.message.contains('check pass; user ') || ctx.message.contains('bad username [') ||
         ctx.message.contains('auth could not identify password for [') || ctx.message.contains('could not obtain username'))
   # Authentication failures reported by PAM modules and libpam ("authentication
-  # failure", "N more authentication failures"), and the sshd disconnect after
+  # failure", "N more authentication failures"), also when rsyslog reports them
+  # as "message repeated N times: [ <message>]", and the sshd disconnect after
   # too many failed attempts ("Disconnecting[ <client>]: Too many authentication
   # failures", OpenSSH packet.c and auth.c). The sshd line is only matched for
   # sshd processes, so other programs that log the text, such as a sudo grep of
@@ -429,7 +430,10 @@ processors:
       value: true
       if: >-
         ctx.message != null &&
-        (((ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ')) && ctx.message.contains('authentication failure')) ||
+        (((ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ') ||
+        (ctx.message.startsWith('message repeated ') &&
+        (ctx.message.contains(' times: [ pam_') || ctx.message.contains(' times: [ PAM ')))) &&
+        ctx.message.contains('authentication failure')) ||
         (ctx.process?.name != null && ['sshd', 'sshd-session'].contains(ctx.process.name) &&
         ctx.message.startsWith('Disconnecting') && ctx.message.contains(': Too many authentication failures')))
   - set:
@@ -567,6 +571,17 @@ processors:
       field: event.action
       value: ssh_login
       if: ctx._temp?.ssh_pam_account_denied == true
+  # The sshd "error: ..." messages below are only classified when sshd logs
+  # them, so that other programs logging the same text are not.
+  - remove:
+      tag: remove_temp_ssh_error_markers_not_sshd
+      field:
+        - _temp.ssh_max_auth_tries
+        - _temp.ssh_pam_error
+      ignore_missing: true
+      if: >-
+        (ctx._temp?.ssh_max_auth_tries != null || ctx._temp?.ssh_pam_error != null) &&
+        (ctx.process?.name == null || !['sshd', 'sshd-session'].contains(ctx.process.name))
   # sshd "error: maximum authentication attempts exceeded ...". The failed
   # attempts are already logged as ssh_login failures, so this gets its own
   # action and is not counted as another failed login.
@@ -595,7 +610,10 @@ processors:
   # sshd "error: PAM: <PAM error> for <user> from <address>" is only logged when
   # keyboard-interactive PAM authentication fails. Any account phase denial is
   # reported with the "User account has expired" text, so the text does not
-  # say why the login failed.
+  # say why the login failed. The PAM module that failed logs its own message
+  # for the same attempt (for example pam_unix "authentication failure" or
+  # "account <user> has expired"), so this gets its own action and is not
+  # counted as another authentication_failure.
   - append:
       tag: append_category_authentication_ssh_pam_error
       field: event.category
@@ -614,23 +632,31 @@ processors:
       value: failure
       if: ctx._temp?.ssh_pam_error != null
   - set:
-      tag: set_action_ssh_pam_error_authentication_failure
+      tag: set_action_ssh_pam_error
       field: event.action
-      value: authentication_failure
+      value: ssh-pam-error
       if: ctx._temp?.ssh_pam_error != null
   # pam_unix "session opened" and "session closed" messages, identified by the
   # session phase and verb that grok-pam-category captures, so that other
-  # messages containing the text are not classified as sessions.
+  # messages containing the text are not classified as sessions. When rsyslog
+  # reports them as "message repeated N times: [ <message>]", only the action
+  # is set, as before.
   - set:
       tag: set_action_logged-on
       field: event.action
       value: 'logged-on'
-      if: ctx._temp?.category == 'session' && ctx._temp?.session_state == 'opened'
+      if: >-
+        (ctx._temp?.category == 'session' && ctx._temp?.session_state == 'opened') ||
+        (ctx.message != null && ctx.message.startsWith('message repeated ') &&
+        ctx.message.contains(' times: [ pam_') && ctx.message.contains(':session): session opened for user '))
   - set:
       tag: set_action_logged-off
       field: event.action
       value: 'logged-off'
-      if: ctx._temp?.category == 'session' && ctx._temp?.session_state == 'closed'
+      if: >-
+        (ctx._temp?.category == 'session' && ctx._temp?.session_state == 'closed') ||
+        (ctx.message != null && ctx.message.startsWith('message repeated ') &&
+        ctx.message.contains(' times: [ pam_') && ctx.message.contains(':session): session closed for user '))
   - append:
       tag: append_type_start_session
       field: event.type
