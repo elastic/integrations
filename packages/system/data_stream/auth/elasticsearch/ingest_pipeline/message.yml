@@ -21,7 +21,7 @@ processors:
         # generic sshd patterns, which would store "error:" or the PAM error text
         # in system.auth.ssh.event. The PAM error text can itself contain " for ".
         - '^error: %{SSH_MAX_AUTH_TRIES:_temp.ssh_max_auth_tries} for (?:invalid user )?%{DATA:user.name} from %{IPORHOST:source.address} port %{NUMBER:source.port:long} ssh2(?: \[preauth\])?$'
-        - '^error: PAM: %{GREEDYDATA:_temp.ssh_pam_error} for (?:illegal user )?(?:%{DATA:user.name})?\s*from %{IPORHOST:source.address}$'
+        - '^error: PAM: %{GREEDYDATA:_temp.ssh_pam_error} for (?:illegal user )?(?:%{DATA:user.name})?\s*from %{IPORHOST:source.address}(?: \[preauth\])?$'
         - '^%{DATA:system.auth.ssh.event} %{DATA:system.auth.ssh.method} for (?:invalid user )?%{DATA:user.name} from %{IPORHOST:source.address} port %{NUMBER:source.port:long} ssh2(: %{GREEDYDATA:system.auth.ssh.signature})?'
         - '^%{DATA:system.auth.ssh.event} user %{DATA:user.name} from %{IPORHOST:source.address}'
         - '^Did not receive identification string from %{IPORHOST:system.auth.ssh.dropped_ip}'
@@ -73,28 +73,40 @@ processors:
       field: message
       ignore_missing: true
       ignore_failure: true
-      if: ctx.message != null && ctx.message.startsWith('pam_faillock(')
+      if: >-
+        ctx.message != null && (ctx.message.startsWith('pam_faillock(') ||
+        (ctx.message.startsWith('message repeated ') && ctx.message.contains(' times: [ pam_faillock(')))
       patterns:
         # Lockout messages (modules/pam_faillock/pam_faillock.c). The account is
         # bounded by fixed text because it can contain '@', '\' and '$', which
         # USERNAME does not match. _temp.faillock_locked marks a lockout, so
         # that other pam_faillock messages, such as "User unknown", are not
-        # classified as one.
-        - '^pam_faillock\(%{PAM_SERVICE}:%{WORD}\):\s+Consecutive\s+login\s+failures\s+for\s+user\s+%{DATA:_temp.pam_user}\s+account\s+%{TEMPORARILY_LOCKED:_temp.faillock_locked}\s*$'
-        - '^pam_faillock\(%{PAM_SERVICE}:%{WORD}\):\s+User\s+%{DATA:_temp.pam_user}\s+is\s+%{TEMPORARILY_LOCKED:_temp.faillock_locked}\s+out(?:\s.*)?$'
+        # classified as one. rsyslog can report repeated messages as "message
+        # repeated N times: [ <message>]".
+        - '^(?:message repeated %{INT} times: \[ )?pam_faillock\(%{PAM_SERVICE}:%{WORD}\):\s+Consecutive\s+login\s+failures\s+for\s+user\s+%{DATA:_temp.pam_user}\s+account\s+%{TEMPORARILY_LOCKED:_temp.faillock_locked}\s*\]?$'
+        - '^(?:message repeated %{INT} times: \[ )?pam_faillock\(%{PAM_SERVICE}:%{WORD}\):\s+User\s+%{DATA:_temp.pam_user}\s+is\s+%{TEMPORARILY_LOCKED:_temp.faillock_locked}\s+out(?:\s[^\]]*)?\]?$'
         - 'for user %{USERNAME:_temp.pam_user}'
       pattern_definitions:
         PAM_SERVICE: '[^:()\s]+'
         TEMPORARILY_LOCKED: 'temporarily\s+locked'
+  # unix_chkpwd "password check failed for user (<user>)", also when rsyslog
+  # reports it as "message repeated N times: [ <message>]".
+  - set:
+      tag: set_temp_password_check_failed
+      field: _temp.password_check_failed
+      value: true
+      if: >-
+        ctx.message != null && (ctx.message.startsWith('password check failed') ||
+        (ctx.message.startsWith('message repeated ') && ctx.message.contains(' times: [ password check failed')))
   - grok:
       description: Extract username from unix_chkpwd password check failure messages.
       tag: grok-unix-chkpwd
       field: message
       ignore_missing: true
       ignore_failure: true
-      if: ctx.message != null && ctx.message.startsWith('password check failed')
+      if: ctx._temp?.password_check_failed == true
       patterns:
-        - '^password check failed for user \(?%{USERNAME:_temp.pam_user}\)?'
+        - '^(?:message repeated %{INT} times: \[ )?password check failed for user \(?%{USERNAME:_temp.pam_user}\)?'
   - set:
       tag: set_process_name-log_syslog_appname
       field: process.name
@@ -421,21 +433,25 @@ processors:
   # failure", "N more authentication failures"), also when rsyslog reports them
   # as "message repeated N times: [ <message>]", and the sshd disconnect after
   # too many failed attempts ("Disconnecting[ <client>]: Too many authentication
-  # failures", OpenSSH packet.c and auth.c). The sshd line is only matched for
-  # sshd processes, so other programs that log the text, such as a sudo grep of
-  # the log, are not classified.
+  # failures" when sshd ends the connection, "Received disconnect from <client>
+  # port <port>:<code>: Too many authentication failures" when the client does,
+  # OpenSSH packet.c and auth.c). The sshd lines are only matched for sshd
+  # processes, so other programs that log the text, such as a sudo grep of the
+  # log, are not classified. Parsed sudo commands are never matched, even
+  # when the sudo user name starts with "pam_".
   - set:
       tag: set_temp_authentication_failure_message
       field: _temp.authentication_failure_message
       value: true
       if: >-
-        ctx.message != null &&
+        ctx.message != null && ctx.system?.auth?.sudo?.command == null &&
         (((ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ') ||
         (ctx.message.startsWith('message repeated ') &&
         (ctx.message.contains(' times: [ pam_') || ctx.message.contains(' times: [ PAM ')))) &&
         ctx.message.contains('authentication failure')) ||
-        (ctx.process?.name != null && ['sshd', 'sshd-session'].contains(ctx.process.name) &&
-        ctx.message.startsWith('Disconnecting') && ctx.message.contains(': Too many authentication failures')))
+        (ctx.process?.name != null && ['sshd', 'sshd-session', 'sshd-auth'].contains(ctx.process.name) &&
+        (ctx.message.startsWith('Disconnecting') || ctx.message.startsWith('Received disconnect from ')) &&
+        ctx.message.contains(': Too many authentication failures')))
   - set:
       tag: set_outcome_failure
       field: event.outcome
@@ -485,23 +501,23 @@ processors:
       field: event.category
       value: authentication
       allow_duplicates: false
-      if: ctx.message != null && ctx.message.startsWith('password check failed')
+      if: ctx._temp?.password_check_failed == true
   - set:
       tag: set_outcome_failure_chkpwd
       field: event.outcome
       value: failure
-      if: ctx.message != null && ctx.message.startsWith('password check failed')
+      if: ctx._temp?.password_check_failed == true
   - append:
       tag: append_type_info_chkpwd
       field: event.type
       value: info
       allow_duplicates: false
-      if: ctx.message != null && ctx.message.startsWith('password check failed')
+      if: ctx._temp?.password_check_failed == true
   - set:
       tag: set_action_authentication_failure_chkpwd
       field: event.action
       value: authentication_failure
-      if: ctx.message != null && ctx.message.startsWith('password check failed')
+      if: ctx._temp?.password_check_failed == true
   # pam_unix account phase (modules/pam_unix/pam_unix_acct.c). An expired
   # account denies the login. An expired password only forces a password change
   # at login, and an expiry warning is informational, so neither has an outcome.
@@ -546,7 +562,7 @@ processors:
       field: _temp.ssh_pam_account_denied
       value: true
       if: >-
-        ctx.process?.name != null && ['sshd', 'sshd-session'].contains(ctx.process.name) && ctx.message != null &&
+        ctx.process?.name != null && ['sshd', 'sshd-session', 'sshd-auth'].contains(ctx.process.name) && ctx.message != null &&
         (ctx.message.startsWith('fatal: Access denied for user ') || ctx.message.startsWith('Access denied for user ')) &&
         ctx.message.contains(' by PAM account configuration')
   - append:
@@ -581,7 +597,7 @@ processors:
       ignore_missing: true
       if: >-
         (ctx._temp?.ssh_max_auth_tries != null || ctx._temp?.ssh_pam_error != null) &&
-        (ctx.process?.name == null || !['sshd', 'sshd-session'].contains(ctx.process.name))
+        (ctx.process?.name == null || !['sshd', 'sshd-session', 'sshd-auth'].contains(ctx.process.name))
   # sshd "error: maximum authentication attempts exceeded ...". The failed
   # attempts are already logged as ssh_login failures, so this gets its own
   # action and is not counted as another failed login.
@@ -696,10 +712,12 @@ processors:
         (ctx._temp.byuid == '0' && !['sudo', 'sudo-i', 'su', 'su-l', 'runuser', 'runuser-l', 'polkit-1'].contains(ctx._temp?.pam_service)))
   # The journald input sets user.id to the audit login uid of the logging
   # process. When the process has no login uid, or it equals the process uid,
-  # user.id and user.group.id are the process uid and gid. When user.id is the
-  # logged <uid>, it does not belong to <user>:
-  # it is replaced by the uid of <user> where the message logs one, and removed
-  # otherwise, and the gid is kept in process.real_group.id.
+  # user.id and user.group.id are the process uid and gid. Where the message
+  # logs the uid of <user>, user.id is set to it. Otherwise, when user.id is the
+  # logged <uid>, it does not belong to <user>: it is removed and the gid is
+  # kept in process.real_group.id. A login uid that differs from the logged
+  # <uid> is kept: pam_loginuid sets it to the uid of <user> before pam_unix
+  # opens the session.
   - set:
       tag: set_temp_session_user_id_is_daemon_uid
       field: _temp.session_user_id_is_daemon_uid
@@ -709,9 +727,7 @@ processors:
       tag: set_user_id_session_user
       field: user.id
       copy_from: _temp.foruid
-      if: >-
-        ctx._temp?.session_opened_by_daemon == true && ctx._temp?.foruid != null &&
-        (ctx.user?.id == null || ctx._temp?.session_user_id_is_daemon_uid == true)
+      if: ctx._temp?.session_opened_by_daemon == true && ctx._temp?.foruid != null
   - remove:
       tag: remove_user_id_session_daemon_uid
       field: user.id
@@ -729,6 +745,37 @@ processors:
       field: user.group
       ignore_missing: true
       if: ctx._temp?.session_user_id_is_daemon_uid == true && ctx.user?.group instanceof Map && ctx.user.group.isEmpty()
+  # When the login uid differs from the process uid, the journald input puts the
+  # process uid and gid in user.effective.id and user.effective.group.id. For a
+  # session opened by a daemon they are the daemon's, not those of <user>: the
+  # gid is kept in process.real_group.id and both are removed from
+  # user.effective, which describes <user>.
+  - set:
+      tag: set_temp_session_effective_id_is_daemon_uid
+      field: _temp.session_effective_id_is_daemon_uid
+      value: true
+      if: >-
+        ctx._temp?.session_opened_by_daemon == true && ctx.user?.effective?.id != null &&
+        String.valueOf(ctx.user.effective.id) == ctx._temp.byuid
+  - remove:
+      tag: remove_user_effective_id_session_daemon_uid
+      field: user.effective.id
+      ignore_missing: true
+      if: ctx._temp?.session_effective_id_is_daemon_uid == true
+  - rename:
+      tag: rename_user_effective_group_id_session_daemon_gid
+      field: user.effective.group.id
+      target_field: process.real_group.id
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.session_effective_id_is_daemon_uid == true
+  - remove:
+      tag: remove_user_effective_group_session_daemon_gid
+      field: user.effective.group
+      ignore_missing: true
+      if: >-
+        ctx._temp?.session_effective_id_is_daemon_uid == true && ctx.user?.effective?.group instanceof Map &&
+        (ctx.user.effective.group.isEmpty() || ctx.process?.real_group?.id != null)
   - rename:
       tag: rename_byuid_process_real_user
       field: _temp.byuid
