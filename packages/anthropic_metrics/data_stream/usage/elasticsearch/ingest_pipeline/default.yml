@@ -134,6 +134,54 @@ processors:
       ignore_missing: true
       tag: rename_output_tokens
   - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      value: anthropic
+  - set:
+      tag: set_gen_ai_request_model
+      field: gen_ai.request.model
+      copy_from: anthropic.usage.model
+      if: ctx.anthropic?.usage?.model != null
+  - set:
+      tag: set_gen_ai_usage_output_tokens
+      field: gen_ai.usage.output_tokens
+      copy_from: anthropic.usage.output_tokens
+      if: ctx.anthropic?.usage?.output_tokens != null
+  - script:
+      tag: sum_gen_ai_usage_input_tokens
+      description: >-
+        Sum uncached, cached, and cache-creation input tokens into
+        gen_ai.usage.input_tokens. The vendor token fields are kept.
+      lang: painless
+      source: |
+        long total = 0;
+        boolean any = false;
+        if (ctx.anthropic != null && ctx.anthropic.usage != null) {
+          def usage = ctx.anthropic.usage;
+          if (usage.uncached_input_tokens instanceof Number) {
+            total += ((Number) usage.uncached_input_tokens).longValue();
+            any = true;
+          }
+          if (usage.cached_input_tokens instanceof Number) {
+            total += ((Number) usage.cached_input_tokens).longValue();
+            any = true;
+          }
+          if (usage.cache_creation_input_tokens instanceof Number) {
+            total += ((Number) usage.cache_creation_input_tokens).longValue();
+            any = true;
+          }
+        }
+        if (!any) {
+          return;
+        }
+        if (!(ctx.gen_ai instanceof Map)) {
+          ctx.gen_ai = new HashMap();
+        }
+        if (!(ctx.gen_ai.usage instanceof Map)) {
+          ctx.gen_ai.usage = new HashMap();
+        }
+        ctx.gen_ai.usage.input_tokens = total;
+  - set:
       field: event.kind
       tag: set_event_kind
       value: event
