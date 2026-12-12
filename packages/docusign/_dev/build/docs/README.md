@@ -3,16 +3,17 @@
 
 ## Overview
 
-The DocuSign integration for Elastic collects inventories of DocuSign accounts and users through the DocuSign APIs.
+The DocuSign integration for Elastic collects security events from DocuSign Monitor, and inventories of DocuSign accounts and users, through the DocuSign APIs.
 
 ### Compatibility
 
-This integration uses the DocuSign Admin API v2 and the DocuSign eSignature REST API v2.1. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
+This integration uses the DocuSign Monitor API v1, the DocuSign Admin API v2 and the DocuSign eSignature REST API v2.1. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
 
 ### How it works
 
 Elastic Agent signs a JWT with the private key of a DocuSign app, exchanges it for an access token that impersonates a DocuSign administrator (the OAuth JWT Grant), and polls the DocuSign APIs:
 
+- The `monitor` data stream reads the DocuSign Monitor event stream. It keeps its position in the stream, so it resumes where it stopped after a restart.
 - The `users` data stream lists the users of every account the impersonated user can access.
 - The `accounts` data stream lists the accounts of the organizations the impersonated user administers.
 
@@ -20,16 +21,20 @@ Elastic Agent signs a JWT with the private key of a DocuSign app, exchanges it f
 
 The DocuSign integration collects the following types of data:
 
+- `monitor`: DocuSign Monitor events, such as logins, lockouts, user setting changes, envelope and document activity, and Monitor alerts.
 - `users`: the users of each DocuSign account, with their status, administrator flag and permission profile.
 - `accounts`: the DocuSign accounts of the organization, with the organization's reserved domains and identity providers.
 
 ### Supported use cases
 
-- Keep an up-to-date list of DocuSign accounts, users and administrators, and use it to give context to other DocuSign data.
+- Detect and investigate suspicious activity in DocuSign, such as repeated failed logins, lockouts, changes to two-factor authentication or recovery settings, and bulk document downloads.
+- Review the alerts raised by DocuSign Monitor alongside other security data.
+- Keep an up-to-date list of DocuSign accounts, users and administrators, and use it to give context to Monitor events.
 
 ## What do I need to use this integration?
 
-- A DocuSign organization, and a DocuSign user who is an administrator of it.
+- A DocuSign plan that includes DocuSign Monitor with Monitor API access. The free Monitor edition does not include the Monitor API. DocuSign developer (demo) accounts can use the Monitor API for testing.
+- A DocuSign user who is an organization administrator or a security reports administrator of exactly one DocuSign organization. The Monitor API returns `403 Forbidden` for users who administer more than one organization.
 - A DocuSign app (integration key) with an RSA key pair, which the user above has granted consent to.
 - Elastic Agent 9.5.8 or later.
 
@@ -60,9 +65,12 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    ```
 
    For a developer account, use `account-d.docusign.com` instead of `account.docusign.com`. The `organization_read` scope is needed only by the `accounts` data stream.
+6. Note the ID of your DocuSign organization. You can find it in DocuSign Admin. When the `accounts` data stream runs, it also records the organization ID in `organization.id`.
 
 #### Vendor resources
 
+- [Monitor API: authentication](https://developers.docusign.com/docs/monitor-api/monitor101/auth/)
+- [Monitor API: get monitoring data](https://developers.docusign.com/docs/monitor-api/how-to/get-monitoring-data/)
 - [How to get an access token with JWT Grant](https://developers.docusign.com/platform/auth/jwt-get-token/)
 
 ### Set up steps in Kibana
@@ -75,6 +83,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - **User ID**: the user ID of the administrator who granted consent.
    - **Private Key**: the RSA private key of the app, as a PEM block.
 4. Turn the data streams you want on or off, and adjust their settings:
+   - `monitor`: **Organization ID**, the ID of the DocuSign organization whose Monitor events are collected. **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
    - `users`: **Interval** (default `24h`). Each run lists all users again. **Batch Size** (default and maximum `100`).
    - `accounts`: **Interval** (default `24h`). Each run lists all accounts again.
 
@@ -84,8 +93,8 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 ### Validation
 
 1. In Kibana, go to **Discover**.
-2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.users"` or `"docusign.accounts"`.
-3. Check that documents arrive. The first `users` and `accounts` documents appear after the first collection run. The `logs-*` data view also matches the indices of the latest transforms; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
+2. Select the `logs-*` data view and filter on `data_stream.dataset : "docusign.monitor"`, `"docusign.users"` or `"docusign.accounts"`.
+3. Check that documents arrive. Monitor events can reach the Monitor API up to five minutes after they happen, and the first `users` and `accounts` documents appear after the first collection run. The `logs-*` data view also matches the indices of the latest transforms; add `labels.is_transform_source : "true"` to the filter to see only the collected documents.
 4. A few minutes after the first `users` and `accounts` run, check that `logs-docusign_latest.users` and `logs-docusign_latest.accounts` have documents.
 
 ## Troubleshooting
@@ -94,6 +103,7 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 - A data stream reports `the DocuSign integration needs Elastic Agent 9.5.8 or later`: the agent is too old to authenticate to DocuSign, and the integration makes no requests. Upgrade the agent. Fleet does not prevent older agents from running the integration.
 - The integration fails to start with a token error such as `invalid_grant` or `consent_required`: check that the administrator has granted consent to the app for all three scopes, and that **Environment**, **Integration Key**, **User ID** and **Private Key** belong to the same DocuSign environment and app.
+- The `monitor` data stream reports `403 Forbidden`: the impersonated user must be an organization administrator or security reports administrator of exactly one organization, and the account's plan must include the Monitor API.
 - The `accounts` data stream reports `401` or `403` while the other data streams work: the consent probably does not include the `organization_read` scope. Grant consent again with the URL in the set up steps.
 - The `users` data stream reports an error for one account: the impersonated user may be a member of an account it cannot list users in. Users of the other accounts are still collected.
 - The request tracer (**Enable request tracing**) writes the requests and responses of the token exchange, including tokens, to the agent's logs. Turn it on only while debugging.
@@ -115,7 +125,7 @@ The `users` and `accounts` data streams hold one document for each user or accou
 
 Each destination holds the most recently collected document for each key. A user who belongs to several accounts has one document for each account. When a user or account changes, the transform replaces its document. Use the aliases to count users, administrators or accounts. The `@timestamp` of each destination document is the time the user or account was last collected, so a time range of the last 3 days, or no time filter, on the aliases shows all current users and accounts. Narrower time ranges miss users and accounts until the next run.
 
-The destination indices use the `lookup` index mode, so you can use them in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join), for example to add a user's administrator flag or status to events that name the user. A user who belongs to several accounts matches one document for each account, so join on the account ID as well as the user ID. Lookup indices have a single shard.
+The destination indices use the `lookup` index mode, so you can use them in an ES|QL [`LOOKUP JOIN`](https://www.elastic.co/docs/reference/query-languages/esql/commands/lookup-join), for example to add a user's administrator flag or status to Monitor events. A user who belongs to several accounts matches one document for each account, so join on the account ID as well as the user ID. Lookup indices have a single shard.
 
 The transforms remove a user or account whose newest document is more than 3 days old, so users and accounts that are deleted in DocuSign drop out of the destinations up to 3 days after they were last collected. At the default `24h` **Interval** this allows one failed run. If you set the `users` or `accounts` **Interval** to more than about 2 days, or collection fails for more than about 2 days, users and accounts that still exist drop out of the destinations until the next successful run. Keep the interval at `24h` or less, and fix collection failures within 2 days.
 
@@ -133,15 +143,25 @@ For more information on architectures that can be used for scaling this integrat
 
 These APIs are used with this integration:
 
+- `monitor`: [Monitor API stream](https://developers.docusign.com/docs/monitor-api/reference/monitor/dataset/stream/) (`GET /v1/organizations/{organizationId}/stream`).
 - `users`: OAuth user info (`GET /oauth/userinfo`, described in [How to get an access token with JWT Grant](https://developers.docusign.com/platform/auth/jwt-get-token/)) to find the accounts and their base URIs, and [eSignature Users: list](https://developers.docusign.com/docs/esign-rest-api/reference/users/users/list/) (`GET /restapi/v2.1/accounts/{accountId}/users`).
 - `accounts`: [Admin API Organizations: getOrganizations](https://developers.docusign.com/docs/admin-api/reference/organization/organization/getorganizations/) (`GET /Management/v2/organizations`).
 
 ### Vendor documentation links
 
+- [DocuSign Monitor API](https://developers.docusign.com/docs/monitor-api/)
 - [DocuSign Admin API](https://developers.docusign.com/docs/admin-api/)
 - [DocuSign eSignature REST API](https://developers.docusign.com/docs/esign-rest-api/)
 
 ### Data streams
+
+#### monitor
+
+The `monitor` data stream provides DocuSign Monitor events, including Monitor alerts.
+
+{{ fields "monitor" }}
+
+{{ event "monitor" }}
 
 #### users
 
