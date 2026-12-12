@@ -1,10 +1,14 @@
 config_version: 2
+{{#if full_snapshot}}
+interval: {{full_snapshot_interval}}
+{{else}}
 interval: {{interval}}
+{{/if}}
 {{#if enable_request_tracer}}
 request.tracer.filename: "../../logs/httpjson/http-request-trace-*.ndjson"
 request.tracer.maxbackups: 5
 {{/if}}
-request.url: {{url}}/api/ipam/prefixes
+request.url: {{url}}/api/ipam/prefixes{{#if query_parameters}}?{{query_parameters}}{{/if}}
 request.method: GET
 request.keep_alive.disable: {{disable_keep_alive}}
 {{#if proxy_url }}
@@ -32,6 +36,7 @@ request.transforms:
   - set:
       target: "url.params.ordering"
       value: 'last_updated,id'
+{{#unless full_snapshot}}
   - set:
       target: "url.params.last_updated__gte"
       value: '[[formatDate (parseDate .cursor.last_updated) "2006-01-02T15:04:05Z"]]'
@@ -40,6 +45,7 @@ cursor:
   last_updated:
     value: '[[.last_event.last_updated]]'
     ignore_empty_value: true
+{{/unless}}
 response.decode_as: application/json
 response.split:
   target: body.results
@@ -52,6 +58,9 @@ response.pagination:
       do_not_log_failure: true
 
 tags:
+{{#if full_snapshot}}
+  - netbox-full-snapshot
+{{/if}}
 {{#if preserve_original_event}}
   - preserve_original_event
 {{/if}}

@@ -1,0 +1,15 @@
+wait_for_data_timeout: 1m
+input: httpjson
+service: netbox_mock
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  token: --snapshot-token--
+data_stream:
+  vars:
+    full_snapshot: true
+    full_snapshot_interval: 1h
+    query_parameters: tenant_id=1&cf_scope=CoreWeave%20Public&family=4
+    preserve_original_event: true
+    limit: 1
+assert:
+  hit_count: 1
