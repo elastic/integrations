@@ -82,6 +82,14 @@ processors:
       tag: rename_change_After_destType
       target_field: cato_networks.audit.change.After.destTypeKeyword
       if: ctx.cato_networks?.audit?.change?.After?.destType instanceof String
+  - gsub:
+      field: cato_networks.audit.change.After.from
+      tag: trim_fractional_change_After_from
+      pattern: '^(\d+)\.\d+$'
+      replacement: '$1'
+      if: ctx.cato_networks?.audit?.change?.After?.from instanceof String
+      ignore_missing: true
+      description: Truncates the fractional part from decimal millisecond strings so the date processor can parse them with UNIX_MS; non-numeric values (names, formatted dates) are left untouched.
   - date:
       field: cato_networks.audit.change.After.from
       tag: date_change_After_from
@@ -141,6 +149,56 @@ processors:
       tag: remove_change_After_socketInterfaces
       if: ctx.cato_networks?.audit?.change?.After?.socketInterfacesDouble != null
       ignore_missing: true
+
+  # Truncate the fractional part from non-array date fields before any date processor
+  # reads them, so decimal millisecond strings (e.g. "1767901828566.000000") parse with
+  # UNIX_MS instead of failing and being dropped by the processor on_failure. This runs
+  # after the type-conflicting renames above so the object-valued fields are intact.
+  - script:
+      tag: truncate_fractional_part_from_non_array_date_fields
+      lang: painless
+      description: Removes fractional value from date type field that is not an array to parse successfully in date processor later.
+      source: |
+        def removeFractional(def value) {
+          if (value instanceof Number) {
+            return ((Number)value).longValue();
+          }
+          if (value == '') {
+            return value;
+          }
+          try {
+            return (long)Double.parseDouble(String.valueOf(value));
+          } catch (Exception e) {
+            return value;
+          }
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.startDate != null) {
+          ctx.cato_networks.audit.change.After.startDate = removeFractional(ctx.cato_networks.audit.change.After.startDate);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.siteUsage?.startDate != null) {
+          ctx.cato_networks.audit.change.After.siteUsage.startDate = removeFractional(ctx.cato_networks.audit.change.After.siteUsage.startDate);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.socketInterface?.lastModified != null) {
+          ctx.cato_networks.audit.change.After.socketInterface.lastModified = removeFractional(ctx.cato_networks.audit.change.After.socketInterface.lastModified);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.socketConnectionConfiguration?.lastModified != null) {
+          ctx.cato_networks.audit.change.After.socketConnectionConfiguration.lastModified = removeFractional(ctx.cato_networks.audit.change.After.socketConnectionConfiguration.lastModified);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.role?.creationDateMilliseconds != null) {
+          ctx.cato_networks.audit.change.After.role.creationDateMilliseconds = removeFractional(ctx.cato_networks.audit.change.After.role.creationDateMilliseconds);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.siteProfile?.creationDateMilliseconds != null) {
+          ctx.cato_networks.audit.change.After.siteProfile.creationDateMilliseconds = removeFractional(ctx.cato_networks.audit.change.After.siteProfile.creationDateMilliseconds);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.siteUsage?.creationDateMilliseconds != null) {
+          ctx.cato_networks.audit.change.After.siteUsage.creationDateMilliseconds = removeFractional(ctx.cato_networks.audit.change.After.siteUsage.creationDateMilliseconds);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.socketConnectionConfiguration?.creationDateMilliseconds != null) {
+          ctx.cato_networks.audit.change.After.socketConnectionConfiguration.creationDateMilliseconds = removeFractional(ctx.cato_networks.audit.change.After.socketConnectionConfiguration.creationDateMilliseconds);
+        }
+        if (ctx.cato_networks?.audit?.change?.After?.socketInterface?.creationDateMilliseconds != null) {
+          ctx.cato_networks.audit.change.After.socketInterface.creationDateMilliseconds = removeFractional(ctx.cato_networks.audit.change.After.socketInterface.creationDateMilliseconds);
+        }
 
   - set:
       field: user.name
@@ -863,32 +921,6 @@ processors:
         - remove:
             field: cato_networks.audit.change.After.siteUsage.regionalBandwidth
             ignore_missing: true
-  - script:
-      tag: truncate_fractional_part_from_non_array_date_fields
-      lang: painless
-      description: Removes fractional value from date type field that is not an array to parse successfully in date processor later.
-      source: |
-        def removeFractional(def value) {
-          if (value instanceof Number) {
-            return ((Number)value).longValue();
-          }
-          if (value == '') {
-            return value;
-          }
-          return (long)Double.parseDouble(String.valueOf(value));
-        }
-        if (ctx.cato_networks?.audit?.change?.After?.startDate != null) {
-          ctx.cato_networks.audit.change.After.startDate = removeFractional(ctx.cato_networks.audit.change.After.startDate);
-        }
-        if (ctx.cato_networks?.audit?.change?.After?.siteUsage?.startDate != null) {
-          ctx.cato_networks.audit.change.After.siteUsage.startDate = removeFractional(ctx.cato_networks.audit.change.After.siteUsage.startDate);
-        }
-        if (ctx.cato_networks?.audit?.change?.After?.socketInterface?.lastModified != null) {
-          ctx.cato_networks.audit.change.After.socketInterface.lastModified = removeFractional(ctx.cato_networks.audit.change.After.socketInterface.lastModified);
-        }
-        if (ctx.cato_networks?.audit?.change?.After?.socketConnectionConfiguration?.lastModified != null) {
-          ctx.cato_networks.audit.change.After.socketConnectionConfiguration.lastModified = removeFractional(ctx.cato_networks.audit.change.After.socketConnectionConfiguration.lastModified);
-        }
   - date:
       field: cato_networks.audit.change.After.siteUsage.startDate
       tag: date_change_After_siteUsage_startDate
@@ -1055,7 +1087,11 @@ processors:
           if (value == '') {
             return value;
           }
-          return (long)Double.parseDouble(String.valueOf(value));
+          try {
+            return (long)Double.parseDouble(String.valueOf(value));
+          } catch (Exception e) {
+            return value;
+          }
         }
         if (ctx.cato_networks?.audit?.change?.After?.allowedUpdatableItems instanceof List) {
           for(def item : ctx.cato_networks.audit.change.After.allowedUpdatableItems){
