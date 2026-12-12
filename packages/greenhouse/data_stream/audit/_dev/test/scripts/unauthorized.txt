@@ -1,0 +1,56 @@
+# Verify that a rejected access token is reported and replaced, end to end, against the
+# /unauthorized routes of the package mock in _dev/deploy/docker. The first token is answered
+# with HTTP 401, which must be reported as an error document carrying the Greenhouse response,
+# instead of returning nothing. The token must be cleared, so that the next poll requests a new
+# one; the mock hands out an accepted token the second time, and the event it serves is
+# collected. Later polls reuse that token, and the event read again collapses on the ingest
+# pipeline fingerprint.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# Reuse the package's system test mock. The directory name must match the compose service
+# name (greenhouse), which is also the hostname the policy below points at.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker greenhouse
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} greenhouse
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# One error document and one event. Hold steady to show that no further error follows.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 30s -timeout 3m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# The rejected token is reported once, with the Greenhouse response.
+exec jq -r '[.hits.hits[]._source | select(.error.message != null)] | length' got_docs.json
+stdout '^1$'
+exec jq -r '.hits.hits[]._source | select(.error.message != null) | .error.message' got_docs.json
+stdout '^GET /events: Greenhouse rejected the access token: \{"code":"unauthorized","error":"Access token rejected\."\}\. A new token is requested on the next poll\. If this repeats, check that the URL uses HTTPS, and if it does, contact Greenhouse support with this message\.$'
+
+# The next poll requested a new token and collected the event.
+exec jq -r '[.hits.hits[]._source | select(.error.message == null) | .event.id] | join(",")' got_docs.json
+stdout '^unauthID$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down greenhouse
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://greenhouse:8080/unauthorized
+  token_url: http://greenhouse:8080/unauthorized/token
+  harvest_url: http://greenhouse:8080
+  client_id: test_client_id
+  client_secret: test_client_secret
+  user_id: "12345"
+data_stream:
+  vars:
+    preserve_original_event: true
+    initial_interval: 24h
+    batch_size: 500
+    enrich_rejections: true
+    interval: 10s

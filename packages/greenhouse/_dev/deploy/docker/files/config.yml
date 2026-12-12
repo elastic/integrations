@@ -518,6 +518,47 @@ rules:
             - application/json
         body: |
           {"paging":{"pit_id":"pit-group","search_after":null,"size":"2","next_search_after":"sa-group-1"},"hits":2,"results":[{"request":{"id":"grp1ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T12:00:00.000Z"},{"request":{"id":"grp2ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"}]}
+  # Rejected token (scripts/unauthorized.txt, url .../unauthorized, token_url .../unauthorized/token).
+  # The token rule hands out a rejected token, then an accepted one. The audit log route answers
+  # every token except the accepted one with HTTP 401, so the event is only collected by a poll
+  # that requested a new token after the 401. The accepted-token rule must stay first, because
+  # the mock uses the first matching rule.
+  - path: /unauthorized/token
+    methods: ["POST"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"token_type":"Bearer","access_token":"rejected-token","expires_at":"2099-12-31T23:59:59.999Z"}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"token_type":"Bearer","access_token":"accepted-token","expires_at":"2099-12-31T23:59:59.999Z"}
+  - path: /unauthorized/events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer accepted-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-unauth","search_after":null,"size":"500","next_search_after":null},"hits":1,"results":[{"request":{"id":"unauthID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T12:00:00.000Z"}]}
+  - path: /unauthorized/events
+    methods: ["GET"]
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"code":"unauthorized","error":"Access token rejected."}
   # Audit log, page 2. Matched first on the Search-After header that page 1 hands out.
   # Holds the RejectionDetails siblings for the actions on page 1, so correlation must span pages.
   - path: /events
