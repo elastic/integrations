@@ -1,0 +1,56 @@
+title: Collect audit logs from Infoblox Portal
+type: logs
+streams:
+  - input: httpjson
+    title: Audit logs
+    description: Collect administrative audit logs from the Infoblox Portal API.
+    template_path: httpjson.yml.hbs
+    vars:
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to collect audit events on the first request. Supported units are h, m and s.
+        multi: false
+        required: true
+        show_user: true
+        default: 24h
+      - name: interval
+        type: text
+        title: Interval
+        description: Duration between requests to the Infoblox Portal API.
+        multi: false
+        required: true
+        show_user: true
+        default: 1m
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out.
+        multi: false
+        required: true
+        show_user: false
+        default: 30s
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - infoblox_bloxone_ddi-audit
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, which may contain sensitive data.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        multi: false
+        required: false
+        show_user: false
+        description: Processors run in the agent before the logs are parsed.
