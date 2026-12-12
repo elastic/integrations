@@ -1,0 +1,28 @@
+vars:
+  redact_fields: [foo]
+  resource_url: http://{{Hostname}}:{{Port}}/testjwt/grantapi
+  enable_request_tracer: true
+  program: |
+    get(state.url).as(resp, resp.StatusCode == 200 ?
+      resp.Body.as(body, {
+        "events": [body.decode_json()]
+      })
+    :
+      {"events": []}
+    )
+  # A key made only for this test. It is not used anywhere else.
+  jwt_mode: grant
+  jwt_algorithm: ES256
+  jwt_private_key: |-
+    -----BEGIN PRIVATE KEY-----
+    MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgF19g1vRczxGXPXZy
+    WtcKvynYsPNlhYpbFg7056wNEzmhRANCAAQhaW3qfYbwjMWfhJLJ9ATBFW2xpeVr
+    t6davySa4T5eyyaUHA9/G+toz3X+aQqWsm2RbYEeZ0YWD86Z7iliEYG/
+    -----END PRIVATE KEY-----
+  jwt_token_url: http://{{Hostname}}:{{Port}}/testjwt/token
+  jwt_claims: |-
+    iss: test-issuer
+    sub: test-subject
+    scope: test-scope
+  resource_headers: |-
+    "Accept": ["application/json"]

@@ -3,12 +3,12 @@ name: cel
 title: Custom API using Common Expression Language
 description: Collect custom events from an API with Elastic agent
 type: input
-version: "1.21.1"
+version: "1.22.0"
 categories:
   - custom
 conditions:
   kibana:
-    version: "^8.19.17 || ^9.3.6 || ^9.4.2"
+    version: "^9.5.8"
   elastic:
     subscription: "basic"
 policy_templates:
@@ -418,6 +418,139 @@ policy_templates:
         show_user: false
         multi: false
         required: false
+      - name: jwt_mode
+        type: select
+        title: JWT Auth Mode
+        multi: false
+        required: false
+        show_user: false
+        options:
+          - text: Direct (the JWT is the bearer token)
+            value: direct
+          - text: Grant (exchange the JWT for an access token)
+            value: grant
+          - text: Client assertion (the JWT authenticates the client)
+            value: client_assertion
+        description: >
+          Authenticate requests with a JWT that the input signs with a private key. Leave this unset to not use JWT authentication.
+
+          **Direct** sends the signed JWT as the bearer token, with no token request. Snowflake key-pair authentication works this way. **Grant** exchanges the signed JWT for an access token at the token URL with the OAuth2 JWT bearer grant. DocuSign works this way. **Client assertion** uses the signed JWT to authenticate to the token URL and requests a token with the client credentials grant. Okta service apps work this way.
+
+          The first token is requested when the input starts, and tokens are renewed when they expire. JWT authentication is used only when Basic, Digest and Token authentication are not set, and it takes precedence over OAuth2.
+      - name: jwt_private_key
+        type: textarea
+        secret: true
+        title: JWT Private Key
+        multi: false
+        required: false
+        show_user: false
+        description: >
+          The private key that signs the JWT, as a PEM block. Unencrypted PKCS#8, PKCS#1 RSA and SEC 1 EC keys are accepted, and PKCS#8 keys that are encrypted. Keys encrypted with the older PEM `DEK-Info` header must be converted to PKCS#8 first, for example with `openssl pkcs8 -topk8`.
+      - name: jwt_passphrase
+        type: password
+        secret: true
+        title: JWT Private Key Passphrase
+        multi: false
+        required: false
+        show_user: false
+        description: The passphrase of an encrypted PKCS#8 private key (`BEGIN ENCRYPTED PRIVATE KEY`).
+      - name: jwt_algorithm
+        type: select
+        title: JWT Signing Algorithm
+        multi: false
+        required: false
+        show_user: false
+        options:
+          - text: RS256
+            value: RS256
+          - text: RS384
+            value: RS384
+          - text: RS512
+            value: RS512
+          - text: ES256
+            value: ES256
+          - text: ES384
+            value: ES384
+          - text: ES512
+            value: ES512
+        description: >
+          The algorithm that signs the JWT. The key type must match it. The input uses RS256 if this is not set.
+      - name: jwt_key_id
+        type: text
+        title: JWT Key ID
+        multi: false
+        required: false
+        show_user: false
+        description: The key ID, sent as the `kid` header of the JWT.
+      - name: jwt_lifetime
+        type: text
+        title: JWT Lifetime
+        multi: false
+        required: false
+        show_user: false
+        description: >
+          How long each JWT is valid, as a duration such as `45s`. The default is 59m in direct mode, because Snowflake accepts at most one hour, and 45s in the other modes.
+      - name: jwt_jti
+        type: bool
+        title: JWT Add ID Claim
+        multi: false
+        required: false
+        show_user: false
+        description: Add a random `jti` claim to each JWT.
+      - name: jwt_claims
+        type: yaml
+        title: JWT Claims
+        multi: false
+        required: false
+        show_user: false
+        description: |
+          The claims of the JWT, as YAML. `iss` is required. The input sets `iat` and `exp`, and `jti` if it is turned on, so do not include them. In grant and client assertion modes, `aud` is the token URL unless you set it. In top-level string values, `%{public_key_sha256}` is replaced by the fingerprint of the public key (`SHA256:` and the base64 digest), which Snowflake needs in `iss`. Claim names cannot contain a `.`.
+
+          For example, for Snowflake in direct mode:
+
+          ```yaml
+          iss: MYORG-MYACCOUNT.MYUSER.%{public_key_sha256}
+          sub: MYORG-MYACCOUNT.MYUSER
+          ```
+      - name: jwt_token_url
+        type: text
+        title: JWT Token URL
+        multi: false
+        required: false
+        show_user: false
+        description: >
+          The URL where the JWT is sent to get an access token. Required in grant and client assertion modes. Do not set it in direct mode.
+      - name: jwt_client_id
+        type: text
+        title: JWT Client ID
+        multi: false
+        required: false
+        show_user: false
+        description: A client ID to send in the token request body. Only for grant and client assertion modes.
+      - name: jwt_client_secret
+        type: password
+        secret: true
+        title: JWT Client Secret
+        multi: false
+        required: false
+        show_user: false
+        description: A client secret to send in the token request body. Only for grant and client assertion modes.
+      - name: jwt_scopes
+        type: text
+        title: JWT Scopes
+        multi: true
+        required: false
+        show_user: false
+        description: >
+          Scopes to request, sent as the `scope` parameter of the token request. Only for client assertion mode. In grant mode, use a `scope` claim.
+      - name: jwt_endpoint_params
+        type: yaml
+        title: JWT Endpoint Params
+        multi: false
+        required: false
+        show_user: false
+        description: >
+          Extra parameters to send in the token request body. Each key can have multiple values. Only for grant and client assertion modes. The parameters that the input sets itself, such as `grant_type` and `assertion`, cannot be used.
       - name: processors
         type: yaml
         title: Processors
