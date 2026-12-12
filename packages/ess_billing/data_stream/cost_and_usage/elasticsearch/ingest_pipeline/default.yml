@@ -1,4 +1,6 @@
 ---
+# ess_billing 2.0.0: the 1.x billing pipeline, unchanged, plus one processor at the end that calls
+# focus.yml. Everything above "FOCUS" is the existing data_stream/billing pipeline (main at dd790b8).
 description: "Ingest pipeline for ESS billing data"
 processors:
   # NOTE(2025-08-15): This 'drop' processor is no longer necessary because
@@ -93,12 +95,12 @@ processors:
       if: "ctx.ess.billing.type != 'capacity' && ctx.ess.billing.deployment_type == 'deployment'"
       ignore_failure: true
       tag: dissect_sku
-      
+
    # These 2 processors are specific to serverless sku's
   - grok:
       field: "ess.billing.sku"
       patterns:
-        - "%{DATA}\\.(?<ess.billing.cloud.service.type>[^_]+)(?:_(?<cloud.region>.+))?"
+        - "%{DATA}\\.(?<ess.billing.cloud.service.type>.+?)(?:_(?<cloud.region>[^_]+))?$"
       if: "ctx.ess.billing.deployment_type != 'deployment'"
       ignore_failure: true
       tag: grok_sku
@@ -147,7 +149,7 @@ processors:
           'gcp-europe-west9': ['location': ['lon': 4.9041, 'lat': 52.3676], 'name': 'gcp-europe-west9'],
           'gcp-me-west1': ['location': ['lon': 34.8516, 'lat': 31.0461], 'name': 'gcp-me-west1'],
           'aws-us-east-2': ['location': ['lon': -82.9988, 'lat': 39.9612], 'name': 'aws-us-east-2'],
-          'aws-us-east-1': ['location': ['lon': -77.0369, 'lat': 39.9612], 'name': 'aws-us-east-2'],
+          'aws-us-east-1': ['location': ['lon': -77.0369, 'lat': 38.9072], 'name': 'aws-us-east-1'],
           'us-east-1': ['location': ['lon': -77.0369, 'lat': 38.9072], 'name': 'us-east-1'],
           'eu-west-1': ['location': ['lon': -6.2603, 'lat': 53.3498], 'name': 'eu-west-1'],
           'us-west-1': ['location': ['lon': -122.4194, 'lat': 37.7749], 'name': 'us-west-1'],
@@ -199,6 +201,11 @@ processors:
         location:
           lon: 135.0
           lat: 90.0
+  # ===== FOCUS (new in 2.0.0) =====
+  - pipeline:
+      name: '{{ IngestPipeline "focus" }}'
+      tag: focus
+      if: ctx.ess?.billing != null
 
 on_failure:
   - set:
