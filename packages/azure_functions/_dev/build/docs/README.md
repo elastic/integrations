@@ -343,6 +343,10 @@ Examples:
 * `https://login.microsoftonline.com` for Azure PublicCloud
 * `https://login.microsoftonline.us` for Azure USGovernmentCloud
 
+#### Limitations
+
+If the agent restarts within a collection period (for example, after running out of memory), its first collection repeats the last period, and those metric documents are indexed again as duplicates.
+
 #### Metrics Reference
 
 {{event "metrics"}}
