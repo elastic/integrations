@@ -251,6 +251,66 @@ The keys in this format are named like the data stream's fields, so they differ 
 
 **Note: Private Cloud Controller Metrics records are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9026.**
 
+### KRB Inspection Logs
+
+Default port: _9027_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-krb-inspection-log-fields
+
+Zscaler KRB Inspection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.krb_inspection","log_timestamp":%j{LogTimestamp:time},"customer":%j{Customer},"connection_id":%j{ConnectionID},"user_id":%j{UserID},"assistant_id":%j{AssistantID},"domain":%j{Domain},"server_port":%d{ServerPort},"transport":%j{Transport},"inspection_protocol_config":%j{InspectionProtocolConfig},"traffic_classification":%j{TrafficClassfication},"protocol_classification":%j{ProtocolClassification},"protocol_inspection_error":%j{ProtocolInspectionError},"protocol_version":%j{ProtocolVersion},"protocol_activity_type":%j{ProtocolActivityType},"realm":%j{KRBRealm},"client_realm":%j{KRBClientRealm},"user_principal":%j{KRBUserPrincipal},"service_principal":%j{KRBServicePrincipal},"encryption":%j{KRBEncryption},"ticket_encryption":%j{KRBTicketEncryption},"error_code":%j{KRBErrorCode},"application":%d{Application},"application_group":%j{ApplicationGroup},"inspection_policy":%d{InspectionPolicy},"inspection_profile":%d{InspectionProfile},"paranoia_level":%j{ParanoiaLevel},"inspection_controls_hit_count":%d{InspectionControlsHitCount},"processing_time":%d{ProcessingTime},"request_processing_time":%d{RequestProcessingTime},"response_processing_time":%d{ResponseProcessingTime},"total_bytes_processed":%d{TotalBytesProcessed},"request_bytes":%d{RequestBytes},"response_bytes":%d{ResponseBytes},"double_encryption":%d{DoubleEncryption},"inspection_controls":[%j(,){InspectionControlArray}],"inspection_control_types":[%j(,){ControlTypeArray}],"inspection_control_categories":[%j(,){InspectionControlCategories}],"actions":[%j(,){Actions}],"severities":[%j(,){SeveritiesArray}],"descriptions":[%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.krb_inspection","log_timestamp":"Mon Nov 30 09:15:02 2026","customer":"Example Corp","connection_id":"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","user_id":"jdoe@example.com","assistant_id":"72058340004151810","domain":"dc1.example.com","server_port":88,"transport":"TCP","inspection_protocol_config":"KERBEROS","traffic_classification":"Classified","protocol_classification":"KRB","protocol_inspection_error":"","protocol_version":"5","protocol_activity_type":"AS_REQ","realm":"EXAMPLE.COM","client_realm":"EXAMPLE.COM","user_principal":"jdoe","service_principal":"krbtgt/EXAMPLE.COM","encryption":"aes256-cts-hmac-sha1-96","ticket_encryption":"aes256-cts-hmac-sha1-96","error_code":"0","application":216197915188658190,"application_group":"216197915188658180","inspection_policy":216197915188658200,"inspection_profile":216197915188658210,"paranoia_level":"1","inspection_controls_hit_count":0,"processing_time":120,"request_processing_time":70,"response_processing_time":50,"total_bytes_processed":3418,"request_bytes":1709,"response_bytes":1709,"double_encryption":0,"inspection_controls":[],"inspection_control_types":[],"inspection_control_categories":[],"actions":[],"severities":[],"descriptions":[]}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: KRB Inspection logs are only produced when Active Directory inspection is enabled on application segments with the ZPA AppProtection add-on. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9027.**
+
+### LDAP Inspection Logs
+
+Default port: _9028_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-ldap-inspection-log-fields
+
+Zscaler LDAP Inspection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.ldap_inspection","log_timestamp":%j{LogTimestamp:time},"customer":%j{Customer},"connection_id":%j{ConnectionID},"user_id":%j{UserID},"assistant_id":%j{AssistantID},"domain":%j{Domain},"server_port":%d{ServerPort},"transport":%j{Transport},"inspection_protocol_config":%j{InspectionProtocolConfig},"traffic_classification":%j{TrafficClassfication},"protocol_classification":%j{ProtocolClassification},"protocol_inspection_error":%j{ProtocolInspectionError},"protocol_version":%j{ProtocolVersion},"protocol_activity_type":%j{ProtocolActivityType},"null_bind_requests":%d{LDAPNullBindRequests},"bind_requests":%d{LDAPBindRequests},"general_requests":%d{LDAPGeneralRequests},"modify_requests":%d{LDAPModifyRequests},"search_requests":%d{LDAPSearchRequests},"group_query_requests":%d{LDAPGroupQueryRequests},"acl_query_requests":%d{LDAPACLQueryRequests},"object_property_requests":%d{LDAPObjectPropertyRequests},"base_object_queries":%d{LDAPBaseObjectQueries},"single_level_queries":%d{LDAPSingleLevelQueries},"whole_sub_tree_queries":%d{LDAPWholeSubTreeQueries},"application":%d{Application},"application_group":%j{ApplicationGroup},"inspection_policy":%d{InspectionPolicy},"inspection_profile":%d{InspectionProfile},"paranoia_level":%j{ParanoiaLevel},"inspection_controls_hit_count":%d{InspectionControlsHitCount},"processing_time":%d{ProcessingTime},"request_processing_time":%d{RequestProcessingTime},"response_processing_time":%d{ResponseProcessingTime},"total_bytes_processed":%d{TotalBytesProcessed},"request_bytes":%d{RequestBytes},"response_bytes":%d{ResponseBytes},"double_encryption":%d{DoubleEncryption},"inspection_controls":[%j(,){InspectionControlArray}],"inspection_control_types":[%j(,){ControlTypeArray}],"inspection_control_categories":[%j(,){InspectionControlCategories}],"actions":[%j(,){Actions}],"severities":[%j(,){SeveritiesArray}],"descriptions":[%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.ldap_inspection","log_timestamp":"Mon Nov 30 09:15:02 2026","customer":"Example Corp","connection_id":"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","user_id":"jdoe@example.com","assistant_id":"72058340004151810","domain":"dc1.example.com","server_port":389,"transport":"TCP","inspection_protocol_config":"LDAP","traffic_classification":"Classified","protocol_classification":"LDAP","protocol_inspection_error":"","protocol_version":"3","protocol_activity_type":"SEARCH","null_bind_requests":0,"bind_requests":1,"general_requests":13,"modify_requests":0,"search_requests":12,"group_query_requests":0,"acl_query_requests":0,"object_property_requests":0,"base_object_queries":2,"single_level_queries":4,"whole_sub_tree_queries":6,"application":216197915188658190,"application_group":"216197915188658180","inspection_policy":216197915188658200,"inspection_profile":216197915188658210,"paranoia_level":"1","inspection_controls_hit_count":0,"processing_time":120,"request_processing_time":70,"response_processing_time":50,"total_bytes_processed":3418,"request_bytes":1709,"response_bytes":1709,"double_encryption":0,"inspection_controls":[],"inspection_control_types":[],"inspection_control_categories":[],"actions":[],"severities":[],"descriptions":[]}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: LDAP Inspection logs are only produced when Active Directory inspection is enabled on application segments with the ZPA AppProtection add-on. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9028.**
+
+### SMB Inspection Logs
+
+Default port: _9029_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-smb-inspection-log-fields
+
+Zscaler SMB Inspection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.smb_inspection","log_timestamp":%j{LogTimestamp:time},"customer":%j{Customer},"connection_id":%j{ConnectionID},"user_id":%j{UserID},"assistant_id":%j{AssistantID},"domain":%j{Domain},"server_port":%d{ServerPort},"transport":%j{Transport},"inspection_protocol_config":%j{InspectionProtocolConfig},"traffic_classification":%j{TrafficClassfication},"protocol_classification":%j{ProtocolClassification},"protocol_inspection_error":%j{ProtocolInspectionError},"protocol_version":%j{ProtocolVersion},"protocol_activity_type":%j{ProtocolActivityType},"session_control_requests":%d{SMBSessionControlRequests},"file_operation_requests":%d{SMBFileOperationRequests},"general_message_requests":%d{SMBGeneralMessageRequests},"rpc":%d{SMBRPC},"enumeration":%d{SMBEnumeration},"session_enumeration":%d{SMBSessionEnumeration},"user_list_enum":%d{SMBUserListEnum},"application":%d{Application},"application_group":%j{ApplicationGroup},"inspection_policy":%d{InspectionPolicy},"inspection_profile":%d{InspectionProfile},"paranoia_level":%j{ParanoiaLevel},"inspection_controls_hit_count":%d{InspectionControlsHitCount},"processing_time":%d{ProcessingTime},"request_processing_time":%d{RequestProcessingTime},"response_processing_time":%d{ResponseProcessingTime},"total_bytes_processed":%d{TotalBytesProcessed},"request_bytes":%d{RequestBytes},"response_bytes":%d{ResponseBytes},"double_encryption":%d{DoubleEncryption},"inspection_controls":[%j(,){InspectionControlArray}],"inspection_control_types":[%j(,){ControlTypeArray}],"inspection_control_categories":[%j(,){InspectionControlCategories}],"actions":[%j(,){Actions}],"severities":[%j(,){SeveritiesArray}],"descriptions":[%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.smb_inspection","log_timestamp":"Mon Nov 30 09:15:02 2026","customer":"Example Corp","connection_id":"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","user_id":"jdoe@example.com","assistant_id":"72058340004151810","domain":"dc1.example.com","server_port":445,"transport":"TCP","inspection_protocol_config":"SMB","traffic_classification":"Classified","protocol_classification":"SMB","protocol_inspection_error":"","protocol_version":"3.1.1","protocol_activity_type":"FILE_OPERATION","session_control_requests":3,"file_operation_requests":27,"general_message_requests":4,"rpc":2,"enumeration":0,"session_enumeration":0,"user_list_enum":0,"application":216197915188658190,"application_group":"216197915188658180","inspection_policy":216197915188658200,"inspection_profile":216197915188658210,"paranoia_level":"1","inspection_controls_hit_count":0,"processing_time":120,"request_processing_time":70,"response_processing_time":50,"total_bytes_processed":3418,"request_bytes":1709,"response_bytes":1709,"double_encryption":0,"inspection_controls":[],"inspection_control_types":[],"inspection_control_categories":[],"actions":[],"severities":[],"descriptions":[]}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: SMB Inspection logs are only produced when Active Directory inspection is enabled on application segments with the ZPA AppProtection add-on. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9029.**
+
 ## Fields and Sample Event
 
 ### App Connector Status Logs
@@ -324,3 +384,21 @@ The keys in this format are named like the data stream's fields, so they differ 
 {{fields "private_cloud_controller_metrics"}}
 
 {{event "private_cloud_controller_metrics"}}
+
+### KRB Inspection Logs
+
+{{fields "krb_inspection"}}
+
+{{event "krb_inspection"}}
+
+### LDAP Inspection Logs
+
+{{fields "ldap_inspection"}}
+
+{{event "ldap_inspection"}}
+
+### SMB Inspection Logs
+
+{{fields "smb_inspection"}}
+
+{{event "smb_inspection"}}
