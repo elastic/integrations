@@ -28,7 +28,14 @@ redact:
     - password
 
 program: |
+  // "want_more" (set from the previous loop's output, see below) tells us
+  // whether this call is a fresh poll of the interval or a continuation of
+  // an in-progress TAXII paging session.
   state.with({
+    // A fresh poll resumes from the durable bookmark ("cursor.last_timestamp",
+    // the only part of "state" that survives an Agent/Filebeat restart). A
+    // continuation keeps the session's own "added_after" unchanged: TAXII's
+    // "next" token is what drives paging, not "added_after".
     "added_after": state.?want_more.orValue(false) ?
       state.added_after
     :
@@ -38,11 +45,24 @@ program: |
   }).as(state, state.with(
     request(
       "GET",
-      state.url.trim_right("/") + "/?" + {
-        "match[type]": ["indicator"],
-        "limit": [string(int(state.page_size))],
-        "added_after": [state.added_after],
-      }.format_query()
+      state.url.trim_right("/") + "/?" + (
+        // Continuation requests send both "next" (to fetch the next page)
+        // and "added_after" (so the server can validate "next" against the
+        // original query, per TAXII 2.1's recommended practice).
+        state.?want_more.orValue(false) ?
+          {
+            "match[type]": ["indicator"],
+            "limit": [string(int(state.page_size))],
+            "added_after": [state.added_after],
+            "next": [state.?next.orValue("")],
+          }
+        :
+          {
+            "match[type]": ["indicator"],
+            "limit": [string(int(state.page_size))],
+            "added_after": [state.added_after],
+          }
+      ).format_query()
     ).with({
       "Header": {
         "Accept": ["application/taxii+json;version=2.1"],
@@ -51,17 +71,78 @@ program: |
       },
     }).do_request().as(resp, (resp.StatusCode == 200 || resp.StatusCode == 206) ?
       resp.Body.decode_json().as(body,
-        body.?objects.orValue([]).as(objects, {
-          "events": (size(objects) > 0) ?
-            objects.map(e, {"message": dyn(e.encode_json())})
-          :
-            [{"retry": dyn(true)}],
-          "added_after": resp.Header[?"X-Taxii-Date-Added-Last"][0].orValue(state.added_after),
-          "want_more": body.?more.orValue(false) && size(objects) > 0,
-          "cursor": {
-            "last_timestamp": resp.Header[?"X-Taxii-Date-Added-Last"][0].orValue(state.added_after),
-          },
-        })
+        body.?objects.orValue([]).as(objects,
+          // The server says another page exists. Only trust that together
+          // with an actual continuation token below - some feeds set
+          // "more": true without a usable "next".
+          (body.?more.orValue(false) && size(objects) > 0).as(has_more,
+            body.?next.orValue("").as(next_token,
+              (has_more && size(next_token) == 0) ?
+                // "more": true but no token to continue with: looping with
+                // an empty "next=" risks the server treating it as absent
+                // and replaying page 1 forever. Surface it as an error and
+                // stop, without writing a "cursor" key at all so state.with()
+                // leaves the durable bookmark untouched - the whole window
+                // is safely retried from scratch on the next poll.
+                {
+                  "events": {
+                    "error": {
+                      "code": "pagination",
+                      "id": "missing_next_token",
+                      "message": "GET " + state.url.trim_right("/") + ": response set \"more\": true but returned no usable \"next\" continuation token",
+                    },
+                  },
+                  "want_more": false,
+                }
+              :
+                {
+                  "events": (size(objects) > 0) ?
+                    objects.map(e, {"message": dyn(e.encode_json())})
+                  :
+                    [{"retry": dyn(true)}],
+                  "added_after": state.added_after,
+                  "next": next_token,
+                  "want_more": has_more,
+                  "cursor": {
+                    // The durable bookmark used to start the *next* session.
+                    // Only finalized once this session fully drains
+                    // ("has_more" false); while mid-session, keep whatever
+                    // bookmark already existed so a restart mid-session
+                    // safely restarts the same window instead of silently
+                    // skipping data that was never durably confirmed. On a
+                    // session's very first checkpoint ever (no prior
+                    // bookmark at all) seed it with this session's own
+                    // starting point rather than an empty string - CEL's
+                    // optional-chaining treats "" as present, so an empty
+                    // string here would otherwise defeat the fallback above
+                    // after a restart.
+                    "last_timestamp": has_more ?
+                      state.?cursor.last_timestamp.orValue(state.added_after)
+                    :
+                      // Prefer the most recent "X-Taxii-Date-Added-Last"
+                      // seen anywhere in this session ("pending_timestamp",
+                      // tracked below) in case this final page's response
+                      // omits the header, falling back to the session's
+                      // starting point only if no page ever had it.
+                      resp.Header[?"X-Taxii-Date-Added-Last"][0].orValue(
+                        state.?cursor.pending_timestamp.orValue(state.added_after)
+                      ),
+                    // Tracks the latest "X-Taxii-Date-Added-Last" seen so far
+                    // this session, so a later page missing the header
+                    // doesn't lose progress made by an earlier one. Cleared
+                    // once the session completes - it has no meaning across
+                    // sessions.
+                    "pending_timestamp": has_more ?
+                      resp.Header[?"X-Taxii-Date-Added-Last"][0].orValue(
+                        state.?cursor.pending_timestamp.orValue("")
+                      )
+                    :
+                      "",
+                  },
+                }
+            )
+          )
+        )
       )
     :
       {
