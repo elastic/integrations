@@ -2461,6 +2461,16 @@ processors:
       field: event.outcome
       value: failure
       if: ctx.auditd?.log?.avc?.action == 'denied'
+  - set:
+      tag: set_event_outcome_syscall_success
+      field: event.outcome
+      value: success
+      if: ctx.event?.outcome == null && ctx.auditd?.log?.record_type == 'SYSCALL' && ctx.auditd?.log?.success == true
+  - set:
+      tag: set_event_outcome_syscall_failure
+      field: event.outcome
+      value: failure
+      if: ctx.event?.outcome == null && ctx.auditd?.log?.record_type == 'SYSCALL' && ctx.auditd?.log?.success == false
    # The processor below populates process.args list from argN fields.
    #
    # It handles the common case of a complete record: Contains argc=N and a0 to aN-1,
