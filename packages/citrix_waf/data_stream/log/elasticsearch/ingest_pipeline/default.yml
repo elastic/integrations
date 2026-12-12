@@ -20,6 +20,8 @@ processors:
         - '^%{SYSLOG_TIMESTAMP} %{LEVEL} %{IP:client.ip:ip} %{GREEDYDATA:citrix.detail}'
         # RFC5424 syslog envelope prepended by NetScaler NS14.1+ over TCP/UDP.
         - '^%{SYSLOG5424BASE} +%{GREEDYDATA:citrix.detail}'
+        # Bare <PRI> prefix without an RFC5424 version or syslog header, e.g. "<134> CEF:0|...".
+        - '^%{SYSLOG5424PRI} *%{GREEDYDATA:citrix.detail}'
         - '^%{GREEDYDATA:citrix.detail}'
       pattern_definitions:
         LEVEL: '<?%{IDENT:citrix.facility:keyword}\.%{IDENT:citrix.priority:keyword}>?'
