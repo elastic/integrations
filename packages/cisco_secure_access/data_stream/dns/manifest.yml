@@ -1,0 +1,76 @@
+title: Cisco Secure Access DNS logs
+type: logs
+streams:
+  - input: aws-s3
+    enabled: true
+    title: Cisco Secure Access DNS logs
+    description: Collect Cisco Secure Access DNS logs from the `dnslogs/` prefix.
+    template_path: aws-s3.yml.hbs
+    vars:
+      - name: queue_url
+        type: url
+        title: Queue URL
+        multi: false
+        required: false
+        show_user: true
+        description: >-
+          URL of the AWS SQS queue that receives `s3:ObjectCreated:*` notifications for DNS log objects in a customer-owned bucket. Leave empty for Cisco-managed S3. Set exactly one of Bucket ARN or Queue URL. If both are set, no source is configured and the input does not start.
+      - name: visibility_timeout
+        type: text
+        title: Visibility Timeout
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Duration that a received SQS message is hidden from other consumers while its S3 object is processed. Only used with Queue URL. Valid time units are h, m, s. The maximum is 12h. Defaults to 300s.
+      - name: number_of_workers
+        type: integer
+        title: Number of Workers
+        multi: false
+        required: false
+        show_user: true
+        default: 1
+        description: Number of workers that process the listed S3 objects. Required when Bucket ARN is set. Minimum is 1.
+      - name: bucket_list_interval
+        type: text
+        title: Bucket List Interval
+        multi: false
+        required: false
+        show_user: true
+        description: >-
+          How often Elastic Agent lists the S3 bucket for new objects. Only used with Bucket ARN. Valid time units are h, m, s. Defaults to 120s. Cisco writes objects every ten minutes; increase this value if Cisco-managed S3 suspends downloads because objects are listed too often.
+      - name: file_selectors
+        type: yaml
+        title: File Selectors
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Regexes that select the S3 object keys processed by this data stream. Regexes use [RE2 syntax](https://pkg.go.dev/regexp/syntax). For more information see [File Selectors](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-aws-s3#_file_selectors).
+        default: |
+          - regex: "dnslogs/.+"
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - cisco-secure-access
+          - forwarded
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        multi: false
+        required: true
+        show_user: true
+        default: false
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+      - name: processors
+        type: yaml
+        title: Processors
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
