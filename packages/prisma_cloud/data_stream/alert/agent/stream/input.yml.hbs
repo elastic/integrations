@@ -21,6 +21,7 @@ state:
   total_rows: 0
   time_amount: {{time_amount}}
   time_unit: {{time_unit}}
+  include_compliance_metadata: {{include_compliance_metadata}}
   # Re-authenticate before the Prisma Cloud CSPM JWT expires (~10m TTL).
   token_ttl: "9m"
 redact:
@@ -75,7 +76,15 @@ program: |
               ).as(want_more,
                 {
                   "events": items.map(e, {
-                    "message": e.encode_json(),
+                    "message": (
+                      state.?include_compliance_metadata.orValue(true) ?
+                        e
+                      :
+                        e.drop([
+                          "policy.complianceMetadata",
+                          "riskDetail.policyScores.complianceMetadata",
+                        ])
+                    ).encode_json(),
                   }),
                   "url": state.url,
                   "page_token": want_more ? inner_body.nextPageToken : "",
