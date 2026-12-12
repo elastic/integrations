@@ -1,0 +1,171 @@
+interval: {{interval}}
+resource.url: {{url}}
+resource.timeout: {{http_client_timeout}}
+# The External API allows 10 requests per 10 seconds per key and sends no Retry-After. The five
+# ThreatMon data streams share that budget: alert 0.3, asset 0.4, risk, vulnerability and sandbox
+# 0.1 requests per second each by default (Request Rate setting; MSSP policies that share a key
+# divide it).
+resource.rate_limit.limit: {{rate_limit}}
+resource.rate_limit.burst: 1
+resource.retry.max_attempts: 5
+resource.retry.wait_min: 2s
+resource.retry.wait_max: 60s
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+max_executions: {{max_executions}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
+{{#if customer_name}}
+fields_under_root: true
+fields:
+  _conf:
+    customer_name: {{escape_string customer_name}}
+{{/if}}
+redact:
+  fields:
+    - api_key
+state:
+  url: {{url}}
+  api_key: {{escape_string api_key}}
+{{#if customer_name}}
+  customer_name: {{escape_string customer_name}}
+{{/if}}
+  user_agent: "Elastic-threatmon/0.1.0"
+  kinds:
+{{#each kinds as |k|}}
+    - {{k}}
+{{/each}}
+  paths:
+    ip: /df/ip/
+    cloud_ip: /df/cloudIp/
+    domain: /df/domains/
+    subdomain: /df/subdomains/
+    cloud_subdomain: /df/cloudSubdomain/
+    whois: /df/whois/
+    website: /df/website/
+    ssl: /df/ssl/
+    technology: /df/technology/
+    dns_record: /df/v2/dnsRecord/
+    bucket: /df/bucket/
+    bucket_file: /df/bucketFile/
+# How it works
+# - One inventory per interval: every page (10 assets) of every configured asset type,
+#   GET /df/<type>/<page>. The cursor keeps the type and page, so an interrupted
+#   inventory continues where it stopped.
+# - An empty type publishes one placeholder event (dropped above) so the cursor is saved.
+# - Unknown asset types in the configuration are skipped with an error event.
+program: |-
+  (int(state.?cursor.idx.orValue(0)) % state.kinds.size()).as(idx,
+    {
+      "kind": state.kinds[idx],
+      // The saved page belongs to the saved type: a changed Asset Types setting starts the type at page 0.
+      "page": (state.?cursor.kind.orValue(state.kinds[idx]) == state.kinds[idx]) ? int(state.?cursor.page.orValue(0)) : 0,
+      "next_idx": (idx + 1) % state.kinds.size(),
+    }.as(c,
+      (c.kind in state.paths) ?
+        request(
+          "GET",
+          state.url.trim_right("/") + state.paths[c.kind] + string(c.page) + ((state.?customer_name.orValue("") != "") ? ("?" + {"customerName": [state.customer_name]}.format_query()) : "")
+        ).with(
+          {
+            "Header": {
+              "X-COMPANY-API-KEY": [state.api_key],
+              "Accept": ["application/json"],
+              "User-Agent": [state.user_agent],
+            },
+          }
+        ).do_request().as(resp,
+          (resp.StatusCode == 200) ?
+            resp.Body.decode_json().as(body,
+              state.with(
+                {
+                  "events": (body.?data.orValue([]).size() > 0) ?
+                    dyn(
+                      body.data.map(a,
+                        {
+                          "message": a.encode_json(),
+                          "threatmon": {"asset": {"kind": c.kind}},
+                        }
+                      )
+                    )
+                  :
+                    dyn([{"retry": true}]),
+                  // More pages of this type while the next page is within totalRecords.
+                  "cursor": (
+                    (c.page + 1) * 10 < int(body.?totalRecords.orValue(0)) && body.?data.orValue([]).size() > 0
+                  ) ?
+                    {"idx": idx, "kind": c.kind, "page": c.page + 1}
+                  :
+                    {"idx": c.next_idx, "kind": state.kinds[c.next_idx], "page": 0},
+                  "want_more": (c.page + 1) * 10 < int(body.?totalRecords.orValue(0)) &&
+                  body.?data.orValue([]).size() > 0 || c.next_idx != 0,
+                }
+              )
+            )
+          :
+            state.with(
+              {
+                "events": [
+                  {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "GET " + state.paths[c.kind] + string(c.page) + ": " + (
+                        (resp.StatusCode == 401) ?
+                          "unknown path or missing key: the External API URL must not end with /v1. "
+                        : (resp.StatusCode == 403) ?
+                          (string(resp.Body).contains("<title>403 Forbidden</title>") ? "the public IP address of this agent is not allowlisted for the ThreatMon External API: send it to support@threatmonit.io. " : (string(resp.Body).contains("1010") ? "the request was blocked by Cloudflare (error 1010). If a proxy rewrites requests, let it pass them unchanged, otherwise contact support@threatmonit.io. " : (((state.?customer_name.orValue("") != "") ? "the External API Key was rejected, or the Customer Name is not a customer of this account (it is case-sensitive). " : "the External API Key was rejected. ") + "Check the key in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the IOC/Feed API Key). If only this data stream fails, the Digital Footprint module may not be in the ThreatMon subscription. ")))
+                        :
+                          ""
+                      ) + ((size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)),
+                    },
+                  },
+                ],
+                // Transient errors retry the same page in the next interval; other errors skip this type.
+                "cursor": (resp.StatusCode == 429 || resp.StatusCode >= 500) ?
+                  {"idx": idx, "kind": c.kind, "page": c.page}
+                :
+                  {"idx": c.next_idx, "kind": state.kinds[c.next_idx], "page": 0},
+                // A skipped type does not end the inventory: the remaining types are read now.
+                "want_more": !(resp.StatusCode == 429 || resp.StatusCode >= 500) &&
+                c.next_idx != 0,
+              }
+            )
+        )
+      :
+        state.with(
+          {
+            "events": [
+              {
+                "error": {
+                  "message": "Unknown Digital Footprint asset type in the Asset Types setting: " + c.kind,
+                },
+              },
+            ],
+            "cursor": {"idx": c.next_idx, "kind": state.kinds[c.next_idx], "page": 0},
+            "want_more": c.next_idx != 0,
+          }
+        )
+    )
+  )

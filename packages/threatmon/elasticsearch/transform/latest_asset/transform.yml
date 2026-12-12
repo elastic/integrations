@@ -1,0 +1,48 @@
+# Current inventory: the latest snapshot of each asset. An asset that is not in the
+# inventory for 3 days (the inventory runs daily by default) is removed.
+source:
+  index:
+    - "logs-threatmon.asset-*"
+  query:
+    bool:
+      must_not:
+        - exists:
+            field: error.message
+        # Cold and frozen data is slow to search and not needed for the latest state.
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+# Bump the version suffix of dest.index on a breaking mapping change, and bump
+# fleet_transform_version for any change of this transform.
+dest:
+  index: "logs-threatmon_latest.dest_asset-1"
+  aliases:
+    - alias: "logs-threatmon_latest.asset"
+      move_on_creation: true
+latest:
+  unique_key:
+    - event.dataset
+    - data_stream.namespace
+    - entity.id
+  sort: "@timestamp"
+description: Current ThreatMon Digital Footprint inventory.
+frequency: 60s
+sync:
+  time:
+    field: "event.ingested"
+    delay: 120s
+retention_policy:
+  time:
+    field: "entity.last_seen_timestamp"
+    max_age: 3d
+_meta:
+  managed: true
+  # kibana_system may only write logs-ti_*_latest.* indices and this destination is
+  # logs-threatmon_latest.*, so the transform runs with the credentials of the user
+  # who installs the package.
+  run_as_kibana_system: false
+  fleet_transform_version: 0.1.0
+settings:
+  num_failure_retries: -1
+  unattended: true

@@ -1,0 +1,99 @@
+format_version: 3.6.5
+name: threatmon
+title: ThreatMon Digital Risk Protection
+version: "0.1.0"
+description: Collect ThreatMon alarms, risk score, vulnerability intelligence, Digital Footprint assets and sandbox analyses with Elastic Agent.
+type: integration
+source:
+  license: Elastic-2.0
+categories:
+  - security
+  - threat_intel
+conditions:
+  kibana:
+    version: "^9.4.0"
+  elastic:
+    subscription: basic
+screenshots:
+  - src: /img/threatmon-alarms-overview.png
+    title: "[Logs ThreatMon] Alarms Overview dashboard"
+    size: 1600x2021
+    type: image/png
+  - src: /img/threatmon-risk-posture.png
+    title: "[Logs ThreatMon] Risk Posture dashboard"
+    size: 1600x1000
+    type: image/png
+  - src: /img/threatmon-vulnerabilities.png
+    title: "[Logs ThreatMon] Vulnerabilities dashboard"
+    size: 1600x1000
+    type: image/png
+  - src: /img/threatmon-digital-footprint.png
+    title: "[Logs ThreatMon] Digital Footprint dashboard"
+    size: 1600x1000
+    type: image/png
+  - src: /img/threatmon-sandbox-analyses.png
+    title: "[Logs ThreatMon] Sandbox Analyses dashboard"
+    size: 1600x1000
+    type: image/png
+icons:
+  - src: /img/threatmon-logo.svg
+    title: ThreatMon logo
+    size: 64x64
+    type: image/svg+xml
+policy_templates:
+  - name: threatmon
+    title: ThreatMon Digital Risk Protection
+    description: Collect ThreatMon alarms, the risk score, CVEs, the Digital Footprint and sandbox analyses from the ThreatMon External API.
+    inputs:
+      - type: cel
+        title: Collect ThreatMon data via the External API
+        description: Collect ThreatMon alarms, risk score, CVEs, Digital Footprint assets and sandbox analyses from the ThreatMon External API.
+        vars:
+          - name: url
+            type: text
+            title: External API URL
+            description: The ThreatMon External API base URL, without `/v1`. Change it only if ThreatMon support gives you another one.
+            multi: false
+            required: true
+            show_user: true
+            default: https://external.threatmonit.io/api/threatmon/external
+          - name: api_key
+            type: password
+            title: External API Key
+            description: >-
+              The External API Key from the ThreatMon dashboard, Settings > Integrations > Settings. It is not the IOC/Feed API Key.
+            multi: false
+            required: true
+            show_user: true
+            secret: true
+          - name: customer_name
+            type: text
+            title: Customer Name
+            description: >-
+              MSSP accounts only: the name of one customer (sub company), exactly as it is written in the ThreatMon dashboard. Leave it empty to read the data of your own company. Add one integration policy per customer.
+            multi: false
+            required: false
+            show_user: true
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of http[s]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+            multi: false
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+            multi: false
+            required: false
+            show_user: false
+            default: |
+              #certificate_authorities:
+              #  - |
+              #    -----BEGIN CERTIFICATE-----
+              #    MIIDCjCCAfKgAwIBAgITJ706Mu2wJlKckpIvkWxEHvEyijANBgkqhkiG9w0BAQsF
+              #    -----END CERTIFICATE-----
+owner:
+  github: elastic/security-service-integrations
+  type: partner

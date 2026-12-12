@@ -1,0 +1,105 @@
+- name: threatmon
+  type: group
+  fields:
+    - name: risk
+      type: group
+      description: ThreatMon CISO Dashboard and alarm statistics, one snapshot per collection.
+      fields:
+        - name: score
+          type: float
+          description: The Brainify Risk Score of the company, 0 to 100 (higher is better).
+        - name: grade
+          type: keyword
+          description: The grade of the Brainify Risk Score, A to F.
+        - name: average_score
+          type: float
+          description: The average score of the company.
+        - name: confidence_level
+          type: long
+          description: How complete the data behind the score is, 0 to 100.
+        - name: confidence_level_text
+          type: keyword
+          description: The confidence level as text, for example `Full Assurance`.
+        - name: report
+          type: match_only_text
+          description: The Strategic AI Insights report, in Markdown.
+        - name: customer_name
+          type: keyword
+          description: MSSP accounts, the customer (sub company) the snapshot belongs to.
+        - name: modules
+          type: group
+          description: One score (0 to 100), grade (A to F) and enabled flag per ThreatMon module.
+          fields:
+            - name: attack_surface
+              type: group
+              fields: &module
+                - name: score
+                  type: float
+                  description: The module score, 0 to 100.
+                - name: grade
+                  type: keyword
+                  description: The module grade, A to F.
+                - name: enabled
+                  type: boolean
+                  description: Whether the module is active for the company.
+            - name: dark_web
+              type: group
+              fields: *module
+            - name: supply_chain
+              type: group
+              fields: *module
+            - name: brand
+              type: group
+              fields: *module
+            - name: grc
+              type: group
+              fields: *module
+            - name: threat_intel
+              type: group
+              fields: *module
+            - name: fraud
+              type: group
+              fields: *module
+            - name: surface_web
+              type: group
+              fields: *module
+        - name: alarms
+          type: group
+          fields:
+            - name: total
+              type: long
+              description: All alarms of the company.
+            - name: open
+              type: long
+              description: Open alarms.
+            - name: critical_findings
+              type: long
+              description: Critical findings.
+            - name: by_status
+              type: object
+              object_type: long
+              description: Alarm count per status (open, in_progress, resolved, ignore, false_positive).
+            - name: by_severity
+              type: object
+              object_type: long
+              description: Alarm count per severity (critical, high, medium, low, information).
+            - name: by_category
+              type: object
+              object_type: long
+              description: Alarm count per category (attack_surface, brand, dark_web, strategic, vip).
+        - name: top
+          type: flattened
+          ignore_above: 1024
+          description: The top 10 lists of the CISO Dashboard (alerts, assets, cve_alerts, target_users, vulnerable_technologies, high_demand_assets).
+        - name: benchmark
+          type: flattened
+          ignore_above: 1024
+          description: The score of the last 7 days next to the platform average.
+        - name: alert_heatmap
+          type: flattened
+          ignore_above: 1024
+          description: Alarm counts by status and severity.
+        - name: alert_overview
+          type: flattened
+          ignore_above: 1024
+          description: Open and resolved alarm counts per category.

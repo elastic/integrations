@@ -1,0 +1,441 @@
+---
+description: Pipeline for ThreatMon alarms read from the ThreatMon External API.
+processors:
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: Error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.5.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: json
+
+  ###############
+  # Event fields #
+  ###############
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: alert
+  - append:
+      tag: set_event_category
+      field: event.category
+      value: [threat]
+      allow_duplicates: false
+  - append:
+      tag: set_event_type
+      field: event.type
+      value: [indicator]
+      allow_duplicates: false
+  - set:
+      tag: set_observer_vendor
+      field: observer.vendor
+      value: ThreatMon
+  - set:
+      tag: set_observer_product
+      field: observer.product
+      value: ThreatMon
+  - convert:
+      tag: convert_alarm_code
+      field: json.alarmCode
+      target_field: threatmon.alert.code
+      type: long
+      ignore_missing: true
+  - fail:
+      tag: fail_missing_alarm_code
+      if: ctx.threatmon?.alert?.code == null
+      message: The alarm has no alarmCode.
+  - set:
+      tag: set_event_id
+      field: event.id
+      value: '{{{threatmon.alert.code}}}'
+  - script:
+      tag: script_event_url
+      lang: painless
+      description: >-
+        Links the alarm to its page in the ThreatMon dashboard. The alertCode parameter is the Base64 of the alarm
+        code, URL-encoded.
+      source: |
+        String s = ctx.threatmon.alert.code.toString();
+        byte[] raw = new byte[s.length()];
+        for (int i = 0; i < s.length(); i++) { raw[i] = (byte) s.charAt(i); }
+        String b = Base64.getEncoder().encodeToString(raw);
+        ctx.event.url = 'https://dashboard.threatmonit.io/alerts/dashboard?alertCode=' + b.replace('+', '%2B').replace('/', '%2F').replace('=', '%3D');
+
+  ##########################
+  # ThreatMon alarm fields #
+  ##########################
+  - rename:
+      tag: rename_title_to_rule_name
+      field: json.title
+      target_field: rule.name
+      ignore_missing: true
+  - rename:
+      tag: rename_alarm_type_to_event_reason
+      field: json.alarmType
+      target_field: event.reason
+      ignore_missing: true
+  - rename:
+      tag: rename_category_to_rule_ruleset
+      field: json.category
+      target_field: rule.ruleset
+      ignore_missing: true
+  - rename:
+      tag: rename_sub_category_to_rule_category
+      field: json.subCategory
+      target_field: rule.category
+      ignore_missing: true
+  - rename:
+      tag: rename_description_to_rule_description
+      field: json.description
+      target_field: rule.description
+      ignore_missing: true
+  - rename:
+      tag: rename_mitigation
+      field: json.mitigation
+      target_field: threatmon.alert.mitigation
+      ignore_missing: true
+  - rename:
+      tag: rename_source
+      field: json.source
+      target_field: threatmon.alert.source
+      ignore_missing: true
+  - rename:
+      tag: rename_severity
+      field: json.severity
+      target_field: threatmon.alert.severity
+      ignore_missing: true
+  - rename:
+      tag: rename_status
+      field: json.status
+      target_field: threatmon.alert.status
+      ignore_missing: true
+  - set:
+      tag: set_message_from_rule_name
+      field: message
+      copy_from: rule.name
+      ignore_empty_value: true
+  - rename:
+      tag: rename_conf_customer_name
+      field: _conf.customer_name
+      target_field: threatmon.alert.customer_name
+      ignore_missing: true
+  - script:
+      tag: script_severity
+      lang: painless
+      if: ctx.threatmon.alert.severity != null
+      description: Elastic Security severity scale. Information, Info and Informational are one rank.
+      params:
+        information: 1
+        info: 1
+        informational: 1
+        low: 21
+        medium: 47
+        high: 73
+        critical: 99
+      source: |
+        def s = params.get(ctx.threatmon.alert.severity.toLowerCase());
+        if (s != null) {
+          ctx.event.severity = s;
+          ctx.event.risk_score = s;
+        }
+
+  #########
+  # Dates #
+  #########
+  - date:
+      tag: date_alarm_date_to_timestamp
+      field: json.alarmDate
+      target_field: '@timestamp'
+      formats: [ISO8601]
+      timezone: UTC
+      if: ctx.json?.alarmDate != null && ctx.json.alarmDate != ''
+  - date:
+      tag: date_last_update_date
+      field: json.lastUpdateDate
+      target_field: threatmon.alert.last_update_date
+      formats: [ISO8601]
+      timezone: UTC
+      if: ctx.json?.lastUpdateDate != null && ctx.json.lastUpdateDate != ''
+
+  ############
+  # Findings #
+  ############
+  # details: one map per finding, with keys that depend on the alarm type
+  # (Asset, URL, Username, Password, findingId...). items: the same data as
+  # lists of {key, value} pairs. Secrets are already masked by the agent.
+  - rename:
+      tag: rename_details
+      field: json.details
+      target_field: threatmon.alert.findings
+      ignore_missing: true
+  - script:
+      tag: script_normalize_findings
+      lang: painless
+      if: ctx.threatmon.alert.findings != null
+      description: >-
+        One finding as a single map is wrapped in a list. Findings that are not maps (a raw
+        string) are dropped, because the agent cannot mask secrets inside them.
+      source: |
+        def f = ctx.threatmon.alert.findings;
+        if (f instanceof Map) {
+          ctx.threatmon.alert.findings = [f];
+        } else if (f instanceof List) {
+          def out = new ArrayList();
+          for (def x : f) {
+            if (x instanceof Map) { out.add(x); }
+          }
+          ctx.threatmon.alert.findings = out;
+        } else {
+          ctx.threatmon.alert.remove('findings');
+        }
+  - script:
+      tag: script_items_to_maps
+      lang: painless
+      if: ctx.json?.items instanceof List
+      description: Turns each group of {key, value} pairs into one map.
+      source: |
+        def out = new ArrayList();
+        for (def g : ctx.json.items) {
+          if (g instanceof List) {
+            def m = new LinkedHashMap();
+            for (def kv : g) {
+              if (kv instanceof Map && kv.key != null) {
+                m.put(kv.key, kv.value);
+              }
+            }
+            if (m.size() > 0) { out.add(m); }
+          }
+        }
+        if (out.size() > 0) { ctx.threatmon.alert.items = out; }
+  - script:
+      tag: script_findings_related
+      lang: painless
+      if: ctx.threatmon.alert.findings instanceof List
+      description: >-
+        Collects the finding IDs (needed for takedown and data removal requests), the CVEs, and the hosts, IP addresses
+        and users found in the findings into threatmon.alert.finding_ids, vulnerability.id and related.*.
+      source: |
+        String hostOf(def raw) {
+          if (!(raw instanceof String)) { return null; }
+          String v = raw.trim().replace('[.]', '.').toLowerCase();
+          if (v.length() == 0 || v.length() > 2048 || v.indexOf(' ') >= 0) { return null; }
+          int i = v.indexOf('://');
+          if (i >= 0) { v = v.substring(i + 3); }
+          for (String sep : ['/', '?', '#']) {
+            i = v.indexOf(sep);
+            if (i >= 0) { v = v.substring(0, i); }
+          }
+          i = v.lastIndexOf('@');
+          if (i >= 0) { v = v.substring(i + 1); }
+          i = v.lastIndexOf(':');
+          if (i >= 0) { v = v.substring(0, i); }
+          if (v.startsWith('*.')) { v = v.substring(2); }
+          if (v.endsWith('.')) { v = v.substring(0, v.length() - 1); }
+          int dot = v.lastIndexOf('.');
+          if (dot <= 0 || dot == v.length() - 1) { return null; }
+          for (int k = 0; k < v.length(); k++) {
+            char c = v.charAt(k);
+            if (!(Character.isLetterOrDigit(c) || c == (char)'.' || c == (char)'-' || c == (char)'_')) { return null; }
+          }
+          String tld = v.substring(dot + 1);
+          for (int k = 0; k < tld.length(); k++) {
+            if (!Character.isLetter(tld.charAt(k))) { return null; }
+          }
+          return v;
+        }
+        boolean isIpv4(String s) {
+          String[] p = s.splitOnToken('.');
+          if (p.length != 4) { return false; }
+          for (String x : p) {
+            if (x.length() == 0 || x.length() > 3) { return false; }
+            for (int k = 0; k < x.length(); k++) {
+              if (!Character.isDigit(x.charAt(k))) { return false; }
+            }
+            if (Integer.parseInt(x) > 255) { return false; }
+          }
+          return true;
+        }
+        void ipsIn(def raw, List out) {
+          if (!(raw instanceof String)) { return; }
+          StringBuilder b = new StringBuilder();
+          String s = raw + ' ';
+          for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (Character.isDigit(c) || c == (char)'.') {
+              b.append(c);
+            } else {
+              if (b.length() > 0) {
+                String t = b.toString();
+                if (isIpv4(t) && !out.contains(t)) { out.add(t); }
+                b.setLength(0);
+              }
+            }
+          }
+        }
+        def ids = new ArrayList();
+        def hosts = new ArrayList();
+        def ips = new ArrayList();
+        def users = new ArrayList();
+        def cves = new ArrayList();
+        def shots = new ArrayList();
+        def hostKeys = ['Asset', 'FQDN', 'Phishing Domain', 'DOMAIN/URL', 'Content URL', 'URL', 'Phishing URL', 'Repository URL', 'WEB SITE', 'Domain', 'Issued To'];
+        def ipKeys = ['IP Address', 'Machine IP', 'IP', 'Asset'];
+        def userKeys = ['Username', 'E-Mail', 'Email', 'User'];
+        for (def f : ctx.threatmon.alert.findings) {
+          if (!(f instanceof Map)) { continue; }
+          def id = f.get('findingId');
+          if (id instanceof Number && !ids.contains(id)) { ids.add(id); }
+          for (def k : hostKeys) {
+            String h = hostOf(f.get(k));
+            if (h != null && !isIpv4(h) && !hosts.contains(h)) { hosts.add(h); }
+          }
+          for (def k : ipKeys) {
+            ipsIn(f.get(k), ips);
+          }
+          for (def k : userKeys) {
+            def v = f.get(k);
+            if (v instanceof String) {
+              String u = v.trim();
+              int at = u.indexOf('@');
+              boolean email = at > 0 && u.indexOf('.', at) > at + 1 && u.indexOf(' ') < 0;
+              if (u.length() > 0 && u.length() < 256 && (email || (k == 'Username' && u.indexOf(' ') < 0)) && !users.contains(u)) { users.add(u); }
+            }
+          }
+          for (def e : f.entrySet()) {
+            if (e.getKey() instanceof String && e.getKey().toLowerCase() == 'screenshot' && e.getValue() instanceof String) {
+              String s = e.getValue().trim();
+              if (s.length() > 3 && s.length() < 1024 && s.toLowerCase() != 'null' && s.toLowerCase() != 'n/a' && !shots.contains(s)) { shots.add(s); }
+            }
+          }
+          def c = f.get('CVE');
+          if (c instanceof String) {
+            for (def part : c.splitOnToken(',')) {
+              String p = part.trim().toUpperCase();
+              if (p.startsWith('CVE-') && p.length() >= 13 && p.length() <= 20 && !cves.contains(p)) { cves.add(p); }
+            }
+          }
+        }
+        if (ids.size() > 0) { ctx.threatmon.alert.finding_ids = ids; }
+        if (shots.size() > 0) { ctx.threatmon.alert.screenshots = shots; }
+        if (hosts.size() > 0 || ips.size() > 0 || users.size() > 0) {
+          if (ctx.related == null) { ctx.related = new HashMap(); }
+          if (hosts.size() > 0) { ctx.related.hosts = hosts; }
+          if (ips.size() > 0) { ctx.related.ip = ips; }
+          if (users.size() > 0) { ctx.related.user = users; }
+        }
+        if (cves.size() > 0) {
+          ctx.vulnerability = ['id': cves];
+        }
+  - foreach:
+      tag: foreach_related_ip_validate
+      field: related.ip
+      if: ctx.related?.ip instanceof List
+      ignore_failure: true
+      processor:
+        convert:
+          tag: convert_related_ip
+          field: _ingest._value
+          type: ip
+          ignore_failure: true
+
+  # One document per alarm version. An alarm read again in the lookback window gets
+  # the same _id and is not stored twice. lastUpdateDate is part of the ID, so an alarm
+  # that returns to an earlier state (Open, Resolved, Open again) is stored again and the
+  # latest index follows it.
+  - fingerprint:
+      tag: fingerprint_alarm
+      fields:
+        - threatmon.alert.code
+        - threatmon.alert.last_update_date
+        - threatmon.alert.status
+        - threatmon.alert.severity
+        - rule.name
+        - rule.ruleset
+        - rule.category
+        - threatmon.alert.findings
+        - threatmon.alert.customer_name
+      target_field: _id
+      ignore_missing: true
+
+  ###########
+  # Cleanup #
+  ###########
+  - remove:
+      tag: remove_tmp_fields
+      field:
+        - json
+        - _conf
+      ignore_missing: true
+  - script:
+      tag: script_remove_nulls
+      lang: painless
+      description: Removes null and empty values.
+      source: |
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - set:
+      tag: set_event_kind_pipeline_error_when_error
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_when_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

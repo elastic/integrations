@@ -1,0 +1,118 @@
+title: ThreatMon indicators
+type: logs
+ilm_policy: logs-ti_threatmon.indicator-default_policy
+streams:
+  - input: cel
+    title: ThreatMon indicators
+    description: Collect STIX 2.1 indicators from the ThreatMon TAXII 2.1 server.
+    template_path: cel.yml.hbs
+    vars:
+      - name: collections
+        type: text
+        title: Collections
+        description: >-
+          IDs of the TAXII collections to read. The collections are not subsets of each other, so the default reads all seven: All Threat Indicators, IP Address Indicators, IP Address Indicators with Ports, URL Indicators, Domain Name Indicators, File Hash Indicators and C2 Server Indicators. An indicator that is in more than one collection is stored once.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - 91a7b528-80eb-42ed-a74d-c6fbd5a26116
+          - f438912e-d4a2-46cd-9c95-a36d62a07ef9
+          - f438912e-d367-43cd-1295-l98d62a07ef9
+          - e8832f1d-938e-4033-bafa-90ed74ec305d
+          - 2d9083b6-7662-467a-852f-df25f739227f
+          - c51fc32b-7eee-4ac4-9a61-feb151a1c99e
+          - 3f6872bf-f561-4b6a-9eb3-d6fe71d109a1
+      - name: interval
+        type: text
+        title: Interval
+        description: How often to ask ThreatMon for new indicators. Supported units are h, m and s.
+        multi: false
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: >-
+          How far back to read on the first run. Supported units are h, m and s. The collections hold more than a year of history, so keep this short (the default is 24 hours) and let the integration follow new indicators from there.
+        multi: false
+        required: true
+        show_user: true
+        default: 24h
+      - name: ioc_expiration_duration
+        type: text
+        title: IOC Expiration Duration
+        description: >-
+          An indicator without its own expiry date (STIX `valid_until`) expires this long after it was last seen. Expired and inactive indicators are removed from the latest indicator index. Use Elasticsearch time units in days, hours or minutes (for example 30d).
+        multi: false
+        required: true
+        show_user: true
+        default: 90d
+      - name: lookback
+        type: text
+        title: Lookback
+        description: >-
+          Each request re-reads this window before the last checkpoint, so that indicators that ThreatMon publishes with a slight delay are not missed. Indicators read twice are stored once. Supported units are h, m and s.
+        multi: false
+        required: true
+        show_user: false
+        default: 10m
+      - name: page_size
+        type: integer
+        title: Page Size
+        description: The number of STIX objects per TAXII request. The ThreatMon server returns at most 500.
+        multi: false
+        required: true
+        show_user: false
+        default: 500
+      - name: max_executions
+        type: integer
+        title: Maximum Pages Per Interval
+        description: The maximum number of TAXII requests in one interval, over all collections.
+        multi: false
+        required: true
+        show_user: false
+        default: 1000
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+        multi: false
+        required: true
+        show_user: false
+        default: 120s
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: >-
+          The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - ti_threatmon-indicator
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false

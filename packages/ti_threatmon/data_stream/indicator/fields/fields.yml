@@ -1,0 +1,78 @@
+- name: threatmon
+  type: group
+  fields:
+    - name: indicator
+      type: group
+      description: STIX 2.1 indicator from ThreatMon.
+      fields:
+        - name: id
+          type: keyword
+          description: The STIX ID of the indicator. It is stable for an indicator value.
+        - name: value
+          type: keyword
+          description: The value taken from the STIX pattern, after reclassification.
+        - name: value_type
+          type: keyword
+          description: >-
+            The STIX object type when it has no ECS indicator type, for example `cryptocurrency-wallet` for wallet addresses that ThreatMon sends as domain names.
+        - name: pattern
+          type: keyword
+          description: The STIX pattern.
+        - name: pattern_type
+          type: keyword
+          description: The pattern language, `stix`.
+        - name: pattern_version
+          type: keyword
+          description: The version of the pattern language.
+        - name: spec_version
+          type: keyword
+          description: The STIX specification version.
+        - name: indicator_types
+          type: keyword
+          description: The STIX indicator types, for example `malicious-activity`.
+        - name: labels
+          type: keyword
+          description: ThreatMon labels, such as the malware family.
+        - name: valid_from
+          type: date
+          description: When the indicator becomes valid.
+        - name: valid_until
+          type: date
+          description: When the indicator stops being valid, if ThreatMon sets it.
+        - name: expiration_date
+          type: date
+          description: >-
+            When the indicator expires in Elastic: now for inactive indicators, otherwise `valid_until`, otherwise the last seen time plus the configured IOC expiration duration. Expired indicators are removed from the latest index.
+        - name: severity
+          type: keyword
+          description: The ThreatMon severity, low, medium, high or critical.
+        - name: confidence
+          type: long
+          description: The STIX confidence, 0 to 100.
+        - name: confidence_level
+          type: keyword
+          description: The ThreatMon confidence level, validated, strong or weak.
+        - name: status
+          type: keyword
+          description: The ThreatMon status of the indicator, active or inactive.
+        - name: categories
+          type: keyword
+          description: The ThreatMon categories of the indicator, for example `Botnet/Malware`.
+        - name: resolved_ips
+          type: ip
+          description: The IP addresses a domain resolved to.
+        - name: port
+          type: long
+          description: The port of an IP:port indicator.
+        - name: object_marking_refs
+          type: keyword
+          description: The STIX marking definitions of the indicator (TLP).
+        - name: collection
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: The TAXII collection the indicator was read from.
+            - name: name
+              type: keyword
+              description: The title of that TAXII collection.

@@ -1,0 +1,14 @@
+wait_for_data_timeout: 1m
+input: cel
+service: threatmon-external
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_key: test-key
+data_stream:
+  vars:
+    interval: 10s
+    preserve_original_event: true
+assert:
+  # 10 alarms on the first page, 3 after the keyset cursor. Later intervals re-read
+  # the lookback window; the unchanged alarms are stored once.
+  hit_count: 13
