@@ -77,12 +77,13 @@ program: |
     (
         state.?want_more.orValue(false) ?
             state.?added_after
-        : (has(state.initial_interval) && state.initial_interval != "") ?
-            state.?cursor.last_timestamp.or(
-                optional.of((now() - duration(state.initial_interval)).format("2006-01-02T15:04:05.000000Z07:00"))
-            )
         :
-            optional.none()
+            state.?cursor.last_timestamp.or(
+                (has(state.initial_interval) && state.initial_interval != "") ?
+                    optional.of((now() - duration(state.initial_interval)).format("2006-01-02T15:04:05.000000Z07:00"))
+                :
+                    optional.none()
+            )
     ).as(added_after,
         state.with(
             request(
@@ -141,7 +142,13 @@ program: |
                             state.url,
                         ?"added_after": added_after,
                         "cursor": {
-                            ?"last_timestamp": resp.Header[?"X-Taxii-Date-Added-Last"][0],
+                            ?"last_timestamp": [
+                                ?state.?cursor.last_timestamp,
+                                ?resp.Header[?"X-Taxii-Date-Added-First"][0],
+                                ?resp.Header[?"X-Taxii-Date-Added-Last"][0],
+                            ].map(t, !is_error(timestamp(t)), timestamp(t)).as(ts,
+                                (size(ts) > 0) ? optional.of(ts.max().format("2006-01-02T15:04:05.000000Z07:00")) : optional.none()
+                            ),
                         },
                     }
                 )
