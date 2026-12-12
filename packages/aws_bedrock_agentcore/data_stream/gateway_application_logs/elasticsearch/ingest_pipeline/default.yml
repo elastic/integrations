@@ -154,6 +154,28 @@ processors:
       value: invoke_gateway
 
   - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      copy_from: aws.bedrock_agentcore.gateway.provider_name
+
+  - set:
+      tag: set_gen_ai_operation_name
+      field: gen_ai.operation.name
+      copy_from: aws.bedrock_agentcore.gateway.operation_name
+
+  - set:
+      tag: set_gen_ai_tool_name
+      field: gen_ai.tool.name
+      copy_from: aws.bedrock_agentcore.gateway.tool.name
+      if: ctx.aws?.bedrock_agentcore?.gateway?.tool?.name instanceof String && ctx.aws.bedrock_agentcore.gateway.tool.name != ''
+
+  - set:
+      tag: set_gen_ai_tool_type
+      field: gen_ai.tool.type
+      value: function
+      if: ctx.aws?.bedrock_agentcore?.gateway?.tool?.name instanceof String && ctx.aws.bedrock_agentcore.gateway.tool.name != ''
+
+  - set:
       tag: set_event_outcome_success
       field: event.outcome
       value: success
