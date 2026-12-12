@@ -72,9 +72,10 @@ program: |
               },
             }.encode_json(),
           }
-        ).do_request().as(resp, (resp.StatusCode == 200) ?
+        ).do_request().as(resp,
+          // HTTP 200 with a null auditFeed, or HTTP 429, both return an error object so the input retries at the next interval without advancing the cursor.
+          (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
-            // StatusCode 200 with null auditFeed indicates rate limit or invalid API key
             (body.?data.auditFeed.orValue(null) != null) ?
               {
                 "events": (body.data.auditFeed.?accounts.orValue(null) != null) ?
