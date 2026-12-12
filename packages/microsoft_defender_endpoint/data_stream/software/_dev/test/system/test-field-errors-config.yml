@@ -1,0 +1,21 @@
+input: cel
+service: microsoft-defender-endpoint-software-cel
+wait_for_data_timeout: 1m
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  login_url: http://{{Hostname}}:{{Port}}
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-field-errors
+data_stream:
+  vars:
+    # One run only: a 1h interval keeps the hit count fixed.
+    interval: 1h
+    page_size: 2
+    preserve_original_event: true
+    enable_request_tracer: true
+# The CPE endpoint returns 3 rows. One has an unparseable endOfSupportDate and
+# one a non-numeric numberOfWeaknesses: both keep event.kind: asset, without
+# the bad value and with an error.message. The non-CPE endpoint returns none.
+assert:
+  hit_count: 3
