@@ -1,7 +1,7 @@
 format_version: "3.4.2"
 name: ti_honeylabs
 title: HoneyLabs
-version: "0.1.0"
+version: "0.2.0"
 description: Ingest threat intelligence indicators from HoneyLabs honeypot feeds with Elastic Agent.
 type: integration
 categories:
@@ -20,11 +20,11 @@ icons:
 policy_templates:
   - name: ti_honeylabs
     title: HoneyLabs indicators
-    description: Collect exploiter IP addresses and malware infrastructure URLs observed by HoneyLabs honeypot sensors.
+    description: Collect exploiter IP addresses, malware infrastructure URLs, malware sample hashes and second-stage download URLs observed by HoneyLabs honeypot sensors.
     inputs:
       - type: cel
         title: Collect HoneyLabs indicators
-        description: Collect indicators from the HoneyLabs feeds, or from the HoneyLabs TAXII 2.1 server when an API key is set.
+        description: Collect indicators from the HoneyLabs feeds, or for exploiters and malware infrastructure from the HoneyLabs TAXII 2.1 server when an API key is set.
         vars:
           - name: url
             type: text
@@ -38,7 +38,7 @@ policy_templates:
             type: password
             title: API Key
             description: >-
-              Optional HoneyLabs API key. Without a key the integration reads the anonymous public feeds. With a key it reads the TAXII 2.1 collections instead, which add a confidence score, a description, malware family labels and incremental polling, and which cover 30 days instead of 7 or 14 on a paid HoneyLabs plan. Keys are created at https://honeylabs.net/dashboard.
+              Optional HoneyLabs API key. Without a key the integration reads the anonymous public feeds. With a key the exploiter and malware infrastructure data streams read the TAXII 2.1 collections instead, which add a confidence score, a description, malware family labels and incremental polling, and which cover 30 days instead of 7 or 14 on a paid HoneyLabs plan. The second-stage URL data stream sends the key with its feed request, which widens the feed from 7 days to 30. The malware sample feed is the same with or without a key. Keys are created at https://honeylabs.net/dashboard.
             multi: false
             required: false
             show_user: true
