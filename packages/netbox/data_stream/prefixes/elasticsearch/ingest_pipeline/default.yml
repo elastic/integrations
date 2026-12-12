@@ -69,6 +69,16 @@ processors:
       field: event.kind
       value: asset
       tag: set_event_kind
+  - set:
+      field: netbox.snapshot.full
+      value: true
+      if: ctx.tags != null && ctx.tags.contains('netbox-full-snapshot')
+      tag: set_full_snapshot
+  - set:
+      field: netbox.snapshot.time
+      copy_from: '@timestamp'
+      if: ctx.tags != null && ctx.tags.contains('netbox-full-snapshot')
+      tag: set_snapshot_time
   - append:
       field: event.category
       value: [configuration]
