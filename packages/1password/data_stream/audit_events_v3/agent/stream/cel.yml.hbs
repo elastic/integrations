@@ -71,7 +71,11 @@ program: |-
           }
         : (resp.StatusCode == 200) ?
           try(resp.Body.decode_json()).as(body,
-            (is_error(body.with({})) || type(body.?results.orValue([])) != list) ?
+            (
+              is_error(body.with({})) || type(body.?results.orValue([])) != list ||
+              // An empty page can be {}, but an object with neither field didn't come from the API.
+              (size(body) > 0 && !has(body.results) && !has(body.next_page_token))
+            ) ?
               {
                 "events": {
                   "error": {

@@ -66,6 +66,19 @@ rules:
           {"access_token":"mock-access-token-malformed","token_type":"Bearer","expires_in":900}
   - path: /v1/oauth/token
     methods: ["POST"]
+    user: test-client-unexpected-json
+    password: test-client-secret
+    query_params:
+      grant_type: client_credentials
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"mock-access-token-unexpected-json","token_type":"Bearer","expires_in":900}
+  - path: /v1/oauth/token
+    methods: ["POST"]
     responses:
       - status_code: 401
         headers:
@@ -351,3 +364,15 @@ rules:
             - "text/html"
         body: |-
           <html><body><h1>Example Corp web proxy</h1><p>Request held for inspection.</p></body></html>
+  - path: /v3/accounts/-/audit-events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - '^Bearer mock-access-token-unexpected-json$'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":"proxy failure"}
