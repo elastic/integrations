@@ -1,6 +1,6 @@
 # NetBox Integration
 
-This integration is for [NetBox](https://netboxlabs.com/). It currently supports retrieving devices and ip addresses from the NetBox API.
+This integration is for [NetBox](https://netboxlabs.com/). It supports retrieving devices, IP addresses, and prefixes from the NetBox API.
 
 ## Setup
 
@@ -708,4 +708,187 @@ An example event for `ips` looks as following:
 | netbox.tenant.slug | The slug of the tenant. | keyword |
 | netbox.tenant.url | The API URL for the tenant. | keyword |
 | netbox.url | The API URL for the IP address. | keyword |
+
+
+### Prefixes
+
+Collects prefixes from the [Prefixes API](https://demo.netbox.dev/api/schema/swagger-ui/#/ipam/ipam_prefixes_list).
+
+An example event for `prefixes` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-11T20:00:00.000Z",
+    "data_stream": {
+        "dataset": "netbox.prefixes",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "event": {
+        "category": [
+            "configuration"
+        ],
+        "dataset": "netbox.prefixes",
+        "kind": "asset"
+    },
+    "input": {
+        "type": "httpjson"
+    },
+    "netbox": {
+        "comments": "Allocated by network engineering",
+        "created": "2025-08-01T12:30:00.123Z",
+        "custom_fields": {
+            "environment": "production",
+            "owner": "network-engineering"
+        },
+        "display": "10.20.0.0/16",
+        "display_url": "http://localhost:8000/ipam/prefixes/101/",
+        "last_updated": "2026-12-11T19:45:22.654Z",
+        "prefix": {
+            "_depth": 2,
+            "children": 24,
+            "description": "Production pod network",
+            "family": {
+                "label": "IPv4",
+                "value": 4
+            },
+            "id": 101,
+            "is_pool": false,
+            "mark_utilized": true,
+            "prefix": "10.20.0.0/16",
+            "role": {
+                "display": "Core Network",
+                "id": 3,
+                "name": "Core Network",
+                "slug": "core-network"
+            },
+            "scope": {
+                "display": "ord1",
+                "id": 12,
+                "name": "ord1",
+                "slug": "ord1"
+            },
+            "scope_id": 12,
+            "scope_type": "dcim.site",
+            "status": {
+                "label": "Active",
+                "value": "active"
+            },
+            "vlan": {
+                "display": "production (120)",
+                "id": 44,
+                "name": "production",
+                "vid": 120
+            },
+            "vrf": {
+                "display": "Production",
+                "id": 5,
+                "name": "Production",
+                "rd": "65000:5"
+            }
+        },
+        "tags": [
+            {
+                "color": "2196f3",
+                "display": "coreweave",
+                "id": 8,
+                "name": "coreweave",
+                "slug": "coreweave"
+            }
+        ],
+        "tenant": {
+            "display": "CoreWeave",
+            "id": 7,
+            "name": "CoreWeave",
+            "slug": "coreweave"
+        },
+        "url": "http://localhost:8000/api/ipam/prefixes/101/"
+    },
+    "tags": [
+        "forwarded",
+        "netbox-prefixes"
+    ]
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Event timestamp. | date |
+| data_stream.dataset | Data stream dataset. | constant_keyword |
+| data_stream.namespace | Data stream namespace. | constant_keyword |
+| data_stream.type | Data stream type. | constant_keyword |
+| input.type | Input type | keyword |
+| netbox.comments | User-provided comments for the prefix. | text |
+| netbox.created | The timestamp when the prefix was created. | date |
+| netbox.custom_fields | Custom fields configured for the prefix. | flattened |
+| netbox.display | The display name of the prefix. | keyword |
+| netbox.display_url | The web UI URL for the prefix. | keyword |
+| netbox.last_updated | The timestamp when the prefix was last updated. | date |
+| netbox.prefix._depth | The hierarchy depth of the prefix. | long |
+| netbox.prefix.children | The number of child prefixes contained by this prefix. | long |
+| netbox.prefix.description | The description of the prefix. | text |
+| netbox.prefix.family.label | The IP family label (IPv4 or IPv6). | keyword |
+| netbox.prefix.family.value | The IP family value (4 for IPv4, 6 for IPv6). | long |
+| netbox.prefix.id | The unique numeric identifier for the prefix. | long |
+| netbox.prefix.is_pool | Whether the first and last addresses in the prefix are usable. | boolean |
+| netbox.prefix.mark_utilized | Whether the prefix is treated as fully utilized. | boolean |
+| netbox.prefix.owner.description | The description of the owner. | text |
+| netbox.prefix.owner.display | The display name of the owner. | keyword |
+| netbox.prefix.owner.id | The unique identifier of the owner. | long |
+| netbox.prefix.owner.name | The name of the owner. | keyword |
+| netbox.prefix.owner.url | The API URL for the owner. | keyword |
+| netbox.prefix.prefix | The IPv4 or IPv6 network in CIDR notation. | ip_range |
+| netbox.prefix.role.description | The description of the prefix role. | text |
+| netbox.prefix.role.display | The display name of the prefix role. | keyword |
+| netbox.prefix.role.id | The unique identifier of the prefix role. | long |
+| netbox.prefix.role.name | The name of the prefix role. | keyword |
+| netbox.prefix.role.prefix_count | The number of prefixes assigned to the role. | long |
+| netbox.prefix.role.slug | The slug of the prefix role. | keyword |
+| netbox.prefix.role.url | The API URL for the prefix role. | keyword |
+| netbox.prefix.role.vlan_count | The number of VLANs assigned to the role. | long |
+| netbox.prefix.scope._depth | The hierarchy depth of the scope object. | long |
+| netbox.prefix.scope.description | The description of the scope object. | text |
+| netbox.prefix.scope.display | The display name of the scope object. | keyword |
+| netbox.prefix.scope.id | The unique identifier of the scope object. | long |
+| netbox.prefix.scope.name | The name of the scope object. | keyword |
+| netbox.prefix.scope.rack_count | The number of racks contained by the scope object. | long |
+| netbox.prefix.scope.site_count | The number of sites contained by the scope object. | long |
+| netbox.prefix.scope.slug | The slug of the scope object. | keyword |
+| netbox.prefix.scope.url | The API URL for the scope object. | keyword |
+| netbox.prefix.scope_id | The unique identifier of the object that scopes the prefix. | long |
+| netbox.prefix.scope_type | The NetBox object type that scopes the prefix. | keyword |
+| netbox.prefix.status.label | The status label of the prefix. | keyword |
+| netbox.prefix.status.value | The status value of the prefix. | keyword |
+| netbox.prefix.vlan.description | The description of the VLAN. | text |
+| netbox.prefix.vlan.display | The display name of the VLAN. | keyword |
+| netbox.prefix.vlan.id | The unique identifier of the VLAN. | long |
+| netbox.prefix.vlan.name | The name of the VLAN. | keyword |
+| netbox.prefix.vlan.url | The API URL for the VLAN. | keyword |
+| netbox.prefix.vlan.vid | The numeric VLAN identifier. | long |
+| netbox.prefix.vrf.description | The description of the VRF. | text |
+| netbox.prefix.vrf.display | The display name of the VRF. | keyword |
+| netbox.prefix.vrf.id | The unique identifier of the VRF. | long |
+| netbox.prefix.vrf.name | The name of the VRF. | keyword |
+| netbox.prefix.vrf.prefix_count | The number of prefixes assigned to the VRF. | long |
+| netbox.prefix.vrf.rd | The route distinguisher of the VRF. | keyword |
+| netbox.prefix.vrf.url | The API URL for the VRF. | keyword |
+| netbox.tags.color | The color code of the tag. | keyword |
+| netbox.tags.display | The display name of the tag. | keyword |
+| netbox.tags.display_url | The display URL for the tag. | keyword |
+| netbox.tags.id | The unique identifier of the tag. | long |
+| netbox.tags.name | The name of the tag. | keyword |
+| netbox.tags.slug | The slug of the tag. | keyword |
+| netbox.tags.url | The API URL for the tag. | keyword |
+| netbox.tenant.description | The description of the tenant. | text |
+| netbox.tenant.display | The display name of the tenant. | keyword |
+| netbox.tenant.id | The unique identifier of the tenant. | long |
+| netbox.tenant.name | The name of the tenant. | keyword |
+| netbox.tenant.slug | The slug of the tenant. | keyword |
+| netbox.tenant.url | The API URL for the tenant. | keyword |
+| netbox.url | The API URL for the prefix. | keyword |
 

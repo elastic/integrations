@@ -1,0 +1,237 @@
+- name: netbox
+  type: group
+  fields:
+    - name: url
+      type: keyword
+      description: The API URL for the prefix.
+    - name: display_url
+      type: keyword
+      description: The web UI URL for the prefix.
+    - name: display
+      type: keyword
+      description: The display name of the prefix.
+    - name: comments
+      type: text
+      description: User-provided comments for the prefix.
+    - name: created
+      type: date
+      description: The timestamp when the prefix was created.
+    - name: last_updated
+      type: date
+      description: The timestamp when the prefix was last updated.
+    - name: custom_fields
+      type: flattened
+      description: Custom fields configured for the prefix.
+    - name: tags
+      type: nested
+      fields:
+        - name: id
+          type: long
+          description: The unique identifier of the tag.
+        - name: url
+          type: keyword
+          description: The API URL for the tag.
+        - name: display_url
+          type: keyword
+          description: The display URL for the tag.
+        - name: display
+          type: keyword
+          description: The display name of the tag.
+        - name: name
+          type: keyword
+          description: The name of the tag.
+        - name: slug
+          type: keyword
+          description: The slug of the tag.
+        - name: color
+          type: keyword
+          description: The color code of the tag.
+    - name: tenant
+      type: group
+      fields:
+        - name: id
+          type: long
+          description: The unique identifier of the tenant.
+        - name: url
+          type: keyword
+          description: The API URL for the tenant.
+        - name: display
+          type: keyword
+          description: The display name of the tenant.
+        - name: name
+          type: keyword
+          description: The name of the tenant.
+        - name: slug
+          type: keyword
+          description: The slug of the tenant.
+        - name: description
+          type: text
+          description: The description of the tenant.
+    - name: prefix
+      type: group
+      fields:
+        - name: id
+          type: long
+          description: The unique numeric identifier for the prefix.
+        - name: family
+          type: group
+          fields:
+            - name: value
+              type: long
+              description: The IP family value (4 for IPv4, 6 for IPv6).
+            - name: label
+              type: keyword
+              description: The IP family label (IPv4 or IPv6).
+        - name: prefix
+          type: ip_range
+          description: The IPv4 or IPv6 network in CIDR notation.
+        - name: vrf
+          type: group
+          fields:
+            - name: id
+              type: long
+              description: The unique identifier of the VRF.
+            - name: url
+              type: keyword
+              description: The API URL for the VRF.
+            - name: display
+              type: keyword
+              description: The display name of the VRF.
+            - name: name
+              type: keyword
+              description: The name of the VRF.
+            - name: rd
+              type: keyword
+              description: The route distinguisher of the VRF.
+            - name: description
+              type: text
+              description: The description of the VRF.
+            - name: prefix_count
+              type: long
+              description: The number of prefixes assigned to the VRF.
+        - name: scope_type
+          type: keyword
+          description: The NetBox object type that scopes the prefix.
+        - name: scope_id
+          type: long
+          description: The unique identifier of the object that scopes the prefix.
+        - name: scope
+          type: group
+          fields:
+            - name: id
+              type: long
+              description: The unique identifier of the scope object.
+            - name: url
+              type: keyword
+              description: The API URL for the scope object.
+            - name: display
+              type: keyword
+              description: The display name of the scope object.
+            - name: name
+              type: keyword
+              description: The name of the scope object.
+            - name: slug
+              type: keyword
+              description: The slug of the scope object.
+            - name: description
+              type: text
+              description: The description of the scope object.
+            - name: site_count
+              type: long
+              description: The number of sites contained by the scope object.
+            - name: rack_count
+              type: long
+              description: The number of racks contained by the scope object.
+            - name: _depth
+              type: long
+              description: The hierarchy depth of the scope object.
+        - name: vlan
+          type: group
+          fields:
+            - name: id
+              type: long
+              description: The unique identifier of the VLAN.
+            - name: url
+              type: keyword
+              description: The API URL for the VLAN.
+            - name: display
+              type: keyword
+              description: The display name of the VLAN.
+            - name: vid
+              type: long
+              description: The numeric VLAN identifier.
+            - name: name
+              type: keyword
+              description: The name of the VLAN.
+            - name: description
+              type: text
+              description: The description of the VLAN.
+        - name: status
+          type: group
+          fields:
+            - name: value
+              type: keyword
+              description: The status value of the prefix.
+            - name: label
+              type: keyword
+              description: The status label of the prefix.
+        - name: role
+          type: group
+          fields:
+            - name: id
+              type: long
+              description: The unique identifier of the prefix role.
+            - name: url
+              type: keyword
+              description: The API URL for the prefix role.
+            - name: display
+              type: keyword
+              description: The display name of the prefix role.
+            - name: name
+              type: keyword
+              description: The name of the prefix role.
+            - name: slug
+              type: keyword
+              description: The slug of the prefix role.
+            - name: description
+              type: text
+              description: The description of the prefix role.
+            - name: prefix_count
+              type: long
+              description: The number of prefixes assigned to the role.
+            - name: vlan_count
+              type: long
+              description: The number of VLANs assigned to the role.
+        - name: is_pool
+          type: boolean
+          description: Whether the first and last addresses in the prefix are usable.
+        - name: mark_utilized
+          type: boolean
+          description: Whether the prefix is treated as fully utilized.
+        - name: description
+          type: text
+          description: The description of the prefix.
+        - name: owner
+          type: group
+          fields:
+            - name: id
+              type: long
+              description: The unique identifier of the owner.
+            - name: url
+              type: keyword
+              description: The API URL for the owner.
+            - name: display
+              type: keyword
+              description: The display name of the owner.
+            - name: name
+              type: keyword
+              description: The name of the owner.
+            - name: description
+              type: text
+              description: The description of the owner.
+        - name: children
+          type: long
+          description: The number of child prefixes contained by this prefix.
+        - name: _depth
+          type: long
+          description: The hierarchy depth of the prefix.
