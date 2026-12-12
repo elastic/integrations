@@ -417,28 +417,43 @@ processors:
         ctx._temp?.category == 'auth' && ctx.message != null &&
         (ctx.message.contains('check pass; user ') || ctx.message.contains('bad username [') ||
         ctx.message.contains('auth could not identify password for [') || ctx.message.contains('could not obtain username'))
+  # Authentication failures reported by PAM modules and libpam ("authentication
+  # failure", "N more authentication failures"), and the sshd disconnect after
+  # too many failed attempts ("Disconnecting[ <client>]: Too many authentication
+  # failures", OpenSSH packet.c and auth.c). The sshd line is only matched for
+  # sshd processes, so other programs that log the text, such as a sudo grep of
+  # the log, are not classified.
+  - set:
+      tag: set_temp_authentication_failure_message
+      field: _temp.authentication_failure_message
+      value: true
+      if: >-
+        ctx.message != null &&
+        (((ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ')) && ctx.message.contains('authentication failure')) ||
+        (ctx.process?.name != null && ['sshd', 'sshd-session'].contains(ctx.process.name) &&
+        ctx.message.startsWith('Disconnecting') && ctx.message.contains(': Too many authentication failures')))
   - set:
       tag: set_outcome_failure
       field: event.outcome
       value: failure
-      if: ctx.message != null && (ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ')) && ctx.message.contains('authentication failure')
+      if: ctx._temp?.authentication_failure_message == true
   - append:
       tag: append_category_authentication_2
       field: event.category
       value: authentication
       allow_duplicates: false
-      if: ctx.message != null && (ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ')) && ctx.message.contains('authentication failure')
+      if: ctx._temp?.authentication_failure_message == true
   - set:
       tag: set_action_authentication_failure
       field: event.action
       value: authentication_failure
-      if: ctx.message != null && (ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ')) && ctx.message.contains('authentication failure')
+      if: ctx._temp?.authentication_failure_message == true
   - append:
       tag: append_type_info_auth_failure
       field: event.type
       value: info
       allow_duplicates: false
-      if: ctx.message != null && (ctx.message.startsWith('pam_') || ctx.message.startsWith('PAM ')) && ctx.message.contains('authentication failure')
+      if: ctx._temp?.authentication_failure_message == true
   - append:
       tag: append_category_authentication_faillock
       field: event.category
@@ -638,9 +653,13 @@ processors:
   # daemon that runs as root (sshd, cron, login, systemd) the uid is the daemon's
   # own, so <user> is the user of the event: the uid is kept in
   # process.real_user.id and <user> goes to user.name and user.effective.name.
-  # For sudo, su, runuser and polkit the uid is the invoking user, so it stays
-  # in user.id and <user>, the account switched to, only goes to
-  # user.effective.name. pam_unix 1.4.0 and later also log the uid of <user>.
+  # For sudo, su, runuser and polkit (pkexec) the uid is usually the invoking
+  # user, so it stays in user.id and <user>, the account switched to, only goes
+  # to user.effective.name. sudo 1.8, and pkexec when <user> is not root, log
+  # uid 0 here instead. pam_unix 1.4.0 and later also log the uid of <user>.
+  # Newer pam_unix builds (upstream 1.5.3 and later, and some distribution
+  # builds such as RHEL 9) log a login name for sshd, cron and systemd-user
+  # sessions ("by <user>(uid=0)"); those messages are not changed here.
   - set:
       tag: set_temp_session_opened_by_daemon
       field: _temp.session_opened_by_daemon
@@ -649,8 +668,10 @@ processors:
         ctx._temp?.category == 'session' && ctx._temp?.byuser == '' && ctx._temp?.byuid != null &&
         (ctx._temp.byuid == ctx._temp?.foruid ||
         (ctx._temp.byuid == '0' && !['sudo', 'sudo-i', 'su', 'su-l', 'runuser', 'runuser-l', 'polkit-1'].contains(ctx._temp?.pam_service)))
-  # The journald input sets user.id and user.group.id to the uid and gid of the
-  # logging process. When user.id is that same uid, it does not belong to <user>:
+  # The journald input sets user.id to the audit login uid of the logging
+  # process. When the process has no login uid, or it equals the process uid,
+  # user.id and user.group.id are the process uid and gid. When user.id is the
+  # logged <uid>, it does not belong to <user>:
   # it is replaced by the uid of <user> where the message logs one, and removed
   # otherwise, and the gid is kept in process.real_group.id.
   - set:
