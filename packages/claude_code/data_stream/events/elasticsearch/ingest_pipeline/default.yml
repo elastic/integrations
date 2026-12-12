@@ -81,6 +81,28 @@ processors:
       field: url.full
       copy_from: attributes.tool_parameters_flattened.url
       if: ctx.attributes?.tool_parameters_flattened?.url != null
+  - uri_parts:
+      tag: uri_parts_url_full
+      field: url.full
+      target_field: _temp.url
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.url?.full != null
+  - set:
+      tag: set_destination_address
+      field: destination.address
+      copy_from: _temp.url.domain
+      if: ctx._temp?.url?.domain != null && ctx._temp.url.domain != ''
+  - gsub:
+      tag: gsub_destination_address_ipv6_brackets
+      field: destination.address
+      pattern: '^\[(.*)]$'
+      replacement: "$1"
+      ignore_missing: true
+  - remove:
+      tag: remove_temp_url
+      field: _temp.url
+      ignore_missing: true
 
   - script:
       tag: ecs_categorization
@@ -95,6 +117,16 @@ processors:
             type:
               - info
           api_request:
+            category:
+              - api
+            type:
+              - info
+          api_request_body:
+            category:
+              - api
+            type:
+              - info
+          api_response_body:
             category:
               - api
             type:
@@ -269,6 +301,16 @@ processors:
       type: long
       ignore_missing: true
   - convert:
+      tag: convert_body_length
+      field: claude_code.events.body_length
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_body_length_on_convert_failure
+            field: claude_code.events.body_length
+            ignore_missing: true
+  - convert:
       tag: convert_num_hooks
       field: claude_code.events.num_hooks
       type: long
@@ -371,11 +413,27 @@ processors:
       field: claude_code.events.cache_creation_tokens
       target_field: gen_ai.usage.cache_creation.input_tokens
       ignore_missing: true
+  - set:
+      tag: set_gen_ai_conversation_id
+      field: gen_ai.conversation.id
+      copy_from: claude_code.events.session.id
+      if: ctx.claude_code?.events?.session?.id != null
+  - set:
+      tag: set_gen_ai_operation_name_chat
+      field: gen_ai.operation.name
+      value: chat
+      if: ctx.claude_code?.events?.event?.name == 'api_request'
+  - remove:
+      tag: remove_query_source_api_request
+      field: claude_code.events.query_source
+      ignore_missing: true
+      if: ctx.claude_code?.events?.event?.name == 'api_request'
   - rename:
       tag: rename_gen_ai_operation_name
       field: claude_code.events.query_source
       target_field: gen_ai.operation.name
       ignore_missing: true
+      if: ctx.claude_code?.events?.event?.name != 'api_request'
   - rename:
       tag: rename_gen_ai_tool_name_mcp
       field: claude_code.events.mcp_tool_name
@@ -504,6 +562,11 @@ processors:
       value: "{{{user.id}}}"
       allow_duplicates: false
       if: ctx.user?.id != null
+
+  - pipeline:
+      name: '{{ IngestPipeline "genai" }}'
+      tag: pipeline_genai
+      if: "ctx.claude_code?.events?.event?.name == 'api_request_body' || ctx.claude_code?.events?.event?.name == 'api_response_body'"
 
   - script:
       description: This script processor iterates over the whole document to remove fields with null/empty values.

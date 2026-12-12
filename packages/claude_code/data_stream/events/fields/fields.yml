@@ -26,7 +26,18 @@
   description: Number of input tokens used for cache creation.
 - name: gen_ai.operation.name
   type: keyword
-  description: Source or type of the generative AI operation.
+  description: Model operation. api_request events are chat.
+- name: gen_ai.conversation.id
+  type: keyword
+  description: Conversation identifier. Copied from the Claude Code session id.
+- name: gen_ai.input.messages
+  type: flattened
+  ignore_above: 8191
+  description: Input messages from an api_request_body event.
+- name: gen_ai.output.messages
+  type: flattened
+  ignore_above: 8191
+  description: Output messages from an api_response_body event.
 - name: gen_ai.tool.name
   type: keyword
   description: Name of the tool invoked by the model.
@@ -115,6 +126,12 @@
     - name: effort
       type: keyword
       description: Thinking effort level (high, medium, low).
+    - name: body
+      type: text
+      description: Raw Messages API JSON from api_request_body and api_response_body events.
+    - name: body_length
+      type: long
+      description: Length of the raw Messages API body in bytes.
     # User prompt events
     - name: prompt_text
       type: text
