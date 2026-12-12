@@ -31,6 +31,7 @@ The integration processes these event types:
 | `api_refusal` | Content safety refusal from the model. | `api` |
 | `api_retries_exhausted` | API call gave up after retries. | `api` |
 | `user_prompt` | User prompt submission (length, optionally text). | |
+| `assistant_response` | Model response text. | |
 | `auth` | Authentication event. | `authentication` |
 | `permission_mode_changed` | Session permission mode change. | `configuration` |
 | `mcp_server_connection` | MCP server connection state change. | `network` |
@@ -45,6 +46,10 @@ The integration processes these event types:
 
 - An Elastic deployment running version 9.4.0 or later.
 - Claude Cowork with telemetry configured to send to your Elastic deployment.
+
+Cowork content is controlled by the managed device key `otlpContentCapture`, not by the Claude Code `OTEL_LOG_*` variables. Include `userPrompts` to fill `gen_ai.input.messages` from `user_prompt`, `assistantResponses` to fill `gen_ai.output.messages` from `assistant_response` (responses are also sent when `userPrompts` is listed), and `toolDetails` to send `tool_input` and `tool_parameters`. `gen_ai.tool.call.arguments` is copied from `tool_input`. When the key is unset, current Claude Desktop sends metadata only and those fields stay empty.
+
+On `api_request`, `gen_ai.operation.name` is `chat`. The internal source stays in `claude_cowork.events.query_source`. `tool_result` events set `gen_ai.operation.name` to `execute_tool`. Cache token counts stay on `claude_cowork.events.cache_read_tokens` and `claude_cowork.events.cache_creation_tokens`. Those counts are not ECS fields.
 
 ## How do I deploy this integration?
 
@@ -178,6 +183,19 @@ An example event for `events` looks as following:
         "provider": "claude-cowork"
     },
     "gen_ai": {
+        "input": {
+            "messages": [
+                {
+                    "parts": [
+                        {
+                            "content": "Summarize the README file.",
+                            "type": "text"
+                        }
+                    ],
+                    "role": "user"
+                }
+            ]
+        },
         "provider": {
             "name": "anthropic"
         }
@@ -244,6 +262,8 @@ An example event for `events` looks as following:
 |---|---|---|
 | @timestamp | Event timestamp. | date |
 | claude_cowork.events.agent_path_count | Number of agent paths in the plugin. | long |
+| claude_cowork.events.cache_creation_tokens | Number of input tokens used for cache creation. | long |
+| claude_cowork.events.cache_read_tokens | Number of input tokens served from cache. | long |
 | claude_cowork.events.claude.deployment_mode | Deployment mode for the Cowork instance (for example 1p). | keyword |
 | claude_cowork.events.command_path_count | Number of command paths in the plugin. | long |
 | claude_cowork.events.cost_usd | Cost of the API request in USD. | double |
@@ -276,7 +296,9 @@ An example event for `events` looks as following:
 | claude_cowork.events.plugin_id_hash | Hash of the plugin identifier. | keyword |
 | claude_cowork.events.prompt.id | Prompt turn identifier within a session. | keyword |
 | claude_cowork.events.prompt_length | Length of the user prompt in characters. | long |
-| claude_cowork.events.prompt_text | User prompt text. Only present when prompt logging is enabled. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path. | text |
+| claude_cowork.events.prompt_text | User prompt text. Present on user_prompt events when otlpContentCapture includes userPrompts. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path. | text |
+| claude_cowork.events.query_source | Internal source that issued an API request, such as sdk. This is not the model operation. | keyword |
+| claude_cowork.events.response | Model response text. Present on assistant_response events when otlpContentCapture includes assistantResponses, or when it includes userPrompts. | text |
 | claude_cowork.events.safe_mode | Whether safe mode is active ("true" or "false"). | keyword |
 | claude_cowork.events.server_name | MCP server name from connection events. | keyword |
 | claude_cowork.events.server_scope | MCP server scope (for example project, user). | keyword |
@@ -287,7 +309,10 @@ An example event for `events` looks as following:
 | claude_cowork.events.status | Connection status (for example connected, failed). | keyword |
 | claude_cowork.events.success | Whether the tool call succeeded ("true" or "false"). | keyword |
 | claude_cowork.events.terminal.type | Terminal type (always "non-interactive" for Cowork). | keyword |
+| claude_cowork.events.tool_input | JSON-encoded tool arguments. Present when otlpContentCapture includes toolDetails. | text |
 | claude_cowork.events.tool_input_size_bytes | Size of tool input in bytes. | long |
+| claude_cowork.events.tool_parameters | JSON-encoded tool parameters, including file paths and URLs. Present when otlpContentCapture includes toolDetails. | text |
+| claude_cowork.events.tool_parameters_flattened | Parsed tool_parameters. Populated by the ingest pipeline. | flattened |
 | claude_cowork.events.tool_result_size_bytes | Size of tool result in bytes. | long |
 | claude_cowork.events.total_duration_ms | Total duration of all hook executions in milliseconds. | long |
 | claude_cowork.events.transport_type | MCP transport type (for example stdio, sse). | keyword |
@@ -297,6 +322,7 @@ An example event for `events` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
+| destination.address | Some event destination addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
 | ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
 | error.code | Error code describing the error. | keyword |
 | error.message | Error message. | match_only_text |
@@ -311,20 +337,25 @@ An example event for `events` looks as following:
 | event.reason | Reason why this event happened, according to the source. This describes the why of a particular action or outcome captured in the event. Where `event.action` captures the action from the event, `event.reason` describes why that action was taken. For example, a web proxy with an `event.action` which denied the request may also populate `event.reason` with the reason why (e.g. `blocked site`). | keyword |
 | event.sequence | Sequence number of the event. The sequence number is a value published by some event sources, to make the exact ordering of events unambiguous, regardless of the timestamp precision. | long |
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
-| gen_ai.operation.name | Source or type of the generative AI operation. | keyword |
+| file.path | Full path to the file, including the file name. It should include the drive letter, when appropriate. | keyword |
+| file.path.text | Multi-field of `file.path`. | match_only_text |
+| gen_ai.input.messages | Input messages. One user text part from user_prompt when prompt capture is on. | flattened |
+| gen_ai.operation.name | Model operation. api_request events are chat. tool_result events are execute_tool. | keyword |
+| gen_ai.output.messages | Output messages. One assistant text part from assistant_response when response capture is on. | flattened |
 | gen_ai.provider.name | Generative AI provider name. | constant_keyword |
 | gen_ai.request.model | Model used for the generative AI request. | keyword |
 | gen_ai.response.id | Identifier for the generative AI response. | keyword |
 | gen_ai.response.model | Model that generated the response. | keyword |
+| gen_ai.tool.call.arguments | Arguments passed to the tool call. Parsed from tool_input. | flattened |
 | gen_ai.tool.call.id | Unique identifier for the tool call. | keyword |
 | gen_ai.tool.name | Name of the tool invoked by the model. | keyword |
-| gen_ai.usage.cache_creation.input_tokens | Number of input tokens used for cache creation. | long |
-| gen_ai.usage.cache_read.input_tokens | Number of input tokens served from cache. | long |
 | gen_ai.usage.input_tokens | Number of input tokens consumed. | long |
 | gen_ai.usage.output_tokens | Number of output tokens generated. | long |
 | organization.id | Unique identifier for the organization. | keyword |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
 | tags | List of keywords used to tag each event. | keyword |
+| url.full | If full URLs are important to your use case, they should be stored in `url.full`, whether this field is reconstructed or present in the event source. | wildcard |
+| url.full.text | Multi-field of `url.full`. | match_only_text |
 | user.email | User email address. | keyword |
 | user.id | Unique identifier of the user. | keyword |
 

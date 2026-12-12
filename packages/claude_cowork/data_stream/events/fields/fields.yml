@@ -18,15 +18,21 @@
 - name: gen_ai.usage.output_tokens
   type: long
   description: Number of output tokens generated.
-- name: gen_ai.usage.cache_read.input_tokens
-  type: long
-  description: Number of input tokens served from cache.
-- name: gen_ai.usage.cache_creation.input_tokens
-  type: long
-  description: Number of input tokens used for cache creation.
 - name: gen_ai.operation.name
   type: keyword
-  description: Source or type of the generative AI operation.
+  description: Model operation. api_request events are chat. tool_result events are execute_tool.
+- name: gen_ai.input.messages
+  type: flattened
+  ignore_above: 8191
+  description: Input messages. One user text part from user_prompt when prompt capture is on.
+- name: gen_ai.output.messages
+  type: flattened
+  ignore_above: 8191
+  description: Output messages. One assistant text part from assistant_response when response capture is on.
+- name: gen_ai.tool.call.arguments
+  type: flattened
+  ignore_above: 8191
+  description: Arguments passed to the tool call. Parsed from tool_input.
 - name: gen_ai.tool.name
   type: keyword
   description: Name of the tool invoked by the model.
@@ -41,6 +47,9 @@
     - name: session.id
       type: keyword
       description: Claude Cowork session identifier.
+    - name: query_source
+      type: keyword
+      description: Internal source that issued an API request, such as sdk. This is not the model operation.
     - name: prompt.id
       type: keyword
       description: Prompt turn identifier within a session.
@@ -71,6 +80,16 @@
       type: date
       description: Event timestamp from OTel attributes.
     # Tool events
+    - name: tool_input
+      type: text
+      description: JSON-encoded tool arguments. Present when otlpContentCapture includes toolDetails.
+    - name: tool_parameters
+      type: text
+      description: JSON-encoded tool parameters, including file paths and URLs. Present when otlpContentCapture includes toolDetails.
+    - name: tool_parameters_flattened
+      type: flattened
+      ignore_above: 8191
+      description: Parsed tool_parameters. Populated by the ingest pipeline.
     - name: tool_input_size_bytes
       type: long
       description: Size of tool input in bytes.
@@ -89,6 +108,12 @@
       description: >-
         Source of the permission decision (config, user_temporary, user_permanent, user_reject).
     # API request events
+    - name: cache_read_tokens
+      type: long
+      description: Number of input tokens served from cache.
+    - name: cache_creation_tokens
+      type: long
+      description: Number of input tokens used for cache creation.
     - name: cost_usd
       type: double
       description: Cost of the API request in USD.
@@ -105,7 +130,11 @@
     - name: prompt_text
       type: text
       description: >-
-        User prompt text. Only present when prompt logging is enabled. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path.
+        User prompt text. Present on user_prompt events when otlpContentCapture includes userPrompts. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path.
+    - name: response
+      type: text
+      description: >-
+        Model response text. Present on assistant_response events when otlpContentCapture includes assistantResponses, or when it includes userPrompts.
     - name: prompt_length
       type: long
       description: Length of the user prompt in characters.
