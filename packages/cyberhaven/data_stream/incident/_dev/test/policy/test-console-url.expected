@@ -1,0 +1,49 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cyberhaven
+      name: test-console-url-cyberhaven
+      streams:
+        - content_type: application/jsonl+json
+          data_stream:
+            dataset: cyberhaven.incident
+          listen_address: 0.0.0.0
+          listen_port: 9580
+          prefix: json
+          processors:
+            - add_fields:
+                fields:
+                    console_url: https://example.cyberhaven.io
+                target: _conf
+          publisher_pipeline.disable_host: true
+          secret.header: X-Cyberhaven-Token
+          secret.value: ${SECRET_0}
+          ssl: null
+          tags:
+            - forwarded
+            - cyberhaven-incident
+          tracer:
+            enabled: false
+            filename: ../../logs/http_endpoint/http-request-trace-*.ndjson
+            maxbackups: 5
+          url: /cyberhaven/incident
+      type: http_endpoint
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cyberhaven.incident-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

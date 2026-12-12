@@ -1,0 +1,120 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "h",
+                "value": 720
+            },
+            "group_by": [
+                "event.id"
+            ],
+            "missing_fields_strategy": "doNotSuppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Generates a detection alert for each Cyberhaven incident written to the configured indices. Cyberhaven emits multiple update events for the same incident over its lifecycle, all sharing a stable incident identifier. This rule suppresses those update events so that a single, continuous Elastic alert is maintained per Cyberhaven incident rather than a new alert per update. Incidents that are already closed in Cyberhaven do not create alerts. Enabling this rule allows you to immediately begin investigating Cyberhaven incidents in the app.",
+        "from": "now-2m",
+        "index": [
+            "logs-cyberhaven.incident-*"
+        ],
+        "interval": "1m",
+        "investigation_fields": {
+            "field_names": [
+                "message",
+                "user.name",
+                "host.name",
+                "host.ip",
+                "event.url",
+                "cyberhaven.incident.user.insider_risk_url",
+                "cyberhaven.incident.lineage_url",
+                "file.name",
+                "file.path"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "max_signals": 1000,
+        "name": "Cyberhaven External Alerts",
+        "note": "## Triage and analysis\n\n### Investigating Cyberhaven External Alerts\n\nCyberhaven is a data security platform that traces how data moves across endpoints, browsers, cloud applications and generative AI tools, and raises an incident when a data flow matches one of its policies. The incident data stream (`logs-cyberhaven.incident-*`) carries those incidents. This rule promotes each Cyberhaven incident that is not closed into an Elastic detection alert so analysts can investigate without leaving the app.\n\nCyberhaven sends an incident again each time it changes, for example when it is assigned, closed or given an AI assessment. Every update shares the same Cyberhaven incident identifier (`event.id`). The rule groups on that identifier so later updates accumulate into the existing Elastic alert rather than creating duplicates.\n\n### Possible investigation steps\n\n- Review `rule.name` (the Cyberhaven policy), `cyberhaven.incident.dataset.name` and `cyberhaven.incident.dataset.sensitivity` to understand which data was involved and why the policy matched.\n- Review `event.action`, `file.name`, `file.path`, `url.domain` and `host.name` to see what the user did with the data and where it went. `event.type: denied` means Cyberhaven blocked the action.\n- Read `message`, which holds the Cyberhaven AI summary of the incident when one is available.\n- Check `cyberhaven.incident.user_reactions` and `cyberhaven.incident.user_reaction_message` for the justification the user gave when Cyberhaven warned them.\n- Pivot to the Cyberhaven console with `event.url` (the incident), `cyberhaven.incident.lineage_url` (the file lineage between the incident's start and end events) and `cyberhaven.incident.user.insider_risk_url` (the user's risk profile). These links are set when the integration's Cyberhaven Console URL setting is filled in.\n- Look for other alerts for the same `user.name` or `host.name`, and check `cyberhaven.incident.user_risk_groups.name` to see whether the user is in a monitored risk group.\n\n### False positive analysis\n\n- Policies that match routine business flows, such as sharing files with approved partners or uploading them to sanctioned cloud storage, can raise benign incidents. Confirm with the data owner and tune the Cyberhaven policy rather than excluding the alert.\n- Datasets defined more broadly than intended can classify ordinary files as sensitive. Review the dataset definition in Cyberhaven before adding an exception.\n- The user's justification in `cyberhaven.incident.user_reaction_message` may explain a legitimate business need. Validate it with the user's manager or the data owner.\n\n### Response and remediation\n\n- If the data movement is confirmed as unauthorized, contain it: delete the shared copy or revoke its sharing link, and recover removable media where possible.\n- Limit further exposure, for example by switching the matching Cyberhaven policy from monitoring to blocking or by adding the user to a high-risk group.\n- Disable or reset the user's credentials and escalate to the insider risk or incident response team when the activity looks intentional.\n- Notify the data owner and any legal, privacy or compliance teams that the exposed data requires.\n- Document the findings, close the alert with the matching reason, and tune the Cyberhaven policy or dataset to reduce future noise.\n",
+        "query": "event.kind: alert and data_stream.dataset: cyberhaven.incident and not cyberhaven.incident.status: closed\n",
+        "references": [
+            "https://docs.elastic.co/en/integrations/cyberhaven"
+        ],
+        "related_integrations": [
+            {
+                "package": "cyberhaven",
+                "version": ">=0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "cyberhaven.incident.status",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.kind",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "risk_score_mapping": [
+            {
+                "field": "event.severity",
+                "operator": "equals",
+                "value": ""
+            }
+        ],
+        "rule_id": "892c6292-1e72-4089-b305-358a7b581ed4",
+        "rule_name_override": "rule.name",
+        "setup": "## Setup\n\n### Cyberhaven Incident Integration\nThis rule is designed to capture incident events generated by the Cyberhaven integration and promote them as Elastic detection alerts.\n\nTo capture Cyberhaven incidents, install and configure the Cyberhaven integration to ingest incident events into the `logs-cyberhaven.incident-*` index pattern.\n\nIf this rule is enabled alongside the External Alerts promotion rule (UUID: eb079c62-4481-4d6e-9643-3ca499df7aaa), you may receive duplicate alerts for the same Cyberhaven events. Consider adding a rule exception for the External Alert rule to exclude data_stream.dataset:cyberhaven.incident to avoid receiving duplicate alerts.\n\n### Alert suppression and the Cyberhaven incident lifecycle\n\nCyberhaven writes a new event for an incident each time the incident changes, and every update shares the same incident identifier (`event.id`). This rule suppresses on that identifier so updates accumulate into one Elastic alert. Note the following alert suppression semantics:\n\n- Suppression applies going forward from when the suppressing alert is created; it does not retroactively merge alerts created before the rule was enabled.\n- Updates are aggregated into the existing alert only while that alert is open and within the suppression window. If an analyst closes the suppressing alert, a later update of the incident will open a new Elastic alert, unless the incident is closed in Cyberhaven.\n- Incidents that are closed in Cyberhaven do not create alerts.\n- The suppression window (default 30 days) is tunable. Size it to your environment's typical Cyberhaven incident lifecycle; extending it keeps a single alert open longer but delays new-alert creation for late updates.\n\n### Additional notes\n\nFor information on troubleshooting the maximum alerts warning please refer to this [guide](https://www.elastic.co/guide/en/security/current/alerts-ui-monitor.html#troubleshoot-max-alerts).\n",
+        "severity": "medium",
+        "severity_mapping": [
+            {
+                "field": "event.severity",
+                "operator": "equals",
+                "severity": "low",
+                "value": "21"
+            },
+            {
+                "field": "event.severity",
+                "operator": "equals",
+                "severity": "medium",
+                "value": "47"
+            },
+            {
+                "field": "event.severity",
+                "operator": "equals",
+                "severity": "high",
+                "value": "73"
+            },
+            {
+                "field": "event.severity",
+                "operator": "equals",
+                "severity": "critical",
+                "value": "99"
+            }
+        ],
+        "tags": [
+            "Data Source: Cyberhaven",
+            "Use Case: Threat Detection",
+            "Resources: Investigation Guide",
+            "Promotion: External Alerts",
+            "Rule Type: Custom Query (KQL)",
+            "Rule Type: Higher-Order",
+            "Domain: Endpoint"
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "query",
+        "version": 1
+    },
+    "id": "892c6292-1e72-4089-b305-358a7b581ed4_1",
+    "type": "security-rule"
+}

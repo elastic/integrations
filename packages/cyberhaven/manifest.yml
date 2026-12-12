@@ -1,0 +1,111 @@
+format_version: "3.6.5"
+name: cyberhaven
+title: Cyberhaven
+version: "0.1.0"
+source:
+  license: "Elastic-2.0"
+description: Collect incidents, events, and audit logs from the Cyberhaven Data Security Platform with Elastic Agent.
+type: integration
+categories:
+  - security
+conditions:
+  kibana:
+    version: "^8.19.0 || ^9.1.0"
+  elastic:
+    subscription: "basic"
+    capabilities:
+      - security
+icons:
+  - src: /img/cyberhaven-logo.svg
+    title: Cyberhaven logo
+    size: 32x32
+    type: image/svg+xml
+screenshots:
+  - src: /img/cyberhaven-incident-dashboard.png
+    title: Cyberhaven Incident Dashboard Screenshot
+    size: 1800x3763
+    type: image/png
+  - src: /img/cyberhaven-event-dashboard.png
+    title: Cyberhaven Event Dashboard Screenshot
+    size: 1800x2923
+    type: image/png
+  - src: /img/cyberhaven-audit-dashboard.png
+    title: Cyberhaven Audit Log Dashboard Screenshot
+    size: 1800x2503
+    type: image/png
+policy_templates:
+  - name: cyberhaven
+    title: Cyberhaven logs
+    description: Collect incidents, events, and audit logs from Cyberhaven.
+    inputs:
+      - type: http_endpoint
+        title: Collect Cyberhaven logs via the Streaming API
+        description: Receive incidents, events, and audit logs that the Cyberhaven Streaming API pushes over HTTPS.
+        vars:
+          - name: listen_address
+            type: text
+            title: Listen Address
+            description: The bind address to listen for HTTP endpoint connections. Set to `0.0.0.0` to bind to all available interfaces.
+            multi: false
+            required: true
+            show_user: true
+          - name: basic_auth
+            type: bool
+            title: Enable Basic Authentication
+            description: Enables or disables HTTP Basic authentication for each incoming request. If enabled, both the username and password must be configured.
+            multi: false
+            required: false
+            show_user: true
+            default: false
+          - name: username
+            type: text
+            title: Username
+            description: If Basic Authentication is enabled, this is the username used for authentication against the HTTP listener. It also requires the password to be set.
+            multi: false
+            required: false
+            show_user: true
+          - name: password
+            type: password
+            title: Password
+            description: If Basic Authentication is enabled, this is the password used for authentication against the HTTP listener. It also requires the username to be set.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+          - name: secret_header
+            type: text
+            title: Secret Header
+            description: The name of the HTTP header that must carry the secret value, for example `X-Cyberhaven-Token` or `Authorization`.
+            multi: false
+            required: false
+            show_user: true
+            secret: false
+          - name: secret_value
+            type: password
+            title: Secret Value
+            description: The value expected in the secret header, for example a token or `Bearer <token>`. Requests without a matching value are rejected.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+          - name: console_url
+            type: url
+            title: Cyberhaven Console URL
+            description: The URL of your Cyberhaven console, for example `https://<tenant>.cyberhaven.io`. It is used to build links into the Cyberhaven console on incidents, namely the incident (stored in `event.url`), the user's risk profile in Insider Risk (stored in `cyberhaven.incident.user.insider_risk_url`) and the file lineage between the incident's start and end events (stored in `cyberhaven.incident.lineage_url`). It is currently used by the incident data stream only. Leave it empty to omit the links.
+            multi: false
+            required: false
+            show_user: true
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options for the HTTPS listener. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/configuration-ssl#ssl-server-config) for details.
+            multi: false
+            required: false
+            show_user: false
+            default: |
+              #enabled: true
+              #certificate: "/etc/pki/server/cert.pem"
+              #key: "/etc/pki/server/cert.key"
+owner:
+  github: elastic/security-service-integrations
+  type: partner

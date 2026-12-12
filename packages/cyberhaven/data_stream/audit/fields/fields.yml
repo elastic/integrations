@@ -1,0 +1,49 @@
+- name: cyberhaven.audit
+  type: group
+  fields:
+    - name: actor_type
+      type: keyword
+      description: >-
+        The type of actor that performed the action. `user` is a human user authenticated via the UI or SSO, `api_key` is programmatic access using an API key, and `system` is an automated system action with no human actor (`actor` and `actor_ip` are absent).
+    - name: details
+      type: group
+      fields:
+        - name: assign_content_bucket_details
+          type: group
+          fields:
+            - name: bucket_id
+              type: keyword
+              description: Identifier of the content bucket that was assigned.
+            - name: bucket_name
+              type: keyword
+              description: Human-readable name of the content bucket.
+            - name: content_type
+              type: keyword
+              description: Type of content within the bucket.
+            - name: count
+              type: long
+              description: Number of items affected by the assignment.
+        - name: risks_overview_search_details
+          type: group
+          fields:
+            - name: dataset_query
+              type: flattened
+              description: Dataset filter criteria applied to the search.
+            - name: policy_query
+              type: flattened
+              description: Policy filter criteria applied to the search.
+    - name: object_id
+      type: keyword
+      description: Internal identifier of the resource acted upon.
+    - name: object_name
+      type: keyword
+      description: Human-readable name of the resource acted upon. For `login` and `email_invite_login` entries on `auth_user`, it holds `Successful login` or `Failed login`.
+    - name: object_type
+      type: keyword
+      description: The type of resource the action was performed on.
+    - name: severity
+      type: keyword
+      description: Severity level of the audit action. Audit logs use `informational`, `low`, and `medium`.
+    - name: severity_id
+      type: keyword
+      description: Numeric code of the severity level, stored as a string. `1` is `informational`, `2` is `low`, and `3` is `medium`. It is absent on user login entries.

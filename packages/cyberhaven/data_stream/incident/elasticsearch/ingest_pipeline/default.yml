@@ -1,0 +1,1071 @@
+---
+description: Pipeline for processing Cyberhaven Incident logs.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - rename:
+      field: message
+      target_field: event.original
+      tag: rename_message_to_event_original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.json == null && ctx.event?.original != null
+      description: >-
+        The http_endpoint input decodes each incident into `json`. Decode `event.original`
+        only when that object is missing, for example when the record is replayed without it.
+  - fail:
+      message: The document has no incident record in the `json` field.
+      tag: fail_missing_json
+      if: '!(ctx.json instanceof Map)'
+      description: Stop processing when the document does not carry an incident record.
+  - fingerprint:
+      fields:
+        - json.id
+        - json.last_modified
+      target_field: _id
+      tag: fingerprint_incident
+      ignore_missing: true
+      if: ctx.json?.id != null
+      description: >-
+        Every update of an incident is delivered again with the same `id` and a later
+        `last_modified`. Fingerprint both and use the result as the document `_id`, so each
+        `last_modified` version is kept as its own document. Data streams only accept `create`,
+        so a re-delivered copy of the same version that lands in the same backing index is
+        rejected as a duplicate and the first copy is kept. Copies that arrive after a rollover
+        are not deduplicated.
+  - rename:
+      field: json
+      target_field: cyberhaven.incident
+      tag: rename_json_to_cyberhaven_incident
+
+  # cyberhaven.incident.*
+  - convert:
+      field: cyberhaven.incident.user.local_id
+      type: string
+      tag: convert_user_local_id_to_string
+      ignore_missing: true
+      description: The local user ID is a SID on Windows and a numeric UID on macOS and Linux, so it is kept as a string.
+  - foreach:
+      field: cyberhaven.incident.user_risk_groups
+      tag: foreach_user_risk_groups
+      if: ctx.cyberhaven?.incident?.user_risk_groups instanceof List
+      processor:
+        convert:
+          field: _ingest._value.risk_multiplier
+          type: double
+          tag: convert_user_risk_groups_risk_multiplier_to_double
+          ignore_missing: true
+          on_failure:
+            - remove:
+                field: _ingest._value.risk_multiplier
+                tag: remove_invalid_user_risk_groups_risk_multiplier
+                ignore_missing: true
+            - append:
+                field: error.message
+                tag: append_user_risk_groups_risk_multiplier_error_message
+                value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: cyberhaven.incident.last_modified
+      target_field: cyberhaven.incident.last_modified
+      formats:
+        - ISO8601
+      tag: date_last_modified
+      if: ctx.cyberhaven?.incident?.last_modified != null && ctx.cyberhaven.incident.last_modified != ''
+      on_failure:
+        - remove:
+            field: cyberhaven.incident.last_modified
+            tag: remove_invalid_last_modified
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_last_modified_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: cyberhaven.incident.reaction_time
+      target_field: cyberhaven.incident.reaction_time
+      formats:
+        - ISO8601
+      tag: date_reaction_time
+      if: ctx.cyberhaven?.incident?.reaction_time != null && ctx.cyberhaven.incident.reaction_time != ''
+      on_failure:
+        - remove:
+            field: cyberhaven.incident.reaction_time
+            tag: remove_invalid_reaction_time
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_reaction_time_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: cyberhaven.incident.resolution_time
+      target_field: cyberhaven.incident.resolution_time
+      formats:
+        - ISO8601
+      tag: date_resolution_time
+      if: ctx.cyberhaven?.incident?.resolution_time != null && ctx.cyberhaven.incident.resolution_time != ''
+      on_failure:
+        - remove:
+            field: cyberhaven.incident.resolution_time
+            tag: remove_invalid_resolution_time
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_resolution_time_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: _tmp.end_event
+      tag: set_tmp_end_event
+      copy_from: cyberhaven.incident.event_details.end_event
+      if: ctx.cyberhaven?.incident?.event_details?.end_event instanceof Map
+      description: >-
+        The triggering event (`end_event`) is only present when the streaming profile enables
+        include_event_details. Its values are mapped to ECS fields from a copy, so the stored
+        flattened object stays complete.
+
+  # @timestamp
+  - date:
+      field: cyberhaven.incident.event_time
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      tag: date_event_time
+      if: ctx.cyberhaven?.incident?.event_time != null && ctx.cyberhaven.incident.event_time != ''
+      description: RFC 3339 UTC timestamp with 0, 3, 6 or 9 fractional digits.
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_event_time_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: cyberhaven.incident.trigger_time
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      tag: date_trigger_time_to_timestamp
+      if: >-
+        (ctx.cyberhaven?.incident?.event_time == null || ctx.cyberhaven.incident.event_time == '') &&
+        ctx.cyberhaven?.incident?.trigger_time != null && ctx.cyberhaven.incident.trigger_time != ''
+      description: Use the time the incident was triggered when the event time is absent.
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_trigger_time_to_timestamp_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # event.*
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: alert
+  - rename:
+      field: cyberhaven.incident.id
+      target_field: event.id
+      tag: rename_id_to_event_id
+      ignore_missing: true
+  - date:
+      field: cyberhaven.incident.trigger_time
+      target_field: event.created
+      formats:
+        - ISO8601
+      tag: date_trigger_time_to_event_created
+      if: ctx.cyberhaven?.incident?.trigger_time != null && ctx.cyberhaven.incident.trigger_time != ''
+      description: The time Cyberhaven raised the incident, which can be later than the event time.
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_trigger_time_to_event_created_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: _tmp.end_event.action.kind
+      target_field: event.action
+      tag: rename_end_event_action_kind_to_event_action
+      ignore_missing: true
+  - script:
+      tag: script_set_event_category_type
+      lang: painless
+      if: ctx._tmp?.end_event instanceof Map
+      description: >-
+        Set event.category and event.type from the triggering event's action.kind (event.action)
+        with the `actions` table, the same mapping as the event data stream. Whether the action
+        was blocked stays in `cyberhaven.incident.blocked`.
+      params:
+        location_sides:
+          - source
+          - destination
+        actions:
+          create: {category: [file], type: [creation]}
+          copy: {category: [file], type: [creation]}
+          move: {category: [file], type: [change]}
+          rename: {category: [file], type: [change]}
+          delete: {category: [file], type: [deletion]}
+          open: {category: [file], type: [access]}
+          save: {category: [file], type: [change]}
+          save_as: {category: [file], type: [creation]}
+          compress: {category: [file], type: [creation]}
+          extract: {category: [file], type: [creation]}
+          upload: {category: [file], type: [access]}
+          download: {category: [file], type: [creation]}
+          share: {category: [file], type: [change]}
+          email_send: {category: [email], type: [info]}
+          email_receive: {category: [email], type: [info]}
+          send_to_printer: {category: [file], type: [access]}
+          clipboard_copy_paste: {category: [], type: [access]}
+          dlp_scan: {category: [file], type: [info]}
+          dar_scan: {category: [file], type: [info]}
+          push: {category: [file], type: [access]}
+          fetch: {category: [file], type: [creation]}
+        unknown_action: {category: [], type: [info]}
+        secondary_categories:
+          web: web
+        fallback_categories:
+          web: web
+          email: email
+          file: file
+          local_file: file
+          network_share: file
+          cloud_file: file
+          removable_storage: file
+        expected_types:
+          email: [info]
+          file: [access, change, creation, deletion, info]
+          web: [access, error, info]
+      source: |-
+        def record = ctx._tmp.end_event;
+        if (!(ctx.event instanceof Map)) {
+          return;
+        }
+        def kind = ctx.event.get('action');
+        def mapping = kind instanceof String ? params.actions.get(kind) : null;
+        if (!(mapping instanceof Map)) {
+          mapping = params.unknown_action;
+        }
+        List types = new ArrayList(mapping.type);
+        List candidates = new ArrayList(mapping.category);
+        Map lookup = candidates.isEmpty() ? params.fallback_categories : params.secondary_categories;
+        for (def side : params.location_sides) {
+          def location = record.get(side);
+          if (!(location instanceof Map)) {
+            continue;
+          }
+          for (def entry : lookup.entrySet()) {
+            if (location.get(entry.getKey()) instanceof Map && !candidates.contains(entry.getValue())) {
+              candidates.add(entry.getValue());
+            }
+          }
+        }
+        List categories = new ArrayList();
+        for (def category : candidates) {
+          def expected = params.expected_types.get(category);
+          if (expected instanceof List && expected.containsAll(types)) {
+            categories.add(category);
+          }
+        }
+        if (!categories.isEmpty() && !types.isEmpty()) {
+          ctx.event.category = categories;
+          ctx.event.type = types;
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_event_category_type_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - script:
+      tag: script_set_event_severity
+      lang: painless
+      description: >-
+        Map ai_severity to event.severity. Fall back to policy.severity when ai_severity
+        is absent or has no numeric equivalent (for example `unspecified`).
+      if: ctx.cyberhaven?.incident?.ai_severity != null || ctx.cyberhaven?.incident?.policy?.severity != null
+      params:
+        severity_map:
+          informational: 21
+          low: 21
+          medium: 47
+          high: 73
+          critical: 99
+      source: |-
+        def incident = ctx.cyberhaven.incident;
+        def severity = null;
+        if (incident.ai_severity != null) {
+          severity = params.severity_map.get(incident.ai_severity);
+        }
+        if (severity == null && incident.policy instanceof Map && incident.policy.severity != null) {
+          severity = params.severity_map.get(incident.policy.severity);
+        }
+        if (severity != null) {
+          ctx.event.severity = severity;
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_set_event_severity_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: cyberhaven.incident.risk_score
+      target_field: event.risk_score
+      type: double
+      tag: convert_risk_score_to_event_risk_score
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: cyberhaven.incident.risk_score
+            tag: remove_invalid_risk_score
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_risk_score_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # observer.*
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: Cyberhaven
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: Data Security Platform
+
+  # message
+  - rename:
+      field: cyberhaven.incident.ai_summary
+      target_field: message
+      tag: rename_ai_summary_to_message
+      ignore_missing: true
+
+  # rule.*
+  - rename:
+      field: cyberhaven.incident.policy.id
+      target_field: rule.id
+      tag: rename_policy_id_to_rule_id
+      ignore_missing: true
+  - rename:
+      field: cyberhaven.incident.policy.name
+      target_field: rule.name
+      tag: rename_policy_name_to_rule_name
+      ignore_missing: true
+
+  # user.*
+  - rename:
+      field: cyberhaven.incident.user.id
+      target_field: user.id
+      tag: rename_user_id_to_user_id
+      ignore_missing: true
+  - rename:
+      field: cyberhaven.incident.user.local_username
+      target_field: user.name
+      tag: rename_user_local_username_to_user_name
+      ignore_missing: true
+  - grok:
+      field: user.name
+      tag: grok_user_name_email_domain
+      patterns:
+        - '^%{EMAILLOCALPART}@%{HOSTNAME:user.domain}$'
+      ignore_failure: true
+      if: ctx.user?.name instanceof String && ctx.user.name.contains('@')
+      description: >-
+        Cloud sensor incidents report the cloud account email address as the local username. Its domain is
+        extracted into user.domain only when the whole value is an email address; any other value is left as is.
+  - set:
+      field: user.email
+      tag: set_user_email
+      copy_from: user.name
+      if: ctx.user?.domain != null
+      description: The username is an email address when the grok above matched it and extracted user.domain.
+
+  # Cyberhaven console links
+  - uri_parts:
+      field: _conf.console_url
+      target_field: _tmp.console_url
+      keep_original: false
+      tag: uri_parts_console_url
+      ignore_failure: true
+      if: ctx._conf?.console_url instanceof String && ctx._conf.console_url != ''
+      description: >-
+        Parses the optional Cyberhaven Console URL setting, from which the links to the Cyberhaven
+        console are built. The links use the same formats as Cyberhaven's ServiceNow app.
+  - script:
+      tag: script_build_console_link_states
+      lang: painless
+      description: >-
+        Builds the state that the user risk profile and file lineage links pass to the console: the
+        JSON object the console expects, Base64-encoded from its UTF-8 bytes. JSON string values are
+        escaped into a variable before they are concatenated, because Painless cannot compile a
+        concatenation around a call that takes a lambda.
+      if: ctx._tmp?.console_url?.domain != null
+      source: |-
+        String jsonString(String value) {
+          String escaped = value.replaceAll(/["\\\u0000-\u001F]/, m -> {
+            int c = m.group().charAt(0);
+            String hex = Integer.toHexString(c);
+            return c == 34 || c == 92 ? '\\' + m.group() : '\\u' + '0000'.substring(hex.length()) + hex;
+          });
+          return '"' + escaped + '"';
+        }
+        String userId = $('user.id', '');
+        if (userId != '') {
+          ctx._tmp.risk_state = ('{"GRID_risky-users":{"search":' + jsonString(userId)
+            + ',"columnVisibilityModel":{},"sortModel":[],"pinnedColumns":{"left":[],"right":[]},'
+            + '"columnsOrder":[],"columnsWidths":{},"density":"standard","filters":{},'
+            + '"paginationModel":{"page":0,"pageSize":20}}}').encodeBase64();
+        }
+        String startId = $('cyberhaven.incident.event_lineage_id.start_event_id', '');
+        String endId = $('cyberhaven.incident.event_lineage_id.end_event_id', '');
+        if (startId != '' && endId != '') {
+          String startTime = $('cyberhaven.incident.event_details.start_event.timestamp', '');
+          String endTime = $('cyberhaven.incident.event_details.end_event.timestamp', '');
+          String globalFilter = "(e.source.raw_id == '" + startId + "' && e.destination.raw_id == '" + endId + "')";
+          ctx._tmp.lineage_filter = ('{"selectedCategories":["all_categories"],"time-filter":{"start_time":'
+            + jsonString(startTime) + ',"end_time":' + jsonString(endTime) + '},"global-filter":'
+            + jsonString(globalFilter) + '}').encodeBase64();
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_build_console_link_states_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.url
+      tag: set_event_url
+      value: 'https://{{{_tmp.console_url.domain}}}/incidents?id={{#url}}{{{event.id}}}{{/url}}'
+      if: ctx._tmp?.console_url?.domain != null && ctx.event?.id != null && ctx.event.id != ''
+      description: The `{{#url}}` section percent-encodes the value it encloses.
+  - set:
+      field: cyberhaven.incident.user.insider_risk_url
+      tag: set_insider_risk_url
+      value: 'https://{{{_tmp.console_url.domain}}}/insider-risks?s={{#url}}{{{_tmp.risk_state}}}{{/url}}'
+      if: ctx._tmp?.risk_state != null
+  - set:
+      field: cyberhaven.incident.lineage_url
+      tag: set_lineage_url
+      value: 'https://{{{_tmp.console_url.domain}}}/overview?origin=dashboard&s={{#url}}{{{_tmp.lineage_filter}}}{{/url}}&view="reports"'
+      if: ctx._tmp?.lineage_filter != null
+
+  # host.*
+  - rename:
+      field: _tmp.end_event.action.hostname
+      target_field: host.hostname
+      tag: rename_end_event_action_hostname_to_host_hostname
+      ignore_missing: true
+  - lowercase:
+      field: host.hostname
+      target_field: host.name
+      tag: lowercase_host_hostname_to_host_name
+      ignore_missing: true
+  - convert:
+      field: _tmp.end_event.action.ip_address
+      type: ip
+      tag: convert_end_event_action_ip_address
+      ignore_missing: true
+      if: ctx._tmp?.end_event?.action?.ip_address != ''
+      on_failure:
+        - remove:
+            field: _tmp.end_event.action.ip_address
+            tag: remove_invalid_end_event_action_ip_address
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_end_event_action_ip_address_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - append:
+      field: host.ip
+      tag: append_end_event_action_ip_address_to_host_ip
+      value: '{{{_tmp.end_event.action.ip_address}}}'
+      allow_duplicates: false
+      if: ctx._tmp?.end_event?.action?.ip_address != null && ctx._tmp.end_event.action.ip_address != ''
+      description: host.ip is an array in ECS.
+
+  # device.*
+  - convert:
+      field: _tmp.end_event.action.machine_serial_number
+      target_field: device.serial_number
+      type: string
+      tag: convert_end_event_action_machine_serial_number_to_device_serial_number
+      ignore_missing: true
+
+  # process.*
+  - convert:
+      field: _tmp.end_event.action.process_id
+      target_field: process.pid
+      type: long
+      tag: convert_end_event_action_process_id_to_process_pid
+      ignore_missing: true
+      if: ctx._tmp?.end_event?.action?.process_id != ''
+      on_failure:
+        - remove:
+            field: _tmp.end_event.action.process_id
+            tag: remove_invalid_end_event_action_process_id
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_end_event_action_process_id_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: _tmp.end_event.action.parent_process_id
+      target_field: process.parent.pid
+      type: long
+      tag: convert_end_event_action_parent_process_id_to_process_parent_pid
+      ignore_missing: true
+      if: ctx._tmp?.end_event?.action?.parent_process_id != ''
+      on_failure:
+        - remove:
+            field: _tmp.end_event.action.parent_process_id
+            tag: remove_invalid_end_event_action_parent_process_id
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_end_event_action_parent_process_id_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: _tmp.end_event.destination.app.name
+      target_field: process.name
+      tag: rename_end_event_destination_app_name_to_process_name
+      ignore_missing: true
+      description: The process is the application that handled the data (`destination.app`), not `source.app`.
+  - rename:
+      field: _tmp.end_event.destination.app.binary_path
+      target_field: process.executable
+      tag: rename_end_event_destination_app_binary_path_to_process_executable
+      ignore_missing: true
+  - rename:
+      field: _tmp.end_event.destination.app.command_line
+      target_field: process.command_line
+      tag: rename_end_event_destination_app_command_line_to_process_command_line
+      ignore_missing: true
+  - rename:
+      field: _tmp.end_event.destination.app.main_window_title
+      target_field: process.title
+      tag: rename_end_event_destination_app_main_window_title_to_process_title
+      ignore_missing: true
+
+  # file.*
+  - set:
+      field: _tmp.file_side
+      tag: set_tmp_file_side_to_destination_named
+      value: destination
+      if: ctx._tmp?.end_event?.destination?.file?.name instanceof String && ctx._tmp.end_event.destination.file.name != ''
+      description: >-
+        All file fields come from one side of the end event, so a file name is never paired with the
+        path, size or hash of the other side. The side is the destination when destination.file has a
+        name; a named destination.file can be a different file than source.file (compress, extract,
+        save_as).
+  - set:
+      field: _tmp.file_side
+      tag: set_tmp_file_side_to_source_named
+      value: source
+      if: >-
+        ctx._tmp?.file_side == null &&
+        ctx._tmp?.end_event?.source?.file?.name instanceof String && ctx._tmp.end_event.source.file.name != ''
+      description: >-
+        Otherwise the source when source.file has a name, for example a browser upload whose
+        destination.file only has a size.
+  - set:
+      field: _tmp.file_side
+      tag: set_tmp_file_side_to_destination_unnamed
+      value: destination
+      if: >-
+        ctx._tmp?.file_side == null && ctx._tmp?.end_event?.destination instanceof Map &&
+        ['file', 'local_file', 'network_share', 'cloud_file'].stream().anyMatch(k ->
+        ctx._tmp.end_event.destination[k] instanceof Map && !ctx._tmp.end_event.destination[k].isEmpty())
+      description: >-
+        When neither file has a name, the destination when it has a non-empty file, local_file,
+        network_share or cloud_file object.
+  - set:
+      field: _tmp.file_side
+      tag: set_tmp_file_side_to_source_unnamed
+      value: source
+      if: >-
+        ctx._tmp?.file_side == null && ctx._tmp?.end_event?.source instanceof Map &&
+        ['file', 'local_file', 'network_share', 'cloud_file'].stream().anyMatch(k ->
+        ctx._tmp.end_event.source[k] instanceof Map && !ctx._tmp.end_event.source[k].isEmpty())
+      description: Otherwise the source when it has one of these objects. With no side, no file field is set.
+  - set:
+      field: _tmp.file_location
+      tag: set_tmp_file_location_from_end_event_destination
+      copy_from: _tmp.end_event.destination
+      if: ctx._tmp?.file_side == 'destination'
+      description: >-
+        The file fields below are mapped from this copy of the chosen side only. A field that side lacks
+        stays empty; it is never taken from the other side.
+  - set:
+      field: _tmp.file_location
+      tag: set_tmp_file_location_from_end_event_source
+      copy_from: _tmp.end_event.source
+      if: ctx._tmp?.file_side == 'source'
+  - rename:
+      field: _tmp.file_location.file.name
+      target_field: file.name
+      tag: rename_tmp_file_location_file_name_to_file_name
+      ignore_missing: true
+  - rename:
+      field: _tmp.file_location.file.extension
+      target_field: file.extension
+      tag: rename_tmp_file_location_file_extension_to_file_extension
+      ignore_missing: true
+  - convert:
+      field: _tmp.file_location.file.size
+      target_field: file.size
+      type: long
+      tag: convert_tmp_file_location_file_size_to_file_size
+      ignore_missing: true
+      if: ctx._tmp?.file_location?.file?.size != ''
+      description: Sizes are int64 values encoded as JSON strings.
+      on_failure:
+        - remove:
+            field: _tmp.file_location.file.size
+            tag: remove_invalid_tmp_file_location_file_size
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_tmp_file_location_file_size_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: _tmp.file_location.file.md5_hash
+      target_field: file.hash.md5
+      tag: rename_tmp_file_location_file_md5_hash_to_file_hash_md5
+      ignore_missing: true
+  - rename:
+      field: _tmp.file_location.file.sha256_hash
+      target_field: file.hash.sha256
+      tag: rename_tmp_file_location_file_sha256_hash_to_file_hash_sha256
+      ignore_missing: true
+  - date:
+      field: _tmp.file_location.file.created_at
+      target_field: file.created
+      formats:
+        - ISO8601
+      tag: date_tmp_file_location_file_created_at_to_file_created
+      if: ctx._tmp?.file_location?.file?.created_at != null && ctx._tmp.file_location.file.created_at != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_tmp_file_location_file_created_at_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: _tmp.file_location.file.modified_at
+      target_field: file.mtime
+      formats:
+        - ISO8601
+      tag: date_tmp_file_location_file_modified_at_to_file_mtime
+      if: ctx._tmp?.file_location?.file?.modified_at != null && ctx._tmp.file_location.file.modified_at != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_tmp_file_location_file_modified_at_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: _tmp.file_location.file.owner.name
+      target_field: file.owner
+      tag: rename_tmp_file_location_file_owner_name_to_file_owner
+      ignore_missing: true
+  - convert:
+      field: _tmp.file_location.file.owner.id
+      target_field: file.uid
+      type: string
+      tag: convert_tmp_file_location_file_owner_id_to_file_uid
+      ignore_missing: true
+  - set:
+      field: file.inode
+      tag: set_file_inode_from_tmp_file_location_local_file
+      copy_from: _tmp.file_location.local_file.id
+      ignore_empty_value: true
+      if: >-
+        ctx._tmp?.file_location?.local_file?.path instanceof String &&
+        ctx._tmp.file_location.local_file.path != ''
+      description: >-
+        The file.path is the first non-empty path of the chosen side's local_file, network_share and
+        cloud_file. The file.inode is set only when the path comes from local_file.
+  - set:
+      field: file.path
+      tag: set_file_path_from_tmp_file_location_local_file
+      copy_from: _tmp.file_location.local_file.path
+      ignore_empty_value: true
+  - set:
+      field: file.path
+      tag: set_file_path_from_tmp_file_location_network_share
+      copy_from: _tmp.file_location.network_share.path
+      override: false
+      ignore_empty_value: true
+      description: '`override: false` keeps a file.path taken from an earlier location.'
+  - set:
+      field: file.path
+      tag: set_file_path_from_tmp_file_location_cloud_file
+      copy_from: _tmp.file_location.cloud_file.path
+      override: false
+      ignore_empty_value: true
+  - convert:
+      field: file.inode
+      type: string
+      tag: convert_file_inode_to_string
+      ignore_missing: true
+      description: Local file IDs can be purely numeric, so they are kept as strings.
+
+  # url.*
+  - set:
+      field: _tmp.web_side
+      tag: set_tmp_web_side_to_destination
+      value: destination
+      if: ctx._tmp?.end_event?.destination?.web?.url instanceof String && ctx._tmp.end_event.destination.web.url != ''
+      description: >-
+        The URL and user agent both come from one side: the destination when destination.web has a URL,
+        else the source when source.web has one. This side is chosen apart from the file side, because a
+        download has the URL on the source and the file on the destination.
+  - set:
+      field: _tmp.web_side
+      tag: set_tmp_web_side_to_source
+      value: source
+      if: >-
+        ctx._tmp?.web_side == null &&
+        ctx._tmp?.end_event?.source?.web?.url instanceof String && ctx._tmp.end_event.source.web.url != ''
+  - rename:
+      field: _tmp.end_event.destination.web
+      target_field: _tmp.web
+      tag: rename_end_event_destination_web_to_tmp_web
+      ignore_missing: true
+      if: ctx._tmp?.web_side == 'destination'
+  - rename:
+      field: _tmp.end_event.source.web
+      target_field: _tmp.web
+      tag: rename_end_event_source_web_to_tmp_web
+      ignore_missing: true
+      if: ctx._tmp?.web_side == 'source'
+  - rename:
+      field: _tmp.web.url
+      target_field: url.original
+      tag: rename_tmp_web_url_to_url_original
+      ignore_missing: true
+  - uri_parts:
+      field: url.original
+      target_field: url
+      keep_original: true
+      tag: uri_parts_url_original
+      ignore_failure: true
+      if: ctx.url?.original != null && ctx.url.original != ''
+      description: Some sensors report free text instead of a URL, so a parse failure is not an error.
+
+  # user_agent.*
+  - rename:
+      field: _tmp.web.user_agent
+      target_field: user_agent.original
+      tag: rename_tmp_web_user_agent_to_user_agent_original
+      ignore_missing: true
+  - user_agent:
+      field: user_agent.original
+      tag: user_agent_original
+      ignore_missing: true
+
+  # email.*
+  - set:
+      field: _tmp.email_side
+      tag: set_tmp_email_side_to_destination
+      value: destination
+      if: ctx._tmp?.end_event?.destination?.email instanceof Map && !ctx._tmp.end_event.destination.email.isEmpty()
+      description: >-
+        All email fields come from one side: the destination when destination.email is a non-empty
+        object, else the source when source.email is one.
+  - set:
+      field: _tmp.email_side
+      tag: set_tmp_email_side_to_source
+      value: source
+      if: >-
+        ctx._tmp?.email_side == null && ctx._tmp?.end_event?.source?.email instanceof Map &&
+        !ctx._tmp.end_event.source.email.isEmpty()
+  - rename:
+      field: _tmp.end_event.destination.email
+      target_field: _tmp.email
+      tag: rename_end_event_destination_email_to_tmp_email
+      ignore_missing: true
+      if: ctx._tmp?.email_side == 'destination'
+  - rename:
+      field: _tmp.end_event.source.email
+      target_field: _tmp.email
+      tag: rename_end_event_source_email_to_tmp_email
+      ignore_missing: true
+      if: ctx._tmp?.email_side == 'source'
+  - convert:
+      field: _tmp.email.id
+      target_field: email.local_id
+      type: string
+      tag: convert_tmp_email_id_to_email_local_id
+      ignore_missing: true
+  - rename:
+      field: _tmp.email.from
+      target_field: email.from.address
+      tag: rename_tmp_email_from_to_email_from_address
+      ignore_missing: true
+  - rename:
+      field: _tmp.email.to
+      target_field: email.to.address
+      tag: rename_tmp_email_to_to_email_to_address
+      ignore_missing: true
+  - rename:
+      field: _tmp.email.cc
+      target_field: email.cc.address
+      tag: rename_tmp_email_cc_to_email_cc_address
+      ignore_missing: true
+  - rename:
+      field: _tmp.email.bcc
+      target_field: email.bcc.address
+      tag: rename_tmp_email_bcc_to_email_bcc_address
+      ignore_missing: true
+  - split:
+      field: email.from.address
+      separator: '\s*,\s*'
+      tag: split_email_from_address
+      if: ctx.email?.from?.address instanceof String
+      description: ECS email addresses are arrays; the sender arrives as a single string.
+  - split:
+      field: email.to.address
+      separator: '\s*,\s*'
+      tag: split_email_to_address
+      if: ctx.email?.to?.address instanceof String
+      description: Recipients are an array in the spec; also accept a single (comma-separated) string.
+  - split:
+      field: email.cc.address
+      separator: '\s*,\s*'
+      tag: split_email_cc_address
+      if: ctx.email?.cc?.address instanceof String
+      description: Recipients are an array in the spec; also accept a single (comma-separated) string.
+  - split:
+      field: email.bcc.address
+      separator: '\s*,\s*'
+      tag: split_email_bcc_address
+      if: ctx.email?.bcc?.address instanceof String
+      description: Recipients are an array in the spec; also accept a single (comma-separated) string.
+  - rename:
+      field: _tmp.email.subject
+      target_field: email.subject
+      tag: rename_tmp_email_subject_to_email_subject
+      ignore_missing: true
+
+  # volume.*
+  - set:
+      field: _tmp.volume_side
+      tag: set_tmp_volume_side_to_destination
+      value: destination
+      if: ctx._tmp?.end_event?.destination?.removable_storage instanceof Map && !ctx._tmp.end_event.destination.removable_storage.isEmpty()
+      description: >-
+        All volume fields come from one side: the destination when destination.removable_storage is a
+        non-empty object, else the source when source.removable_storage is one.
+  - set:
+      field: _tmp.volume_side
+      tag: set_tmp_volume_side_to_source
+      value: source
+      if: >-
+        ctx._tmp?.volume_side == null && ctx._tmp?.end_event?.source?.removable_storage instanceof Map &&
+        !ctx._tmp.end_event.source.removable_storage.isEmpty()
+  - rename:
+      field: _tmp.end_event.destination.removable_storage
+      target_field: _tmp.removable_storage
+      tag: rename_end_event_destination_removable_storage_to_tmp_removable_storage
+      ignore_missing: true
+      if: ctx._tmp?.volume_side == 'destination'
+  - rename:
+      field: _tmp.end_event.source.removable_storage
+      target_field: _tmp.removable_storage
+      tag: rename_end_event_source_removable_storage_to_tmp_removable_storage
+      ignore_missing: true
+      if: ctx._tmp?.volume_side == 'source'
+  - set:
+      field: volume.removable
+      tag: set_volume_removable
+      value: true
+      if: ctx._tmp?.removable_storage != null
+  - convert:
+      field: _tmp.removable_storage.vendor_id
+      target_field: volume.vendor_id
+      type: string
+      tag: convert_tmp_removable_storage_vendor_id_to_volume_vendor_id
+      ignore_missing: true
+  - convert:
+      field: _tmp.removable_storage.product_id
+      target_field: volume.product_id
+      type: string
+      tag: convert_tmp_removable_storage_product_id_to_volume_product_id
+      ignore_missing: true
+
+  # related.*
+  - foreach:
+      field: host.ip
+      tag: foreach_host_ip
+      if: ctx.host?.ip instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_host_ip_to_related_ip
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.hosts
+      tag: append_host_name_to_related_hosts
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_name_to_related_user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.user
+      tag: append_file_owner_to_related_user
+      value: '{{{file.owner}}}'
+      allow_duplicates: false
+      if: ctx.file?.owner != null
+  - foreach:
+      field: email.from.address
+      tag: foreach_email_from_address
+      if: ctx.email?.from?.address instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_email_from_address_to_related_user
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - foreach:
+      field: email.to.address
+      tag: foreach_email_to_address
+      if: ctx.email?.to?.address instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_email_to_address_to_related_user
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - foreach:
+      field: email.cc.address
+      tag: foreach_email_cc_address
+      if: ctx.email?.cc?.address instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_email_cc_address_to_related_user
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - foreach:
+      field: email.bcc.address
+      tag: foreach_email_bcc_address
+      if: ctx.email?.bcc?.address instanceof List
+      processor:
+        append:
+          field: related.user
+          tag: append_email_bcc_address_to_related_user
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.hash
+      tag: append_file_hash_md5_to_related_hash
+      value: '{{{file.hash.md5}}}'
+      allow_duplicates: false
+      if: ctx.file?.hash?.md5 != null
+  - append:
+      field: related.hash
+      tag: append_file_hash_sha256_to_related_hash
+      value: '{{{file.hash.sha256}}}'
+      allow_duplicates: false
+      if: ctx.file?.hash?.sha256 != null
+
+  # cleanup
+  - remove:
+      field:
+        - cyberhaven.incident.event_time
+        - cyberhaven.incident.trigger_time
+        - cyberhaven.incident.risk_score
+        - _tmp
+        - _conf
+      tag: remove_mapped_and_temporary_fields
+      ignore_missing: true
+      description: Remove source fields that were copied into ECS fields with a type conversion, and temporary fields.
+  - script:
+      tag: script_to_drop_null_values
+      lang: painless
+      description: This script processor iterates over the whole document to remove fields with null values.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_drop_null_values_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_into_event_kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - remove:
+      field:
+        - _conf
+        - _tmp
+      tag: remove_conf_and_tmp_on_failure
+      ignore_missing: true
+      description: Keeps the console URL setting and the temporary fields derived from it out of failed documents.
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

@@ -1,0 +1,43 @@
+# Use of "*" to use all namespaces defined.
+source:
+  index:
+    - "logs-cyberhaven.incident-*"
+  query:
+    bool:
+      must_not:
+        - exists:
+            field: error.message
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  index: "logs-cyberhaven_latest.dest_incident-1"
+  aliases:
+    - alias: "logs-cyberhaven_latest.incident"
+      move_on_creation: true
+latest:
+  unique_key:
+    - event.dataset
+    - event.id
+    - data_stream.namespace
+  # Every version of an incident has the same @timestamp (the time of the event
+  # that raised it), so the latest version is the one last modified.
+  sort: "cyberhaven.incident.last_modified"
+description: >-
+  Latest incidents from Cyberhaven. Cyberhaven sends an incident again each time it changes and each version is stored as a separate document, so this transform keeps only the latest version of each incident in the destination index.
+frequency: 30s
+settings:
+  # This is required to prevent the transform from clobbering the Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "event.ingested"
+    delay: 120s
+_meta:
+  managed: false
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation.
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false
