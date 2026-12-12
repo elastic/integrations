@@ -1,0 +1,20 @@
+receivers:
+  azure_monitor:
+    dimensions:
+      enabled: true
+      overrides:
+        # Most elastic pool metrics carry a DatabaseResourceId dimension. Split by it,
+        # Azure returns only per-member-database series and no pool total, so the
+        # metrics below are collected unsplit to store the pool's own values.
+        # eDTU_used is deliberately left split: its pool total is DTU % x eDTU limit / 100,
+        # and its per-member series (metadata_databaseresourceid) is the only link between a
+        # pool and its databases in this data.
+        "Microsoft.Sql/servers/elasticpools":
+          cpu_percent: []
+          physical_data_read_percent: []
+          log_write_percent: []
+          dtu_consumption_percent: []
+          workers_percent: []
+          sessions_percent: []
+          storage_used: []
+          allocated_data_storage: []
