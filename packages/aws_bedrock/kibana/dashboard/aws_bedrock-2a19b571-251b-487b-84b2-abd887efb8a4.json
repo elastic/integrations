@@ -2216,14 +2216,10 @@
                 "embeddableConfig": {
                     "attributes": {
                         "columns": [
-                            "gen_ai.request.model.id",
-                            "gen_ai.request.model.version",
-                            "gen_ai.usage.prompt_tokens",
-                            "gen_ai.performance.request_size",
-                            "gen_ai.usage.completion_tokens",
-                            "gen_ai.performance.response_size",
-                            "aws_bedrock.invocation.error_code",
-                            "gen_ai.request.model.role"
+                            "aws_bedrock.invocation.model_id",
+                            "gen_ai.usage.input_tokens",
+                            "gen_ai.usage.output_tokens",
+                            "aws_bedrock.invocation.error_code"
                         ],
                         "description": "",
                         "grid": {},
@@ -2295,10 +2291,10 @@
                 "embeddableConfig": {
                     "attributes": {
                         "columns": [
-                            "gen_ai.prompt",
-                            "gen_ai.usage.prompt_tokens",
+                            "aws_bedrock.invocation.input.body_text",
+                            "gen_ai.usage.input_tokens",
                             "aws_bedrock.invocation.output.completion_text",
-                            "gen_ai.usage.completion_tokens"
+                            "gen_ai.usage.output_tokens"
                         ],
                         "description": "",
                         "grid": {},
@@ -2384,7 +2380,9 @@
                                                 "376a9e2e-06a1-4b0d-97cf-71482fc1369d",
                                                 "f545ef91-471c-4208-92a2-8ccd53e6760e",
                                                 "89fe1e75-ecd4-48df-92f1-3baf29453bf0",
-                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657b"
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657b",
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0",
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX1"
                                             ],
                                             "columns": {
                                                 "274ca8ca-acba-4d8c-9dbf-5499c6ee657b": {
@@ -2392,24 +2390,65 @@
                                                     "dataType": "number",
                                                     "isBucketed": false,
                                                     "label": "Response time",
-                                                    "operationType": "average",
+                                                    "operationType": "formula",
                                                     "params": {
-                                                        "emptyAsNull": true,
                                                         "format": {
                                                             "id": "duration",
                                                             "params": {
                                                                 "decimals": 0,
                                                                 "fromUnit": "milliseconds"
                                                             }
-                                                        }
+                                                        },
+                                                        "formula": "average(event.duration)/1000000",
+                                                        "isFormulaBroken": false
+                                                    },
+                                                    "references": [
+                                                        "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX1"
+                                                    ],
+                                                    "scale": "ratio"
+                                                },
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Part of Response time",
+                                                    "operationType": "average",
+                                                    "params": {
+                                                        "emptyAsNull": false
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "gen_ai.performance.response_time"
+                                                    "sourceField": "event.duration"
+                                                },
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX1": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Part of Response time",
+                                                    "operationType": "math",
+                                                    "params": {
+                                                        "tinymathAst": {
+                                                            "args": [
+                                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0",
+                                                                1000000
+                                                            ],
+                                                            "location": {
+                                                                "max": 31,
+                                                                "min": 0
+                                                            },
+                                                            "name": "divide",
+                                                            "text": "average(event.duration)/1000000",
+                                                            "type": "function"
+                                                        }
+                                                    },
+                                                    "references": [
+                                                        "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0"
+                                                    ],
+                                                    "scale": "ratio"
                                                 },
                                                 "376a9e2e-06a1-4b0d-97cf-71482fc1369d": {
                                                     "dataType": "string",
                                                     "isBucketed": true,
-                                                    "label": "Top 12 values of gen_ai.request.model.id",
+                                                    "label": "Top 12 values of aws_bedrock.invocation.model_id",
                                                     "operationType": "terms",
                                                     "params": {
                                                         "exclude": [],
@@ -2429,7 +2468,7 @@
                                                         "size": 12
                                                     },
                                                     "scale": "ordinal",
-                                                    "sourceField": "gen_ai.request.model.id"
+                                                    "sourceField": "aws_bedrock.invocation.model_id"
                                                 },
                                                 "89fe1e75-ecd4-48df-92f1-3baf29453bf0": {
                                                     "customLabel": true,
@@ -2448,7 +2487,7 @@
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "gen_ai.performance.start_response_time"
+                                                    "sourceField": "aws_bedrock.invocation.first_byte_latency"
                                                 },
                                                 "f545ef91-471c-4208-92a2-8ccd53e6760e": {
                                                     "dataType": "date",
@@ -2482,7 +2521,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": ""
+                                "query": "aws_bedrock.invocation.first_byte_latency : *"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -2576,7 +2615,9 @@
                                                 "376a9e2e-06a1-4b0d-97cf-71482fc1369d",
                                                 "f545ef91-471c-4208-92a2-8ccd53e6760e",
                                                 "89fe1e75-ecd4-48df-92f1-3baf29453bf0",
-                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657b"
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657b",
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0",
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX1"
                                             ],
                                             "columns": {
                                                 "274ca8ca-acba-4d8c-9dbf-5499c6ee657b": {
@@ -2584,19 +2625,60 @@
                                                     "dataType": "number",
                                                     "isBucketed": false,
                                                     "label": "Response time",
-                                                    "operationType": "average",
+                                                    "operationType": "formula",
                                                     "params": {
-                                                        "emptyAsNull": true,
                                                         "format": {
                                                             "id": "duration",
                                                             "params": {
                                                                 "decimals": 0,
                                                                 "fromUnit": "milliseconds"
                                                             }
-                                                        }
+                                                        },
+                                                        "formula": "average(event.duration)/1000000",
+                                                        "isFormulaBroken": false
+                                                    },
+                                                    "references": [
+                                                        "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX1"
+                                                    ],
+                                                    "scale": "ratio"
+                                                },
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Part of Response time",
+                                                    "operationType": "average",
+                                                    "params": {
+                                                        "emptyAsNull": false
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "gen_ai.performance.response_time"
+                                                    "sourceField": "event.duration"
+                                                },
+                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX1": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Part of Response time",
+                                                    "operationType": "math",
+                                                    "params": {
+                                                        "tinymathAst": {
+                                                            "args": [
+                                                                "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0",
+                                                                1000000
+                                                            ],
+                                                            "location": {
+                                                                "max": 31,
+                                                                "min": 0
+                                                            },
+                                                            "name": "divide",
+                                                            "text": "average(event.duration)/1000000",
+                                                            "type": "function"
+                                                        }
+                                                    },
+                                                    "references": [
+                                                        "274ca8ca-acba-4d8c-9dbf-5499c6ee657bX0"
+                                                    ],
+                                                    "scale": "ratio"
                                                 },
                                                 "376a9e2e-06a1-4b0d-97cf-71482fc1369d": {
                                                     "customLabel": true,
@@ -2622,7 +2704,7 @@
                                                         "size": 12
                                                     },
                                                     "scale": "ordinal",
-                                                    "sourceField": "gen_ai.request.model.id"
+                                                    "sourceField": "aws_bedrock.invocation.model_id"
                                                 },
                                                 "89fe1e75-ecd4-48df-92f1-3baf29453bf0": {
                                                     "customLabel": true,
@@ -2641,7 +2723,7 @@
                                                         }
                                                     },
                                                     "scale": "ratio",
-                                                    "sourceField": "gen_ai.performance.start_response_time"
+                                                    "sourceField": "aws_bedrock.invocation.first_byte_latency"
                                                 },
                                                 "f545ef91-471c-4208-92a2-8ccd53e6760e": {
                                                     "dataType": "date",
@@ -2675,7 +2757,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": ""
+                                "query": "aws_bedrock.invocation.first_byte_latency : *"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
