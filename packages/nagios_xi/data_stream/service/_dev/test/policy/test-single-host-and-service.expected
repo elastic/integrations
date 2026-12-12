@@ -1,0 +1,49 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: nagios_xi
+      name: test-single-host-and-service-nagios_xi
+      streams:
+        - config_version: 2
+          data_stream:
+            dataset: nagios_xi.service
+          interval: 1m
+          publisher_pipeline.disable_host: true
+          request.method: GET
+          request.ssl: null
+          request.transforms:
+            - set:
+                default: in:host1.example.com
+                target: url.params.host_address
+                value: in:host1.example.com
+            - set:
+                default: in:DNS IP Match
+                target: url.params.display_name
+                value: in:DNS IP Match
+          request.url: https://nagios.example.com/nagiosxi/api/v1/objects/servicestatus?apikey=${SECRET_0}
+          response.split:
+            target: body.servicestatus
+            type: array
+          tags:
+            - forwarded
+            - nagios_xi-service
+      type: httpjson
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-nagios_xi.service-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
