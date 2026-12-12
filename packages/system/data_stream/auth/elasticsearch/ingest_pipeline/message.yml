@@ -433,9 +433,10 @@ processors:
   # failure", "N more authentication failures"), also when rsyslog reports them
   # as "message repeated N times: [ <message>]", and the sshd disconnect after
   # too many failed attempts ("Disconnecting[ <client>]: Too many authentication
-  # failures" when sshd ends the connection, "Received disconnect from <client>
-  # port <port>:<code>: Too many authentication failures" when the client does,
-  # OpenSSH packet.c and auth.c). The sshd lines are only matched for sshd
+  # failures" when sshd ends the connection, "[error: ]Received disconnect from
+  # <client> port <port>:<code>: Too many authentication failures" when the
+  # client does, OpenSSH packet.c and auth.c; sshd logs a disconnect at error
+  # level, with the "error: " prefix, unless the reason code is 11). The sshd lines are only matched for sshd
   # processes, so other programs that log the text, such as a sudo grep of the
   # log, are not classified. Parsed sudo commands are never matched, even
   # when the sudo user name starts with "pam_".
@@ -450,7 +451,8 @@ processors:
         (ctx.message.contains(' times: [ pam_') || ctx.message.contains(' times: [ PAM ')))) &&
         ctx.message.contains('authentication failure')) ||
         (ctx.process?.name != null && ['sshd', 'sshd-session', 'sshd-auth'].contains(ctx.process.name) &&
-        (ctx.message.startsWith('Disconnecting') || ctx.message.startsWith('Received disconnect from ')) &&
+        (ctx.message.startsWith('Disconnecting') || ctx.message.startsWith('Received disconnect from ') ||
+        ctx.message.startsWith('error: Received disconnect from ')) &&
         ctx.message.contains(': Too many authentication failures')))
   - set:
       tag: set_outcome_failure
