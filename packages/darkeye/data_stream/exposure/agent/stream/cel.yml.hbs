@@ -1,0 +1,259 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{hibr_url}}
+state:
+  hibr_url: {{hibr_url}}
+  breach_house_url: {{breach_house_url}}
+{{#if hibr_api_key}}
+  hibr_api_key: {{hibr_api_key}}
+{{/if}}
+{{#if breach_house_api_key}}
+  breach_house_api_key: {{breach_house_api_key}}
+{{/if}}
+  max_pages: {{max_pages}}
+  watchlist:
+{{#each watchlist as |entry|}}
+    - {{entry}}
+{{/each}}
+redact:
+  fields:
+    - hibr_api_key
+    - breach_house_api_key
+# Each poll looks up every watchlist entry in each product that has an API
+# key. The lookups are queued in state.todo and one request is made per
+# evaluation, so a large watchlist is spread over several evaluations of the
+# same poll. HaveIBeenRansom returns pages and is followed for up to
+# max_pages pages. Breach House is a free text search, so only records about
+# the exact domain (or one of its subdomains) or the exact email address are
+# kept. Records are collected again on every poll; the ingest pipeline gives
+# each record a stable _id, so a record already indexed is not duplicated.
+program: |
+  "([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?".as(host_re,
+    (state.?hibr_api_key.orValue("") != "").as(has_hibr,
+    (state.?breach_house_api_key.orValue("") != "").as(has_bh,
+    (
+      state.?todo.orValue([]).size() > 0 ?
+        {"todo": state.todo, "events": []}
+      :
+        state.?watchlist.orValue([]).map(t, string(t).trim_space().to_lower().trim_suffix(".")).filter(t, t != "").as(terms,
+          terms.filter(t, t.matches("^" + host_re + "$") || t.matches("^[a-z0-9._%+-]+@" + host_re + "$")).as(valid,
+            {
+              "todo": valid.map(t, [
+                ?has_hibr ? optional.of({"product": "haveibeenransom", "term": t, "page": 1}) : optional.none(),
+                ?has_bh ? optional.of({"product": "breach_house", "term": t}) : optional.none(),
+              ]).flatten(),
+              "events": (
+                !has_hibr && !has_bh ?
+                  [{"error": {"message": "no API key set: enter a HaveIBeenRansom API key, a Breach House API key, or both"}}]
+                :
+                  []
+              ) + (
+                terms.size() == 0 ?
+                  [{"error": {"message": "the watchlist is empty: add at least one domain or email address"}}]
+                :
+                  []
+              ) + terms.filter(t, !(t in valid)).map(t, {"error": {"message": "watchlist entry is not a domain or an email address: " + t}}),
+            }
+          )
+        )
+    ).as(plan,
+      plan.todo.size() == 0 ?
+        state.with({"events": plan.events, "todo": [], "want_more": false})
+      :
+        plan.todo[0].as(job,
+          tail(plan.todo).as(rest,
+            (job.term.contains("@") ? "email" : "domain").as(kind,
+              job.term.replace_all(".", "\\.").replace_all("+", "\\+").as(term_re,
+                job.product == "haveibeenransom" ?
+                  int(job.page).as(page,
+                    request(
+                      "GET",
+                      state.hibr_url.trim_right("/") + "/api/metadata/" + kind + "/" +
+                        job.term.replace_all("%", "%25").replace_all("+", "%2B").replace_all("@", "%40") +
+                        (page > 1 ? "/" + string(page) : "")
+                    ).with({
+                      "Header": {
+                        "Authorization": ["Bearer " + state.hibr_api_key],
+                        "Accept": ["application/json"],
+                      },
+                    }).do_request().as(resp,
+                      resp.StatusCode == 200 ?
+                        resp.Body.decode_json().as(body,
+                          (
+                            type(body) == map && body.?success.orValue(true) != false && !has(body.error) ?
+                              body.?sources.or(body.?results).orValue(dyn(false))
+                            :
+                              false
+                          ).as(items,
+                            type(items) == list ?
+                              body.?has_next.or(body.?pagination.has_next).orValue(dyn(false)).as(has_next,
+                                state.with({
+                                  "events": plan.events + items.filter(i, type(i) == map).map(i, {
+                                    "message": {
+                                      "product": "haveibeenransom",
+                                      "category": i.?leak_type.orValue("") == "ransomware_leak" ? "ransomware" :
+                                        i.?leak_type.orValue("") == "traditional_breach" ? "breach" : "leak",
+                                      "query": {"type": kind, "value": job.term},
+                                      ?"id": i.?id_source.or(i.?victim_id).or(i.?id),
+                                      ?"title": i.?post_title.or(i.?name),
+                                      ?"website": i.?website,
+                                      ?"group": i.?group_name,
+                                      ?"country": i.?country,
+                                      ?"discovered": i.?discovered,
+                                      ?"leak_type": i.?leak_type,
+                                    }.encode_json(),
+                                  }),
+                                  "todo": (
+                                    has_next == true && page < int(state.max_pages) ?
+                                      [{"product": "haveibeenransom", "term": job.term, "page": page + 1}]
+                                    :
+                                      []
+                                  ) + rest,
+                                  "want_more": (has_next == true && page < int(state.max_pages)) || rest.size() > 0,
+                                })
+                              )
+                            :
+                              state.with({
+                                "events": plan.events + [{"error": {"message": "HaveIBeenRansom " + job.term + ": unexpected response"}}],
+                                "todo": rest,
+                                "want_more": rest.size() > 0,
+                              })
+                          )
+                        )
+                      :
+                        state.with({
+                          "events": plan.events + [{
+                            "error": {
+                              "code": string(resp.StatusCode),
+                              "id": resp.Status,
+                              "message": "HaveIBeenRansom " + job.term + ": HTTP " + string(resp.StatusCode) + (
+                                resp.StatusCode == 401 || resp.StatusCode == 403 ? " (check the API key and plan)" :
+                                resp.StatusCode == 429 ? " (rate or daily limit reached)" : ""
+                              ),
+                            },
+                          }],
+                          "todo": rest,
+                          "want_more": rest.size() > 0,
+                        })
+                    )
+                  )
+                :
+                  request(
+                    "GET",
+                    state.breach_house_url.trim_right("/") + "/api/v1/search?" + {
+                      "q": [job.term],
+                      "limit": ["25"],
+                    }.format_query()
+                  ).with({
+                    "Header": {
+                      "Authorization": ["Bearer " + state.breach_house_api_key],
+                      "Accept": ["application/json"],
+                    },
+                  }).do_request().as(resp,
+                    resp.StatusCode == 200 ?
+                      resp.Body.decode_json().as(body,
+                        (
+                          type(body) == map && body.?success.orValue(true) != false && !has(body.error) ?
+                            [
+                              ["ransomware", "ransomware"],
+                              ["breaches", "breach"],
+                              ["leads", "leads"],
+                              ["stealers", "stealer"],
+                            ].map(s, body[?s[0]].orValue(dyn(false)).as(raw, {
+                              "category": s[1],
+                              "items": type(raw) == map ? raw.?results.orValue(dyn(false)) : raw,
+                            }))
+                          :
+                            []
+                        ).as(sections,
+                          sections.size() == 4 && sections.all(s, type(s.items) == list) ?
+                            state.with({
+                              "events": plan.events + sections.map(s,
+                                s.items.filter(i, type(i) == map).filter(i,
+                                  kind == "email" ?
+                                    [i.?post_title, i.?name, i.?website, i.?description, i.?meta_description]
+                                      .map(v, v.orValue("")).filter(v, type(v) == string).join(" ")
+                                      .matches("(?i)(^|[^\\w.+%@-])" + term_re + "($|[^\\w@+.-]|\\.($|\\W))")
+                                  : type(i.?website.orValue(null)) == string && i.website != "" ?
+                                    i.website.matches("(?i)^([a-z][a-z0-9+.-]*:)?(//)?([^@/?#]*@)?([^/:?#]*\\.)?" + term_re + "\\.?([:/?#].*)?$")
+                                  :
+                                    i.?post_title.or(i.?name).orValue("").as(title,
+                                      type(title) == string &&
+                                        title.matches("(?i)(^|[^\\w-])" + term_re + "($|[^\\w.-]|\\.($|\\W))")
+                                    )
+                                ).map(i, {
+                                  "message": {
+                                    "product": "breach_house",
+                                    "category": s.category,
+                                    "query": {"type": kind, "value": job.term},
+                                    ?"id": i.?id_source.or(i.?victim_id).or(i.?id),
+                                    ?"title": i.?post_title.or(i.?name),
+                                    ?"website": i.?website,
+                                    ?"group": i.?group_name,
+                                    ?"country": i.?country,
+                                    ?"discovered": i.?discovered,
+                                  }.encode_json(),
+                                })
+                              ).flatten(),
+                              "todo": rest,
+                              "want_more": rest.size() > 0,
+                            })
+                          :
+                            state.with({
+                              "events": plan.events + [{"error": {"message": "Breach House " + job.term + ": unexpected response"}}],
+                              "todo": rest,
+                              "want_more": rest.size() > 0,
+                            })
+                        )
+                      )
+                    :
+                      state.with({
+                        "events": plan.events + [{
+                          "error": {
+                            "code": string(resp.StatusCode),
+                            "id": resp.Status,
+                            "message": "Breach House " + job.term + ": HTTP " + string(resp.StatusCode) + (
+                              resp.StatusCode == 401 || resp.StatusCode == 403 ? " (check the API key and plan)" :
+                              resp.StatusCode == 429 ? " (rate or daily limit reached)" : ""
+                            ),
+                          },
+                        }],
+                        "todo": rest,
+                        "want_more": rest.size() > 0,
+                      })
+                  )
+              )
+            )
+          )
+        )
+    )
+    )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
