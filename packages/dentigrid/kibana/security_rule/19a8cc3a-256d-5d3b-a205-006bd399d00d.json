@@ -1,0 +1,79 @@
+{
+  "attributes": {
+    "enabled": false,
+    "author": [
+      "DECTRAX"
+    ],
+    "description": "Detects authentication attempts utilizing synthetic honey tokens, canary domain admin credentials, or fake Kerberoastable SPNs created by DentiGrid.",
+    "false_positives": [
+      "Authorized vulnerability scanning or red-team exercises targeting deception decoy subnets."
+    ],
+    "from": "now-6m",
+    "index": [
+      "logs-dentigrid.threat-*"
+    ],
+    "interval": "5m",
+    "language": "kuery",
+    "license": "Apache License v2.0",
+    "name": "DentiGrid Deception: Honey Credential or Kerberoast SPN Abuse",
+    "note": "Review `source.ip`, `destination.port`, `network.protocol`, `user.name`, and `dentigrid.deception.raw_payload` to isolate the interacting host and block unauthorized access.",
+    "query": "event.dataset: \"dentigrid.threat\" and threat.indicator.type: \"honeypot_detection\" and user.name: *",
+    "references": [
+      "https://dectrax.com/docs"
+    ],
+    "related_integrations": [
+      {
+        "package": "dentigrid",
+        "version": "^1.0.0"
+      }
+    ],
+    "required_fields": [
+      {
+        "ecs": true,
+        "name": "event.dataset",
+        "type": "constant_keyword"
+      },
+      {
+        "ecs": true,
+        "name": "threat.indicator.type",
+        "type": "keyword"
+      },
+      {
+        "ecs": true,
+        "name": "user.name",
+        "type": "keyword"
+      }
+    ],
+    "risk_score": 90,
+    "rule_id": "19a8cc3a-256d-5d3b-a205-006bd399d00d",
+    "setup": "Configure the DentiGrid integration and ensure events are flowing to `logs-dentigrid.threat-*` before enabling this rule.",
+    "severity": "critical",
+    "tags": [
+      "Data Source: DentiGrid",
+      "Use Case: Threat Detection",
+      "Tactic: Credential Access"
+    ],
+    "threat": [
+      {
+        "framework": "MITRE ATT&CK",
+        "tactic": {
+          "id": "TA0006",
+          "name": "Credential Access",
+          "reference": "https://attack.mitre.org/tactics/TA0006/"
+        },
+        "technique": [
+          {
+            "id": "T1078.002",
+            "name": "Domain Accounts",
+            "reference": "https://attack.mitre.org/techniques/T1078/002/"
+          }
+        ]
+      }
+    ],
+    "timestamp_override": "event.ingested",
+    "type": "query",
+    "version": 1
+  },
+  "id": "19a8cc3a-256d-5d3b-a205-006bd399d00d",
+  "type": "security-rule"
+}

@@ -9,17 +9,78 @@
     "description": "Distribution of attacks across SMB, RDP, SSH, HTTP, and SCADA decoys.",
     "visualizationType": "lnsPie",
     "state": {
+      "adHocDataViews": {},
       "datasourceStates": {
         "formBased": {
           "layers": {
-            "layer1": {
-              "groups": [
-                "protocol_group"
+            "fe774e34-c084-5ec9-91e2-54fbc65bc2bf": {
+              "columnOrder": [
+                "424194a3-61f6-5f32-8d6a-3fc06c26b8df",
+                "3f694112-08ac-52b2-be5a-5e72c65069b1"
               ],
-              "metric": "count_records"
+              "columns": {
+                "424194a3-61f6-5f32-8d6a-3fc06c26b8df": {
+                  "customLabel": true,
+                  "dataType": "string",
+                  "isBucketed": true,
+                  "label": "Protocol",
+                  "operationType": "terms",
+                  "params": {
+                    "missingBucket": false,
+                    "orderBy": {
+                      "columnId": "3f694112-08ac-52b2-be5a-5e72c65069b1",
+                      "type": "column"
+                    },
+                    "orderDirection": "desc",
+                    "otherBucket": true,
+                    "size": 8
+                  },
+                  "scale": "ordinal",
+                  "sourceField": "network.protocol"
+                },
+                "3f694112-08ac-52b2-be5a-5e72c65069b1": {
+                  "customLabel": true,
+                  "dataType": "number",
+                  "isBucketed": false,
+                  "label": "Count",
+                  "operationType": "count",
+                  "params": {
+                    "emptyAsNull": true
+                  },
+                  "scale": "ratio",
+                  "sourceField": "___records___"
+                }
+              },
+              "incompleteColumns": {}
             }
           }
         }
+      },
+      "filters": [],
+      "internalReferences": [],
+      "query": {
+        "language": "kuery",
+        "query": "data_stream.dataset: \"dentigrid.threat\""
+      },
+      "visualization": {
+        "layers": [
+          {
+            "categoryDisplay": "default",
+            "layerId": "fe774e34-c084-5ec9-91e2-54fbc65bc2bf",
+            "layerType": "data",
+            "legendDisplay": "default",
+            "legendSize": "auto",
+            "metrics": [
+              "3f694112-08ac-52b2-be5a-5e72c65069b1"
+            ],
+            "nestedLegend": false,
+            "numberDisplay": "percent",
+            "primaryGroups": [
+              "424194a3-61f6-5f32-8d6a-3fc06c26b8df"
+            ]
+          }
+        ],
+        "shape": "donut"
       }
     }
   },
@@ -27,6 +88,11 @@
     {
       "id": "logs-*",
       "name": "indexpattern-datasource-current-indexpattern",
+      "type": "index-pattern"
+    },
+    {
+      "id": "logs-*",
+      "name": "indexpattern-datasource-layer-fe774e34-c084-5ec9-91e2-54fbc65bc2bf",
       "type": "index-pattern"
     }
   ]

@@ -39,6 +39,11 @@ An example event for `threat` looks as following:
 ```json
 {
   "@timestamp": "2026-10-28T12:00:01.000Z",
+  "data_stream": {
+    "dataset": "dentigrid.threat",
+    "namespace": "default",
+    "type": "logs"
+  },
   "ecs": {
     "version": "9.3.0"
   },
@@ -66,13 +71,18 @@ An example event for `threat` looks as following:
     "vendor": "DentiSystems"
   },
   "source": {
-    "ip": "192.0.2.84",
     "domain": "ws-fin-019.example.com",
+    "ip": "192.0.2.84",
     "port": 54321
   },
   "destination": {
+    "domain": "dc-decoy-01.example.com",
     "ip": "198.51.100.190",
     "port": 3389
+  },
+  "network": {
+    "direction": "outbound",
+    "protocol": "rdp"
   },
   "user": {
     "name": "EXAMPLE\\svc_user"
@@ -83,9 +93,6 @@ An example event for `threat` looks as following:
   },
   "threat": {
     "framework": "MITRE ATT&CK",
-    "indicator": {
-      "type": "honeypot_detection"
-    },
     "tactic": {
       "id": "TA0008",
       "name": "Lateral Movement",
@@ -101,8 +108,8 @@ An example event for `threat` looks as following:
     "category": "lateral_movement",
     "deception": {
       "honey_service": "RDP Honeypot Decoy",
-      "share_path": "\\\\198.51.100.190\\ADMIN$",
-      "raw_payload": "SMB2_TREE_CONNECT_REQ Path: \\\\198.51.100.190\\ADMIN$"
+      "raw_payload": "SMB2_TREE_CONNECT_REQ Path: \\\\198.51.100.190\\ADMIN$",
+      "share_path": "\\\\198.51.100.190\\ADMIN$"
     }
   }
 }

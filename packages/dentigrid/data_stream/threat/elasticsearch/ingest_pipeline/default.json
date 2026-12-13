@@ -100,51 +100,64 @@
         "tag": "json_event_original",
         "field": "event.original",
         "target_field": "json",
-        "ignore_missing": true
+        "if": "ctx.event?.original != null"
       }
     },
     {
       "date": {
         "tag": "date_timestamp",
         "field": "json.timestamp",
-        "target_field": "@timestamp",
+        "target_field": "_temp_ts",
         "formats": [
           "ISO8601",
           "UNIX_MS",
           "UNIX"
         ],
-        "ignore_missing": true,
-        "ignore_failure": true
+        "ignore_failure": true,
+        "if": "ctx.json?.timestamp != null"
       }
     },
     {
       "date": {
         "tag": "date_time",
         "field": "json.time",
-        "target_field": "@timestamp",
+        "target_field": "_temp_ts",
         "formats": [
           "UNIX",
           "UNIX_MS",
           "ISO8601"
         ],
-        "ignore_missing": true,
         "ignore_failure": true,
-        "if": "ctx['@timestamp'] == null"
+        "if": "ctx._temp_ts == null && ctx.json?.time != null"
       }
     },
     {
       "date": {
         "tag": "date_root_timestamp",
         "field": "timestamp",
-        "target_field": "@timestamp",
+        "target_field": "_temp_ts",
         "formats": [
           "ISO8601",
           "UNIX_MS",
           "UNIX"
         ],
-        "ignore_missing": true,
         "ignore_failure": true,
-        "if": "ctx['@timestamp'] == null"
+        "if": "ctx._temp_ts == null && ctx.timestamp != null"
+      }
+    },
+    {
+      "set": {
+        "tag": "set_timestamp_from_parsed",
+        "field": "@timestamp",
+        "copy_from": "_temp_ts",
+        "if": "ctx._temp_ts != null"
+      }
+    },
+    {
+      "remove": {
+        "tag": "remove_temp_ts",
+        "field": "_temp_ts",
+        "ignore_missing": true
       }
     },
     {
@@ -322,27 +335,34 @@
       "rename": {
         "tag": "rename_json_protocol",
         "field": "json.protocol",
-        "target_field": "network.transport",
+        "target_field": "network.protocol",
         "ignore_missing": true,
-        "if": "ctx.network?.transport == null"
+        "if": "ctx.network?.protocol == null"
       }
     },
     {
       "rename": {
         "tag": "rename_json_proto",
         "field": "json.proto",
-        "target_field": "network.transport",
+        "target_field": "network.protocol",
         "ignore_missing": true,
-        "if": "ctx.network?.transport == null"
+        "if": "ctx.network?.protocol == null"
       }
     },
     {
       "rename": {
         "tag": "rename_root_protocol",
         "field": "protocol",
-        "target_field": "network.transport",
+        "target_field": "network.protocol",
         "ignore_missing": true,
-        "if": "ctx.network?.transport == null"
+        "if": "ctx.network?.protocol == null"
+      }
+    },
+    {
+      "lowercase": {
+        "tag": "lowercase_network_protocol",
+        "field": "network.protocol",
+        "ignore_missing": true
       }
     },
     {
@@ -419,6 +439,15 @@
     },
     {
       "rename": {
+        "tag": "rename_json_mitre_tactic",
+        "field": "json.mitre_tactic",
+        "target_field": "threat.tactic.name",
+        "ignore_missing": true,
+        "if": "ctx.threat?.tactic?.name == null"
+      }
+    },
+    {
+      "rename": {
         "tag": "rename_json_mitre_technique_id",
         "field": "json.mitre_technique_id",
         "target_field": "threat.technique.id",
@@ -430,6 +459,15 @@
       "rename": {
         "tag": "rename_json_mitre_technique_name",
         "field": "json.mitre_technique_name",
+        "target_field": "threat.technique.name",
+        "ignore_missing": true,
+        "if": "ctx.threat?.technique?.name == null"
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_json_mitre_technique",
+        "field": "json.mitre_technique",
         "target_field": "threat.technique.name",
         "ignore_missing": true,
         "if": "ctx.threat?.technique?.name == null"
@@ -468,6 +506,33 @@
         "target_field": "event.severity",
         "ignore_missing": true,
         "if": "ctx.event?.severity == null"
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_json_severity_id",
+        "field": "json.severity_id",
+        "target_field": "event.severity",
+        "ignore_missing": true,
+        "if": "ctx.event?.severity == null"
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_root_severity_id",
+        "field": "severity_id",
+        "target_field": "event.severity",
+        "ignore_missing": true,
+        "if": "ctx.event?.severity == null"
+      }
+    },
+    {
+      "convert": {
+        "tag": "convert_event_severity",
+        "field": "event.severity",
+        "type": "long",
+        "ignore_missing": true,
+        "ignore_failure": true
       }
     },
     {
@@ -598,6 +663,17 @@
         "field": "source.as.organization_name",
         "target_field": "source.as.organization.name",
         "ignore_missing": true
+      }
+    },
+    {
+      "fingerprint": {
+        "tag": "fingerprint_event_id",
+        "fields": [
+          "event.original"
+        ],
+        "target_field": "_id",
+        "ignore_missing": true,
+        "if": "ctx.event?.original != null"
       }
     },
     {

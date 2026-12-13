@@ -1,0 +1,84 @@
+{
+  "attributes": {
+    "enabled": false,
+    "author": [
+      "DECTRAX"
+    ],
+    "description": "Detects executable payload creation, binary writes, or high-entropy file encryption activity on DentiGrid canary network shares.",
+    "false_positives": [
+      "Authorized vulnerability scanning or red-team exercises targeting deception decoy subnets."
+    ],
+    "from": "now-2m",
+    "index": [
+      "logs-dentigrid.threat-*"
+    ],
+    "interval": "1m",
+    "language": "kuery",
+    "license": "Apache License v2.0",
+    "name": "DentiGrid Deception: Ransomware Stager Dropped on Canary Share",
+    "note": "Review `source.ip`, `destination.port`, `network.protocol`, `user.name`, and `dentigrid.deception.raw_payload` to isolate the interacting host and block unauthorized access.",
+    "query": "event.dataset: \"dentigrid.threat\" and (file.path: * or dentigrid.deception.heuristic_classification: *)",
+    "references": [
+      "https://dectrax.com/docs"
+    ],
+    "related_integrations": [
+      {
+        "package": "dentigrid",
+        "version": "^1.0.0"
+      }
+    ],
+    "required_fields": [
+      {
+        "ecs": true,
+        "name": "event.dataset",
+        "type": "constant_keyword"
+      },
+      {
+        "ecs": true,
+        "name": "file.path",
+        "type": "keyword"
+      },
+      {
+        "ecs": false,
+        "name": "dentigrid.deception.heuristic_classification",
+        "type": "keyword"
+      }
+    ],
+    "risk_score": 100,
+    "rule_id": "e5f99328-cb35-505f-a795-a422d0ec8771",
+    "setup": "Configure the DentiGrid integration and ensure events are flowing to `logs-dentigrid.threat-*` before enabling this rule.",
+    "severity": "critical",
+    "tags": [
+      "Data Source: DentiGrid",
+      "Use Case: Threat Detection",
+      "Tactic: Impact"
+    ],
+    "threat": [
+      {
+        "framework": "MITRE ATT&CK",
+        "tactic": {
+          "id": "TA0040",
+          "name": "Impact",
+          "reference": "https://attack.mitre.org/tactics/TA0040/"
+        },
+        "technique": [
+          {
+            "id": "T1486",
+            "name": "Data Encrypted for Impact",
+            "reference": "https://attack.mitre.org/techniques/T1486/"
+          },
+          {
+            "id": "T1570",
+            "name": "Lateral Tool Transfer",
+            "reference": "https://attack.mitre.org/techniques/T1570/"
+          }
+        ]
+      }
+    ],
+    "timestamp_override": "event.ingested",
+    "type": "query",
+    "version": 1
+  },
+  "id": "e5f99328-cb35-505f-a795-a422d0ec8771",
+  "type": "security-rule"
+}
