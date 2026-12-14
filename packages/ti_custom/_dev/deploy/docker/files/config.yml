@@ -404,6 +404,54 @@ rules:
               }
             ]
           }
+  # Two versions of the same indicator, as returned for match[version]=all: the
+  # second keeps id, created and pattern but has a later modified and revokes
+  # the indicator. Each version must be indexed as its own document.
+  - path: /taxii2/root/collections/9e4b7c2d-3a5f-4e8b-b1c6-7d2e9f0a4b13/objects/
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - 'Bearer abcd1234'
+    query_params:
+      next: null
+    responses:
+      - status_code: 200
+        headers:
+          X-TAXII-Date-Added-Last: "2024-06-20T08:30:00.000Z"
+          Content-Type: "application/taxii+json;version=2.1"
+        body: |-
+          {
+            "objects": [
+              {
+                "type": "indicator",
+                "spec_version": "2.1",
+                "id": "indicator--3f6c2a8e-9b1d-4c7a-a5e2-8d0b4f1c6e97",
+                "created": "2024-06-18T08:30:00.000Z",
+                "modified": "2024-06-18T08:30:00.000Z",
+                "name": "versioned.example.com",
+                "description": "First version of an indicator that a later version revokes.",
+                "pattern": "[domain-name:value = 'versioned.example.com']",
+                "pattern_type": "stix",
+                "pattern_version": "2.1",
+                "valid_from": "2024-06-18T08:30:00.000Z"
+              },
+              {
+                "type": "indicator",
+                "spec_version": "2.1",
+                "id": "indicator--3f6c2a8e-9b1d-4c7a-a5e2-8d0b4f1c6e97",
+                "created": "2024-06-18T08:30:00.000Z",
+                "modified": "2024-06-20T08:30:00.000Z",
+                "name": "versioned.example.com",
+                "description": "Second version of the indicator, which revokes it.",
+                "pattern": "[domain-name:value = 'versioned.example.com']",
+                "pattern_type": "stix",
+                "pattern_version": "2.1",
+                "valid_from": "2024-06-18T08:30:00.000Z",
+                "revoked": true
+              }
+            ],
+            "more": false
+          }
   # Some servers (e.g. ThreatQ) return next on the last page, together with
   # more: false. There is deliberately no rule for a request with next set,
   # so following next results in a 404 and an extra error document.
