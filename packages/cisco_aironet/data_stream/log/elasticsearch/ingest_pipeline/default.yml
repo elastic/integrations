@@ -225,6 +225,8 @@ processors:
         - "A=%{IP:client.ip} V=%{INT} I=%{DATA:cisco.interface.type}:%{INT} P=%{INT} M=((%{MAC:client.mac})|$)"
         - "Username entry \\(%{DATA:user.name}\\)%{DATA}mobile %{MAC:client.mac}"
         - "Radius overrides %{WORD:cisco.radius.status}(?:, ignoring source %{INT:cisco.radius.source:int})?"
+        - "Unable to add an ARP entry for %{IP:client.ip} to the operating system"
+        - "Unable to find Mobile %{MAC:client.mac} entry in the database"
       ignore_failure: false
   ###
   - grok:
@@ -316,6 +318,7 @@ processors:
       if: ctx._temp_?.reason == 'DOT1X-3-ABORT_AUTH'
       patterns:
         - "client %{MAC:client.mac} Abort Reason:%{DATA:event.reason}$"
+        - "client %{MAC:client.mac}"
       ignore_failure: false
   ###
   - grok:
@@ -350,6 +353,8 @@ processors:
         ctx._temp_?.reason == 'LOG-4-Q_IND'
       patterns:
         - "STA\\(Target MAC Address\\) \\[%{MAC:client.mac}.*?\\] %{DATA:event.reason}\\(Source IP Address\\) %{IP:client.ip}%{DATA}\\(Destination IP Address\\) %{IP:server.ip}"
+        - "Could not Register IP Add on MSCB\\..*address: %{MAC:client.mac}"
+        - "Invalid checkpoint client ID \\(%{INT}\\)"
       ignore_failure: false
   - grok:
       tag: grok_message_757b5cf5
