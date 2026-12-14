@@ -1,0 +1,100 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  iam_url: {{iam_url}}
+  tenant: {{escape_string tenant}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+    - token.value
+program: |-
+  ((state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+    state.token
+  :
+    request("POST", state.iam_url.trim_right("/") + "/auth/realms/" + state.tenant + "/protocol/openid-connect/token").with({
+      "Header": {"Content-Type": ["application/x-www-form-urlencoded"]},
+      "Body": bytes({
+        "grant_type": ["refresh_token"],
+        "client_id": ["ast-app"],
+        "refresh_token": [state.api_key],
+      }.format_query()),
+    }).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+      tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("25m"))})
+    :
+      {"error": "POST openid-connect/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
+    )).as(token, has(token.error) ?
+    state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
+  :
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+    request("GET", state.url.trim_right("/") + "/api/audit-events?" + {
+      "from": [since],
+      "to": [until],
+      "limit": [string(state.page_size)],
+      "offset": [string(((state.?next_page.orValue(null) != null) ? state.next_page : 0))],
+    }.format_query()).with({"Header": {"Authorization": ["Bearer " + token.value], "Accept": ["application/json"]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body,
+        (body.?events.orValue(body.?auditEvents.orValue([]))).as(data,
+          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+            (size(data) > 0 ? data.map(e, timestamp(e.eventDate)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+              (size(data) >= int(state.page_size)).as(more, state.with({
+  "token": token,
+                "events": data.map(e, {"message": e.encode_json()}),
+                "want_more": more,
+                "next_page": more ? dyn(int(((state.?next_page.orValue(null) != null) ? state.next_page : 0)) + int(state.page_size)) : null,
+                "until": more ? until : null,
+                "pending_since": more ? newest : null,
+                "cursor": more ? state.?cursor.orValue({}) : (newest == "" ? state.?cursor.orValue({}) : {"since": newest}),
+              }))
+            )
+          )
+        )
+      )
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/audit-events: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+    )
+  ))
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
