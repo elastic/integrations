@@ -1,4 +1,57 @@
 # newer versions go on top
+- version: "0.3.2"
+  changes:
+    - description: >-
+        Fix the audit data stream never collecting newer events when the Greenhouse API rejects
+        every page request. A resumed search that returns nothing older than the events already
+        read, and does not fill a page, now completes the collection window, instead of
+        requesting the next page of the same boundary events forever. A full page of such
+        events still asks for the next page, so events that share their millisecond are not
+        skipped.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22914
+    - description: >-
+        Collect faster while the Greenhouse API rejects page requests. After a rejection, the
+        audit data stream follows each page with a new search for an hour instead of requesting
+        the next page, continues within the same poll, and waits for the Retry-After time on
+        HTTP 429 responses instead of stopping until the next poll.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22914
+    - description: >-
+        Report a rejected page request as an error document that includes the Greenhouse
+        response, so that it can be found and alerted on.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22914
+- version: "0.3.1"
+  changes:
+    - description: >-
+        Fix the audit data stream getting stuck when the Greenhouse API rejects a page request
+        with HTTP 400. The input now drops the rejected Pit-Id and resumes with a new search
+        bounded by before_time, as the Greenhouse API documents, instead of resending the same
+        Pit-Id on every poll.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22776
+    - description: >-
+        Fix the audit data stream stopping collection until the agent restarts after a poll that
+        returned no events, including polls with no new audit events and polls that received
+        HTTP 401 or 429.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22776
+- version: "0.3.0"
+  changes:
+    - description: >-
+        Add optional rejection enrichment for "Candidate or Prospect rejected"
+        audit events. When enabled, the integration correlates the rejection
+        event to its accompanying RejectionDetails audit event via request.id,
+        then fetches the rejection reason and notes from the Harvest API and
+        adds them to the event under greenhouse.audit.event.rejection.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/20257
+    - description: >-
+        Fix inverted OAuth token expiry check that caused the token to be reused
+        up to 30 seconds after it expired, leading to avoidable 401 errors.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/20257
 - version: "0.2.1"
   changes:
     - description: Drop scalar performer.meta values that conflict with the object mapping.

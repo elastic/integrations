@@ -105,14 +105,14 @@ streams:
         multi: false
         required: false
         show_user: true
-        description: "Name of an S3-compatible bucket such as Cloudflare R2, a globally distributed object storage. This parameter can replace Bucket ARN and Access Point ARN with a Bucket Name for collecting logs from Cloudflare R2 or another 3rd party S3-compatible service. It will override the global S3-Compatible Bucket Name if provided."
+        description: "Name of an S3-compatible bucket such as Cloudflare R2, a globally distributed object storage. Use it instead of Bucket ARN and Access Point ARN to collect logs from Cloudflare R2 or another 3rd party S3-compatible service. When 'Collect logs via S3 Bucket' is on, set exactly one of Bucket ARN, Access Point ARN, or S3-Compatible Bucket Name. This name overrides the global S3-Compatible Bucket Name, but not Bucket ARN or Access Point ARN: if either ARN is also set, this data stream has no bucket configured and fails to start."
       - name: interval
         type: text
         title: '[S3] Interval'
         multi: false
         required: false
         show_user: true
-        default: 1m
+        default: 2m
         description: Time interval for polling listing of the S3 bucket. Supported units for this parameter are h/m/s.
       - name: number_of_workers
         type: integer
@@ -272,6 +272,22 @@ streams:
           #  poll: true
           #  poll_interval: 10s
           #  bucket_timeout: 30s
+      - name: preserve_original_event
+        required: true
+        show_user: true
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        type: bool
+        multi: false
+        default: false
+      - name: preserve_duplicate_custom_fields
+        required: true
+        show_user: true
+        title: Preserve duplicate custom fields
+        description: Preserve custom fields for all ECS mappings.
+        type: bool
+        multi: false
+        default: false
       - name: processors
         type: yaml
         title: Processors

@@ -1,0 +1,14 @@
+# Mapped statically so empty destination indices still expose the field to
+# detection rules that use it as the timestamp override.
+- name: event.ingested
+  external: ecs
+# Workaround for Elasticsearch not mapping ECS nested fields automatically:
+# https://github.com/elastic/elasticsearch/issues/150902. These mirror the File Feed
+# source data stream so the File IOC destination maps them as `nested` (not `object`),
+# keeping nested queries working against the latest index.
+- name: threat.indicator.file.pe.sections
+  external: ecs
+- name: threat.indicator.file.elf.sections
+  external: ecs
+- name: threat.indicator.file.elf.segments
+  external: ecs

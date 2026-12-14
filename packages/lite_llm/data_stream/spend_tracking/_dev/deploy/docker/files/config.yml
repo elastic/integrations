@@ -29,7 +29,24 @@ rules:
                 "endTime": "2026-07-18T10:06:43.423+00:00",
                 "user": "default_user_id",
                 "team_id": "litellm-dashboard",
-                "status": "failure"
+                "status": "failure",
+                "metadata": {
+                  "applied_guardrails": ["prompt-compression"],
+                  "guardrail_information": [
+                    {
+                      "guardrail_name": "prompt-compression",
+                      "guardrail_provider": "headroom",
+                      "guardrail_mode": "pre_call",
+                      "guardrail_request": "REDACTED_BY_LITELM",
+                      "guardrail_response": "REDACTED_BY_LITELM",
+                      "guardrail_status": "success",
+                      "masked_entity_count": null,
+                      "start_time": 1784369203.4,
+                      "end_time": 1784369203.41,
+                      "duration": 0.0144
+                    }
+                  ]
+                }
               }
             ],
             "total_pages": 3,
@@ -67,7 +84,26 @@ rules:
                 "endTime": "2026-07-18T10:11:19.909+00:00",
                 "user": "default_user_id",
                 "team_id": "",
-                "status": "failure"
+                "status": "failure",
+                "metadata": {
+                  "applied_guardrails": ["presidio-pii"],
+                  "guardrail_information": [
+                    {
+                      "guardrail_name": "presidio-pii",
+                      "guardrail_provider": "presidio",
+                      "guardrail_mode": "pre_call",
+                      "guardrail_response": {
+                        "flagged": true,
+                        "detected_entities": ["EMAIL_ADDRESS", "PHONE_NUMBER"]
+                      },
+                      "guardrail_status": "guardrail_intervened",
+                      "masked_entity_count": {"EMAIL_ADDRESS": 1, "PHONE_NUMBER": 1},
+                      "start_time": 1784369479.9,
+                      "end_time": 1784369479.95,
+                      "duration": 0.05
+                    }
+                  ]
+                }
               },
               {
                 "request_id": "bcfdde71-ec6c-469c-ba5e-bba248d12b23",
@@ -81,7 +117,35 @@ rules:
                 "user": "default_user_id",
                 "team_id": "litellm-dashboard",
                 "requester_ip_address": "10.212.128.28",
-                "status": "failure"
+                "status": "failure",
+                "metadata": {
+                  "applied_guardrails": ["bedrock-content"],
+                  "guardrail_information": [
+                    {
+                      "guardrail_name": "bedrock-content",
+                      "guardrail_provider": "bedrock",
+                      "guardrail_mode": "during_call",
+                      "guardrail_response": {
+                        "action": "GUARDRAIL_INTERVENED",
+                        "outputs": [{"text": "Sorry, the model cannot answer this question."}],
+                        "assessments": [
+                          {
+                            "contentPolicy": {
+                              "filters": [{"type": "VIOLENCE", "confidence": "HIGH", "action": "BLOCKED"}]
+                            }
+                          }
+                        ]
+                      },
+                      "guardrail_status": "guardrail_intervened",
+                      "classification": "violence",
+                      "match_details": [{"type": "VIOLENCE", "action": "BLOCKED"}],
+                      "violation_categories": ["VIOLENCE"],
+                      "start_time": 1784369559.3,
+                      "end_time": 1784369559.6,
+                      "duration": 0.3
+                    }
+                  ]
+                }
               }
             ],
             "total_pages": 3,
@@ -120,7 +184,25 @@ rules:
                 "user": "default_user_id",
                 "team_id": "litellm-dashboard",
                 "requester_ip_address": "10.212.128.28",
-                "status": "failure"
+                "status": "failure",
+                "metadata": {
+                  "applied_guardrails": ["openai-moderation"],
+                  "guardrail_information": [
+                    {
+                      "guardrail_name": "openai-moderation",
+                      "guardrail_provider": "openai_moderation",
+                      "guardrail_mode": ["pre_call", "post_call"],
+                      "guardrail_response": [
+                        {"flagged": false, "categories": {"violence": false}},
+                        {"flagged": true, "categories": {"violence": true}}
+                      ],
+                      "guardrail_status": "guardrail_intervened",
+                      "start_time": 1784369576.8,
+                      "end_time": 1784369577.1,
+                      "duration": 0.3
+                    }
+                  ]
+                }
               },
               {
                 "request_id": "0d291c4a-d71e-43f2-a602-8b77d08ef4b3",
@@ -134,7 +216,24 @@ rules:
                 "user": "default_user_id",
                 "team_id": "litellm-dashboard",
                 "requester_ip_address": "10.212.128.28",
-                "status": "failure"
+                "status": "failure",
+                "metadata": {
+                  "applied_guardrails": ["llm-judge"],
+                  "guardrail_information": [
+                    {
+                      "guardrail_name": "llm-judge",
+                      "guardrail_provider": "llm_as_a_judge",
+                      "guardrail_mode": {"tags": {"env": "prod"}, "default": "pre_call"},
+                      "guardrail_request": {"model": "openai/gpt-4o-mini"},
+                      "guardrail_response": {"error": "judge model timed out"},
+                      "guardrail_status": "guardrail_failed_to_respond",
+                      "classification": {"label": "unknown", "score": 0.0},
+                      "start_time": 1784369567.8,
+                      "end_time": 1784369568.9,
+                      "duration": 1.1
+                    }
+                  ]
+                }
               }
             ],
             "total_pages": 3,
