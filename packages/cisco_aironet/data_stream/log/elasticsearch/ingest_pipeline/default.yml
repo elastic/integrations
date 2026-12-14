@@ -214,7 +214,7 @@ processors:
   # Adding information to event types
   - grok:
       tag: grok_message_c41fbfd3
-      description: SISF-6-ENTRY_CREATED, SISF-6-ENTRY_DELETED, SISF-6-ENTRY_CHANGED, LOG-6-Q_IND (SISF binding, username, and Radius override)
+      description: SISF-6-ENTRY_CREATED, SISF-6-ENTRY_DELETED, SISF-6-ENTRY_CHANGED, LOG-6-Q_IND (SISF binding, username, Radius override, ARP entry, Mobile entry)
       field: message
       if: >-
         ctx._temp_?.reason == 'SISF-6-ENTRY_CREATED' ||
@@ -225,8 +225,8 @@ processors:
         - "A=%{IP:client.ip} V=%{INT} I=%{DATA:cisco.interface.type}:%{INT} P=%{INT} M=((%{MAC:client.mac})|$)"
         - "Username entry \\(%{DATA:user.name}\\)%{DATA}mobile %{MAC:client.mac}"
         - "Radius overrides %{WORD:cisco.radius.status}(?:, ignoring source %{INT:cisco.radius.source:int})?"
-        - "Unable to add an ARP entry for %{IP:client.ip} to the operating system"
-        - "Unable to find Mobile %{MAC:client.mac} entry in the database"
+        - "^\\s*Unable to add an ARP entry for %{IP:client.ip} to the operating system"
+        - "^\\s*Unable to find Mobile %{MAC:client.mac} entry in the database"
       ignore_failure: false
   ###
   - grok:
@@ -346,15 +346,15 @@ processors:
   ###
   - grok:
       tag: grok_message_6b8b95f5
-      description: DTL-4-ARP_ORPHANPKT_DETECTED, Dot1x_NW_MsgTask_4
+      description: DTL-4-ARP_ORPHANPKT_DETECTED, LOG-4-Q_IND (Dot1x_NW_MsgTask_4, MSCB register failure, invalid checkpoint client ID)
       field: message
       if: >-
         ctx._temp_?.reason == 'DTL-4-ARP_ORPHANPKT_DETECTED' ||
         ctx._temp_?.reason == 'LOG-4-Q_IND'
       patterns:
         - "STA\\(Target MAC Address\\) \\[%{MAC:client.mac}.*?\\] %{DATA:event.reason}\\(Source IP Address\\) %{IP:client.ip}%{DATA}\\(Destination IP Address\\) %{IP:server.ip}"
-        - "Could not Register IP Add on MSCB\\..*address: %{MAC:client.mac}"
-        - "Invalid checkpoint client ID \\(%{INT}\\)"
+        - "^\\s*Could not Register IP Add on MSCB\\..*address: %{MAC:client.mac}"
+        - "^\\s*Invalid checkpoint client ID \\(%{INT}\\)"
       ignore_failure: false
   - grok:
       tag: grok_message_757b5cf5
