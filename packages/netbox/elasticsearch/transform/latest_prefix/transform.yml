@@ -1,0 +1,46 @@
+source:
+  index:
+    - "logs-netbox.prefixes-*"
+  query:
+    bool:
+      filter:
+        - term:
+            netbox.snapshot.full: true
+      must_not:
+        - term:
+            event.kind: pipeline_error
+        - exists:
+            field: error.message
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  index: "netbox.prefix_lookup-v1"
+  aliases:
+    - alias: "netbox.prefix_lookup"
+      move_on_creation: true
+latest:
+  unique_key:
+    - netbox.url
+  sort: "netbox.snapshot.time"
+description: >-
+  Latest complete-snapshot state for each NetBox prefix. The lookup index is
+  intended for ES|QL range joins and expires prefixes that have not appeared in
+  a complete snapshot for 72 hours.
+frequency: 5m
+settings:
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "@timestamp"
+    delay: 120s
+retention_policy:
+  time:
+    field: "netbox.snapshot.time"
+    max_age: 72h
+_meta:
+  managed: true
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false

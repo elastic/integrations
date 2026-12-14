@@ -714,6 +714,36 @@ An example event for `ips` looks as following:
 
 Collects prefixes from the [Prefixes API](https://demo.netbox.dev/api/schema/swagger-ui/#/ipam/ipam_prefixes_list).
 
+By default, the integration requests only prefixes updated since the previous
+poll. Enable **Collect Full Prefix Snapshots** to request every prefix matching
+the configured query parameters on each snapshot interval. Full snapshots run
+every 24 hours by default. The optional **NetBox Query Parameters** setting
+accepts a URL-encoded query string without a leading question mark, such as
+`tenant_id=1&family=4`.
+
+Full-snapshot events record the collection time in `netbox.snapshot.time` and
+retain the NetBox source timestamps in `netbox.created` and
+`netbox.last_updated`. They also include inclusive IP boundaries in
+`netbox.prefix.range_start` and `netbox.prefix.range_end`.
+
+The package installs a managed continuous transform that writes the newest full
+snapshot for each `netbox.url` to the lookup index alias
+`netbox.prefix_lookup`. The transform ignores incremental events and pipeline
+errors. It removes a prefix after the prefix has been absent from full snapshots
+for 72 hours. With the default daily snapshot interval, queries can require a
+snapshot from the last two days while allowing one missed collection before the
+transform removes the entry.
+
+The following ES|QL example enriches source IP addresses with a current NetBox
+prefix:
+
+```esql
+FROM logs-*
+| WHERE source.ip IS NOT NULL
+| LOOKUP JOIN netbox.prefix_lookup ON source.ip >= netbox.prefix.range_start AND source.ip <= netbox.prefix.range_end
+| WHERE netbox.snapshot.time > NOW() - 2 days
+```
+
 An example event for `prefixes` looks as following:
 
 ```json
@@ -747,6 +777,10 @@ An example event for `prefixes` looks as following:
         "display": "10.20.0.0/16",
         "display_url": "http://localhost:8000/ipam/prefixes/101/",
         "last_updated": "2026-12-11T19:45:22.654Z",
+        "snapshot": {
+            "full": true,
+            "time": "2026-12-11T20:00:00.000Z"
+        },
         "prefix": {
             "_depth": 2,
             "children": 24,
@@ -759,6 +793,8 @@ An example event for `prefixes` looks as following:
             "is_pool": false,
             "mark_utilized": true,
             "prefix": "10.20.0.0/16",
+            "range_end": "10.20.255.255",
+            "range_start": "10.20.0.0",
             "role": {
                 "display": "Core Network",
                 "id": 3,
@@ -809,6 +845,7 @@ An example event for `prefixes` looks as following:
     },
     "tags": [
         "forwarded",
+        "netbox-full-snapshot",
         "netbox-prefixes"
     ]
 }
@@ -843,6 +880,8 @@ An example event for `prefixes` looks as following:
 | netbox.prefix.owner.name | The name of the owner. | keyword |
 | netbox.prefix.owner.url | The API URL for the owner. | keyword |
 | netbox.prefix.prefix | The IPv4 or IPv6 network in CIDR notation. | ip_range |
+| netbox.prefix.range_end | The last IP address in the prefix, used for lookup joins. | ip |
+| netbox.prefix.range_start | The first IP address in the prefix, used for lookup joins. | ip |
 | netbox.prefix.role.description | The description of the prefix role. | text |
 | netbox.prefix.role.display | The display name of the prefix role. | keyword |
 | netbox.prefix.role.id | The unique identifier of the prefix role. | long |
@@ -877,6 +916,8 @@ An example event for `prefixes` looks as following:
 | netbox.prefix.vrf.prefix_count | The number of prefixes assigned to the VRF. | long |
 | netbox.prefix.vrf.rd | The route distinguisher of the VRF. | keyword |
 | netbox.prefix.vrf.url | The API URL for the VRF. | keyword |
+| netbox.snapshot.full | Indicates that the event was collected as part of a complete prefix snapshot. | boolean |
+| netbox.snapshot.time | The timestamp when the full snapshot confirmed that the prefix existed. | date |
 | netbox.tags.color | The color code of the tag. | keyword |
 | netbox.tags.display | The display name of the tag. | keyword |
 | netbox.tags.display_url | The display URL for the tag. | keyword |
