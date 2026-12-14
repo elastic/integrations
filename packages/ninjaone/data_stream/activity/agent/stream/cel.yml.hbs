@@ -1,0 +1,76 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+auth.oauth2:
+  client.id: {{escape_string client_id}}
+  client.secret: {{escape_string client_secret}}
+  token_url: {{url}}/ws/oauth/token
+  scopes:
+    - monitoring
+resource.url: {{url}}
+state:
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - ~
+program: |-
+  state.?cursor.last_id.orValue(null).as(last_id,
+    request("GET", state.url.trim_right("/") + "/v2/activities?" + {
+      "pageSize": [string(state.page_size)],
+      ?"newerThan": (last_id != null) ? optional.of([string(int(last_id))]) : optional.none(),
+      ?"after": (last_id == null) ? optional.of([string(now - duration(state.initial_interval))]) : optional.none(),
+      ?"olderThan": (state.?next_page.orValue(null) != null) ? optional.of([string(int(state.next_page))]) : optional.none(),
+    }.format_query()).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body, body.?activities.orValue([]).as(data,
+        (size(data) >= int(state.page_size)).as(more,
+          ([int((state.?pending_id.orValue(null) != null) ? state.pending_id : ((last_id != null) ? last_id : 0))] + data.map(e, int(e.id))).max().as(newest, state.with({
+            "events": data.map(e, {"message": e.encode_json()}),
+            "want_more": more,
+            "next_page": more ? dyn(data.map(e, int(e.id)).min()) : null,
+            "pending_id": more ? dyn(newest) : null,
+            "cursor": (more || newest == 0) ? state.?cursor.orValue({}) : {"last_id": newest},
+          }))
+        )
+      ))
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /v2/activities: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "pending_id": null,
+      })
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
