@@ -336,8 +336,8 @@ processors:
         dropped. A `confidence` that is not numeric is dropped and the document is tagged, because
         the server-enforced schema allows an arbitrary string. The API does not return evidence in a
         stable order, so the items are first sorted by `source` (case-sensitive, ties by `type`,
-        then `signal` as a string, items without a `source` last) and stored in that order. The
-        item with the alphabetically first source additionally provides `event.provider` and the
+        then `signal` as a string, then `confidence` and the `details` rendered as a string with
+        sorted keys, nulls and empty values last) and stored in that order. The item with the alphabetically first source additionally provides `event.provider` and the
         promoted detail fields listed in `promoted_details`; for each destination the first listed
         source key that is present wins, and only the key that was promoted is removed from
         `details`.
@@ -393,6 +393,15 @@ processors:
           if (!ctx.tags.contains(value)) {
             ctx.tags.add(value);
           }
+        }
+        String render(Map map) {
+          List keys = new ArrayList(map.keySet());
+          Collections.sort(keys);
+          StringBuilder sb = new StringBuilder();
+          for (def key : keys) {
+            sb.append(key).append('=').append(map.get(key)).append(';');
+          }
+          return sb.toString();
         }
         def items = new ArrayList();
         def entries = new ArrayList();
@@ -479,7 +488,30 @@ processors:
               return cmp;
             }
           }
-          return 0;
+          def confidenceA = itemA.get('confidence');
+          def confidenceB = itemB.get('confidence');
+          if (confidenceA != null && confidenceB != null) {
+            int byConfidence = Double.compare(((Number) confidenceA).doubleValue(), ((Number) confidenceB).doubleValue());
+            if (byConfidence != 0) {
+              return byConfidence;
+            }
+          } else if (confidenceA != null) {
+            return -1;
+          } else if (confidenceB != null) {
+            return 1;
+          }
+          def detailsA = a.get('details');
+          def detailsB = b.get('details');
+          if (detailsA.isEmpty() && detailsB.isEmpty()) {
+            return 0;
+          }
+          if (detailsA.isEmpty()) {
+            return 1;
+          }
+          if (detailsB.isEmpty()) {
+            return -1;
+          }
+          return render(detailsA).compareTo(render(detailsB));
         });
         boolean first = true;
         for (def entry : entries) {
