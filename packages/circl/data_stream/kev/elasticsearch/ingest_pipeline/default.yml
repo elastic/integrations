@@ -335,9 +335,9 @@ processors:
         `-` as a placeholder throughout the ENISA CNW data, plus empty strings - so all of them are
         dropped. A `confidence` that is not numeric is dropped and the document is tagged, because
         the server-enforced schema allows an arbitrary string. The API does not return evidence in a
-        stable order, so the items are first sorted by `source` (case-sensitive, ties by `type`,
-        then `signal` as a string, then `confidence` and the `details` rendered as a string with
-        sorted keys, nulls and empty values last) and stored in that order. The item with the alphabetically first source additionally provides `event.provider` and the
+        stable order, so the items are first sorted by `source` ignoring case (a case-only tie is broken
+        by the case-sensitive `source`, then by `type`, then `signal` as a string, then `confidence` and the `details` rendered as a string with
+        sorted keys, nulls and empty values last) and stored in that order. The item with the alphabetically first source (ignoring case) additionally provides `event.provider` and the
         promoted detail fields listed in `promoted_details`; for each destination the first listed
         source key that is present wins, and only the key that was promoted is removed from
         `details`.
@@ -483,7 +483,11 @@ processors:
             if (valueB == null) {
               return -1;
             }
-            int cmp = valueA.toString().compareTo(valueB.toString());
+            int cmp = valueA.toString().compareToIgnoreCase(valueB.toString());
+            if (cmp != 0) {
+              return cmp;
+            }
+            cmp = valueA.toString().compareTo(valueB.toString());
             if (cmp != 0) {
               return cmp;
             }
