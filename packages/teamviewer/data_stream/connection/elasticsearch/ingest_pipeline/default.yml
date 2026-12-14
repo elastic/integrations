@@ -1,0 +1,290 @@
+---
+description: Pipeline for processing TeamViewer Connection reports.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: teamviewer.connection
+    if: ctx.event?.original != null
+    tag: json_event_original_c62b9e73
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_c62b9e73_708f20e8
+- date:
+    field: teamviewer.connection.start_date
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.teamviewer?.connection?.start_date != null
+    tag: date_teamviewer_connection_start_date_f29b495c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_teamviewer_connection_start_date_f29b495c_107a8540
+- date:
+    field: teamviewer.connection.start_date
+    target_field: event.start
+    formats:
+    - ISO8601
+    if: ctx.teamviewer?.connection?.start_date != null
+    tag: date_teamviewer_connection_start_date_76dd9301
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_teamviewer_connection_start_date_76dd9301_a211cab2
+- date:
+    field: teamviewer.connection.end_date
+    target_field: event.end
+    formats:
+    - ISO8601
+    if: ctx.teamviewer?.connection?.end_date != null
+    tag: date_teamviewer_connection_end_date_6a4d0bf7
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_teamviewer_connection_end_date_6a4d0bf7_d54690af
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: session
+    allow_duplicates: false
+    tag: append_event_category_10c0b17b
+- append:
+    field: event.category
+    value: network
+    allow_duplicates: false
+    tag: append_event_category_bdd47514
+- append:
+    field: event.type
+    value: connection
+    allow_duplicates: false
+    tag: append_event_type_4817fd04
+- append:
+    field: event.type
+    value: end
+    allow_duplicates: false
+    tag: append_event_type_f69ac0f2
+- set:
+    field: event.id
+    copy_from: teamviewer.connection.id
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.id != null
+    tag: set_event_id_e34a12a2
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.id
+    copy_from: teamviewer.connection.userid
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.userid != null
+    tag: set_user_id_e84b7ed8
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.name
+    copy_from: teamviewer.connection.username
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.username != null
+    tag: set_user_name_7bb21d66
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: host.id
+    copy_from: teamviewer.connection.deviceid
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.deviceid != null
+    tag: set_host_id_313d4f23
+- convert:
+    field: host.id
+    type: string
+    ignore_missing: true
+    tag: convert_host_id_cfb16c00
+    on_failure:
+    - remove:
+        field: host.id
+        ignore_missing: true
+        tag: remove_bad_host_id_fcc00e10
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_id_cfb16c00_e0ed1cdc
+- set:
+    field: host.name
+    copy_from: teamviewer.connection.devicename
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.devicename != null
+    tag: set_host_name_0722328a
+- convert:
+    field: host.name
+    type: string
+    ignore_missing: true
+    tag: convert_host_name_e6bf0b58
+    on_failure:
+    - remove:
+        field: host.name
+        ignore_missing: true
+        tag: remove_bad_host_name_3645199e
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_name_e6bf0b58_b9988b4d
+- set:
+    field: group.id
+    copy_from: teamviewer.connection.groupid
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.groupid != null
+    tag: set_group_id_c942750e
+- convert:
+    field: group.id
+    type: string
+    ignore_missing: true
+    tag: convert_group_id_2091aabe
+    on_failure:
+    - remove:
+        field: group.id
+        ignore_missing: true
+        tag: remove_bad_group_id_66ff2b6f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_group_id_2091aabe_1c309bfa
+- set:
+    field: group.name
+    copy_from: teamviewer.connection.groupname
+    ignore_empty_value: true
+    if: ctx.teamviewer?.connection?.groupname != null
+    tag: set_group_name_d58ff3b0
+- convert:
+    field: group.name
+    type: string
+    ignore_missing: true
+    tag: convert_group_name_bd0ec36f
+    on_failure:
+    - remove:
+        field: group.name
+        ignore_missing: true
+        tag: remove_bad_group_name_be76f8ca
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_group_name_bd0ec36f_92583cec
+- fingerprint:
+    fields:
+    - teamviewer.connection.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_teamviewer_connection_id_1985b75d
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.hosts
+    value: '{{{host.name}}}'
+    allow_duplicates: false
+    if: ctx.host?.name != null
+    tag: append_related_hosts_dc6e77d3
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_connection_8689a3d9
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_connection_03078070
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_connection_c0807f50

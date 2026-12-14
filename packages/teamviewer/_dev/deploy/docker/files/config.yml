@@ -1,0 +1,39 @@
+rules:
+- path: /api/v1/EventLogging
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Bearer test-script-token
+  request_body: /"ContinuationToken":"ct-2"/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"AuditEvents\": [\n    {\n      \"EventName\": \"UserCreated\",\n      \"EventType\": \"UserManagement\",\n      \"Timestamp\": \"2026-12-01T08:20:00Z\",\n      \"Author\": {\n        \"AccountId\": \"12399\",\n        \"AccountName\": \"Admin User\",\n        \"Email\": \"admin@example.com\"\n      },\n      \"AffectedItem\": \"new.user@example.com\",\n      \"EventDetails\": []\n    }\n  ],\n  \"ContinuationToken\": null\n}"
+- path: /api/v1/EventLogging
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Bearer test-script-token
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"AuditEvents\": [\n    {\n      \"EventName\": \"StartedSession\",\n      \"EventType\": \"Session\",\n      \"Timestamp\": \"2026-12-01T08:00:05Z\",\n      \"Author\": {\n        \"AccountId\": \"12345\",\n        \"AccountName\": \"Jane Doe\",\n        \"Email\": \"jane@example.com\"\n      },\n      \"AffectedItem\": \"WS-0042\",\n      \"RemotingSessionId\": \"e1b6c1aa-6c39-4c0e-9d2a-1f2e3d4c5b6a\",\n      \"EventDetails\": [\n        {\n          \"PropertyName\": \"PartnerID\",\n          \"OldValue\": \"\",\n          \"NewValue\": \"1234567890\"\n        }\n      ]\n    },\n    {\n      \"EventName\": \"ChangedPolicy\",\n      \"EventType\": \"Policy\",\n      \"Timestamp\": \"2026-12-01T08:10:00Z\",\n      \"Author\": {\n        \"AccountId\": \"12399\",\n        \"AccountName\": \"Admin User\",\n        \"Email\": \"admin@example.com\"\n      },\n      \"AffectedItem\": \"Default policy\",\n      \"EventDetails\": [\n        {\n          \"PropertyName\": \"AllowFileTransfer\"\
+      ,\n          \"OldValue\": \"true\",\n          \"NewValue\": \"false\"\n        }\n      ]\n    }\n  ],\n  \"ContinuationToken\": \"ct-2\"\n}"
+- path: /api/v1/reports/connections
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer test-script-token
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"records\": [\n    {\n      \"id\": \"8d64f2a1-1111-4c3b-9e2a-000000000001\",\n      \"userid\": \"u1234\",\n      \"username\": \"Jane Doe\",\n      \"deviceid\": \"d5678\",\n      \"devicename\": \"WS-0042\",\n      \"groupid\": \"g9\",\n      \"groupname\": \"Support\",\n      \"start_date\": \"2026-12-01T09:00:00Z\",\n      \"end_date\": \"2026-12-01T09:25:00Z\",\n      \"fee\": 0,\n      \"billing_state\": \"Bill\",\n      \"support_session_type\": 1,\n      \"notes\": \"\"\n    },\n    {\n      \"id\": \"8d64f2a1-1111-4c3b-9e2a-000000000002\",\n      \"userid\": \"u1299\",\n      \"username\": \"Sam Agent\",\n      \"deviceid\": \"d7777\",\n      \"devicename\": \"SRV-DB-01\",\n      \"groupid\": \"g2\",\n      \"groupname\": \"Servers\",\n      \"start_date\": \"2026-12-01T09:30:00Z\",\n      \"end_date\": \"2026-12-01T10:05:00Z\",\n      \"fee\": 0,\n      \"billing_state\": \"Bill\",\n      \"support_session_type\": 3\n    }\n  ],\n  \"records_remaining\": 0\n}"
