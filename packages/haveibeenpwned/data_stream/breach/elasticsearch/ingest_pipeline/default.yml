@@ -1,0 +1,178 @@
+---
+description: Pipeline for processing Have I Been Pwned Breach catalog.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: haveibeenpwned.breach
+    if: ctx.event?.original != null
+    tag: json_event_original_7d17aff1
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_7d17aff1_6451a9c4
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: haveibeenpwned
+      ds: breach
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: haveibeenpwned.breach.added_date
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.haveibeenpwned?.breach?.added_date != null
+    tag: date_haveibeenpwned_breach_added_date_c897d34c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_haveibeenpwned_breach_added_date_c897d34c_754b4341
+- date:
+    field: haveibeenpwned.breach.breach_date
+    target_field: event.start
+    formats:
+    - yyyy-MM-dd
+    if: ctx.haveibeenpwned?.breach?.breach_date != null
+    tag: date_haveibeenpwned_breach_breach_date_5da9576e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_haveibeenpwned_breach_breach_date_5da9576e_04eec714
+- set:
+    field: event.kind
+    value: enrichment
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    tag: append_event_category_384a897c
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.id
+    copy_from: haveibeenpwned.breach.name
+    ignore_empty_value: true
+    if: ctx.haveibeenpwned?.breach?.name != null
+    tag: set_event_id_52bdd696
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: message
+    copy_from: haveibeenpwned.breach.title
+    ignore_empty_value: true
+    if: ctx.haveibeenpwned?.breach?.title != null
+    tag: set_message_ea927a23
+- set:
+    field: url.domain
+    copy_from: haveibeenpwned.breach.domain
+    ignore_empty_value: true
+    if: ctx.haveibeenpwned?.breach?.domain != null
+    tag: set_url_domain_e4f6272a
+- convert:
+    field: url.domain
+    type: string
+    ignore_missing: true
+    tag: convert_url_domain_f93be1c6
+    on_failure:
+    - remove:
+        field: url.domain
+        ignore_missing: true
+        tag: remove_bad_url_domain_691b87f6
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_domain_f93be1c6_7cc6fe3c
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_breach_60863fda
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_breach_4c2970b4
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_breach_d6029ff4
