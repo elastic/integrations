@@ -1,9 +1,17 @@
 # later versions go on top
-- version: "3.6.0"
+- version: "3.7.0"
   changes:
     - description: Normalize documented AD FS Security audit events 1200-1207 and 1210, and extract available XML fields for 1208-1209 without assigning undocumented event semantics.
       type: enhancement
       link: https://github.com/elastic/integrations/pull/21781
+- version: "3.6.0"
+  changes:
+    - description: Populate `event.category`, `event.type`, `event.outcome`, and `event.action` on `system.auth` events that were parsed but not categorized, including account and password expiry, SSH authentication errors, login sessions, sudo commands, and user and group changes.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23123
+    - description: Fix user fields and categorization of `system.auth` events. Login sessions opened by daemons such as sshd or cron now set `user.name` to the session user and store the daemon uid in `process.real_user.id` instead of `user.id`, and sudo and su sessions store the account switched to in `user.effective.name` instead of setting an empty `user.name`. Several PAM and sshd messages no longer store extra message text in user names, and sudo commands and other non-authentication messages are no longer categorized as logins, failures, or lockouts.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23123
 - version: "3.5.1"
   changes:
     - description: Fix `system.auth` setting `user.name` to "PAM account configuration" for sshd "Access denied for user <account> by PAM account configuration" messages. The account is now stored in `user.name`.
