@@ -1,0 +1,235 @@
+---
+description: Pipeline for processing Proxmox VE Tasks.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: proxmox.task
+    if: ctx.event?.original != null
+    tag: json_event_original_221cddbb
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_221cddbb_a1bc921b
+- date:
+    field: proxmox.task.starttime
+    target_field: '@timestamp'
+    formats:
+    - UNIX
+    if: ctx.proxmox?.task?.starttime != null
+    tag: date_proxmox_task_starttime_5495dbd6
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_proxmox_task_starttime_5495dbd6_3792bc71
+- date:
+    field: proxmox.task.starttime
+    target_field: event.start
+    formats:
+    - UNIX
+    if: ctx.proxmox?.task?.starttime != null
+    tag: date_proxmox_task_starttime_d4c1fb49
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_proxmox_task_starttime_d4c1fb49_ca244783
+- date:
+    field: proxmox.task.endtime
+    target_field: event.end
+    formats:
+    - UNIX
+    if: ctx.proxmox?.task?.endtime != null
+    tag: date_proxmox_task_endtime_285a26a1
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_proxmox_task_endtime_285a26a1_07318f36
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: process
+    allow_duplicates: false
+    tag: append_event_category_86c96b6b
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.id
+    copy_from: proxmox.task.upid
+    ignore_empty_value: true
+    if: ctx.proxmox?.task?.upid != null
+    tag: set_event_id_75ea221f
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: proxmox.task.type
+    ignore_empty_value: true
+    if: ctx.proxmox?.task?.type != null
+    tag: set_event_action_dee27313
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: user.name
+    copy_from: proxmox.task.user
+    ignore_empty_value: true
+    if: ctx.proxmox?.task?.user != null
+    tag: set_user_name_8df9d309
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: host.name
+    copy_from: proxmox.task.node
+    ignore_empty_value: true
+    if: ctx.proxmox?.task?.node != null
+    tag: set_host_name_c576cb80
+- convert:
+    field: host.name
+    type: string
+    ignore_missing: true
+    tag: convert_host_name_e6bf0b58
+    on_failure:
+    - remove:
+        field: host.name
+        ignore_missing: true
+        tag: remove_bad_host_name_3645199e
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_name_e6bf0b58_b9988b4d
+- set:
+    field: process.pid
+    copy_from: proxmox.task.pid
+    ignore_empty_value: true
+    if: ctx.proxmox?.task?.pid != null
+    tag: set_process_pid_1bea0d32
+- fingerprint:
+    fields:
+    - proxmox.task.upid
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_proxmox_task_upid_1d640b56
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.proxmox?.task?.status == 'OK'
+    tag: set_event_outcome_227e2837
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.proxmox?.task?.status != null && ctx.proxmox.task.status != 'OK' && ctx.proxmox?.task?.endtime != null
+    tag: set_event_outcome_6aba487f
+- set:
+    field: error.message
+    copy_from: proxmox.task.status
+    if: ctx.event?.outcome == 'failure'
+    tag: set_error_message_c40e28c3
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{host.name}}}'
+    allow_duplicates: false
+    if: ctx.host?.name != null
+    tag: append_related_hosts_dc6e77d3
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_task_f7aba7f7
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_task_997b422e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_task_4e5b19c0

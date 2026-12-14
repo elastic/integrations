@@ -1,0 +1,224 @@
+---
+description: Pipeline for processing Proxmox VE Cluster log.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: proxmox.log
+    if: ctx.event?.original != null
+    tag: json_event_original_da31dceb
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_da31dceb_4252a2a9
+- date:
+    field: proxmox.log.time
+    target_field: '@timestamp'
+    formats:
+    - UNIX
+    if: ctx.proxmox?.log?.time != null
+    tag: date_proxmox_log_time_72a24402
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_proxmox_log_time_72a24402_2a0e5b96
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: host
+    allow_duplicates: false
+    tag: append_event_category_99f5bc1e
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: message
+    copy_from: proxmox.log.msg
+    ignore_empty_value: true
+    if: ctx.proxmox?.log?.msg != null
+    tag: set_message_e5fe35fb
+- set:
+    field: process.name
+    copy_from: proxmox.log.tag
+    ignore_empty_value: true
+    if: ctx.proxmox?.log?.tag != null
+    tag: set_process_name_39886013
+- convert:
+    field: process.name
+    type: string
+    ignore_missing: true
+    tag: convert_process_name_31d7ef38
+    on_failure:
+    - remove:
+        field: process.name
+        ignore_missing: true
+        tag: remove_bad_process_name_2dde2832
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_process_name_31d7ef38_454e5c38
+- set:
+    field: process.pid
+    copy_from: proxmox.log.pid
+    ignore_empty_value: true
+    if: ctx.proxmox?.log?.pid != null
+    tag: set_process_pid_0bf77872
+- set:
+    field: host.name
+    copy_from: proxmox.log.node
+    ignore_empty_value: true
+    if: ctx.proxmox?.log?.node != null
+    tag: set_host_name_1fbd0b39
+- convert:
+    field: host.name
+    type: string
+    ignore_missing: true
+    tag: convert_host_name_e6bf0b58
+    on_failure:
+    - remove:
+        field: host.name
+        ignore_missing: true
+        tag: remove_bad_host_name_3645199e
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_name_e6bf0b58_b9988b4d
+- set:
+    field: user.name
+    copy_from: proxmox.log.user
+    ignore_empty_value: true
+    if: ctx.proxmox?.log?.user != null
+    tag: set_user_name_9d3aff44
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: log.syslog.severity.code
+    copy_from: proxmox.log.pri
+    ignore_empty_value: true
+    if: ctx.proxmox?.log?.pri != null
+    tag: set_log_syslog_severity_code_cf6c38d5
+- fingerprint:
+    fields:
+    - proxmox.log.node
+    - proxmox.log.uid
+    - proxmox.log.time
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_proxmox_log_node_proxmox_log_uid_proxmox_log_tim_a4a0c010
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.proxmox?.log?.msg != null && (ctx.proxmox.log.msg.contains('auth for user') || ctx.proxmox.log.msg.contains('authentication failure'))
+    tag: append_event_category_30381940
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.proxmox?.log?.msg != null && ctx.proxmox.log.msg.contains('authentication failure')
+    tag: set_event_outcome_2db131e4
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.proxmox?.log?.msg != null && ctx.proxmox.log.msg.startsWith('successful auth')
+    tag: set_event_outcome_a41f521f
+- grok:
+    field: proxmox.log.msg
+    patterns:
+    - rhost=(?:::ffff:)?%{IP:source.ip} user=%{USERNAME:user.target.name}
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_proxmox_log_msg_8454d181
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.target.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.target?.name != null
+    tag: append_related_user_38f7373a
+- append:
+    field: related.hosts
+    value: '{{{host.name}}}'
+    allow_duplicates: false
+    if: ctx.host?.name != null
+    tag: append_related_hosts_dc6e77d3
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
