@@ -110,7 +110,8 @@ processors:
       description: CONNECT requests use the authority form (host:port) as the request target.
       if: ctx.http?.request?.method == 'CONNECT' && ctx.url?.original != null
       patterns:
-        - '^\[?%{IPORHOST:url.domain}\]?:%{POSINT:url.port:long}$'
+        - '^\[?%{IPORHOST:url.domain}\]?:%{NONNEGINT:url.port:long}$'
+      ignore_failure: true
   - rename:
       tag: rename_json_transaction_request_headers_host_to_json_transaction_request_headers_Host_50a00924
       field: json.transaction.request.headers.host
@@ -130,7 +131,7 @@ processors:
       tag: set__temps_url_from_absolute_form
       field: _temps.url
       description: The request target is already an absolute URI.
-      if: ctx.url?.original instanceof String && (ctx.url.original.startsWith('http://') || ctx.url.original.startsWith('https://'))
+      if: ctx.url?.original instanceof String && (ctx.url.original.toLowerCase().startsWith('http://') || ctx.url.original.toLowerCase().startsWith('https://'))
       copy_from: url.original
   - uri_parts:
       tag: uri_parts__temps_url_1e26796c
@@ -138,6 +139,11 @@ processors:
       ignore_failure: true
       keep_original: true
       remove_if_successful: true
+  - lowercase:
+      tag: lowercase_url_scheme
+      field: url.scheme
+      description: URI schemes are case-insensitive, store them in lowercase.
+      ignore_missing: true
   - rename:
       tag: rename_json_response_status_to_http_response_status_code_6bcbe6ae
       field: json.response.status
