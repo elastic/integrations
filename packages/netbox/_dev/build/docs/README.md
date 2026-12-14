@@ -60,6 +60,7 @@ prefix:
 ```esql
 FROM logs-*
 | WHERE source.ip IS NOT NULL
+| DROP netbox.prefix.range_start, netbox.prefix.range_end
 | LOOKUP JOIN netbox.prefix_lookup ON source.ip >= netbox.prefix.range_start AND source.ip <= netbox.prefix.range_end
 | WHERE netbox.snapshot.time > NOW() - 2 days
 ```
