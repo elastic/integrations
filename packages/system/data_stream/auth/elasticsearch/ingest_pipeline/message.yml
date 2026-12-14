@@ -702,16 +702,22 @@ processors:
   # to user.effective.name. sudo 1.8, and pkexec when <user> is not root, log
   # uid 0 here instead. pam_unix 1.4.0 and later also log the uid of <user>.
   # Newer pam_unix builds (upstream 1.5.3 and later, and some distribution
-  # builds such as RHEL 9) log a login name for sshd, cron and systemd-user
-  # sessions ("by <user>(uid=0)"); those messages are not changed here.
+  # builds such as RHEL 9) log the login name, which pam_loginuid has already
+  # set to <user> for sshd, cron and systemd-user sessions: "session opened for
+  # user <user>(uid=<user uid>) by <user>(uid=<uid>)". When the login name is
+  # <user> and the two uids differ, <uid> is the uid of the process, not of
+  # <user>, so it is handled the same way: it goes to process.real_user.id and
+  # user.id gets the uid of <user>.
   - set:
       tag: set_temp_session_opened_by_daemon
       field: _temp.session_opened_by_daemon
       value: true
       if: >-
-        ctx._temp?.category == 'session' && ctx._temp?.byuser == '' && ctx._temp?.byuid != null &&
-        (ctx._temp.byuid == ctx._temp?.foruid ||
-        (ctx._temp.byuid == '0' && !['sudo', 'sudo-i', 'su', 'su-l', 'runuser', 'runuser-l', 'polkit-1'].contains(ctx._temp?.pam_service)))
+        ctx._temp?.category == 'session' && ctx._temp?.byuid != null &&
+        ((ctx._temp?.byuser == '' && (ctx._temp.byuid == ctx._temp?.foruid ||
+        (ctx._temp.byuid == '0' && !['sudo', 'sudo-i', 'su', 'su-l', 'runuser', 'runuser-l', 'polkit-1'].contains(ctx._temp?.pam_service)))) ||
+        (ctx._temp?.byuser != null && ctx._temp.byuser != '' && ctx._temp.byuser == ctx._temp?.foruser &&
+        ctx._temp?.foruid != null && ctx._temp.byuid != ctx._temp.foruid))
   # The journald input sets user.id to the audit login uid of the logging
   # process. When the process has no login uid, or it equals the process uid,
   # user.id and user.group.id are the process uid and gid. Where the message
