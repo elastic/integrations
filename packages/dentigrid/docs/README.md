@@ -1,6 +1,6 @@
 # DentiGrid Elastic Security Integration
 
-Official Elastic Integration for **DentiGrid** active deception fabric, honeypot traps, and zero-false-positive threat intelligence.
+Official Elastic Integration for **[DECTRAX](https://dectrax.com) DentiGrid** active deception fabric, honeypot traps, and zero-false-positive threat intelligence. See the [DECTRAX API Documentation](https://dectrax.com/docs) for endpoint details and authentication.
 
 ## Overview
 
