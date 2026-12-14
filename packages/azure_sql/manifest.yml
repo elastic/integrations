@@ -1,0 +1,94 @@
+format_version: 3.3.2
+name: azure_sql
+title: Azure SQL Database Auditing
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect Azure SQL Database and Managed Instance audit logs through Azure Event Hubs with Elastic Agent.
+type: integration
+categories:
+- security
+- azure
+- database_security
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/azure_sql-logo.svg
+  title: Azure SQL Database Auditing logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: azure_sql
+  title: Azure SQL Database Auditing
+  description: Collect Azure SQL Database and Managed Instance audit logs through Azure Event Hubs with Elastic Agent.
+  inputs:
+  - type: azure-eventhub
+    title: Collect Azure SQL audit logs from Event Hubs
+    description: Collecting SQLSecurityAuditEvents diagnostic logs.
+    vars:
+    - name: eventhub
+      type: text
+      title: Event Hub
+      description: Name of the event hub receiving the SQL audit diagnostic logs.
+      multi: false
+      required: true
+      show_user: true
+    - name: consumer_group
+      type: text
+      title: Consumer Group
+      description: Consumer group of the event hub.
+      multi: false
+      required: true
+      show_user: true
+      default: $Default
+    - name: connection_string
+      type: password
+      title: Connection String
+      description: Event Hub namespace connection string (Shared access policies > Listen).
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: storage_account
+      type: text
+      title: Storage Account
+      description: Storage account used to keep the event hub checkpoints.
+      multi: false
+      required: true
+      show_user: true
+    - name: storage_account_key
+      type: password
+      title: Storage Account Key
+      description: Access key of the storage account.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: storage_account_container
+      type: text
+      title: Storage Account Container
+      description: Container for the checkpoints. Defaults to `azure-eventhub-input-<eventhub>`.
+      multi: false
+      required: false
+      show_user: false
+    - name: endpoint_suffix
+      type: text
+      title: Storage endpoint suffix
+      description: Storage endpoint suffix, for example `core.usgovcloudapi.net` for Azure Government.
+      multi: false
+      required: false
+      show_user: false
+      default: core.windows.net
+    - name: resource_manager_endpoint
+      type: text
+      title: Resource Manager Endpoint
+      description: Azure Resource Manager endpoint for non public clouds.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
