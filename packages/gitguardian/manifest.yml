@@ -1,0 +1,79 @@
+format_version: 3.3.2
+name: gitguardian
+title: GitGuardian
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs and secret incidents from GitGuardian with Elastic Agent.
+type: integration
+categories:
+- security
+- application_observability
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/gitguardian-logo.svg
+  title: GitGuardian logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: gitguardian
+  title: GitGuardian
+  description: Collect audit logs and secret incidents from GitGuardian with Elastic Agent.
+  inputs:
+  - type: cel
+    title: Collect GitGuardian data via API
+    description: Collecting GitGuardian audit logs and secret incidents through the GitGuardian public API.
+    vars:
+    - name: url
+      type: text
+      title: GitGuardian API URL
+      description: 'API base URL: `https://api.gitguardian.com` (US), `https://api.eu1.gitguardian.com` (EU) or your self-hosted URL.'
+      multi: false
+      required: true
+      show_user: true
+      default: https://api.gitguardian.com
+    - name: api_key
+      type: password
+      title: API Token
+      description: Service account or personal access token with `audit_logs:read` and `incidents:read` scopes.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+    - name: enable_request_tracer
+      type: bool
+      title: Enable request tracing
+      description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+      multi: false
+      required: false
+      show_user: false
+      default: false
+owner:
+  github: zmour
+  type: community
