@@ -1,0 +1,594 @@
+---
+description: Pipeline for processing Netwrix Privilege Secure Events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    pattern_definitions:
+      CEFF: (?:\\\||[^|])*
+    patterns:
+    - ^(?:<%{NONNEGINT:log.syslog.priority:int}>)?(?:%{DATA:netwrix_privilege_secure.event.syslog_header} )?CEF:%{INT:netwrix_privilege_secure.event.cef_version}\|%{CEFF:observer.vendor}\|%{CEFF:observer.product}\|%{CEFF:observer.version}\|%{CEFF:event.code}\|%{CEFF:message}\|%{CEFF:netwrix_privilege_secure.event.severity}\|%{GREEDYDATA:netwrix_privilege_secure.event.extension_raw}$
+    tag: grok_event_original_42240713
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_42240713_5edd5347
+- kv:
+    field: netwrix_privilege_secure.event.extension_raw
+    target_field: netwrix_privilege_secure.event.extensions
+    field_split: ' (?=[A-Za-z0-9_.]+=)'
+    value_split: '='
+    if: ctx.netwrix_privilege_secure?.event?.extension_raw != null && ctx.netwrix_privilege_secure.event.extension_raw != ''
+    tag: kv_netwrix_privilege_secure_event_extension_raw_a2904a20
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_kv_netwrix_privilege_secure_event_extension_raw_3aa06275
+- gsub:
+    field: message
+    pattern: \\\|
+    replacement: '|'
+    ignore_missing: true
+    tag: gsub_message_e3c46043
+- date:
+    field: netwrix_privilege_secure.event.extensions.rt
+    target_field: '@timestamp'
+    formats:
+    - MMM dd yyyy HH:mm:ss
+    - UNIX_MS
+    - ISO8601
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.rt != null
+    tag: date_netwrix_privilege_secure_event_extensions_rt_fed8ce95
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_netwrix_privilege_secure_event_extensions__6ad0ae77
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: source.ip
+    copy_from: netwrix_privilege_secure.event.extensions.src
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.src != null
+    tag: set_source_ip_8e2985fb
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: source.port
+    copy_from: netwrix_privilege_secure.event.extensions.spt
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.spt != null
+    tag: set_source_port_6d29e62f
+- convert:
+    field: source.port
+    type: long
+    ignore_missing: true
+    tag: convert_source_port_00b5cd69
+    on_failure:
+    - remove:
+        field: source.port
+        ignore_missing: true
+        tag: remove_bad_source_port_0c78b2d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_port_00b5cd69_40a243c9
+- set:
+    field: destination.ip
+    copy_from: netwrix_privilege_secure.event.extensions.dst
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.dst != null
+    tag: set_destination_ip_9de11001
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: destination.port
+    copy_from: netwrix_privilege_secure.event.extensions.dpt
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.dpt != null
+    tag: set_destination_port_decbb466
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - remove:
+        field: destination.port
+        ignore_missing: true
+        tag: remove_bad_destination_port_98444958
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: user.name
+    copy_from: netwrix_privilege_secure.event.extensions.suser
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.suser != null
+    tag: set_user_name_be0e0462
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: destination.user.name
+    copy_from: netwrix_privilege_secure.event.extensions.duser
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.duser != null
+    tag: set_destination_user_name_56209360
+- convert:
+    field: destination.user.name
+    type: string
+    ignore_missing: true
+    tag: convert_destination_user_name_7c12b275
+    on_failure:
+    - remove:
+        field: destination.user.name
+        ignore_missing: true
+        tag: remove_bad_destination_user_name_e516e7a0
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_user_name_7c12b275_dd4109c7
+- set:
+    field: source.domain
+    copy_from: netwrix_privilege_secure.event.extensions.shost
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.shost != null
+    tag: set_source_domain_0775cbbb
+- convert:
+    field: source.domain
+    type: string
+    ignore_missing: true
+    tag: convert_source_domain_6c9a09ab
+    on_failure:
+    - remove:
+        field: source.domain
+        ignore_missing: true
+        tag: remove_bad_source_domain_d0ace2bd
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_domain_6c9a09ab_5c399eef
+- set:
+    field: destination.domain
+    copy_from: netwrix_privilege_secure.event.extensions.dhost
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.dhost != null
+    tag: set_destination_domain_bbe3e947
+- convert:
+    field: destination.domain
+    type: string
+    ignore_missing: true
+    tag: convert_destination_domain_5314044e
+    on_failure:
+    - remove:
+        field: destination.domain
+        ignore_missing: true
+        tag: remove_bad_destination_domain_2442bdf0
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_domain_5314044e_ae4d9857
+- set:
+    field: event.action
+    copy_from: event.code
+    ignore_empty_value: true
+    if: ctx.event?.code != null
+    tag: set_event_action_29d6a3c3
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.severity
+    copy_from: netwrix_privilege_secure.event.severity
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.severity != null
+    tag: set_event_severity_fc76b17e
+- convert:
+    field: event.severity
+    type: long
+    ignore_missing: true
+    tag: convert_event_severity_f7d31e7c
+    on_failure:
+    - remove:
+        field: event.severity
+        ignore_missing: true
+        tag: remove_bad_event_severity_444d016f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_severity_f7d31e7c_9390d279
+- set:
+    field: file.name
+    copy_from: netwrix_privilege_secure.event.extensions.fname
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.fname != null
+    tag: set_file_name_6c4b14ac
+- convert:
+    field: file.name
+    type: string
+    ignore_missing: true
+    tag: convert_file_name_ec88bb2c
+    on_failure:
+    - remove:
+        field: file.name
+        ignore_missing: true
+        tag: remove_bad_file_name_49b35faa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_name_ec88bb2c_b4ea2f17
+- set:
+    field: file.path
+    copy_from: netwrix_privilege_secure.event.extensions.filePath
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.filePath != null
+    tag: set_file_path_47735c63
+- convert:
+    field: file.path
+    type: string
+    ignore_missing: true
+    tag: convert_file_path_cc30618d
+    on_failure:
+    - remove:
+        field: file.path
+        ignore_missing: true
+        tag: remove_bad_file_path_b10fca90
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_path_cc30618d_192095a6
+- set:
+    field: url.original
+    copy_from: netwrix_privilege_secure.event.extensions.request
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.request != null
+    tag: set_url_original_87d4ef3e
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: user_agent.original
+    copy_from: netwrix_privilege_secure.event.extensions.requestClientApplication
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.requestClientApplication != null
+    tag: set_user_agent_original_7b4e6f6f
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: event.id
+    copy_from: netwrix_privilege_secure.event.extensions.cs1
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.cs1 != null
+    tag: set_event_id_cf61f328
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: rule.name
+    copy_from: netwrix_privilege_secure.event.extensions.act
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.act != null
+    tag: set_rule_name_58dbfd1f
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: host.hostname
+    copy_from: netwrix_privilege_secure.event.extensions.dhost
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.dhost != null
+    tag: set_host_hostname_919d7bf2
+- convert:
+    field: host.hostname
+    type: string
+    ignore_missing: true
+    tag: convert_host_hostname_6e5d0fd7
+    on_failure:
+    - remove:
+        field: host.hostname
+        ignore_missing: true
+        tag: remove_bad_host_hostname_77de835d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_hostname_6e5d0fd7_5aecc2f6
+- set:
+    field: rule.ruleset
+    copy_from: netwrix_privilege_secure.event.extensions.cs2
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.cs2 != null
+    tag: set_rule_ruleset_f4f5673b
+- convert:
+    field: rule.ruleset
+    type: string
+    ignore_missing: true
+    tag: convert_rule_ruleset_9b0254bb
+    on_failure:
+    - remove:
+        field: rule.ruleset
+        ignore_missing: true
+        tag: remove_bad_rule_ruleset_ba01aabe
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_ruleset_9b0254bb_86e9f079
+- set:
+    field: event.outcome
+    copy_from: netwrix_privilege_secure.event.extensions.outcome
+    ignore_empty_value: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.outcome != null
+    tag: set_event_outcome_6ba08794
+- convert:
+    field: event.outcome
+    type: string
+    ignore_missing: true
+    tag: convert_event_outcome_36ef586c
+    on_failure:
+    - remove:
+        field: event.outcome
+        ignore_missing: true
+        tag: remove_bad_event_outcome_0d9ee960
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_outcome_36ef586c_fa17f043
+- set:
+    field: message
+    copy_from: netwrix_privilege_secure.event.extensions.msg
+    override: true
+    if: ctx.netwrix_privilege_secure?.event?.extensions?.msg != null
+    tag: set_message_aacbe9c4
+- gsub:
+    field: user.name
+    pattern: \\\\
+    replacement: \\
+    ignore_missing: true
+    tag: gsub_user_name_53d4769c
+- gsub:
+    field: destination.user.name
+    pattern: \\\\
+    replacement: \\
+    ignore_missing: true
+    tag: gsub_destination_user_name_b3dee9fd
+- grok:
+    field: user.name
+    patterns:
+    - ^%{DATA:user.domain}\\%{GREEDYDATA:user.name}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_user_name_bb90aaa4
+- grok:
+    field: destination.user.name
+    patterns:
+    - ^%{DATA:destination.user.domain}\\%{GREEDYDATA:destination.user.name}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_destination_user_name_3824dafa
+- set:
+    field: observer.vendor
+    value: Netwrix
+    override: true
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: Privilege Secure
+    override: true
+    tag: set_observer_product_b2d0aedf
+- append:
+    field: event.category
+    value: session
+    if: ctx.event?.code != null && ctx.event.code.startsWith('ActivitySession')
+    tag: append_event_category_f75e2081
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.code == 'ActivitySessionStarted'
+    tag: append_event_type_8c41962e
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.code == 'ActivitySessionEnded'
+    tag: append_event_type_a9db6530
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.code != null && ctx.event.code.startsWith('Login')
+    tag: append_event_category_2baf131f
+- append:
+    field: event.category
+    value: iam
+    if: ctx.event?.code != null && ctx.event.code.startsWith('Password')
+    tag: append_event_category_13e33549
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.code != null && ctx.event.code.startsWith('Password')
+    tag: append_event_type_3d7d5237
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.category == null
+    tag: append_event_category_be2d3d17
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{destination.user.name}}}'
+    allow_duplicates: false
+    if: ctx.destination?.user?.name != null
+    tag: append_related_user_08ee7eba
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.hosts
+    value: '{{{host.hostname}}}'
+    allow_duplicates: false
+    if: ctx.host?.hostname != null
+    tag: append_related_hosts_57312413
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- remove:
+    field: netwrix_privilege_secure.event.extension_raw
+    ignore_missing: true
+    tag: remove_netwrix_privilege_secure_event_extension_raw_8a276e91
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_event_1acf99db
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_event_7db0992d
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_event_ad04565e
