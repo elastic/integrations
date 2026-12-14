@@ -1,6 +1,6 @@
 name: azure_metrics
 title: Azure Resource Metrics
-version: "1.16.0"
+version: "1.17.0"
 description: Collect metrics from Azure resources with Elastic Agent.
 type: integration
 icons:
@@ -13,7 +13,7 @@ screenshots:
     title: Azure VM metrics overview
     size: 5120x2562
     type: image/png
-format_version: 3.4.0
+format_version: 3.6.4
 categories:
   - cloud
   - observability
@@ -25,26 +25,26 @@ categories:
   - datastore
 conditions:
   kibana:
-    version: "~8.18.8 || ~8.19.5 || ~9.0.8 || ^9.1.5"
+    version: "^9.7.0"
 vars:
   - name: client_id
     type: text
     title: Client ID
     multi: false
-    required: true
+    required: false
     show_user: true
   - name: client_secret
     type: password
     title: Client Secret
     multi: false
-    required: true
+    required: false
     show_user: true
     secret: true
   - name: tenant_id
     type: text
     title: Tenant ID
     multi: false
-    required: true
+    required: false
     show_user: true
   - name: subscription_id
     type: text
@@ -89,6 +89,27 @@ vars:
     multi: false
     required: false
     show_user: false
+  - name: supports_identity_federation
+    type: bool
+    title: Supports Identity Federation
+    multi: false
+    required: false
+    show_user: false
+var_groups:
+  - name: credential_type
+    required: true
+    title: Setup Access
+    selector_title: Preferred method
+    options:
+      - name: identity_federation
+        title: Identity Federation
+        vars: [tenant_id, client_id, supports_identity_federation]
+        hide_in_deployment_modes: [default]
+        provider: azure
+        iac_template_url: https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Felastic-cspm-cft.s3.eu-central-1.amazonaws.com%2Farm-federated-identity-wii-azure-9.7.0.json%3FelasticOrganizationId%3DORGANIZATION_ID%26elasticCloudProvider%3DCLOUD_PROVIDER%26elasticCloudRegion%3DCLOUD_REGION%26elasticCloudEnvironment%3DCLOUD_ENVIRONMENT%26elasticResourceType%3DRESOURCE_TYPE%26elasticResourceId%3DRESOURCE_ID
+      - name: client_secret
+        title: Client Secret
+        vars: [tenant_id, client_id, client_secret]
 policy_templates:
   - name: monitor
     title: Azure Monitor Metrics
