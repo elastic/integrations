@@ -1,0 +1,94 @@
+format_version: 3.3.2
+name: checkmarx_one
+title: Checkmarx One
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect the Checkmarx One audit log (logins, API keys, result triage, configuration) with Elastic Agent.
+type: integration
+categories:
+- security
+- application_observability
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/checkmarx_one-logo.svg
+  title: Checkmarx One logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: checkmarx_one
+  title: Checkmarx One
+  description: Collect the Checkmarx One audit log (logins, API keys, result triage, configuration) with Elastic Agent.
+  inputs:
+  - type: cel
+    title: Collect Checkmarx One audit events via API
+    description: Collecting Checkmarx One audit events through the Audit Events REST API.
+    vars:
+    - name: url
+      type: text
+      title: Checkmarx One API URL
+      description: Regional AST URL, for example `https://eu.ast.checkmarx.net` or `https://ast.checkmarx.net`.
+      multi: false
+      required: true
+      show_user: true
+      default: https://ast.checkmarx.net
+    - name: api_key
+      type: password
+      title: API Key
+      description: Checkmarx One API key (refresh token) of a user with the `view-audit-trail` permission.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: iam_url
+      type: text
+      title: IAM URL
+      description: Regional IAM URL, for example `https://eu.iam.checkmarx.net`.
+      multi: false
+      required: true
+      show_user: true
+      default: https://iam.checkmarx.net
+    - name: tenant
+      type: text
+      title: Tenant
+      description: Checkmarx One tenant name.
+      multi: false
+      required: true
+      show_user: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+    - name: enable_request_tracer
+      type: bool
+      title: Enable request tracing
+      description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+      multi: false
+      required: false
+      show_user: false
+      default: false
+owner:
+  github: zmour
+  type: community

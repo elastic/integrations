@@ -1,0 +1,40 @@
+rules:
+- path: /auth/realms/acme/protocol/openid-connect/token
+  methods:
+  - POST
+  request_body: /refresh_token/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"cx-tok-1\",\n  \"expires_in\": 1800\n}"
+- path: /api/audit-events
+  methods:
+  - GET
+  query_params:
+    offset: '2'
+  request_headers:
+    Authorization:
+    - Bearer cx-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"events\": [\n    {\n      \"id\": \"a1f2c3d4-0003-4b5c-9d8e-000000000003\",\n      \"eventDate\": \"2026-12-01T10:09:00.000Z\",\n      \"eventType\": \"api-key.create\",\n      \"auditResource\": \"apikey\",\n      \"actionType\": \"create\",\n      \"actionUserId\": \"sam.admin\",\n      \"ipAddress\": \"198.51.100.21\",\n      \"data\": {\n        \"name\": \"ci-pipeline\",\n        \"roles\": [\n          \"ast-scanner\"\n        ]\n      }\n    }\n  ],\n  \"totalCount\": 3\n}"
+- path: /api/audit-events
+  methods:
+  - GET
+  query_params:
+    offset: '0'
+  request_headers:
+    Authorization:
+    - Bearer cx-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"events\": [\n    {\n      \"id\": \"a1f2c3d4-0001-4b5c-9d8e-000000000001\",\n      \"eventDate\": \"2026-12-01T10:00:00.000Z\",\n      \"eventType\": \"login\",\n      \"auditResource\": \"user\",\n      \"actionType\": \"login\",\n      \"actionUserId\": \"jane.doe\",\n      \"ipAddress\": \"203.0.113.10\",\n      \"status\": \"success\",\n      \"data\": {\n        \"method\": \"sso\"\n      }\n    },\n    {\n      \"id\": \"a1f2c3d4-0002-4b5c-9d8e-000000000002\",\n      \"eventDate\": \"2026-12-01T10:04:00.000Z\",\n      \"eventType\": \"sast-result.update\",\n      \"auditResource\": \"result\",\n      \"actionType\": \"update\",\n      \"actionUserId\": \"jane.doe\",\n      \"ipAddress\": \"203.0.113.10\",\n      \"data\": {\n        \"projectId\": \"p-8812\",\n        \"projectName\": \"payments-api\",\n        \"before\": {\n          \"state\": \"TO_VERIFY\",\n          \"severity\": \"HIGH\"\n        },\n        \"after\": {\n          \"state\": \"NOT_EXPLOITABLE\"\
+      ,\n          \"severity\": \"HIGH\"\n        }\n      }\n    }\n  ],\n  \"totalCount\": 3\n}"
