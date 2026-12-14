@@ -8,7 +8,7 @@ The DocuSign integration for Elastic collects an inventory of DocuSign accounts 
 
 ### Compatibility
 
-This integration uses the DocuSign Admin API v2. It needs Elastic Agent 9.5.8 or later, because it authenticates with the JWT support of the CEL input.
+This integration uses the DocuSign Admin API v2. It needs Elastic Agent 9.5.8 or later, but not 9.6.0, because it authenticates with the JWT support of the CEL input.
 
 ### How it works
 
@@ -28,7 +28,7 @@ The DocuSign integration collects the following types of data:
 
 - A DocuSign organization, and a DocuSign user who is an administrator of it.
 - A DocuSign app (integration key) with an RSA key pair, which the user above has granted consent to.
-- Elastic Agent 9.5.8 or later.
+- Elastic Agent 9.5.8 or later, but not 9.6.0.
 
 ## How do I deploy this integration?
 
@@ -85,7 +85,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 For help with Elastic ingest tools, check [Common problems](https://www.elastic.co/docs/troubleshoot/ingest/fleet/common-problems).
 
-- A data stream reports `the DocuSign integration needs Elastic Agent 9.5.8 or later`: the agent is too old to authenticate to DocuSign, and the integration makes no requests. Upgrade the agent. Fleet does not prevent older agents from running the integration.
+- A data stream reports `the DocuSign integration needs Elastic Agent 9.5.8 or later, but not 9.6.0`: the agent is too old to authenticate to DocuSign, and the integration makes no requests. Upgrade the agent. Fleet does not prevent older agents from running the integration.
 - The integration fails to start with a token error such as `invalid_grant` or `consent_required`: check that the administrator has granted consent to the app for all three scopes, and that **Environment**, **Integration Key**, **User ID** and **Private Key** belong to the same DocuSign environment and app.
 - The `accounts` data stream reports `401` or `403`: the consent probably does not include the `organization_read` scope, or the impersonated user is not an organization administrator. Grant consent again with the URL in the set up steps.
 - The request tracer (**Enable request tracing**) writes the requests and responses of the token exchange, including tokens, to the agent's logs. Turn it on only while debugging.

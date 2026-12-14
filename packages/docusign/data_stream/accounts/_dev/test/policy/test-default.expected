@@ -19,14 +19,14 @@ inputs:
             dataset: docusign.accounts
           interval: 24h
           program: |-
-            // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later.
+            // Authentication uses auth.jwt, which needs Elastic Agent 9.5.8 or later, but not 9.6.0.
             // An older agent sends the requests without credentials, so stop with an
             // error that names the problem. If the agent version cannot be read from
             // the user agent, carry on.
             useragent.split(" ")[0].split("/").as(ua,
               (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
                 ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
-                  (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8)))) ? ua[1] : ""
+                  (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8) || (v[1] == 6 && v[2] < 1)))) ? ua[1] : ""
                 )
               :
                 ""
@@ -36,7 +36,7 @@ inputs:
                   "events": [
                     {
                       "error": {
-                        "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later; this agent is version " + old_agent,
+                        "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later, but not 9.6.0; this agent is version " + old_agent,
                       },
                     },
                   ],
