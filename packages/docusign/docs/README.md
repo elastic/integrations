@@ -84,7 +84,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
    - **User ID**: the user ID of the administrator who granted consent.
    - **Private Key**: the RSA private key of the app, as a PEM block.
 4. Turn the data streams you want on or off, and adjust their settings:
-   - `monitor`: **Organization ID**, the ID of the DocuSign organization whose Monitor events are collected. **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
+   - `monitor`: off by default, because it needs an organization. Turn it on and set **Organization ID**, the ID of the DocuSign organization whose Monitor events are collected. **Interval** (default `5m`). DocuSign asks clients not to poll the Monitor API more than once a minute. **Initial Interval** (default `24h`) is how far back the first run reads; the earliest Monitor data is from 1 January 2021. **Batch Size** (default and maximum `2000`) is the number of events requested in each call.
    - `users`: **Interval** (default `24h`). Each run lists all users again. **Batch Size** (default and maximum `100`).
    - `accounts`: **Interval** (default `24h`). Each run lists all accounts again.
 
