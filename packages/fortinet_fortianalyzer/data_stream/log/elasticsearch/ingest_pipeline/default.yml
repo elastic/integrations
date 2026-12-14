@@ -1,0 +1,778 @@
+---
+description: Pipeline for processing Fortinet FortiAnalyzer Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    patterns:
+    - ^<%{NONNEGINT:log.syslog.priority:int}>%{SYSLOGTIMESTAMP:fortinet_fortianalyzer.log.syslog_timestamp} %{HOSTNAME:fortinet_fortianalyzer.log.forwarder} %{GREEDYDATA:fortinet_fortianalyzer.log.kv_raw}$
+    - ^<%{NONNEGINT:log.syslog.priority:int}>%{GREEDYDATA:fortinet_fortianalyzer.log.kv_raw}$
+    tag: grok_event_original_42240713
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_42240713_5edd5347
+- script:
+    tag: kv_quoted
+    lang: painless
+    description: Parse key=value pairs, keeping quoted values intact.
+    params:
+      ns: fortinet_fortianalyzer
+      ds: log
+    source: |
+      def root = ctx[params.ns];
+      if (root == null) { return; }
+      def m = root[params.ds];
+      if (m == null || m.kv_raw == null) { return; }
+      String s = m.kv_raw;
+      int i = 0;
+      int n = s.length();
+      while (i < n) {
+        while (i < n && s.charAt(i) == (char)' ') { i++; }
+        int eq = s.indexOf('=', i);
+        if (eq < 0) { break; }
+        String k = s.substring(i, eq).trim();
+        i = eq + 1;
+        String v;
+        if (i < n && s.charAt(i) == (char)'"') {
+          int end = s.indexOf('"', i + 1);
+          if (end < 0) { end = n; }
+          v = s.substring(i + 1, end);
+          i = end + 1;
+        } else {
+          int end = s.indexOf(' ', i);
+          if (end < 0) { end = n; }
+          v = s.substring(i, end);
+          i = end;
+        }
+        if (k.length() > 0 && !k.contains(' ')) { m[k] = v; }
+      }
+      m.remove('kv_raw');
+- rename:
+    field: fortinet_fortianalyzer.log.device_id
+    target_field: fortinet_fortianalyzer.log.devid
+    ignore_missing: true
+    if: ctx.fortinet_fortianalyzer?.log?.devid == null
+    tag: rename_fortinet_fortianalyzer_log_device_id_7e5e3b6a
+- rename:
+    field: fortinet_fortianalyzer.log.log_id
+    target_field: fortinet_fortianalyzer.log.logid
+    ignore_missing: true
+    if: ctx.fortinet_fortianalyzer?.log?.logid == null
+    tag: rename_fortinet_fortianalyzer_log_log_id_78f7a27a
+- rename:
+    field: fortinet_fortianalyzer.log.src
+    target_field: fortinet_fortianalyzer.log.srcip
+    ignore_missing: true
+    if: ctx.fortinet_fortianalyzer?.log?.srcip == null
+    tag: rename_fortinet_fortianalyzer_log_src_6338a55a
+- rename:
+    field: fortinet_fortianalyzer.log.dst
+    target_field: fortinet_fortianalyzer.log.dstip
+    ignore_missing: true
+    if: ctx.fortinet_fortianalyzer?.log?.dstip == null
+    tag: rename_fortinet_fortianalyzer_log_dst_8a3b580d
+- rename:
+    field: fortinet_fortianalyzer.log.src_port
+    target_field: fortinet_fortianalyzer.log.srcport
+    ignore_missing: true
+    if: ctx.fortinet_fortianalyzer?.log?.srcport == null
+    tag: rename_fortinet_fortianalyzer_log_src_port_eb2109d7
+- rename:
+    field: fortinet_fortianalyzer.log.dst_port
+    target_field: fortinet_fortianalyzer.log.dstport
+    ignore_missing: true
+    if: ctx.fortinet_fortianalyzer?.log?.dstport == null
+    tag: rename_fortinet_fortianalyzer_log_dst_port_b65a251d
+- set:
+    field: fortinet_fortianalyzer.log.timestamp_local
+    value: '{{{fortinet_fortianalyzer.log.date}}} {{{fortinet_fortianalyzer.log.time}}}{{{fortinet_fortianalyzer.log.tz}}}'
+    if: ctx.fortinet_fortianalyzer?.log?.date != null && ctx.fortinet_fortianalyzer?.log.time != null && ctx.fortinet_fortianalyzer?.log.tz != null
+    tag: set_fortinet_fortianalyzer_log_timestamp_local_a0bb7c43
+- set:
+    field: fortinet_fortianalyzer.log.timestamp_local
+    value: '{{{fortinet_fortianalyzer.log.date}}} {{{fortinet_fortianalyzer.log.time}}}'
+    if: ctx.fortinet_fortianalyzer?.log?.date != null && ctx.fortinet_fortianalyzer?.log.time != null && ctx.fortinet_fortianalyzer?.log.tz == null
+    tag: set_fortinet_fortianalyzer_log_timestamp_local_07cd2307
+- date:
+    field: fortinet_fortianalyzer.log.timestamp_local
+    target_field: '@timestamp'
+    formats:
+    - yyyy-MM-dd HH:mm:ssZ
+    - yyyy-MM-dd HH:mm:ss
+    if: ctx.fortinet_fortianalyzer?.log?.timestamp_local != null
+    tag: date_fortinet_fortianalyzer_log_timestamp_local_e52f771a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_fortinet_fortianalyzer_log_timestamp_local_d457f529
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: source.ip
+    copy_from: fortinet_fortianalyzer.log.srcip
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.srcip != null
+    tag: set_source_ip_f39fe835
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: source.port
+    copy_from: fortinet_fortianalyzer.log.srcport
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.srcport != null
+    tag: set_source_port_77a504a3
+- convert:
+    field: source.port
+    type: long
+    ignore_missing: true
+    tag: convert_source_port_00b5cd69
+    on_failure:
+    - remove:
+        field: source.port
+        ignore_missing: true
+        tag: remove_bad_source_port_0c78b2d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_port_00b5cd69_40a243c9
+- set:
+    field: destination.ip
+    copy_from: fortinet_fortianalyzer.log.dstip
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.dstip != null
+    tag: set_destination_ip_e8aab2b3
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: destination.port
+    copy_from: fortinet_fortianalyzer.log.dstport
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.dstport != null
+    tag: set_destination_port_bd9b9d89
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - remove:
+        field: destination.port
+        ignore_missing: true
+        tag: remove_bad_destination_port_98444958
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: observer.name
+    copy_from: fortinet_fortianalyzer.log.devname
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.devname != null
+    tag: set_observer_name_9c182b90
+- convert:
+    field: observer.name
+    type: string
+    ignore_missing: true
+    tag: convert_observer_name_dde6611c
+    on_failure:
+    - remove:
+        field: observer.name
+        ignore_missing: true
+        tag: remove_bad_observer_name_411ca00b
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_observer_name_dde6611c_f9dcbb98
+- set:
+    field: observer.serial_number
+    copy_from: fortinet_fortianalyzer.log.devid
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.devid != null
+    tag: set_observer_serial_number_58c9237e
+- convert:
+    field: observer.serial_number
+    type: string
+    ignore_missing: true
+    tag: convert_observer_serial_number_af804cee
+    on_failure:
+    - remove:
+        field: observer.serial_number
+        ignore_missing: true
+        tag: remove_bad_observer_serial_number_8cc2aa26
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_observer_serial_number_af804cee_130b2a33
+- set:
+    field: event.code
+    copy_from: fortinet_fortianalyzer.log.logid
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.logid != null
+    tag: set_event_code_ea10540e
+- convert:
+    field: event.code
+    type: string
+    ignore_missing: true
+    tag: convert_event_code_8fefa41d
+    on_failure:
+    - remove:
+        field: event.code
+        ignore_missing: true
+        tag: remove_bad_event_code_e931500a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_code_8fefa41d_7b398133
+- set:
+    field: user.name
+    copy_from: fortinet_fortianalyzer.log.user
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.user != null
+    tag: set_user_name_51590ac0
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: rule.id
+    copy_from: fortinet_fortianalyzer.log.policyid
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.policyid != null
+    tag: set_rule_id_d66d78f2
+- convert:
+    field: rule.id
+    type: string
+    ignore_missing: true
+    tag: convert_rule_id_d8585dbf
+    on_failure:
+    - remove:
+        field: rule.id
+        ignore_missing: true
+        tag: remove_bad_rule_id_3647b9d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_id_d8585dbf_f787fe69
+- set:
+    field: rule.name
+    copy_from: fortinet_fortianalyzer.log.policyname
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.policyname != null
+    tag: set_rule_name_9af31747
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: network.protocol
+    copy_from: fortinet_fortianalyzer.log.service
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.service != null
+    tag: set_network_protocol_24f8582f
+- convert:
+    field: network.protocol
+    type: string
+    ignore_missing: true
+    tag: convert_network_protocol_65a00704
+    on_failure:
+    - remove:
+        field: network.protocol
+        ignore_missing: true
+        tag: remove_bad_network_protocol_196a472f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_network_protocol_65a00704_20a364ea
+- set:
+    field: source.bytes
+    copy_from: fortinet_fortianalyzer.log.sentbyte
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.sentbyte != null
+    tag: set_source_bytes_1d1f212a
+- convert:
+    field: source.bytes
+    type: long
+    ignore_missing: true
+    tag: convert_source_bytes_0a6dc4c0
+    on_failure:
+    - remove:
+        field: source.bytes
+        ignore_missing: true
+        tag: remove_bad_source_bytes_e875923c
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_bytes_0a6dc4c0_bba342f5
+- set:
+    field: destination.bytes
+    copy_from: fortinet_fortianalyzer.log.rcvdbyte
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.rcvdbyte != null
+    tag: set_destination_bytes_7b415dbe
+- convert:
+    field: destination.bytes
+    type: long
+    ignore_missing: true
+    tag: convert_destination_bytes_ecb3b955
+    on_failure:
+    - remove:
+        field: destination.bytes
+        ignore_missing: true
+        tag: remove_bad_destination_bytes_bde3e007
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_bytes_ecb3b955_bf4f2e58
+- set:
+    field: url.domain
+    copy_from: fortinet_fortianalyzer.log.hostname
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.hostname != null
+    tag: set_url_domain_5819948d
+- convert:
+    field: url.domain
+    type: string
+    ignore_missing: true
+    tag: convert_url_domain_f93be1c6
+    on_failure:
+    - remove:
+        field: url.domain
+        ignore_missing: true
+        tag: remove_bad_url_domain_691b87f6
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_domain_f93be1c6_7cc6fe3c
+- set:
+    field: url.path
+    copy_from: fortinet_fortianalyzer.log.url
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.url != null
+    tag: set_url_path_051b6a85
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: file.name
+    copy_from: fortinet_fortianalyzer.log.filename
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.filename != null
+    tag: set_file_name_300b0475
+- convert:
+    field: file.name
+    type: string
+    ignore_missing: true
+    tag: convert_file_name_ec88bb2c
+    on_failure:
+    - remove:
+        field: file.name
+        ignore_missing: true
+        tag: remove_bad_file_name_49b35faa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_name_ec88bb2c_b4ea2f17
+- set:
+    field: observer.ingress.interface.name
+    copy_from: fortinet_fortianalyzer.log.srcintf
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.srcintf != null
+    tag: set_observer_ingress_interface_name_5091c858
+- convert:
+    field: observer.ingress.interface.name
+    type: string
+    ignore_missing: true
+    tag: convert_observer_ingress_interface_name_2142055e
+    on_failure:
+    - remove:
+        field: observer.ingress.interface.name
+        ignore_missing: true
+        tag: remove_bad_observer_ingress_interface_name_c2f776ad
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_observer_ingress_interface_name_2142055_77cedcd0
+- set:
+    field: observer.egress.interface.name
+    copy_from: fortinet_fortianalyzer.log.dstintf
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.dstintf != null
+    tag: set_observer_egress_interface_name_10eb58a1
+- convert:
+    field: observer.egress.interface.name
+    type: string
+    ignore_missing: true
+    tag: convert_observer_egress_interface_name_31149950
+    on_failure:
+    - remove:
+        field: observer.egress.interface.name
+        ignore_missing: true
+        tag: remove_bad_observer_egress_interface_name_7db68b59
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_observer_egress_interface_name_31149950_a13af586
+- set:
+    field: event.reason
+    copy_from: fortinet_fortianalyzer.log.reason
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.reason != null
+    tag: set_event_reason_68596032
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: http.request.method
+    copy_from: fortinet_fortianalyzer.log.http_method
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.http_method != null
+    tag: set_http_request_method_8ada98f2
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: url.original
+    copy_from: fortinet_fortianalyzer.log.http_url
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.http_url != null
+    tag: set_url_original_886ca4d5
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: event.reference
+    copy_from: fortinet_fortianalyzer.log.ref
+    ignore_empty_value: true
+    if: ctx.fortinet_fortianalyzer?.log?.ref != null
+    tag: set_event_reference_9688c182
+- convert:
+    field: event.reference
+    type: string
+    ignore_missing: true
+    tag: convert_event_reference_45a9afc5
+    on_failure:
+    - remove:
+        field: event.reference
+        ignore_missing: true
+        tag: remove_bad_event_reference_93b943ff
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reference_45a9afc5_1ff29d37
+- set:
+    field: observer.vendor
+    value: Fortinet
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: FortiGate
+    if: ctx.fortinet_fortianalyzer?.log?.devid != null && ctx.fortinet_fortianalyzer?.log.devid.startsWith('FG')
+    tag: set_observer_product_9f49ba6f
+- set:
+    field: observer.product
+    value: FortiMail
+    if: ctx.fortinet_fortianalyzer?.log?.devid != null && ctx.fortinet_fortianalyzer?.log.devid.startsWith('FE')
+    tag: set_observer_product_0b3a2139
+- set:
+    field: observer.product
+    value: FortiWeb
+    if: ctx.fortinet_fortianalyzer?.log?.devid != null && ctx.fortinet_fortianalyzer?.log.devid.startsWith('FV')
+    tag: set_observer_product_1afe6fbf
+- set:
+    field: observer.product
+    value: FortiProxy
+    if: ctx.fortinet_fortianalyzer?.log?.devid != null && ctx.fortinet_fortianalyzer?.log.devid.startsWith('FP')
+    tag: set_observer_product_538f9c3c
+- set:
+    field: observer.type
+    value: firewall
+    if: ctx.observer?.product == 'FortiGate'
+    tag: set_observer_type_51f39b6c
+- set:
+    field: observer.type
+    value: mail-gateway
+    if: ctx.observer?.product == 'FortiMail'
+    tag: set_observer_type_d279561d
+- set:
+    field: observer.type
+    value: waf
+    if: ctx.observer?.product == 'FortiWeb'
+    tag: set_observer_type_841fdb08
+- set:
+    field: message
+    copy_from: fortinet_fortianalyzer.log.msg
+    if: ctx.fortinet_fortianalyzer?.log?.msg != null
+    tag: set_message_3fa88292
+- set:
+    field: message
+    copy_from: fortinet_fortianalyzer.log.logdesc
+    if: ctx.message == null && ctx.fortinet_fortianalyzer?.log?.logdesc != null
+    tag: set_message_93fd1b37
+- set:
+    field: event.action
+    value: '{{{fortinet_fortianalyzer.log.action}}}'
+    if: ctx.fortinet_fortianalyzer?.log?.action != null
+    tag: set_event_action_6ebb03eb
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- set:
+    field: network.transport
+    value: tcp
+    if: ctx.fortinet_fortianalyzer?.log?.proto == '6' || ctx.fortinet_fortianalyzer?.log?.proto == 'tcp'
+    tag: set_network_transport_cbc25dbd
+- set:
+    field: network.transport
+    value: udp
+    if: ctx.fortinet_fortianalyzer?.log?.proto == '17' || ctx.fortinet_fortianalyzer?.log?.proto == 'udp'
+    tag: set_network_transport_00fa5928
+- set:
+    field: network.transport
+    value: icmp
+    if: ctx.fortinet_fortianalyzer?.log?.proto == '1'
+    tag: set_network_transport_8dde9c57
+- set:
+    field: url.domain
+    copy_from: fortinet_fortianalyzer.log.http_host
+    if: ctx.url?.domain == null && ctx.fortinet_fortianalyzer?.log?.http_host != null
+    tag: set_url_domain_e05d6eef
+- append:
+    field: event.category
+    value: network
+    if: ctx.fortinet_fortianalyzer?.log?.type == 'traffic'
+    tag: append_event_category_f1b94b8e
+- append:
+    field: event.type
+    value: connection
+    if: ctx.fortinet_fortianalyzer?.log?.type == 'traffic'
+    tag: append_event_type_0d5571eb
+- append:
+    field: event.category
+    value: web
+    if: ctx.fortinet_fortianalyzer?.log?.subtype == 'webfilter'
+    tag: append_event_category_096c4380
+- append:
+    field: event.category
+    value: malware
+    if: ctx.fortinet_fortianalyzer?.log?.subtype == 'virus'
+    tag: append_event_category_35f63a5a
+- append:
+    field: event.category
+    value: intrusion_detection
+    if: ctx.fortinet_fortianalyzer?.log?.subtype == 'ips' || ctx.fortinet_fortianalyzer?.log?.type == 'attack'
+    tag: append_event_category_cf54b6bb
+- append:
+    field: event.category
+    value: email
+    if: ctx.observer?.product == 'FortiMail'
+    tag: append_event_category_470ac800
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.fortinet_fortianalyzer?.log?.action == 'login' || ctx.fortinet_fortianalyzer?.log?.action == 'logout'
+    tag: append_event_category_ff9b5dbd
+- append:
+    field: event.type
+    value: denied
+    if: ctx.event?.action == 'blocked' || ctx.event?.action == 'deny' || ctx.event?.action == 'block' || ctx.event?.action == 'dropped'
+    tag: append_event_type_8e392591
+- append:
+    field: event.type
+    value: allowed
+    if: ctx.event?.action == 'accept' || ctx.event?.action == 'passthrough' || ctx.event?.action == 'pass' || ctx.event?.action == 'allowed'
+    tag: append_event_type_94b7b1b8
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_ff2b424d
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.fortinet_fortianalyzer?.log?.status == 'failed'
+    tag: set_event_outcome_e8fc6af9
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.fortinet_fortianalyzer?.log?.status == 'success'
+    tag: set_event_outcome_d3cfb6b2
+- set:
+    field: event.kind
+    value: alert
+    override: true
+    if: ctx.fortinet_fortianalyzer?.log?.subtype == 'virus' || ctx.fortinet_fortianalyzer?.log?.subtype == 'ips' || ctx.fortinet_fortianalyzer?.log?.type == 'attack'
+    tag: set_event_kind_3ea4095f
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{observer.name}}}'
+    allow_duplicates: false
+    if: ctx.observer?.name != null
+    tag: append_related_hosts_88e60c1a
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- remove:
+    field: fortinet_fortianalyzer.log.syslog_timestamp
+    ignore_missing: true
+    tag: remove_fortinet_fortianalyzer_log_syslog_timestamp_74c1b056
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
