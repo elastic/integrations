@@ -1,0 +1,276 @@
+---
+description: Pipeline for processing MikroTik RouterOS Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    patterns:
+    - ^<%{NONNEGINT:log.syslog.priority:int}>%{SYSLOGTIMESTAMP:mikrotik.log.syslog_timestamp} %{HOSTNAME:host.hostname} %{TOPICS:mikrotik.log.topics} %{GREEDYDATA:mikrotik.log.message}$
+    - ^<%{NONNEGINT:log.syslog.priority:int}>%{TOPICS:mikrotik.log.topics} %{GREEDYDATA:mikrotik.log.message}$
+    pattern_definitions:
+      TOPICS: '[a-z0-9-]+(?:,[a-z0-9-]+)*'
+    tag: grok_event_original_42240713
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_42240713_5edd5347
+- split:
+    field: mikrotik.log.topics
+    target_field: mikrotik.log.topic_list
+    separator: ','
+    tag: split_mikrotik_log_topics_b3a41f07
+- set:
+    field: message
+    copy_from: mikrotik.log.message
+    tag: set_message_66b3a000
+- grok:
+    field: mikrotik.log.message
+    patterns:
+    - '^(?:%{DATA:mikrotik.log.firewall.prefix} )?%{WORD:mikrotik.log.firewall.chain}: in:%{DATA:observer.ingress.interface.name} out:%{DATA:observer.egress.interface.name}, (?:connection-state:%{NOTSPACE:mikrotik.log.firewall.connection_state} )?(?:src-mac %{MAC:source.mac}, )?proto %{WORD:network.transport}(?: \(%{DATA:mikrotik.log.firewall.protocol_details}\))?, %{IP:source.ip}(?::%{INT:source.port:int})?->%{IP:destination.ip}(?::%{INT:destination.port:int})?, (?:NAT %{DATA:mikrotik.log.firewall.nat}, )?len %{INT:network.bytes:int}$'
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('firewall')
+    tag: grok_mikrotik_log_message_394ca2f9
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_mikrotik_log_message_394ca2f9_326dd672
+- grok:
+    field: mikrotik.log.message
+    patterns:
+    - ^user %{USERNAME:user.name} logged (?:in|out) from %{IP:source.ip} via %{WORD:mikrotik.log.service}$
+    - ^login failure for user %{USERNAME:user.name} from %{IP:source.ip} via %{WORD:mikrotik.log.service}$
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('account') || (ctx.mikrotik?.log?.message != null && ctx.mikrotik.log.message.startsWith('login failure'))
+    ignore_failure: true
+    tag: grok_mikrotik_log_message_2203395a
+- grok:
+    field: mikrotik.log.message
+    patterns:
+    - '^%{NOTSPACE:mikrotik.log.dhcp.server} (?:de)?assigned %{IP:client.ip} (?:for|from) %{MAC:client.mac}(?: %{GREEDYDATA:client.domain})?$'
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('dhcp')
+    ignore_failure: true
+    tag: grok_mikrotik_log_message_dbfa6b6d
+- grok:
+    field: mikrotik.log.message
+    patterns:
+    - ' by %{USERNAME:user.name}$'
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('system') && ctx.user?.name == null
+    ignore_failure: true
+    tag: grok_mikrotik_log_message_73e3e168
+- lowercase:
+    field: network.transport
+    ignore_missing: true
+    tag: lowercase_network_transport_49839862
+- gsub:
+    field: source.mac
+    pattern: ':'
+    replacement: '-'
+    ignore_missing: true
+    tag: gsub_source_mac_36d0bd59
+- uppercase:
+    field: source.mac
+    ignore_missing: true
+    tag: uppercase_source_mac_69434683
+- gsub:
+    field: client.mac
+    pattern: ':'
+    replacement: '-'
+    ignore_missing: true
+    tag: gsub_client_mac_5ce7b601
+- uppercase:
+    field: client.mac
+    ignore_missing: true
+    tag: uppercase_client_mac_43d9fe80
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: observer.vendor
+    value: MikroTik
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: RouterOS
+    tag: set_observer_product_b2d0aedf
+- set:
+    field: observer.type
+    value: router
+    tag: set_observer_type_9e6fe21b
+- set:
+    field: observer.hostname
+    copy_from: host.hostname
+    ignore_empty_value: true
+    if: ctx.host?.hostname != null
+    tag: set_observer_hostname_db250496
+- append:
+    field: event.category
+    value: network
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('firewall')
+    tag: append_event_category_0eee9bdd
+- append:
+    field: event.type
+    value: connection
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('firewall')
+    tag: append_event_type_2bbb3bf8
+- set:
+    field: event.action
+    value: firewall-match
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('firewall')
+    tag: set_event_action_e67b2853
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.mikrotik?.log?.service != null
+    tag: append_event_category_bac1b038
+- set:
+    field: event.action
+    value: logged-in
+    if: ctx.mikrotik?.log?.message != null && ctx.mikrotik.log.message.contains(' logged in ')
+    tag: set_event_action_135efddf
+- set:
+    field: event.action
+    value: logged-out
+    if: ctx.mikrotik?.log?.message != null && ctx.mikrotik.log.message.contains(' logged out ')
+    tag: set_event_action_f561dc34
+- set:
+    field: event.action
+    value: login-failure
+    if: ctx.mikrotik?.log?.message != null && ctx.mikrotik.log.message.startsWith('login failure')
+    tag: set_event_action_30f0bc57
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.event?.action == 'login-failure'
+    tag: set_event_outcome_9bcf6f01
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.event?.action == 'logged-in'
+    tag: set_event_outcome_a79c0d8d
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'logged-in' || ctx.event?.action == 'login-failure'
+    tag: append_event_type_b6fc3dbc
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.action == 'logged-out'
+    tag: append_event_type_1b01eddb
+- append:
+    field: event.category
+    value: network
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('dhcp')
+    tag: append_event_category_88316e2b
+- append:
+    field: event.type
+    value: allowed
+    if: ctx.client?.ip != null && ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('dhcp')
+    tag: append_event_type_746643a9
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.mikrotik?.log?.topics != null && ctx.mikrotik.log.topics.contains('system') && ctx.mikrotik?.log?.message != null && (ctx.mikrotik.log.message.contains(' added by ') || ctx.mikrotik.log.message.contains(' changed by ') || ctx.mikrotik.log.message.contains(' removed by '))
+    tag: append_event_category_104f4d49
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.category != null && ctx.event.category.contains('configuration')
+    tag: append_event_type_beb90588
+- append:
+    field: event.category
+    value: host
+    if: ctx.event?.category == null
+    tag: append_event_category_c1cdedab
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_59ece11a
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- append:
+    field: related.ip
+    value: '{{{client.ip}}}'
+    allow_duplicates: false
+    if: ctx.client?.ip != null
+    tag: append_related_ip_ddb9e18f
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{host.hostname}}}'
+    allow_duplicates: false
+    if: ctx.host?.hostname != null
+    tag: append_related_hosts_57312413
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- remove:
+    field: mikrotik.log.message
+    ignore_missing: true
+    tag: remove_mikrotik_log_message_ad64967a
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
