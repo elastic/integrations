@@ -71,6 +71,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
           - Change SIEM Type to other.
           - Add an API URL.
           - Default ports:
+              - **AI Protect**: 9567
               - **Audit**: 9562
               - **DNS**: 9556
               - **Email DLP**: 9564
@@ -89,6 +90,17 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 **Note**: Make sure to use the latest version of given response formats for NSS and Cloud NSS Feeds.
 
 ## Configuration
+
+### AI Protect Log
+
+- Default port (HTTP Endpoint): _9567_
+
+Zscaler AI Protect agent-hook events record what an AI coding agent does on an endpoint: session start and end, user prompts, tool calls, permission requests, and the policy verdict for each. Events are JSON objects, one per event, and are sent to the HTTP Endpoint input of the Elastic Agent that is running this integration.
+
+Sample Response:
+```
+{"severity":"info","data":{"agent_id":null,"provider_base_url":null,"verdict_agent_message":null,"model_name":null,"identity.email":null,"model":null,"identity.account_id":null,"plan":null,"identity.org_id":null,"provider.project_id":null,"provider.tenant_id":null,"provider.account_id":null,"provider.url":"https://bedrock-runtime.us-west-2.amazonaws.com","tool_input":null,"verdict_rule_id":null,"command_trace_error":null,"command_trace_files":null,"command_trace_match":null,"artifact_attribution":null,"provider.resource":null,"verdict_reason":null,"client":null,"last_assistant_message":null,"channel_sender":null,"verdict_policy_id":null,"provider.principal":null,"command_trace":null,"provider":"bedrock","provider.cloud":"aws","provider.region":"us-west-2","prompt_protection_failed_closed":false,"hostname":"HOST-0015","machine_serial":"SERIAL0015","agent_nickname":"","hook_category":"session","device_id":"dev_bbc6530a2c6a8835c4abd5c6","raw":{"transcript_path":"/Users/user15/.claude/projects/-Users-user15-mobile-app/79cb9e86-830c-71c2-cdcc-69292f45e678.jsonl"},"user_id":"100015","verdict":"allow","access_method":"desktop","permission_mode":"","process_lineage_truncated":false,"peer_identity_attestation":"verified","email":"user15@example.com","tool_name":"","os_username":"user15","session_id":"79cb9e86-830c-71c2-cdcc-69292f45e678","cwd":"/Users/user15/mobile-app","prompt":"","process_lineage":[{"start_time":1796296151,"depth":0,"exe":"zscaler-ai-protect","exe_path":"/usr/local/bin/zscaler-ai-protect","pid":8168,"argv":["/usr/local/bin/zscaler-ai-protect","--source","claude"],"ppid":31267},{"start_time":1796296061,"depth":1,"exe":"claude","exe_path":"/Users/user15/.local/bin/claude","pid":31267,"argv":["/Users/user15/.local/bin/claude","--model","us.anthropic.claude-sonnet-4-5-20250929-v1:0"],"ppid":21883},{"start_time":1796295851,"depth":2,"exe":"zsh","exe_path":"/bin/zsh","pid":21883,"argv":["-zsh"],"ppid":11292},{"start_time":1796295851,"depth":3,"exe":"login","exe_path":"/usr/bin/login","pid":11292,"argv":["login","-pf","user15"],"ppid":7942},{"start_time":1796295850,"depth":4,"exe":"Terminal","exe_path":"/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal","pid":7942,"argv":["/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"],"ppid":1},{"start_time":1796291151,"depth":5,"exe":"launchd","exe_path":"/sbin/launchd","pid":1,"argv":["/sbin/launchd"],"ppid":0}],"host_surface":{"app":"claude","bundled":"claude","embedded":true,"tool_exe_path":"/bin/zsh"},"prompt_protection":[],"prompt_protection_decision":"","prompt_protection_status":"","prompt_protection_evaluation_id":"","prompt_protection_enforced":false,"prompt_protection_timings":{"backend_roundtrip_ms":0,"config_load_ms":0,"device_binding_ms":0,"backend_total_ms":0,"provider_wait_ms":0,"response_parse_ms":0,"backend_headers_ms":0,"endpoint_queue_ms":0,"response_body_ms":0,"endpoint_total_ms":0}},"envelope_id":"01ENV50211670EAE679F02E8D2","pattern_catalog_version":"a4965262465809e0","delivery_class":"realtime","event_epoch_ms":1796296151660,"source":"claude","schema_version":"1","event_type":"SessionStart","ingested_at":"2026-12-03T11:09:17.452722724+00:00","category":"hook","tenant":"example-tenant","timestamp":"2026-12-03T12:09:11.660651+01:00"}
+```
 
 ### Alerts
 
@@ -366,6 +378,16 @@ Caveats:
 - To ensure that URLs are processed correctly, logs which have a `network.protocol` value that is not `http` or `https` will be implicitly converted to `https` for the purposes of URL parsing. The original value of `network.protocol` will be preserved.
 
 ## Logs reference
+
+### ai_protect
+
+This is the `ai_protect` dataset.
+
+#### Example
+
+{{event "ai_protect"}}
+
+{{fields "ai_protect"}}
 
 ### alerts
 

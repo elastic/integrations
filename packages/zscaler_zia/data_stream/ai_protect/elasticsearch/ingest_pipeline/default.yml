@@ -1,0 +1,642 @@
+---
+description: Pipeline for processing AI Protect logs.
+processors:
+- set:
+    field: ecs.version
+    tag: set_ecs_version
+    value: 8.11.0
+- rename:
+    field: message
+    tag: rename_message_to_event_original
+    target_field: event.original
+    ignore_missing: true
+    description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+    if: ctx.event?.original == null
+- remove:
+    field: message
+    tag: remove_message
+    ignore_missing: true
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    if: ctx.event?.original != null
+- json:
+    field: event.original
+    tag: json_event_original
+    target_field: zscaler_zia.ai_protect
+    description: Parses the event straight into the vendor namespace.
+    if: ctx.event?.original != null
+    on_failure:
+    - append:
+        tag: append_error_message_json
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+- remove:
+    field: json
+    tag: remove_json_if_input_type_http_endpoint
+    if: ctx.input?.type == 'http_endpoint'
+    ignore_missing: true
+- remove:
+    field: zscaler_zia.ai_protect.data
+    tag: remove_empty_data
+    description: An empty `data` (empty string or array) would break the conditions below, which expect an object.
+    if: ctx.zscaler_zia?.ai_protect?.data == '' || (ctx.zscaler_zia?.ai_protect?.data instanceof List && ctx.zscaler_zia.ai_protect.data.isEmpty())
+- script:
+    tag: expand_dotted_keys
+    lang: painless
+    description: 'Turns literal dotted keys in data ("provider.region") into nested objects. Where a plain value shares the prefix ("provider": "bedrock"), it is kept as <prefix>.name so both fit one object. A script because the dot_expander processor rejects the event when a prefix is a plain or null value.'
+    source: |-
+      Map data = (Map) ctx.zscaler_zia.ai_protect.data;
+      for (def k : new ArrayList(data.keySet())) {
+        if (k.indexOf('.') < 0) continue;
+        def v = data.remove(k);
+        String[] parts = k.splitOnToken('.');
+        Map cur = data;
+        for (int i = 0; i < parts.length - 1; i++) {
+          def n = cur.get(parts[i]);
+          if (!(n instanceof Map)) {
+            Map m = new HashMap();
+            if (n != null && n != '') m.put('name', n);
+            cur.put(parts[i], m);
+            n = m;
+          }
+          cur = (Map) n;
+        }
+        cur.put(parts[parts.length - 1], v);
+      }
+      for (def k : ['provider', 'identity']) {
+        def n = data.get(k);
+        if (n != null && !(n instanceof Map)) {
+          Map m = new HashMap();
+          if (n != '') m.put('name', n);
+          data.put(k, m);
+        }
+      }
+    if: ctx.zscaler_zia?.ai_protect?.data instanceof Map
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind
+- set:
+    field: observer.vendor
+    value: Zscaler
+    tag: set_observer_vendor
+- set:
+    field: observer.product
+    value: AI Protect
+    tag: set_observer_product
+- date:
+    field: zscaler_zia.ai_protect.timestamp
+    formats:
+    - ISO8601
+    tag: date_timestamp
+    if: ctx.zscaler_zia?.ai_protect?.timestamp instanceof String && ctx.zscaler_zia.ai_protect.timestamp != ''
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} failed: {{{_ingest.on_failure_message}}}'
+- date:
+    field: zscaler_zia.ai_protect.event_epoch_ms
+    formats:
+    - UNIX_MS
+    tag: date_event_epoch_ms
+    if: ctx['@timestamp'] == null && (ctx.zscaler_zia?.ai_protect?.event_epoch_ms instanceof Number || (ctx.zscaler_zia?.ai_protect?.event_epoch_ms instanceof String && ctx.zscaler_zia.ai_protect.event_epoch_ms != ''))
+    description: Fallback when `timestamp` is missing or unparseable.
+- set:
+    field: '@timestamp'
+    value: '{{{_ingest.timestamp}}}'
+    tag: set_timestamp_fallback
+    if: ctx['@timestamp'] == null
+    description: Data streams reject documents without @timestamp.
+- script:
+    tag: set_event_timezone
+    lang: painless
+    description: Sets event.timezone to the UTC offset written in the vendor timestamp (for example -05:00), which is lost once @timestamp is stored in UTC.
+    source: |-
+      // event.timezone: the endpoint's UTC offset, lost once @timestamp is normalised.
+      String ts = (String) ctx.zscaler_zia.ai_protect.timestamp;
+      int n = ts.length();
+      if (n > 6 && ts.charAt(n - 3) == (char) ':' && (ts.charAt(n - 6) == (char) '+' || ts.charAt(n - 6) == (char) '-')) {
+        ctx.event.timezone = ts.substring(n - 6);
+      } else if (ts.endsWith('Z')) {
+        ctx.event.timezone = '+00:00';
+      }
+    if: ctx.zscaler_zia?.ai_protect?.timestamp instanceof String
+- date:
+    field: zscaler_zia.ai_protect.ingested_at
+    target_field: event.created
+    formats:
+    - ISO8601
+    tag: date_ingested_at
+    if: ctx.zscaler_zia?.ai_protect?.ingested_at != null
+    ignore_failure: true
+- set:
+    field: event.id
+    copy_from: zscaler_zia.ai_protect.envelope_id
+    ignore_empty_value: true
+    tag: set_event.id
+- set:
+    field: event.action
+    copy_from: zscaler_zia.ai_protect.event_type
+    ignore_empty_value: true
+    tag: set_event.action
+- set:
+    field: event.provider
+    copy_from: zscaler_zia.ai_protect.source
+    ignore_empty_value: true
+    tag: set_event.provider
+- set:
+    field: event.reason
+    copy_from: zscaler_zia.ai_protect.data.verdict_reason
+    ignore_empty_value: true
+    tag: set_event.reason
+- script:
+    tag: set_severity
+    lang: painless
+    description: Sets log.level to the lowercased vendor severity and event.severity to its number (info 21, warning 47, error or high 73, critical 99).
+    source: |-
+      String s = ((String) ctx.zscaler_zia.ai_protect.severity).toLowerCase();
+      if (ctx.log == null) ctx.log = new HashMap();
+      ctx.log.level = s;
+      def m = ['debug': 1, 'info': 21, 'informational': 21, 'low': 21, 'notice': 21,
+               'warning': 47, 'warn': 47, 'medium': 47, 'error': 73, 'high': 73,
+               'critical': 99, 'fatal': 99];
+      if (m.containsKey(s)) ctx.event.severity = m[s];
+    if: ctx.zscaler_zia?.ai_protect?.severity instanceof String
+- script:
+    tag: set_event_duration
+    lang: painless
+    description: Sets event.duration, which ECS defines in nanoseconds, from the tool call's duration in milliseconds. A script because no processor multiplies.
+    source: ctx.event.duration = (long) (((Number) ctx.zscaler_zia.ai_protect.data.raw.duration_ms).doubleValue() * 1000000L);
+    if: ctx.zscaler_zia?.ai_protect?.data?.raw instanceof Map && ctx.zscaler_zia.ai_protect.data.raw.duration_ms instanceof Number
+- script:
+    tag: set_event_categorization
+    lang: painless
+    description: 'Sets event.category and event.type from the hook, the tool and the verdict (shell tools: process; Read/Write/Edit: file; WebFetch/WebSearch: network; MCP tools: api; session hooks: session), and event.outcome once a tool call has finished.'
+    source: |-
+      // ECS categorisation (event.category / event.type / event.outcome) from the hook.
+      Map z = (Map) ctx.zscaler_zia.ai_protect;
+      Map d = z.data instanceof Map ? (Map) z.data : new HashMap();
+      String et = z.event_type instanceof String ? (String) z.event_type : '';
+      String hc = d.hook_category instanceof String ? (String) d.hook_category : '';
+      String tool = d.tool_name instanceof String ? (String) d.tool_name : '';
+      String verdict = d.verdict instanceof String ? ((String) d.verdict).toLowerCase() : '';
+      boolean allowed = verdict == 'allow' || verdict == 'allowed';
+      boolean denied = verdict == 'block' || verdict == 'deny' || verdict == 'blocked' || verdict == 'denied';
+      List cat = new ArrayList();
+      List type = new ArrayList();
+
+      if (et == 'SessionStart') { cat.add('session'); type.add('start'); }
+      else if (et == 'SessionEnd') { cat.add('session'); type.add('end'); }
+      else if (et == 'InstructionsLoaded') { cat.add('configuration'); type.add('access'); }
+      else if (hc == 'session') { cat.add('session'); type.add('info'); }
+      else if (tool != '' && (hc == 'tool' || hc == 'permission')) {
+        boolean pre = et == 'PreToolUse';
+        boolean post = et.startsWith('PostToolUse');
+        if (['Bash', 'BashOutput', 'KillShell', 'KillBash', 'PowerShell'].contains(tool)) {
+          cat.add('process');
+          type.add(pre && allowed ? 'start' : (post ? 'end' : 'info'));
+        } else if (['Read', 'Glob', 'Grep', 'LS', 'NotebookRead'].contains(tool)) {
+          cat.add('file'); type.add(hc == 'tool' && !denied ? 'access' : 'info');
+        } else if (tool == 'Write') {
+          cat.add('file'); type.add(post ? 'creation' : 'info');
+        } else if (['Edit', 'MultiEdit', 'NotebookEdit'].contains(tool)) {
+          cat.add('file'); type.add(post ? 'change' : 'info');
+        } else if (tool == 'WebFetch' || tool == 'WebSearch') {
+          cat.add('network'); type.add(hc == 'tool' && !denied ? 'access' : 'info');
+          if (allowed) type.add('allowed'); else if (denied) type.add('denied');
+        } else if (tool.startsWith('mcp__')) {
+          cat.add('api'); type.add(hc == 'tool' && !denied ? 'access' : 'info');
+          if (allowed) type.add('allowed'); else if (denied) type.add('denied');
+        }
+      }
+      if (type.isEmpty()) type.add('info');
+      ctx.event.kind = 'event';
+      if (!cat.isEmpty()) ctx.event.category = cat;
+      ctx.event.type = type;
+
+      // Outcome of the tool call itself, only known once it has run.
+      if (et == 'PostToolUseFailure') {
+        ctx.event.outcome = 'failure';
+      } else if (et == 'PostToolUse') {
+        def r = d.raw instanceof Map ? d.raw.tool_response : null;
+        boolean failed = (r instanceof String && ((String) r).startsWith('Error')) || (r instanceof Map && r.interrupted == true);
+        ctx.event.outcome = failed ? 'failure' : 'success';
+      }
+    if: ctx.zscaler_zia?.ai_protect instanceof Map
+- set:
+    field: organization.name
+    copy_from: zscaler_zia.ai_protect.tenant
+    ignore_empty_value: true
+    tag: set_organization.name
+- set:
+    field: host.hostname
+    copy_from: zscaler_zia.ai_protect.data.hostname
+    ignore_empty_value: true
+    tag: set_host.hostname
+- set:
+    field: host.name
+    copy_from: zscaler_zia.ai_protect.data.hostname
+    ignore_empty_value: true
+    tag: set_host.name
+- lowercase:
+    field: host.name
+    ignore_missing: true
+    ignore_failure: true
+    tag: lowercase_host_name
+- set:
+    field: host.id
+    copy_from: zscaler_zia.ai_protect.data.device_id
+    ignore_empty_value: true
+    tag: set_host.id
+- set:
+    field: device.id
+    copy_from: zscaler_zia.ai_protect.data.device_id
+    ignore_empty_value: true
+    tag: set_device.id
+- set:
+    field: device.serial_number
+    copy_from: zscaler_zia.ai_protect.data.machine_serial
+    ignore_empty_value: true
+    tag: set_device.serial_number
+- script:
+    tag: infer_host_os_type
+    lang: painless
+    description: Sets host.os.type to windows, macos or linux. The event does not say, so it is inferred from the style of the working directory, transcript path and executable paths.
+    source: |-
+      // host.os.type is not in the event; infer it from the path style the endpoint reports.
+      Map d = (Map) ctx.zscaler_zia.ai_protect.data;
+      List paths = new ArrayList();
+      if (d.cwd instanceof String) paths.add(d.cwd);
+      if (d.raw instanceof Map && d.raw.transcript_path instanceof String) paths.add(d.raw.transcript_path);
+      if (d.process_lineage instanceof List) {
+        for (def e : (List) d.process_lineage) { if (e instanceof Map && e.exe_path instanceof String) paths.add(e.exe_path); }
+      }
+      String os = null;
+      for (def o : paths) { String p = (String) o; if (p.indexOf(':\\') == 1 || p.indexOf(':/') == 1) { os = 'windows'; break; } }
+      if (os == null) {
+        for (def o : paths) { String p = (String) o; if (p.startsWith('/Users/') || p.startsWith('/System/') || p.startsWith('/Applications/') || p.startsWith('/Library/')) { os = 'macos'; break; } }
+      }
+      if (os == null) {
+        for (def o : paths) { String p = (String) o; if (p.startsWith('/home/') || p.startsWith('/root/') || p.startsWith('/snap/')) { os = 'linux'; break; } }
+      }
+      if (os != null) {
+        if (ctx.host == null) ctx.host = new HashMap();
+        if (ctx.host.os == null) ctx.host.os = new HashMap();
+        if (ctx.host.os.type == null) ctx.host.os.type = os;
+      }
+    if: ctx.zscaler_zia?.ai_protect?.data instanceof Map
+- set:
+    field: user.id
+    copy_from: zscaler_zia.ai_protect.data.user_id
+    ignore_empty_value: true
+    tag: set_user.id
+    if: ctx.zscaler_zia?.ai_protect?.data?.user_id instanceof Number || ctx.zscaler_zia?.ai_protect?.data?.user_id instanceof String
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id
+- set:
+    field: user.name
+    copy_from: zscaler_zia.ai_protect.data.os_username
+    ignore_empty_value: true
+    tag: set_user.name
+- set:
+    field: user.email
+    copy_from: zscaler_zia.ai_protect.data.email
+    ignore_empty_value: true
+    tag: set_user.email
+- set:
+    field: user.email
+    copy_from: zscaler_zia.ai_protect.data.identity.email
+    ignore_empty_value: true
+    tag: set_user.email_identity
+    if: ctx.user?.email == null
+- dissect:
+    field: user.email
+    pattern: '%{}@%{user.domain}'
+    tag: dissect_user_domain
+    if: ctx.user?.email instanceof String && ctx.user.email.contains('@')
+    ignore_failure: true
+- set:
+    field: cloud.provider
+    copy_from: zscaler_zia.ai_protect.data.provider.cloud
+    ignore_empty_value: true
+    tag: set_cloud.provider
+- set:
+    field: cloud.region
+    copy_from: zscaler_zia.ai_protect.data.provider.region
+    ignore_empty_value: true
+    tag: set_cloud.region
+- set:
+    field: cloud.account.id
+    copy_from: zscaler_zia.ai_protect.data.provider.account_id
+    ignore_empty_value: true
+    tag: set_cloud.account.id
+- set:
+    field: cloud.project.id
+    copy_from: zscaler_zia.ai_protect.data.provider.project_id
+    ignore_empty_value: true
+    tag: set_cloud.project.id
+- set:
+    field: cloud.service.name
+    copy_from: zscaler_zia.ai_protect.data.provider.name
+    ignore_empty_value: true
+    tag: set_cloud.service.name
+- uri_parts:
+    field: zscaler_zia.ai_protect.data.provider.url
+    tag: uri_parts_provider_url
+    keep_original: true
+    if: ctx.zscaler_zia?.ai_protect?.data?.provider instanceof Map && ctx.zscaler_zia.ai_protect.data.provider.url instanceof String
+    ignore_failure: true
+- set:
+    field: url.full
+    copy_from: url.original
+    ignore_empty_value: true
+    tag: set_url.full
+- registered_domain:
+    field: url.domain
+    target_field: url
+    ignore_missing: true
+    ignore_failure: true
+    tag: registered_domain_url
+- script:
+    tag: set_gen_ai
+    lang: painless
+    description: 'Builds gen_ai.*: provider name normalised to the OpenTelemetry value (bedrock becomes aws.bedrock), request model (falling back to the agent''s --model argument), agent id and name, tool name, tool call id, arguments and result.'
+    source: |-
+      // gen_ai.* (ECS, aligned with the OpenTelemetry GenAI conventions).
+      Map d = (Map) ctx.zscaler_zia.ai_protect.data;
+      Map g = ctx.gen_ai instanceof Map ? (Map) ctx.gen_ai : new HashMap();
+      if (d.provider instanceof Map && d.provider.name instanceof String) {
+        String p = ((String) d.provider.name).toLowerCase();
+        def known = ['bedrock': 'aws.bedrock', 'vertex': 'gcp.vertex_ai', 'vertex_ai': 'gcp.vertex_ai', 'vertexai': 'gcp.vertex_ai',
+                     'foundry': 'azure.ai.foundry', 'azure': 'azure.ai.foundry', 'azure_openai': 'azure.ai.openai',
+                     'anthropic': 'anthropic', 'openai': 'openai', 'gemini': 'gcp.gemini'];
+        g.provider = ['name': known.containsKey(p) ? known[p] : p];
+      }
+      String model = d.model_name instanceof String && d.model_name != '' ? d.model_name : (d.model instanceof String && d.model != '' ? d.model : null);
+      if (model == null && d.process_lineage instanceof List) {
+        // Not reported by every client: fall back to the agent's own --model argument.
+        for (def e : (List) d.process_lineage) {
+          if (model != null || !(e instanceof Map) || !(e.argv instanceof List)) continue;
+          List a = (List) e.argv;
+          for (int i = 0; i < a.size(); i++) {
+            if (!(a[i] instanceof String) || a[i] == '') continue;
+            String arg = (String) a[i];
+            if (arg.startsWith('--model=') && arg.length() > 8) { model = arg.substring(8); break; }
+            if (arg == '--model' && i + 1 < a.size() && a[i + 1] instanceof String) { model = (String) a[i + 1]; break; }
+          }
+        }
+      }
+      if (model != null) g.request = ['model': model];
+      // session_id stays vendor-side: gen_ai.conversation.id is not in ECS until 9.6.
+      Map agent = new HashMap();
+      if (d.agent_id != null) agent.id = d.agent_id;
+      if (d.agent_nickname != null) agent.name = d.agent_nickname;
+      if (!agent.isEmpty()) g.agent = agent;
+      Map tool = new HashMap();
+      Map call = new HashMap();
+      if (d.tool_name != null) tool.name = d.tool_name;
+      if (d.raw instanceof Map && d.raw.tool_use_id != null) call.id = d.raw.tool_use_id;
+      if (d.tool_input instanceof Map) call.arguments = d.tool_input;
+      if (d.raw instanceof Map && d.raw.tool_response != null) {
+        // gen_ai.tool.call.result is `flattened`, which only takes objects.
+        call.result = d.raw.tool_response instanceof Map ? d.raw.tool_response : ['content': d.raw.tool_response];
+      }
+      if (!call.isEmpty()) tool.call = call;
+      if (!tool.isEmpty()) g.tool = tool;
+      if (d.tool_name instanceof String && d.tool_name != '' && d.hook_category == 'tool') g.operation = ['name': 'execute_tool'];
+      if (!g.isEmpty()) ctx.gen_ai = g;
+    if: ctx.zscaler_zia?.ai_protect?.data instanceof Map
+- set:
+    field: rule.id
+    copy_from: zscaler_zia.ai_protect.data.verdict_rule_id
+    ignore_empty_value: true
+    tag: set_rule.id
+- set:
+    field: rule.ruleset
+    copy_from: zscaler_zia.ai_protect.data.verdict_policy_id
+    ignore_empty_value: true
+    tag: set_rule.ruleset
+- script:
+    tag: set_process
+    lang: painless
+    description: 'Builds process.* from the hook process (lineage depth 0) and process.parent.* from its parent (depth 1): name, executable, pid, args, command line, start time, working directory.'
+    source: |-
+      // process.* = the hook process that observed the event (lineage depth 0),
+      // process.parent.* = its direct parent (depth 1). The full chain stays in
+      // zscaler_zia.ai_protect.data.process_lineage.
+      Map proc(Map e) {
+        Map p = new HashMap();
+        if (e.exe != null && e.exe != '') p.name = e.exe;
+        if (e.exe_path != null && e.exe_path != '') p.executable = e.exe_path;
+        if (e.pid instanceof Number) p.pid = e.pid;
+        if (e.argv instanceof List) {
+          List args = new ArrayList();
+          for (def a : (List) e.argv) {
+            if (a == null || a == '' || (a instanceof Map && ((Map) a).isEmpty()) || (a instanceof List && ((List) a).isEmpty())) continue;
+            args.add(a.toString());
+          }
+          if (!args.isEmpty()) {
+            p.args = args;
+            p.args_count = args.size();
+            p.command_line = String.join(' ', args);
+          }
+        }
+        if (e.start_time instanceof Number) p.start = Instant.ofEpochSecond(((Number) e.start_time).longValue()).toString();
+        return p;
+      }
+      def p0 = null; def p1 = null;
+      for (def e : (List) ctx.zscaler_zia.ai_protect.data.process_lineage) {
+        if (!(e instanceof Map)) continue;
+        if (e.depth == 0) p0 = e; else if (e.depth == 1) p1 = e;
+      }
+      if (p0 != null) {
+        Map p = proc((Map) p0);
+        if (p1 != null) { p.parent = proc((Map) p1); }
+        else if (p0.ppid instanceof Number) { p.parent = ['pid': p0.ppid]; }
+        if (ctx.zscaler_zia.ai_protect.data.cwd instanceof String) p.working_directory = ctx.zscaler_zia.ai_protect.data.cwd;
+        ctx.process = p;
+      }
+    if: ctx.zscaler_zia?.ai_protect?.data?.process_lineage instanceof List
+- script:
+    tag: set_file
+    lang: painless
+    description: Builds file.path, name, directory and extension from the file a tool acts on (tool_input.file_path or notebook_path) or the instructions file that was loaded. Handles both / and \ separators.
+    source: |-
+      // file.* for tools that act on a single file, and for InstructionsLoaded (raw.file_path).
+      Map d = (Map) ctx.zscaler_zia.ai_protect.data;
+      String fp = null;
+      if (d.tool_input instanceof Map) {
+        if (d.tool_input.file_path instanceof String) fp = d.tool_input.file_path;
+        else if (d.tool_input.notebook_path instanceof String) fp = d.tool_input.notebook_path;
+      }
+      if (fp == null && d.raw instanceof Map && d.raw.file_path instanceof String) fp = d.raw.file_path;
+      if (fp != null) {
+        int i = (int) Math.max(fp.lastIndexOf('/'), fp.lastIndexOf('\\'));
+        String name = i >= 0 ? fp.substring(i + 1) : fp;
+        Map f = new HashMap();
+        f.path = fp;
+        if (name != '') f.name = name;
+        if (i > 0) f.directory = fp.substring(0, i);
+        int dot = name.lastIndexOf('.');
+        if (dot > 0 && dot < name.length() - 1) f.extension = name.substring(dot + 1).toLowerCase();
+        ctx.file = f;
+      }
+    if: ctx.zscaler_zia?.ai_protect?.data?.tool_input instanceof Map || ctx.zscaler_zia?.ai_protect?.data?.raw instanceof Map
+- set:
+    field: zscaler_zia.ai_protect.data.tool_command
+    copy_from: zscaler_zia.ai_protect.data.tool_input.command
+    ignore_empty_value: true
+    tag: set_zscaler_zia.ai_protect.data.tool_command
+    description: Shell command the agent asked to run, in a wildcard-searchable field.
+    if: ctx.zscaler_zia?.ai_protect?.data?.tool_input instanceof Map && ctx.zscaler_zia.ai_protect.data.tool_input.command instanceof String
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    tag: append_related.user_name
+    if: ctx.user?.name instanceof String
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    tag: append_related.user_email
+    if: ctx.user?.email instanceof String
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    tag: append_related.user_id
+    if: ctx.user?.id instanceof String
+- append:
+    field: related.hosts
+    value: '{{{host.name}}}'
+    allow_duplicates: false
+    tag: append_related.hosts_name
+    if: ctx.host?.name instanceof String
+- append:
+    field: related.hosts
+    value: '{{{url.domain}}}'
+    allow_duplicates: false
+    tag: append_related.hosts_domain
+    if: ctx.url?.domain instanceof String
+- script:
+    tag: related_from_iocs
+    lang: painless
+    description: Adds the IP addresses and host names the sensor extracted from the prompt or tool input (zscaler_zia.ai_protect.iocs) to related.ip and related.hosts.
+    source: |-
+      // Observables the sensor extracted from the prompt/tool input -> related.*
+      if (ctx.related == null) ctx.related = new HashMap();
+      for (def i : (List) ctx.zscaler_zia.ai_protect.iocs) {
+        if (!(i instanceof Map) || !(i.value instanceof String)) continue;
+        String f = i.kind == 'ip' || i.kind == 'ipv4' || i.kind == 'ipv6' ? 'ip' : (i.kind == 'domain' || i.kind == 'hostname' || i.kind == 'host' ? 'hosts' : null);
+        if (f == null) continue;
+        if (ctx.related[f] == null) ctx.related[f] = new ArrayList();
+        if (!((List) ctx.related[f]).contains(i.value)) ((List) ctx.related[f]).add(i.value);
+      }
+    if: ctx.zscaler_zia?.ai_protect?.iocs instanceof List
+- script:
+    tag: set_message
+    lang: painless
+    description: 'Writes a one-line summary to message: agent, hook, tool, verdict, prompt-protection decision and user@host.'
+    source: |-
+      boolean has(def v) { return v != null && v != '' && !(v instanceof Map && ((Map) v).isEmpty()) && !(v instanceof List && ((List) v).isEmpty()); }
+      Map z = (Map) ctx.zscaler_zia.ai_protect;
+      Map d = z.data instanceof Map ? (Map) z.data : new HashMap();
+      StringBuilder sb = new StringBuilder();
+      if (has(z.source)) sb.append(z.source).append(' ');
+      sb.append(has(z.event_type) ? z.event_type : 'event');
+      if (has(d.tool_name)) sb.append(' ').append(d.tool_name);
+      if (has(d.verdict)) sb.append(' verdict=').append(d.verdict);
+      if (has(d.prompt_protection_decision)) sb.append(' prompt_protection=').append(d.prompt_protection_decision);
+      if (has(d.os_username) || has(d.hostname)) {
+        sb.append(' (').append(has(d.os_username) ? d.os_username : '?').append('@').append(has(d.hostname) ? d.hostname : '?').append(')');
+      }
+      ctx.message = sb.toString();
+    if: ctx.message == null && ctx.zscaler_zia?.ai_protect instanceof Map
+- remove:
+    tag: remove_duplicate_custom_fields
+    ignore_missing: true
+    if: ctx.tags == null || !ctx.tags.contains('preserve_duplicate_custom_fields')
+    description: Vendor fields now held verbatim in ECS fields. Tag the event `preserve_duplicate_custom_fields` to keep them.
+    field:
+    - zscaler_zia.ai_protect.timestamp
+    - zscaler_zia.ai_protect.event_epoch_ms
+    - zscaler_zia.ai_protect.ingested_at
+    - zscaler_zia.ai_protect.envelope_id
+    - zscaler_zia.ai_protect.event_type
+    - zscaler_zia.ai_protect.source
+    - zscaler_zia.ai_protect.tenant
+    - zscaler_zia.ai_protect.data.hostname
+    - zscaler_zia.ai_protect.data.device_id
+    - zscaler_zia.ai_protect.data.machine_serial
+    - zscaler_zia.ai_protect.data.user_id
+    - zscaler_zia.ai_protect.data.os_username
+    - zscaler_zia.ai_protect.data.email
+    - zscaler_zia.ai_protect.data.tool_name
+    - zscaler_zia.ai_protect.data.agent_id
+    - zscaler_zia.ai_protect.data.agent_nickname
+    - zscaler_zia.ai_protect.data.cwd
+    - zscaler_zia.ai_protect.data.verdict_reason
+    - zscaler_zia.ai_protect.data.verdict_rule_id
+    - zscaler_zia.ai_protect.data.verdict_policy_id
+    - zscaler_zia.ai_protect.data.provider.cloud
+    - zscaler_zia.ai_protect.data.provider.region
+    - zscaler_zia.ai_protect.data.provider.account_id
+    - zscaler_zia.ai_protect.data.provider.project_id
+    - zscaler_zia.ai_protect.data.provider.url
+    - zscaler_zia.ai_protect.data.tool_input
+    - zscaler_zia.ai_protect.data.raw.tool_response
+    - zscaler_zia.ai_protect.data.raw.tool_use_id
+    - zscaler_zia.ai_protect.data.raw.duration_ms
+- remove:
+    field: event.original
+    ignore_missing: true
+    tag: remove_event_original
+    if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
+- script:
+    tag: drop_empty_all
+    lang: painless
+    description: Removes null values, empty strings, empty objects and empty arrays from the whole document, so they are neither indexed nor counted as present. A script because no processor walks nested fields.
+    source: |-
+      void handleMap(Map map) {
+        map.values().removeIf(v -> {
+          if (v instanceof Map) { handleMap((Map) v); }
+          else if (v instanceof List) { handleList((List) v); }
+          return v == null || v == '' || (v instanceof Map && ((Map) v).isEmpty()) || (v instanceof List && ((List) v).isEmpty());
+        });
+      }
+      void handleList(List list) {
+        list.removeIf(v -> {
+          if (v instanceof Map) { handleMap((Map) v); }
+          else if (v instanceof List) { handleList((List) v); }
+          return v == null || v == '' || (v instanceof Map && ((Map) v).isEmpty()) || (v instanceof List && ((List) v).isEmpty());
+        });
+      }
+      handleMap(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_pipeline_error
+    if: ctx.error?.message != null
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_tag
+    if: ctx.error?.message != null
+on_failure:
+- append:
+    tag: append_error_message
+    field: error.message
+    value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+- set:
+    field: event.kind
+    tag: set_pipeline_error_to_event_kind
+    value: pipeline_error
+- append:
+    tag: append_tags
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
