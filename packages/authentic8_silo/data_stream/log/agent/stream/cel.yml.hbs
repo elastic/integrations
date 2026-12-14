@@ -1,0 +1,75 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  url: {{url}}
+  api_token: {{escape_string api_token}}
+  org: {{escape_string org}}
+  initial_interval: {{initial_interval}}
+  batch_size: {{batch_size}}
+redact:
+  fields:
+    - api_token
+program: |-
+  request("POST", state.url).with({
+    "Header": {"Content-Type": ["application/json"]},
+    "Body": bytes("[" + {"command": "setauth", "data": state.api_token}.encode_json() + "," + {
+        "command": "extractlog",
+        "org": state.org,
+        "type": "URL",
+        "limit": int(state.batch_size),
+        ?"start_seq": (state.?cursor.next_seq.orValue(null) != null) ? optional.of(int(state.cursor.next_seq)) : optional.none(),
+        ?"start_time": (state.?cursor.next_seq.orValue(null) == null) ? optional.of((now - duration(state.initial_interval)).format("2006-01-02 15:04:05")) : optional.none(),
+      }.encode_json() + "]"),
+  }).do_request().as(resp, (resp.StatusCode == 200) ?
+    resp.Body.decode_json().as(body, (size(body) > 1 && has(body[1].result)) ?
+      body[1].result.as(r, state.with({
+        "events": r.?logs.orValue([]).map(l, {"message": l.encode_json()}),
+        "want_more": r.?is_more.orValue(false),
+        "cursor": (r.?next_seq.orValue(null) != null) ? {"next_seq": r.next_seq} : state.?cursor.orValue({}),
+      }))
+    :
+      state.with({
+        "events": {"error": {"message": "extractlog: " + ((size(body) > 1) ? body[1].?error.orValue(body[1]).encode_json() : string(resp.Body))}},
+        "want_more": false,
+      })
+    )
+  :
+    state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "POST /api/ extractlog: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+      })
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
