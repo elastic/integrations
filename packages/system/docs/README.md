@@ -1157,6 +1157,7 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | journald.process.executable | The executable path of the process the journal entry originates from. | keyword |
 | journald.process.name | The name of the process the journal entry originates from. | keyword |
 | journald.uid | The user ID of the process the journal entry originates from formatted as a decimal string. Note that entries obtained via "stdout" or "stderr" of forked processes will contain credentials valid for a parent process. | long |
+| journald.unit | The unit that a message of the service manager is about (the UNIT= journal field), for example the service named in a "Started" or "Stopped" message. | keyword |
 | log.offset | Log offset | long |
 | service.name | Name of the service data is collected from. The name of the service is normally user given. This allows for distributed services that run on multiple hosts to correlate the related instances based on the name. In the case of Elasticsearch the `service.name` could contain the cluster name. For Beats the `service.name` is by default a copy of the `service.type` field if no name is specified. | keyword |
 | system.auth.ssh.dropped_ip | The client IP from SSH connections that are open and immediately dropped. | ip |
@@ -1255,6 +1256,7 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | journald.process.executable | The executable path of the process the journal entry originates from. | keyword |
 | journald.process.name | The name of the process the journal entry originates from. | keyword |
 | journald.uid | The user ID of the process the journal entry originates from formatted as a decimal string. Note that entries obtained via "stdout" or "stderr" of forked processes will contain credentials valid for a parent process. | long |
+| journald.unit | The unit that a message of the service manager is about (the UNIT= journal field), for example the service named in a "Started" or "Stopped" message. | keyword |
 | log.offset | Log offset | long |
 | systemd.cgroup | The control group path in the systemd hierarchy. | keyword |
 | systemd.invocation_id | The invocation ID for the runtime cycle of the unit the message was generated in, as available to processes of the unit in $INVOCATION_ID. | keyword |
