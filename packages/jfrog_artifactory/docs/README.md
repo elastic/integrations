@@ -4,6 +4,12 @@ The JFrog Artifactory integration collects the Artifactory request log (every ar
 with user and status) and the JFrog Router access log. It supports software supply-chain monitoring: unexpected uploads,
 anonymous or brute-force access, and token API abuse.
 
+## What you can do with it
+
+- Detect unexpected artifact uploads and anonymous or denied access.
+- Monitor token API usage and failed authentications.
+- Analyse download volumes per repository, user and client.
+
 ## Data streams
 
 - **`request`**: Artifactory service request log (`artifactory-request.log`).
