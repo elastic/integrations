@@ -1,0 +1,338 @@
+---
+description: Pipeline for processing Azure SQL Database Auditing Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: azure_sql.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_6025c02e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_6025c02e_a535b194
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: azure_sql
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: azure_sql.audit.time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.azure_sql?.audit?.time != null
+    tag: date_azure_sql_audit_time_ec2f64d9
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_azure_sql_audit_time_ec2f64d9_756d221e
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: database
+    allow_duplicates: false
+    tag: append_event_category_b9854129
+- set:
+    field: event.action
+    copy_from: azure_sql.audit.properties.action_name
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.action_name != null
+    tag: set_event_action_afbf470f
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.code
+    copy_from: azure_sql.audit.properties.action_id
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.action_id != null
+    tag: set_event_code_df142b44
+- convert:
+    field: event.code
+    type: string
+    ignore_missing: true
+    tag: convert_event_code_8fefa41d
+    on_failure:
+    - remove:
+        field: event.code
+        ignore_missing: true
+        tag: remove_bad_event_code_e931500a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_code_8fefa41d_7b398133
+- set:
+    field: event.id
+    copy_from: azure_sql.audit.properties.event_id
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.event_id != null
+    tag: set_event_id_fe367e9f
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.name
+    copy_from: azure_sql.audit.properties.server_principal_name
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.server_principal_name != null
+    tag: set_user_name_3b256a5f
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: source.ip
+    copy_from: azure_sql.audit.properties.client_ip
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.client_ip != null
+    tag: set_source_ip_3f0843ae
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: source.domain
+    copy_from: azure_sql.audit.properties.host_name
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.host_name != null
+    tag: set_source_domain_1fff2030
+- convert:
+    field: source.domain
+    type: string
+    ignore_missing: true
+    tag: convert_source_domain_6c9a09ab
+    on_failure:
+    - remove:
+        field: source.domain
+        ignore_missing: true
+        tag: remove_bad_source_domain_d0ace2bd
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_domain_6c9a09ab_5c399eef
+- set:
+    field: user_agent.original
+    copy_from: azure_sql.audit.properties.application_name
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.application_name != null
+    tag: set_user_agent_original_e05a78da
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: cloud.instance.name
+    copy_from: azure_sql.audit.properties.server_instance_name
+    ignore_empty_value: true
+    if: ctx.azure_sql?.audit?.properties?.server_instance_name != null
+    tag: set_cloud_instance_name_c8f5cd37
+- convert:
+    field: cloud.instance.name
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_instance_name_42a4d260
+    on_failure:
+    - remove:
+        field: cloud.instance.name
+        ignore_missing: true
+        tag: remove_bad_cloud_instance_name_c19d4a22
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_instance_name_42a4d260_90625403
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.azure_sql?.audit?.properties?.succeeded == 'true'
+    tag: set_event_outcome_7cf13068
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.azure_sql?.audit?.properties?.succeeded == 'false'
+    tag: set_event_outcome_3b01c597
+- set:
+    field: cloud.provider
+    value: azure
+    tag: set_cloud_provider_2653f72b
+- grok:
+    field: azure_sql.audit.resource_id
+    patterns:
+    - (?i)^/SUBSCRIPTIONS/%{NOTSPACE:cloud.account.id}/RESOURCEGROUPS/
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_azure_sql_audit_resource_id_0eaf1c3b
+- lowercase:
+    field: cloud.account.id
+    ignore_missing: true
+    tag: lowercase_cloud_account_id_bd4a8c52
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.azure_sql?.audit?.properties?.action_name != null && ctx.azure_sql.audit.properties.action_name.contains('AUTHENTICATION')
+    tag: append_event_category_3b02c97d
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.category != null && ctx.event.category.contains('authentication')
+    tag: append_event_type_fc9cbc76
+- append:
+    field: event.type
+    value: access
+    if: ctx.event?.type == null
+    tag: append_event_type_1140e4eb
+- set:
+    field: message
+    copy_from: azure_sql.audit.properties.statement
+    if: ctx.azure_sql?.audit?.properties?.statement != null && ctx.azure_sql.audit.properties.statement != ''
+    tag: set_message_15cb62cf
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.hosts
+    value: '{{{source.domain}}}'
+    allow_duplicates: false
+    if: ctx.source?.domain != null
+    tag: append_related_hosts_8e9a5402
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
