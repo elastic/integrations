@@ -1,0 +1,55 @@
+title: Microsoft Hyper-V Worker events
+type: logs
+streams:
+- input: winlog
+  title: Microsoft Hyper-V Worker events
+  description: Collect Microsoft Hyper-V worker events.
+  template_path: winlog.yml.hbs
+  vars:
+  - name: event_id
+    type: text
+    title: Event ID
+    description: A list of included and excluded (blocked) event IDs, for example `18500,18502,-12010`.
+    multi: false
+    required: false
+    show_user: false
+  - name: ignore_older
+    type: text
+    title: Ignore events older than
+    description: Events older than this duration are not collected (for example `72h`).
+    multi: false
+    required: false
+    show_user: false
+    default: 72h
+  - name: language
+    type: text
+    title: Language ID
+    description: Language ID of the rendered messages. 0 uses the system default.
+    multi: false
+    required: false
+    show_user: false
+    default: 0
+  - name: tags
+    type: text
+    title: Tags
+    description: Tags for the events.
+    multi: true
+    required: false
+    show_user: true
+    default:
+    - hyperv-worker
+  - name: preserve_original_event
+    type: bool
+    title: Preserve original event
+    description: Preserves a raw copy of the original event, added to the field `event.original`.
+    multi: false
+    required: true
+    show_user: true
+    default: false
+  - name: processors
+    type: yaml
+    title: Processors
+    description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+    multi: false
+    required: false
+    show_user: false
