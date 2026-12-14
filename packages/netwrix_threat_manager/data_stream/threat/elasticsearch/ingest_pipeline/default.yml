@@ -1,0 +1,572 @@
+---
+description: Pipeline for processing Netwrix Threat Manager Threats.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    pattern_definitions:
+      CEFF: (?:\\\||[^|])*
+    patterns:
+    - ^(?:<%{NONNEGINT:log.syslog.priority:int}>)?(?:%{DATA:netwrix_threat_manager.threat.syslog_header} )?CEF:%{INT:netwrix_threat_manager.threat.cef_version}\|%{CEFF:observer.vendor}\|%{CEFF:observer.product}\|%{CEFF:observer.version}\|%{CEFF:event.code}\|%{CEFF:message}\|%{CEFF:netwrix_threat_manager.threat.severity}\|%{GREEDYDATA:netwrix_threat_manager.threat.extension_raw}$
+    tag: grok_event_original_42240713
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_42240713_5edd5347
+- kv:
+    field: netwrix_threat_manager.threat.extension_raw
+    target_field: netwrix_threat_manager.threat.extensions
+    field_split: ' (?=[A-Za-z0-9_.]+=)'
+    value_split: '='
+    if: ctx.netwrix_threat_manager?.threat?.extension_raw != null && ctx.netwrix_threat_manager.threat.extension_raw != ''
+    tag: kv_netwrix_threat_manager_threat_extension_raw_8701ed1f
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_kv_netwrix_threat_manager_threat_extension_raw__ff0b4dfa
+- gsub:
+    field: message
+    pattern: \\\|
+    replacement: '|'
+    ignore_missing: true
+    tag: gsub_message_e3c46043
+- date:
+    field: netwrix_threat_manager.threat.extensions.rt
+    target_field: '@timestamp'
+    formats:
+    - MMM dd yyyy HH:mm:ss
+    - UNIX_MS
+    - ISO8601
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.rt != null
+    tag: date_netwrix_threat_manager_threat_extensions_rt_a6d9e605
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_netwrix_threat_manager_threat_extensions_r_304353f5
+- set:
+    field: event.kind
+    value: alert
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    tag: append_event_category_384a897c
+- append:
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+    tag: append_event_type_e97102f0
+- set:
+    field: source.ip
+    copy_from: netwrix_threat_manager.threat.extensions.src
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.src != null
+    tag: set_source_ip_06653326
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: source.port
+    copy_from: netwrix_threat_manager.threat.extensions.spt
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.spt != null
+    tag: set_source_port_70425a7d
+- convert:
+    field: source.port
+    type: long
+    ignore_missing: true
+    tag: convert_source_port_00b5cd69
+    on_failure:
+    - remove:
+        field: source.port
+        ignore_missing: true
+        tag: remove_bad_source_port_0c78b2d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_port_00b5cd69_40a243c9
+- set:
+    field: destination.ip
+    copy_from: netwrix_threat_manager.threat.extensions.dst
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.dst != null
+    tag: set_destination_ip_88e69f13
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: destination.port
+    copy_from: netwrix_threat_manager.threat.extensions.dpt
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.dpt != null
+    tag: set_destination_port_bd721c99
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - remove:
+        field: destination.port
+        ignore_missing: true
+        tag: remove_bad_destination_port_98444958
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: user.name
+    copy_from: netwrix_threat_manager.threat.extensions.suser
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.suser != null
+    tag: set_user_name_6d8e4f50
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: destination.user.name
+    copy_from: netwrix_threat_manager.threat.extensions.duser
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.duser != null
+    tag: set_destination_user_name_3562703e
+- convert:
+    field: destination.user.name
+    type: string
+    ignore_missing: true
+    tag: convert_destination_user_name_7c12b275
+    on_failure:
+    - remove:
+        field: destination.user.name
+        ignore_missing: true
+        tag: remove_bad_destination_user_name_e516e7a0
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_user_name_7c12b275_dd4109c7
+- set:
+    field: source.domain
+    copy_from: netwrix_threat_manager.threat.extensions.shost
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.shost != null
+    tag: set_source_domain_28308b49
+- convert:
+    field: source.domain
+    type: string
+    ignore_missing: true
+    tag: convert_source_domain_6c9a09ab
+    on_failure:
+    - remove:
+        field: source.domain
+        ignore_missing: true
+        tag: remove_bad_source_domain_d0ace2bd
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_domain_6c9a09ab_5c399eef
+- set:
+    field: destination.domain
+    copy_from: netwrix_threat_manager.threat.extensions.dhost
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.dhost != null
+    tag: set_destination_domain_650e8e81
+- convert:
+    field: destination.domain
+    type: string
+    ignore_missing: true
+    tag: convert_destination_domain_5314044e
+    on_failure:
+    - remove:
+        field: destination.domain
+        ignore_missing: true
+        tag: remove_bad_destination_domain_2442bdf0
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_domain_5314044e_ae4d9857
+- set:
+    field: event.action
+    copy_from: netwrix_threat_manager.threat.extensions.act
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.act != null
+    tag: set_event_action_6e5cf9aa
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.severity
+    copy_from: netwrix_threat_manager.threat.severity
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.severity != null
+    tag: set_event_severity_10254a3b
+- convert:
+    field: event.severity
+    type: long
+    ignore_missing: true
+    tag: convert_event_severity_f7d31e7c
+    on_failure:
+    - remove:
+        field: event.severity
+        ignore_missing: true
+        tag: remove_bad_event_severity_444d016f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_severity_f7d31e7c_9390d279
+- set:
+    field: file.name
+    copy_from: netwrix_threat_manager.threat.extensions.fname
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.fname != null
+    tag: set_file_name_b0d1c318
+- convert:
+    field: file.name
+    type: string
+    ignore_missing: true
+    tag: convert_file_name_ec88bb2c
+    on_failure:
+    - remove:
+        field: file.name
+        ignore_missing: true
+        tag: remove_bad_file_name_49b35faa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_name_ec88bb2c_b4ea2f17
+- set:
+    field: file.path
+    copy_from: netwrix_threat_manager.threat.extensions.filePath
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.filePath != null
+    tag: set_file_path_8dafe31b
+- convert:
+    field: file.path
+    type: string
+    ignore_missing: true
+    tag: convert_file_path_cc30618d
+    on_failure:
+    - remove:
+        field: file.path
+        ignore_missing: true
+        tag: remove_bad_file_path_b10fca90
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_path_cc30618d_192095a6
+- set:
+    field: url.original
+    copy_from: netwrix_threat_manager.threat.extensions.request
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.request != null
+    tag: set_url_original_8aa981ef
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: user_agent.original
+    copy_from: netwrix_threat_manager.threat.extensions.requestClientApplication
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.requestClientApplication != null
+    tag: set_user_agent_original_ad1ab487
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: event.id
+    copy_from: netwrix_threat_manager.threat.extensions.cs1
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.cs1 != null
+    tag: set_event_id_0f194893
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: rule.name
+    copy_from: event.code
+    ignore_empty_value: true
+    if: ctx.event?.code != null
+    tag: set_rule_name_8d8d9a45
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: rule.description
+    copy_from: netwrix_threat_manager.threat.extensions.cs2
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.cs2 != null
+    tag: set_rule_description_28346455
+- convert:
+    field: rule.description
+    type: string
+    ignore_missing: true
+    tag: convert_rule_description_eba1eba5
+    on_failure:
+    - remove:
+        field: rule.description
+        ignore_missing: true
+        tag: remove_bad_rule_description_6a2aa05f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_description_eba1eba5_f581190e
+- set:
+    field: process.name
+    copy_from: netwrix_threat_manager.threat.extensions.cs3
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.cs3 != null
+    tag: set_process_name_dcb24c83
+- convert:
+    field: process.name
+    type: string
+    ignore_missing: true
+    tag: convert_process_name_31d7ef38
+    on_failure:
+    - remove:
+        field: process.name
+        ignore_missing: true
+        tag: remove_bad_process_name_2dde2832
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_process_name_31d7ef38_454e5c38
+- set:
+    field: host.hostname
+    copy_from: netwrix_threat_manager.threat.extensions.dhost
+    ignore_empty_value: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.dhost != null
+    tag: set_host_hostname_71e2b836
+- convert:
+    field: host.hostname
+    type: string
+    ignore_missing: true
+    tag: convert_host_hostname_6e5d0fd7
+    on_failure:
+    - remove:
+        field: host.hostname
+        ignore_missing: true
+        tag: remove_bad_host_hostname_77de835d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_hostname_6e5d0fd7_5aecc2f6
+- set:
+    field: message
+    copy_from: netwrix_threat_manager.threat.extensions.msg
+    override: true
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.msg != null
+    tag: set_message_e96f1d9e
+- gsub:
+    field: user.name
+    pattern: \\\\
+    replacement: \\
+    ignore_missing: true
+    tag: gsub_user_name_53d4769c
+- gsub:
+    field: file.path
+    pattern: \\\\
+    replacement: \\
+    ignore_missing: true
+    tag: gsub_file_path_18546721
+- grok:
+    field: user.name
+    patterns:
+    - ^%{DATA:user.domain}\\%{GREEDYDATA:user.name}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_user_name_bb90aaa4
+- set:
+    field: observer.vendor
+    value: Netwrix
+    override: true
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: Threat Manager
+    override: true
+    tag: set_observer_product_b2d0aedf
+- set:
+    field: netwrix_threat_manager.threat.event_count
+    copy_from: netwrix_threat_manager.threat.extensions.cn1
+    if: ctx.netwrix_threat_manager?.threat?.extensions?.cn1Label == 'EventCount'
+    tag: set_netwrix_threat_manager_threat_event_count_244de285
+- convert:
+    field: netwrix_threat_manager.threat.event_count
+    type: long
+    ignore_missing: true
+    tag: convert_netwrix_threat_manager_threat_event_count_13270c07
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_netwrix_threat_manager_threat_event_cou_66ce850c
+- fingerprint:
+    fields:
+    - netwrix_threat_manager.threat.extensions.cs1
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_netwrix_threat_manager_threat_extensions_cs1_277715c6
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.hosts
+    value: '{{{destination.domain}}}'
+    allow_duplicates: false
+    if: ctx.destination?.domain != null
+    tag: append_related_hosts_63b9002b
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- remove:
+    field: netwrix_threat_manager.threat.extension_raw
+    ignore_missing: true
+    tag: remove_netwrix_threat_manager_threat_extension_raw_0558d1f5
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_threat_3e264c8d
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_threat_1f71a33b
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_threat_4ca27e3c
