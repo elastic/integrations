@@ -1,0 +1,59 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  auth_token: {{escape_string auth_token}}
+redact:
+  fields:
+    - auth_token
+program: |-
+  request("GET", state.url.trim_right("/") + "/api/v1/incidents/all?" + {
+    "incidents_since": [string(state.?cursor.updated_id.orValue(0))],
+  }.format_query()).with({"Header": {"X-Canary-Auth-Token": [state.auth_token]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+    resp.Body.decode_json().as(body, state.with({
+      "events": body.?incidents.orValue([]).map(e, {"message": e.encode_json()}),
+      "want_more": false,
+      "cursor": (body.?max_updated_id.orValue(null) != null) ? {"updated_id": int(body.max_updated_id)} : state.?cursor.orValue({}),
+    }))
+  :
+    state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/v1/incidents/all: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
