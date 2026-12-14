@@ -2147,7 +2147,7 @@ The synchronous endpoint `GET /repos/{owner}/{repo}/dependency-graph/sbom` is de
 | github.dependencies.error.request_id | Value of the `X-GitHub-Request-Id` response header of the failed request. GitHub support can use it to find the request. | keyword |
 | github.dependencies.repository.archived | Whether the repository is archived. | boolean |
 | github.dependencies.repository.default_branch | Name of the default branch. The SBOM describes this branch. | keyword |
-| github.dependencies.repository.disabled | Whether GitHub has blocked access to the repository (the `disabled` property of the GitHub API). | boolean |
+| github.dependencies.repository.disabled | Whether GitHub has blocked access to the repository. | boolean |
 | github.dependencies.repository.fork | Whether the repository is a fork. | boolean |
 | github.dependencies.repository.full_name | Repository name with the owner, as `owner/repository`. | keyword |
 | github.dependencies.repository.html_url | URL of the repository page on GitHub. | keyword |
