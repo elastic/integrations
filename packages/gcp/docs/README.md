@@ -1026,7 +1026,43 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | gcp.load_balancer.cache_hit | Whether or not an entity was served from cache (with or without validation). | boolean |
 | gcp.load_balancer.cache_id | Indicates the location and cache instance that the cache response was served from. For example, a cache response served from a cache in Amsterdam would have a cacheId value of AMS-85e2bd4b, where AMS is the IATA code, and 85e2bd4b is an opaque identifier of the cache instance  (because some Cloud CDN locations have multiple discrete caches). | keyword |
 | gcp.load_balancer.cache_lookup | Whether or not a cache lookup was attempted. | boolean |
+| gcp.load_balancer.enforced_security_policy.adaptive_protection.auto_deploy_alert_id | The alert ID of the events that Adaptive Protection detected, for an automatically deployed Adaptive Protection rule. | keyword |
+| gcp.load_balancer.enforced_security_policy.address_group.names | The matched address group names. | keyword |
+| gcp.load_balancer.enforced_security_policy.configured_action | The configured action of the matching rule, for example ALLOW, DENY, GOOGLE_RECAPTCHA, EXTERNAL_302, THROTTLE or RATE_BASED_BAN. | keyword |
+| gcp.load_balancer.enforced_security_policy.name | The name of the security policy. | keyword |
+| gcp.load_balancer.enforced_security_policy.outcome | The outcome of executing the configured action, for example ACCEPT, DENY, REDIRECT or EXEMPT. | keyword |
+| gcp.load_balancer.enforced_security_policy.preconfigured_expr_ids | The IDs of all preconfigured WAF rule expressions that triggered the rule. | keyword |
+| gcp.load_balancer.enforced_security_policy.priority | The numerical priority of the matching rule in the security policy. | long |
+| gcp.load_balancer.enforced_security_policy.rate_limit_action.key | The rate limit key value (up to 36 bytes). Omitted if the key type is ALL, or if the HTTP header or cookie is not present in the request. | keyword |
+| gcp.load_balancer.enforced_security_policy.rate_limit_action.outcome | The rate limit outcome: RATE_LIMIT_THRESHOLD_CONFORM, RATE_LIMIT_THRESHOLD_EXCEED or BAN_THRESHOLD_EXCEED. | keyword |
+| gcp.load_balancer.enforced_security_policy.rule_number | A permanent, unique identifier for the security policy rule. | keyword |
+| gcp.load_balancer.enforced_security_policy.ruleset_artifact | The opaque, unique identifier of the version artifact used for evaluation. | keyword |
+| gcp.load_balancer.enforced_security_policy.ruleset_id | The name or identifier of the triggered managed rules category, for example google:sqli:stable. | keyword |
+| gcp.load_balancer.enforced_security_policy.ruleset_version | The version of the managed ruleset defined in the matched rule, for example stable or canary. | keyword |
+| gcp.load_balancer.enforced_security_policy.threat_intelligence.categories | The matched Google Threat Intelligence IP address list names. | keyword |
 | gcp.load_balancer.forwarding_rule_name | The name of the forwarding rule | keyword |
+| gcp.load_balancer.preview_security_policy.adaptive_protection.auto_deploy_alert_id | The alert ID of the events that Adaptive Protection detected, for an automatically deployed Adaptive Protection rule. | keyword |
+| gcp.load_balancer.preview_security_policy.address_group.names | The matched address group names. | keyword |
+| gcp.load_balancer.preview_security_policy.configured_action | The configured action of the matching rule, for example ALLOW, DENY, GOOGLE_RECAPTCHA, EXTERNAL_302, THROTTLE or RATE_BASED_BAN. | keyword |
+| gcp.load_balancer.preview_security_policy.name | The name of the security policy. | keyword |
+| gcp.load_balancer.preview_security_policy.outcome | The outcome of executing the configured action, for example ACCEPT, DENY, REDIRECT or EXEMPT. | keyword |
+| gcp.load_balancer.preview_security_policy.preconfigured_expr_ids | The IDs of all preconfigured WAF rule expressions that triggered the rule. | keyword |
+| gcp.load_balancer.preview_security_policy.priority | The numerical priority of the matching rule in the security policy. | long |
+| gcp.load_balancer.preview_security_policy.rate_limit_action.key | The rate limit key value (up to 36 bytes). Omitted if the key type is ALL, or if the HTTP header or cookie is not present in the request. | keyword |
+| gcp.load_balancer.preview_security_policy.rate_limit_action.outcome | The rate limit outcome: RATE_LIMIT_THRESHOLD_CONFORM, RATE_LIMIT_THRESHOLD_EXCEED or BAN_THRESHOLD_EXCEED. | keyword |
+| gcp.load_balancer.preview_security_policy.rule_number | A permanent, unique identifier for the security policy rule. | keyword |
+| gcp.load_balancer.preview_security_policy.ruleset_artifact | The opaque, unique identifier of the version artifact used for evaluation. | keyword |
+| gcp.load_balancer.preview_security_policy.ruleset_id | The name or identifier of the triggered managed rules category, for example google:sqli:stable. | keyword |
+| gcp.load_balancer.preview_security_policy.ruleset_version | The version of the managed ruleset defined in the matched rule, for example stable or canary. | keyword |
+| gcp.load_balancer.preview_security_policy.threat_intelligence.categories | The matched Google Threat Intelligence IP address list names. | keyword |
+| gcp.load_balancer.security_policy_request_data.recaptcha_action_token.score | The user legitimacy score embedded in a reCAPTCHA action-token. | double |
+| gcp.load_balancer.security_policy_request_data.recaptcha_session_token.score | The user legitimacy score embedded in a reCAPTCHA session-token. | double |
+| gcp.load_balancer.security_policy_request_data.remote_ip_info.asn | The Autonomous System Number (ASN) of the client IP address. | long |
+| gcp.load_balancer.security_policy_request_data.remote_ip_info.ip_address | The client IP address of the request. | ip |
+| gcp.load_balancer.security_policy_request_data.remote_ip_info.region_code | The two-letter country code or region code of the client IP address. | keyword |
+| gcp.load_balancer.security_policy_request_data.tls_ja4_fingerprint | The JA4 TLS/SSL fingerprint of the client, if it connects using HTTPS, HTTP/2 or HTTP/3. There is no ECS field for JA4. | keyword |
+| gcp.load_balancer.security_policy_request_data.user_ip_info.ip_address | The IP address resolved from the source field. | ip |
+| gcp.load_balancer.security_policy_request_data.user_ip_info.source | The source, typically the header, from which the user IP was resolved. | keyword |
 | gcp.load_balancer.status_details | Explains why the load balancer returned the HTTP status that it did. See https://cloud.google.com/cdn/docs/cdn-logging-monitoring#statusdetail_http_success_messages for specific messages. | keyword |
 | gcp.load_balancer.target_proxy_name | The target proxy name | keyword |
 | gcp.load_balancer.url_map_name | The URL map name | keyword |
@@ -1035,6 +1071,7 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | host.os.codename | OS codename, if any. | keyword |
 | input.type | Input type | keyword |
 | log.offset | Log offset | long |
+| tls.client.ja3 | A hash that identifies clients based on how they perform an SSL/TLS handshake. | keyword |
 
 
 An example event for `loadbalancing` looks as following:
