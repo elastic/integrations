@@ -1,0 +1,433 @@
+---
+description: Pipeline for processing Oracle Cloud Infrastructure Audit Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: oci.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_f66ca058
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_f66ca058_1bf16206
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: oci
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: oci.audit.time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.oci?.audit?.time != null
+    tag: date_oci_audit_time_c3e8c424
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_oci_audit_time_c3e8c424_c9c766fc
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- set:
+    field: event.id
+    copy_from: oci.audit.id
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.id != null
+    tag: set_event_id_86d92cf5
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: oci.audit.data.event_name
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.event_name != null
+    tag: set_event_action_89cee8ce
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.provider
+    copy_from: oci.audit.type
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.type != null
+    tag: set_event_provider_e4a80bc7
+- convert:
+    field: event.provider
+    type: string
+    ignore_missing: true
+    tag: convert_event_provider_5cb196e9
+    on_failure:
+    - remove:
+        field: event.provider
+        ignore_missing: true
+        tag: remove_bad_event_provider_bc775998
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_provider_5cb196e9_9f74ca08
+- set:
+    field: user.name
+    copy_from: oci.audit.data.identity.principal_name
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.identity?.principal_name != null
+    tag: set_user_name_a696b13f
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: user.id
+    copy_from: oci.audit.data.identity.principal_id
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.identity?.principal_id != null
+    tag: set_user_id_8a1aa8aa
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: source.ip
+    copy_from: oci.audit.data.identity.ip_address
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.identity?.ip_address != null
+    tag: set_source_ip_8dcc7c4a
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user_agent.original
+    copy_from: oci.audit.data.identity.user_agent
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.identity?.user_agent != null
+    tag: set_user_agent_original_609e0b46
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: http.request.method
+    copy_from: oci.audit.data.request.action
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.request?.action != null
+    tag: set_http_request_method_64bfa534
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: url.path
+    copy_from: oci.audit.data.request.path
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.request?.path != null
+    tag: set_url_path_58443f25
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: http.request.id
+    copy_from: oci.audit.data.request.id
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.request?.id != null
+    tag: set_http_request_id_cfbb4031
+- convert:
+    field: http.request.id
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_id_69ca16e9
+    on_failure:
+    - remove:
+        field: http.request.id
+        ignore_missing: true
+        tag: remove_bad_http_request_id_9a36e6f8
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_id_69ca16e9_ef9645ef
+- set:
+    field: cloud.account.id
+    copy_from: oci.audit.oracle.tenantid
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.oracle?.tenantid != null
+    tag: set_cloud_account_id_942507c7
+- convert:
+    field: cloud.account.id
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_account_id_293068b9
+    on_failure:
+    - remove:
+        field: cloud.account.id
+        ignore_missing: true
+        tag: remove_bad_cloud_account_id_2ca97198
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_account_id_293068b9_c3c73921
+- set:
+    field: cloud.availability_zone
+    copy_from: oci.audit.data.availability_domain
+    ignore_empty_value: true
+    if: ctx.oci?.audit?.data?.availability_domain != null
+    tag: set_cloud_availability_zone_36fc5867
+- convert:
+    field: cloud.availability_zone
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_availability_zone_cc8e62ef
+    on_failure:
+    - remove:
+        field: cloud.availability_zone
+        ignore_missing: true
+        tag: remove_bad_cloud_availability_zone_1a435f2f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_availability_zone_cc8e62ef_a98b0a8d
+- convert:
+    field: oci.audit.data.response.status
+    target_field: http.response.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_oci_audit_data_response_status_60ac4bf4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_oci_audit_data_response_status_60ac4bf4_801146cc
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+    tag: set_event_outcome_331b80a7
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+    tag: set_event_outcome_208fe59a
+- set:
+    field: cloud.provider
+    value: oracle
+    tag: set_cloud_provider_2653f72b
+- remove:
+    field: oci.audit.data.identity.credentials
+    ignore_missing: true
+    description: Do not keep session credentials.
+    tag: remove_oci_audit_data_identity_credentials_3d029dc2
+- append:
+    field: event.type
+    value: access
+    if: ctx.http?.request?.method == 'GET'
+    tag: append_event_type_6df671b1
+- append:
+    field: event.type
+    value: creation
+    if: ctx.http?.request?.method == 'POST'
+    tag: append_event_type_37850257
+- append:
+    field: event.type
+    value: change
+    if: ctx.http?.request?.method == 'PUT' || ctx.http?.request?.method == 'PATCH'
+    tag: append_event_type_b3b10574
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.http?.request?.method == 'DELETE'
+    tag: append_event_type_7ed792c4
+- append:
+    field: event.category
+    value: iam
+    if: ctx.event?.provider != null && ctx.event.provider.contains('identity')
+    tag: append_event_category_1f325acc
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125

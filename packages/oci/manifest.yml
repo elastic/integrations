@@ -1,0 +1,102 @@
+format_version: 3.3.2
+name: oci
+title: Oracle Cloud Infrastructure Audit
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect Oracle Cloud Infrastructure (OCI) audit logs through OCI Streaming with Elastic Agent.
+type: integration
+categories:
+- security
+- cloud
+- cloudsecurity_cdr
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/oci-logo.svg
+  title: Oracle Cloud Infrastructure Audit logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: oci
+  title: Oracle Cloud Infrastructure Audit
+  description: Collect Oracle Cloud Infrastructure (OCI) audit logs through OCI Streaming with Elastic Agent.
+  inputs:
+  - type: kafka
+    title: Collect OCI audit logs from OCI Streaming
+    description: Collecting OCI audit events through the Kafka-compatible OCI Streaming API.
+    vars:
+    - name: hosts
+      type: text
+      title: Bootstrap servers
+      description: OCI Streaming Kafka endpoint, for example `cell-1.streaming.eu-paris-1.oci.oraclecloud.com:9092`.
+      multi: true
+      required: true
+      show_user: true
+    - name: topics
+      type: text
+      title: Topics
+      description: Name of the stream (Kafka topic) the Connector Hub writes audit logs to.
+      multi: true
+      required: true
+      show_user: true
+    - name: group_id
+      type: text
+      title: Consumer group ID
+      description: Kafka consumer group used by Elastic Agent.
+      multi: false
+      required: true
+      show_user: true
+      default: elastic-agent
+    - name: client_id
+      type: text
+      title: Client ID
+      description: Kafka client ID.
+      multi: false
+      required: false
+      show_user: false
+      default: elastic-agent
+    - name: username
+      type: text
+      title: SASL username
+      description: '`<tenancy name>/<user name>/<stream pool OCID>`.'
+      multi: false
+      required: true
+      show_user: true
+    - name: password
+      type: password
+      title: SASL password
+      description: OCI auth token of that user.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: initial_offset
+      type: select
+      title: Initial offset
+      description: Where to start on first run.
+      multi: false
+      required: false
+      show_user: false
+      default: oldest
+      options:
+      - value: oldest
+        text: Oldest
+      - value: newest
+        text: Newest
+    - name: ssl
+      type: yaml
+      title: SSL configuration
+      description: TLS settings. TLS is required by the service.
+      multi: false
+      required: false
+      show_user: false
+      default: 'enabled: true
+
+        '
+owner:
+  github: zmour
+  type: community
