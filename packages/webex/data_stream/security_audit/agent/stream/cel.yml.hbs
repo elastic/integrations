@@ -39,14 +39,14 @@ program: |-
         "refresh_token": [state.refresh_token],
       }.format_query()),
     }).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
-      tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("50m"))})
+      tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration(string(int(t.?expires_in.orValue(3000))) + "s"))})
     :
       {"error": "POST /v1/access_token: " + string(tr.StatusCode) + " " + string(tr.Body)}
     )).as(token, has(token.error) ?
     state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
   :
-  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
-  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+  state.?cursor.since.orValue((now - duration(state.initial_interval)).format(time_layout.RFC3339)).as(since,
+  ((state.?until.orValue(null) != null) ? state.until : now.format(time_layout.RFC3339)).as(until,
     request("GET", state.url.trim_right("/") + "/v1/admin/securityAudit/events?" + ((state.?next_page.orValue(null) != null) ? string(state.next_page) : {
       "orgId": [state.org_id],
       "startTime": [since],
