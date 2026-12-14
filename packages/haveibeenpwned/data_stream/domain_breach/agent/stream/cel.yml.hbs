@@ -24,7 +24,7 @@ redact:
   fields:
     - api_key
 program: |-
-  state.?idx.orValue(0).as(idx, state.domains[idx].as(domain,
+  int(state.?idx.orValue(0)).as(idx, state.domains[idx].as(domain,
     request("GET", state.url.trim_right("/") + "/api/v3/breacheddomain/" + domain).with({"Header": {"hibp-api-key": [state.api_key], "User-Agent": ["Elastic-Agent-HIBP-Integration"]}}).do_request().as(resp,
       (resp.StatusCode == 200 || resp.StatusCode == 404) ?
         ((resp.StatusCode == 200) ? resp.Body.decode_json() : {}).as(body, state.with({
