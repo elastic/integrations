@@ -211,6 +211,9 @@
           type: keyword
         - name: command
           type: group
+          description: >-
+            The command of a device or MDM event. When JumpCloud sends only a command name string, it is stored in
+            `request_type`.
           fields:
             - name: force
               type: boolean
@@ -275,6 +278,11 @@
               type: keyword
             - name: username
               type: keyword
+        - name: ip
+          type: ip
+          description: >-
+            Addresses of the device. JumpCloud can send several addresses as a comma-separated list, which is split into
+            an array.
         - name: mdm_device_id
           type: keyword
         - name: mdm_device_manager_id
@@ -285,6 +293,24 @@
           type: keyword
         - name: message
           type: keyword
+        - name: message_chain
+          type: group
+          description: >-
+            Details of a response or failure. When JumpCloud sends only a message string, it is stored in
+            `response_message`.
+          fields:
+            - name: message_details
+              type: keyword
+              multi_fields:
+                - name: text
+                  type: match_only_text
+            - name: response_code
+              type: keyword
+            - name: response_message
+              type: keyword
+              multi_fields:
+                - name: text
+                  type: match_only_text
         - name: mfa
           type: boolean
         - name: mfa_meta

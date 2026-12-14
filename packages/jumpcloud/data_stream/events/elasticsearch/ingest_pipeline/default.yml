@@ -47,6 +47,33 @@ processors:
       tag: rename_json_to_jumpcloud_event_d676b966
       field: json
       target_field: jumpcloud.event
+  - script:
+      tag: script_wrap_scalar_command_and_message_chain_10725c26
+      description: >-
+        Some event types have `command` or `message_chain` as a string, while others have an object. Wrap scalar values
+        in the object form so that they can be indexed with the object mapping.
+      lang: painless
+      params:
+        command: request_type
+        message_chain: response_message
+      source: |
+        Map event = ctx.jumpcloud.event;
+        for (def entry : params.entrySet()) {
+          def value = event.get(entry.getKey());
+          if (value != null && !(value instanceof Map)) {
+            event.put(entry.getKey(), [entry.getValue(): value]);
+          }
+        }
+  - split:
+      tag: split_jumpcloud_event_ip_851df157
+      description: Device events can have a comma-separated list of addresses.
+      field: jumpcloud.event.ip
+      separator: '\s*,\s*'
+      if: ctx.jumpcloud?.event?.ip instanceof String
+  - trim:
+      tag: trim_jumpcloud_event_ip_fe74276e
+      field: jumpcloud.event.ip
+      ignore_missing: true
   - fingerprint:
       tag: fingerprint_to_id_3fc41178
       description: "Generate a unique document ID using the unique JumpCloud event ID and timestamp"
@@ -302,11 +329,55 @@ processors:
       if: "ctx.source?.ip != null"
       allow_duplicates: false
   - append:
-      tag: append_client_ip_a848f9e9
-      field: client.ip
+      tag: append_related_ip_a848f9e9
+      field: related.ip
       value: "{{{client.ip}}}"
       if: "ctx.client?.ip != null"
       allow_duplicates: false
+  - set:
+      tag: set_tmp_related_ip_d60d81de
+      field: _tmp.related_ip
+      copy_from: jumpcloud.event.ip
+      ignore_empty_value: true
+  - foreach:
+      tag: foreach_tmp_related_ip_0b1d185e
+      field: _tmp.related_ip
+      ignore_missing: true
+      processor:
+        convert:
+          tag: convert_tmp_related_ip_to_ip_518c98fe
+          field: _ingest._value
+          type: ip
+          on_failure:
+            - set:
+                tag: set_invalid_tmp_related_ip_empty_40ec2b17
+                field: _ingest._value
+                value: ""
+  - script:
+      tag: script_append_jumpcloud_event_ip_to_related_ip_682869b3
+      description: Add the valid addresses of `jumpcloud.event.ip` to `related.ip`.
+      lang: painless
+      if: ctx._tmp?.related_ip instanceof List
+      source: |
+        List ips = new ArrayList();
+        def existing = ctx.related?.ip;
+        if (existing instanceof List) {
+          ips.addAll(existing);
+        } else if (existing != null) {
+          ips.add(existing);
+        }
+        int before = ips.size();
+        for (def ip : ctx._tmp.related_ip) {
+          if (ip != '' && !ips.contains(ip)) {
+            ips.add(ip);
+          }
+        }
+        if (ips.size() > before) {
+          if (ctx.related == null) {
+            ctx.related = new HashMap();
+          }
+          ctx.related.ip = ips;
+        }
   - append:
       tag: append_related_ip_c1a6356b
       field: related.ip

@@ -180,11 +180,17 @@ All JumpCloud Directory Insights events are available in the `jumpcloud.events` 
 | jumpcloud.event.initiated_by.id |  | keyword |
 | jumpcloud.event.initiated_by.type |  | keyword |
 | jumpcloud.event.initiated_by.username |  | keyword |
+| jumpcloud.event.ip | Addresses of the device. JumpCloud can send several addresses as a comma-separated list, which is split into an array. | ip |
 | jumpcloud.event.mdm_device_id |  | keyword |
 | jumpcloud.event.mdm_device_manager_id |  | keyword |
 | jumpcloud.event.mdm_type |  | keyword |
 | jumpcloud.event.mech |  | keyword |
 | jumpcloud.event.message |  | keyword |
+| jumpcloud.event.message_chain.message_details |  | keyword |
+| jumpcloud.event.message_chain.message_details.text | Multi-field of `jumpcloud.event.message_chain.message_details`. | match_only_text |
+| jumpcloud.event.message_chain.response_code |  | keyword |
+| jumpcloud.event.message_chain.response_message |  | keyword |
+| jumpcloud.event.message_chain.response_message.text | Multi-field of `jumpcloud.event.message_chain.response_message`. | match_only_text |
 | jumpcloud.event.mfa |  | boolean |
 | jumpcloud.event.mfa_meta.type |  | keyword |
 | jumpcloud.event.number_of_results |  | long |
