@@ -4,6 +4,12 @@ The TeamViewer integration collects company audit events (sessions, policy and u
 reports from the [TeamViewer Web API](https://webapi.teamviewer.com/api/v1/docs/index). Remote access tools are a common
 target and persistence path, so these events help detect unexpected sessions, policy weakening and account changes.
 
+## What you can do with it
+
+- Spot remote sessions to sensitive servers outside business hours.
+- Detect policy weakening (file transfer, remote input) and new user accounts.
+- Measure who connects to which device, and for how long.
+
 ## Data streams
 
 - **`audit`**: Company audit events (sessions, policies, user and group management).
