@@ -1,0 +1,365 @@
+---
+description: Pipeline for processing CircleCI Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: circleci.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_ef071e3d
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_ef071e3d_7c25cf08
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: circleci
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: circleci.audit.occurred_at
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.circleci?.audit?.occurred_at != null
+    tag: date_circleci_audit_occurred_at_4e5e63cb
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_circleci_audit_occurred_at_4e5e63cb_610344fc
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: circleci.audit.id
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.id != null
+    tag: set_event_id_c9632255
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: circleci.audit.action
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.action != null
+    tag: set_event_action_b6e6ed23
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: user.id
+    copy_from: circleci.audit.actor.id
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.actor?.id != null
+    tag: set_user_id_ee40ff31
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.name
+    copy_from: circleci.audit.actor.name
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.actor?.name != null
+    tag: set_user_name_bef0d07a
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: source.ip
+    copy_from: circleci.audit.request.ip_address
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.request?.ip_address != null
+    tag: set_source_ip_3bde67ff
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user_agent.original
+    copy_from: circleci.audit.metadata.user_agent
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.metadata?.user_agent != null
+    tag: set_user_agent_original_1cf433f1
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: organization.id
+    copy_from: circleci.audit.scope.id
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.scope?.id != null
+    tag: set_organization_id_2d52c7fe
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: organization.name
+    copy_from: circleci.audit.scope.name
+    ignore_empty_value: true
+    if: ctx.circleci?.audit?.scope?.name != null
+    tag: set_organization_name_d8e0c1b7
+- convert:
+    field: organization.name
+    type: string
+    ignore_missing: true
+    tag: convert_organization_name_edb8d25a
+    on_failure:
+    - remove:
+        field: organization.name
+        ignore_missing: true
+        tag: remove_bad_organization_name_e59e117d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_name_edb8d25a_694467a4
+- set:
+    field: source.ip
+    copy_from: circleci.audit.metadata.source_ip
+    override: false
+    if: ctx.circleci?.audit?.metadata?.source_ip != null
+    tag: set_source_ip_04992826
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_7338f383
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_7338f383_206217e5
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.circleci?.audit?.success == true
+    tag: set_event_outcome_601da8ed
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.circleci?.audit?.success == false
+    tag: set_event_outcome_b3a91460
+- append:
+    field: event.category
+    value: iam
+    if: ctx.circleci?.audit?.action != null && (ctx.circleci?.audit.action.contains('token') || ctx.circleci?.audit.action.contains('permission') || ctx.circleci?.audit.action.contains('role'))
+    tag: append_event_category_d01e86ff
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.circleci?.audit?.action != null && (ctx.circleci?.audit.action.contains('settings') || ctx.circleci?.audit.action.contains('.create') || ctx.circleci?.audit.action.contains('.update') || ctx.circleci?.audit.action.contains('.delete'))
+    tag: append_event_category_4fd1d813
+- append:
+    field: event.category
+    value: process
+    if: ctx.circleci?.audit?.action != null && ctx.circleci?.audit.action.startsWith('workflow.')
+    tag: append_event_category_09be2388
+- append:
+    field: event.category
+    value: file
+    if: ctx.circleci?.audit?.action != null && ctx.circleci?.audit.action.contains('secrets')
+    tag: append_event_category_1f227832
+- append:
+    field: event.type
+    value: access
+    if: ctx.circleci?.audit?.action != null && ctx.circleci?.audit.action.endsWith('.accessed')
+    tag: append_event_type_433ad1ae
+- append:
+    field: event.type
+    value: creation
+    if: ctx.circleci?.audit?.action != null && ctx.circleci?.audit.action.endsWith('.create')
+    tag: append_event_type_143b7e2f
+- append:
+    field: event.type
+    value: start
+    if: ctx.circleci?.audit?.action != null && ctx.circleci?.audit.action.endsWith('.start')
+    tag: append_event_type_c94bf00e
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.category == null
+    tag: append_event_category_3202305a
+- fingerprint:
+    fields:
+    - circleci.audit.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_circleci_audit_id_624e75fd
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
