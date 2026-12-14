@@ -1,0 +1,86 @@
+format_version: 3.3.2
+name: dell_ppdm
+title: Dell PowerProtect Data Manager
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect protection activities and alerts from Dell PowerProtect Data Manager with Elastic Agent.
+type: integration
+categories:
+- security
+- observability
+- infrastructure
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/dell_ppdm-logo.svg
+  title: Dell PowerProtect Data Manager logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: dell_ppdm
+  title: Dell PowerProtect Data Manager
+  description: Collect protection activities and alerts from Dell PowerProtect Data Manager with Elastic Agent.
+  inputs:
+  - type: cel
+    title: Collect PowerProtect Data Manager data via REST API
+    description: Collecting activities and alerts from the PPDM REST API v2.
+    vars:
+    - name: url
+      type: text
+      title: PPDM URL
+      description: PowerProtect Data Manager URL, for example `https://ppdm.example.com:8443`.
+      multi: false
+      required: true
+      show_user: true
+    - name: username
+      type: text
+      title: Username
+      description: PPDM user with the User (read-only) role.
+      multi: false
+      required: true
+      show_user: true
+    - name: password
+      type: password
+      title: Password
+      description: Password of that user.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+    - name: enable_request_tracer
+      type: bool
+      title: Enable request tracing
+      description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+      multi: false
+      required: false
+      show_user: false
+      default: false
+owner:
+  github: zmour
+  type: community
