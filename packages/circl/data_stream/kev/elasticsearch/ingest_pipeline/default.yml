@@ -334,10 +334,13 @@ processors:
         the `details` object uses three coexisting null conventions - absent key, explicit null and
         `-` as a placeholder throughout the ENISA CNW data, plus empty strings - so all of them are
         dropped. A `confidence` that is not numeric is dropped and the document is tagged, because
-        the server-enforced schema allows an arbitrary string. The first item additionally provides
-        `event.provider` and the promoted detail fields listed in `promoted_details`; for each
-        destination the first listed source key that is present wins, and only the key that was
-        promoted is removed from `details`.
+        the server-enforced schema allows an arbitrary string. The API does not return evidence in a
+        stable order, so the items are first sorted by `source` (case-sensitive, ties by `type`,
+        then `signal` as a string, items without a `source` last) and stored in that order. The
+        item with the alphabetically first source additionally provides `event.provider` and the
+        promoted detail fields listed in `promoted_details`; for each destination the first listed
+        source key that is present wins, and only the key that was promoted is removed from
+        `details`.
       if: ctx.json?.evidence instanceof List && ctx.json.evidence.size() != 0
       params:
         promoted_details:
@@ -392,7 +395,7 @@ processors:
           }
         }
         def items = new ArrayList();
-        boolean first = true;
+        def entries = new ArrayList();
         for (def raw : ctx.json.evidence) {
           if (!(raw instanceof Map)) {
             continue;
@@ -449,6 +452,39 @@ processors:
               details.put(entry.getKey(), value);
             }
           }
+          if (!item.isEmpty() || !details.isEmpty()) {
+            def entry = new HashMap();
+            entry.put('item', item);
+            entry.put('details', details);
+            entries.add(entry);
+          }
+        }
+        entries.sort((a, b) -> {
+          def itemA = a.get('item');
+          def itemB = b.get('item');
+          for (def key : ['source', 'type', 'signal']) {
+            def valueA = itemA.get(key);
+            def valueB = itemB.get(key);
+            if (valueA == null && valueB == null) {
+              continue;
+            }
+            if (valueA == null) {
+              return 1;
+            }
+            if (valueB == null) {
+              return -1;
+            }
+            int cmp = valueA.toString().compareTo(valueB.toString());
+            if (cmp != 0) {
+              return cmp;
+            }
+          }
+          return 0;
+        });
+        boolean first = true;
+        for (def entry : entries) {
+          def item = entry.get('item');
+          def details = entry.get('details');
           if (first) {
             if (item.get('source') != null) {
               put(ctx, 'event.provider', item.get('source'));

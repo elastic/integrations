@@ -39,7 +39,7 @@ Which catalogs are present depends on the instance you point at, because catalog
 
 Note that the same vulnerability legitimately appears more than once when several catalogs assert it independently. These are distinct assertions with distinct evidence, not duplicates.
 
-Provenance differs by catalog and is worth understanding before you decide how much weight to give an assertion. The CISA KEV and CIRCL analyst catalogs publish their sourcing and are released under CC0-1.0. Shadowserver and KEVIntel together contribute roughly 70% of the assertions on the public instance, and neither publishes its collection methodology or a data licence. Use `event.provider` and `circl.kev.evidence.confidence` to weight assertions by the strength of their provenance. `event.provider` is populated only when the assertion carries source evidence, and it holds the source of the first evidence item. Every evidence item is kept in `circl.kev.evidence`.
+Provenance differs by catalog and is worth understanding before you decide how much weight to give an assertion. The CISA KEV and CIRCL analyst catalogs publish their sourcing and are released under CC0-1.0. Shadowserver and KEVIntel together contribute roughly 70% of the assertions on the public instance, and neither publishes its collection methodology or a data licence. Use `event.provider` and `circl.kev.evidence.confidence` to weight assertions by the strength of their provenance. `event.provider` is populated only when the assertion carries source evidence, and it holds the alphabetically first evidence source, because the API does not return evidence in a stable order and the integration sorts it by `source` so the value does not change between collections. Every evidence item is kept in `circl.kev.evidence`, in that sorted order.
 
 ### Supported use cases
 
@@ -84,7 +84,7 @@ Keys do not expire and are rotated rather than renewed. No role or permission is
 3. Select **Add CIRCL Vulnerability-Lookup**.
 4. Configure the integration:
    - **URL** (required): the base URL of the Vulnerability-Lookup instance, including the scheme. Defaults to the public CIRCL instance at `https://vulnerability.circl.lu`. Do not include the `/api` path.
-   - **Interval** (required): how often the catalog is polled. Defaults to `1h`. Responses from the public instance are cached for 30 minutes, so polling faster than that cannot return fresher data.
+   - **Interval** (required): how often the catalog is polled. Defaults to `15m`. Only records created since the previous poll are requested, so frequent polling stays cheap.
    - **API Key** (optional): leave empty unless you specifically want the higher rate-limit tier.
    - **Initial Interval** (optional): how far back to collect on the first run. **Leave this empty**, which performs a complete catalog backfill and is the recommended setting. Read the following note before setting a value.
    - **Tags**: applied to every collected document. Defaults to `forwarded` and `circl-kev`.
@@ -116,7 +116,7 @@ A note on **Initial Interval**, because it does not behave the way the name sugg
 
 ## Performance and scaling
 
-This integration collects a small, bounded reference catalog rather than a continuous event stream. Steady-state polling at the default hourly interval retrieves only records created since the previous poll, so ongoing cost is negligible.
+This integration collects a small, bounded reference catalog rather than a continuous event stream. Steady-state polling at the default 15-minute interval retrieves only records created since the previous poll, so ongoing cost is negligible.
 
 The vendor's access-patterns documentation asks consumers not to repeatedly enumerate the API to mirror the dataset. The integration is built accordingly: it performs one complete pull to bootstrap itself and then switches to windowed collection. Do not work around this by reinstalling the integration to force repeated full pulls.
 
