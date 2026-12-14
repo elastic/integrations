@@ -101,8 +101,16 @@ processors:
   - grok:
       tag: grok_json_request_request_line_e2746bce
       field: json.request.request_line
+      description: The request target can be in origin, absolute, authority (CONNECT) or asterisk form, and may contain characters outside of a strict URI path.
       patterns:
-        - "%{NOTSPACE:http.request.method} %{URIPATHPARAM:url.original}(?: HTTP/%{NUMBER:http.version})"
+        - "^%{NOTSPACE:http.request.method} %{DATA:url.original} HTTP/%{NUMBER:http.version}$"
+  - grok:
+      tag: grok_url_original_authority_form
+      field: url.original
+      description: CONNECT requests use the authority form (host:port) as the request target.
+      if: ctx.http?.request?.method == 'CONNECT' && ctx.url?.original != null
+      patterns:
+        - '^\[?%{IPORHOST:url.domain}\]?:%{POSINT:url.port:long}$'
   - rename:
       tag: rename_json_transaction_request_headers_host_to_json_transaction_request_headers_Host_50a00924
       field: json.transaction.request.headers.host
@@ -111,13 +119,19 @@ processors:
   - set:
       tag: set__temps_url_68a0b8bb
       field: _temps.url
-      if: ctx.json.transaction.local_port == 443
+      if: (ctx.url?.original == null || ctx.url.original.startsWith('/')) && ctx.json.transaction.local_port == 443
       value: "https://{{{json.request.headers.Host}}}:{{json.transaction.#local_port}}{{{url.original}}}"
   - set:
       tag: set__temps_url_70f6c2f5
       field: _temps.url
-      if: ctx.json.transaction.local_port == 80
+      if: (ctx.url?.original == null || ctx.url.original.startsWith('/')) && ctx.json.transaction.local_port == 80
       value: "http://{{{json.request.headers.Host}}}:{{json.transaction.#local_port}}{{{url.original}}}"
+  - set:
+      tag: set__temps_url_from_absolute_form
+      field: _temps.url
+      description: The request target is already an absolute URI.
+      if: ctx.url?.original instanceof String && (ctx.url.original.startsWith('http://') || ctx.url.original.startsWith('https://'))
+      copy_from: url.original
   - uri_parts:
       tag: uri_parts__temps_url_1e26796c
       field: _temps.url
