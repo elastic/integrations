@@ -110,7 +110,8 @@ processors:
       description: CONNECT requests use the authority form (host:port) as the request target.
       if: ctx.http?.request?.method == 'CONNECT' && ctx.url?.original != null
       patterns:
-        - '^\[?%{IPORHOST:url.domain}\]?:%{NONNEGINT:url.port:long}$'
+        - '^(?<url.domain>\[%{IPV6}\]):%{NONNEGINT:url.port:long}$'
+        - '^%{IPORHOST:url.domain}:%{NONNEGINT:url.port:long}$'
       ignore_failure: true
   - rename:
       tag: rename_json_transaction_request_headers_host_to_json_transaction_request_headers_Host_50a00924
