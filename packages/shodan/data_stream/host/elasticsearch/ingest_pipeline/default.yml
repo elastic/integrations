@@ -1,0 +1,271 @@
+---
+description: Pipeline for processing Shodan Host exposure.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: shodan.host
+    if: ctx.event?.original != null
+    tag: json_event_original_90f4aab4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_90f4aab4_efa7228f
+- date:
+    field: shodan.host.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.shodan?.host?.timestamp != null
+    tag: date_shodan_host_timestamp_81fc016e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_shodan_host_timestamp_81fc016e_f030152d
+- set:
+    field: event.kind
+    value: state
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: network
+    allow_duplicates: false
+    tag: append_event_category_bdd47514
+- append:
+    field: event.category
+    value: vulnerability
+    allow_duplicates: false
+    tag: append_event_category_1ee7f685
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: server.ip
+    copy_from: shodan.host.ip
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.ip != null
+    tag: set_server_ip_090e42b5
+- convert:
+    field: server.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_server_ip_366aabca
+    on_failure:
+    - remove:
+        field: server.ip
+        ignore_missing: true
+        tag: remove_bad_server_ip_57761fbd
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_server_ip_366aabca_c8e1b902
+- set:
+    field: server.port
+    copy_from: shodan.host.port
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.port != null
+    tag: set_server_port_14421e6e
+- set:
+    field: network.transport
+    copy_from: shodan.host.transport
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.transport != null
+    tag: set_network_transport_37e2d0c6
+- convert:
+    field: network.transport
+    type: string
+    ignore_missing: true
+    tag: convert_network_transport_414b91c4
+    on_failure:
+    - remove:
+        field: network.transport
+        ignore_missing: true
+        tag: remove_bad_network_transport_d4909a4a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_network_transport_414b91c4_7633ce50
+- set:
+    field: service.name
+    copy_from: shodan.host.module
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.module != null
+    tag: set_service_name_78c00ff7
+- convert:
+    field: service.name
+    type: string
+    ignore_missing: true
+    tag: convert_service_name_74d86630
+    on_failure:
+    - remove:
+        field: service.name
+        ignore_missing: true
+        tag: remove_bad_service_name_97aefc75
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_service_name_74d86630_ea377e80
+- set:
+    field: vulnerability.id
+    copy_from: shodan.host.vulns
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.vulns != null
+    tag: set_vulnerability_id_686de72e
+- convert:
+    field: vulnerability.id
+    type: string
+    ignore_missing: true
+    tag: convert_vulnerability_id_46c9a8ed
+    on_failure:
+    - remove:
+        field: vulnerability.id
+        ignore_missing: true
+        tag: remove_bad_vulnerability_id_91553093
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_vulnerability_id_46c9a8ed_d8435420
+- set:
+    field: server.as.organization.name
+    copy_from: shodan.host.org
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.org != null
+    tag: set_server_as_organization_name_fdc7a796
+- convert:
+    field: server.as.organization.name
+    type: string
+    ignore_missing: true
+    tag: convert_server_as_organization_name_1cc25fc3
+    on_failure:
+    - remove:
+        field: server.as.organization.name
+        ignore_missing: true
+        tag: remove_bad_server_as_organization_name_7fcb0db6
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_server_as_organization_name_1cc25fc3_1a27fb7b
+- set:
+    field: server.geo.country_iso_code
+    copy_from: shodan.host.country_code
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.country_code != null
+    tag: set_server_geo_country_iso_code_85945696
+- convert:
+    field: server.geo.country_iso_code
+    type: string
+    ignore_missing: true
+    tag: convert_server_geo_country_iso_code_e6172e14
+    on_failure:
+    - remove:
+        field: server.geo.country_iso_code
+        ignore_missing: true
+        tag: remove_bad_server_geo_country_iso_code_e7857386
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_server_geo_country_iso_code_e6172e14_3fa72340
+- set:
+    field: server.geo.city_name
+    copy_from: shodan.host.city
+    ignore_empty_value: true
+    if: ctx.shodan?.host?.city != null
+    tag: set_server_geo_city_name_db6c328e
+- convert:
+    field: server.geo.city_name
+    type: string
+    ignore_missing: true
+    tag: convert_server_geo_city_name_20b9c3bf
+    on_failure:
+    - remove:
+        field: server.geo.city_name
+        ignore_missing: true
+        tag: remove_bad_server_geo_city_name_4c61f905
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_server_geo_city_name_20b9c3bf_aabb9435
+- gsub:
+    field: shodan.host.asn
+    target_field: server.as.number
+    pattern: ^AS
+    replacement: ''
+    ignore_missing: true
+    tag: gsub_shodan_host_asn_54d2edca
+- convert:
+    field: server.as.number
+    type: long
+    ignore_missing: true
+    tag: convert_server_as_number_175f521a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_server_as_number_175f521a_6af29483
+- set:
+    field: message
+    value: '{{{shodan.host.ip}}}:{{{shodan.host.port}}}/{{{shodan.host.transport}}} {{{shodan.host.product}}} {{{shodan.host.version}}}'
+    if: ctx.shodan?.host?.product != null
+    tag: set_message_2bb9c1b2
+- append:
+    field: related.ip
+    value: '{{{server.ip}}}'
+    allow_duplicates: false
+    if: ctx.server?.ip != null
+    tag: append_related_ip_78494a39
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_host_7f29a2b9
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_host_150c2342
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_host_d9280154

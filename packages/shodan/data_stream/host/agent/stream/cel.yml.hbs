@@ -1,0 +1,85 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  ips:
+{{#each ips as |ip|}}
+    - {{ip}}
+{{/each}}
+redact:
+  fields:
+    - api_key
+program: |-
+  state.?idx.orValue(0).as(idx, state.ips[idx].as(ip,
+    request("GET", state.url.trim_right("/") + "/shodan/host/" + ip + "?" + {"key": [state.api_key]}.format_query()).do_request().as(resp,
+      (resp.StatusCode == 200 || resp.StatusCode == 404) ?
+        ((resp.StatusCode == 200) ? resp.Body.decode_json() : {"data": []}).as(h, state.with({
+          "events": h.?data.orValue([]).map(s, {
+            "message": {
+              "ip": ip,
+              ?"hostnames": h.?hostnames,
+              ?"org": h.?org,
+              ?"isp": h.?isp,
+              ?"asn": h.?asn,
+              ?"country_code": h.?country_code,
+              ?"city": h.?city,
+              ?"last_update": h.?last_update,
+              ?"host_vulns": h.?vulns,
+              "port": s.port,
+              ?"transport": s.?transport,
+              ?"product": s.?product,
+              ?"version": s.?version,
+              ?"timestamp": s.?timestamp,
+              ?"cpe23": s.?cpe23,
+              ?"module": s.?_shodan.module,
+              ?"vulns": s.?vulns.optMap(v, v.keys()),
+            }.encode_json(),
+          }),
+          "want_more": idx + 1 < size(state.ips),
+          "idx": (idx + 1 < size(state.ips)) ? idx + 1 : 0,
+        }))
+      :
+        state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /shodan/host: " + string(resp.Status) + " (" + string(resp.StatusCode) + ")",
+          },
+        },
+        "want_more": false,
+        "idx": 0,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+    )
+  ))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
