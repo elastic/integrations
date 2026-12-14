@@ -903,20 +903,36 @@ processors:
                 we = tl;
               }
               String w = text.substring(p, we);
-              m = /^(?:-u|--user|--username)[ =](['"]?)[^\s:'"]{1,64}:/.matcher(w);
+              m = /^(?:-u|--user|--username)[ =](\\?"|')?[^\s:'"]{1,64}:/.matcher(w);
               if (m.find()) {
                 int vs = p + m.end();
-                int ve = -1;
-                if (!m.group(1).isEmpty()) {
-                  // -u "name:pass word": the password runs to the closing quote.
-                  ve = text.indexOf(m.group(1), vs);
-                }
-                if (ve < 0) {
-                  ve = valueEnd(text, vs, '\'"@');
-                }
-                String pw = text.substring(vs, ve);
-                if (pw.length() >= 3 && plausible(pw, stop, false)) {
-                  hit(f, seen, 'basic_auth_cli', pw);
+                String q = m.group(1);
+                if (q != null && q != "'") {
+                  // -u "name:pass \" word" or, inside escaped JSON, -u \"name:pass\": the
+                  // password is read to the closing quote, following escapes. Both the
+                  // decoded password and the text as written are replaced.
+                  List r = q.length() == 1 ? jsonString(text, vs) : escapedJsonString(text, vs);
+                  String pw = (String) r.get(0);
+                  if (pw.length() >= 3 && plausible(pw, stop, false)) {
+                    hitExact(f, seen, 'basic_auth_cli', pw);
+                    variant(f, seen, 'basic_auth_cli', text.substring(vs, (int) r.get(1)));
+                  }
+                } else if (q != null) {
+                  // -u 'name:pass word': the shell has no escapes inside single quotes, so
+                  // the password runs to the next one, or to the end of a line cut short.
+                  int ve = text.indexOf("'", vs);
+                  if (ve < 0) {
+                    ve = tl;
+                  }
+                  String pw = text.substring(vs, ve);
+                  if (pw.length() >= 3 && plausible(pw, stop, false)) {
+                    hitExact(f, seen, 'basic_auth_cli', pw);
+                  }
+                } else {
+                  String pw = text.substring(vs, valueEnd(text, vs, '\'"@'));
+                  if (pw.length() >= 3 && plausible(pw, stop, false)) {
+                    hit(f, seen, 'basic_auth_cli', pw);
+                  }
                 }
               }
               m = /^(?:-u|--user|--username)[ =]['"]?[^\s'"]{1,64}['"]? (?:-p ?|--password[ =])/.matcher(w);
@@ -930,8 +946,9 @@ processors:
         }
 
         // 3d. Plain language: "password is X", "api key: X", "secret key X1!". The keyword
-        // must start a word; the regex finds the value in a 96-character window after it,
-        // the value is read to its end, and it must pass the strong plausibility check.
+        // must start a word; the regex finds where the value starts in a 96-character
+        // window after it, the value is read to its end (to the closing quote when it is
+        // quoted), and it must pass the strong plausibility check.
         try {
           String lower = text.toLowerCase();
           int tl = text.length();
@@ -953,12 +970,27 @@ processors:
                 we = tl;
               }
               String win = text.substring(p + kl, we);
-              m = /^s?(?![A-Za-z0-9_])(?: (?:is|was)(?![A-Za-z0-9])| ?[=:]| (?=\S*[0-9!@#$%^&*]))(?: also(?![A-Za-z0-9]))? ?[:=]? {0,3}['"]?([^\s'",;]{4,})/.matcher(win);
+              m = /^s?(?![A-Za-z0-9_])(?: (?:is|was)(?![A-Za-z0-9])| ?[=:]| (?=\S*[0-9!@#$%^&*]))(?: also(?![A-Za-z0-9]))? ?[:=]? {0,3}(?:(\\?"|')(?=[^'"\\])|(?=[^\s'",;]{4}))/.matcher(win);
               if (m.find()) {
-                int vs = p + kl + m.start(1);
-                String pw = text.substring(vs, valueEnd(text, vs, '\'",;'));
-                if (plausible(pw, stop, true)) {
-                  hit(f, seen, 'password', pw);
+                if (m.group(1) != null) {
+                  // A quoted value is read to its closing quote, so a password with spaces
+                  // is taken whole. The strong check then looks at the value without its
+                  // whitespace: quoted prose made only of letters is still left alone.
+                  List r = readValue(text, p + kl + m.start(1), '\'",;');
+                  String val = (String) r.get(0);
+                  if (val != null && val.length() >= 4 && plausible(val, stop, false)
+                      && plausible(/\s/.matcher(val).replaceAll(''), stop, true)) {
+                    hitExact(f, seen, 'password', val);
+                    if (r.get(1) != null) {
+                      variant(f, seen, 'password', (String) r.get(1));
+                    }
+                  }
+                } else {
+                  int vs = p + kl + m.end();
+                  String pw = text.substring(vs, valueEnd(text, vs, '\'",;'));
+                  if (plausible(pw, stop, true)) {
+                    hit(f, seen, 'password', pw);
+                  }
                 }
               }
             }
