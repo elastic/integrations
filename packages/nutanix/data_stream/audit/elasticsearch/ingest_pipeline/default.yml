@@ -1,0 +1,263 @@
+---
+description: Pipeline for processing Nutanix Prism Central Audits.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: nutanix.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_8a3eee1c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_8a3eee1c_a4a72246
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: nutanix
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: nutanix.audit.creation_time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.nutanix?.audit?.creation_time != null
+    tag: date_nutanix_audit_creation_time_f2399886
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_nutanix_audit_creation_time_f2399886_ef6e451f
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- set:
+    field: event.id
+    copy_from: nutanix.audit.ext_id
+    ignore_empty_value: true
+    if: ctx.nutanix?.audit?.ext_id != null
+    tag: set_event_id_65e21ee7
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: message
+    copy_from: nutanix.audit.message
+    ignore_empty_value: true
+    if: ctx.nutanix?.audit?.message != null
+    tag: set_message_68f218fc
+- set:
+    field: event.action
+    copy_from: nutanix.audit.operation_type
+    ignore_empty_value: true
+    if: ctx.nutanix?.audit?.operation_type != null
+    tag: set_event_action_e34e0f32
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: user.name
+    copy_from: nutanix.audit.user_reference.name
+    ignore_empty_value: true
+    if: ctx.nutanix?.audit?.user_reference?.name != null
+    tag: set_user_name_da236b30
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: user.id
+    copy_from: nutanix.audit.user_reference.ext_id
+    ignore_empty_value: true
+    if: ctx.nutanix?.audit?.user_reference?.ext_id != null
+    tag: set_user_id_8ad4f8a7
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: orchestrator.cluster.name
+    copy_from: nutanix.audit.cluster_reference.name
+    ignore_empty_value: true
+    if: ctx.nutanix?.audit?.cluster_reference?.name != null
+    tag: set_orchestrator_cluster_name_75abbae1
+- convert:
+    field: orchestrator.cluster.name
+    type: string
+    ignore_missing: true
+    tag: convert_orchestrator_cluster_name_02c1c31b
+    on_failure:
+    - remove:
+        field: orchestrator.cluster.name
+        ignore_missing: true
+        tag: remove_bad_orchestrator_cluster_name_2ae8fbcb
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_orchestrator_cluster_name_02c1c31b_ad2b3947
+- fingerprint:
+    fields:
+    - nutanix.audit.ext_id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_nutanix_audit_ext_id_9f1ff5ae
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.nutanix?.audit?.status == 'SUCCEEDED'
+    tag: set_event_outcome_6772d70e
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.nutanix?.audit?.status == 'FAILED'
+    tag: set_event_outcome_f7a1a09f
+- append:
+    field: event.type
+    value: creation
+    if: ctx.nutanix?.audit?.operation_type == 'CREATE'
+    tag: append_event_type_490046a0
+- append:
+    field: event.type
+    value: change
+    if: ctx.nutanix?.audit?.operation_type == 'UPDATE'
+    tag: append_event_type_709c3241
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.nutanix?.audit?.operation_type == 'DELETE'
+    tag: append_event_type_4582d563
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
