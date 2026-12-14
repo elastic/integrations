@@ -484,6 +484,7 @@ The `log` data stream provides events from CEF-compatible sources of the followi
 | cef.extensions.eventAnnotationStageUpdateTime |  | date |
 | cef.extensions.eventAnnotationVersion |  | keyword |
 | cef.extensions.eventId | This is a unique ID that ArcSight assigns to each event. | long |
+| cef.extensions.eventOutcome | Raw outcome reported by the device (CEF `outcome` extension), kept as sent because it is not limited to the ECS event.outcome values. | keyword |
 | cef.extensions.fileHash | Hash of a file. | keyword |
 | cef.extensions.filePath | Full path to the file, including file name itself. | keyword |
 | cef.extensions.fileSize | Size of the file. | long |

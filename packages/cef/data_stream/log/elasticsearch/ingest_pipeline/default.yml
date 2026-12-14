@@ -195,6 +195,24 @@ processors:
       field: observer.ip
       tag: observer append
       value: '{{{_tmp.observer}}}'
+  # Normalize event.outcome, which decode_cef fills with the raw `outcome`
+  # extension (e.g. "Success" or "None"). ECS only allows success, failure
+  # and unknown. Other values stay available in cef.extensions.eventOutcome.
+  - set:
+      tag: set_cef_extensions_event_outcome_from_event_outcome
+      if: ctx.event?.outcome != null && !(['success', 'failure', 'unknown'].contains(ctx.event.outcome.toString().toLowerCase()))
+      field: cef.extensions.eventOutcome
+      copy_from: event.outcome
+      override: false
+  - remove:
+      tag: remove_non_ecs_event_outcome
+      if: ctx.event?.outcome != null && !(['success', 'failure', 'unknown'].contains(ctx.event.outcome.toString().toLowerCase()))
+      field: event.outcome
+  - lowercase:
+      tag: lowercase_event_outcome
+      if: ctx.event?.outcome instanceof String
+      field: event.outcome
+      ignore_missing: true
   # Set ECS event outcome from ArcSight outcomes
   - set:
       tag: set_event_outcome_da09bb71
