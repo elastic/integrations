@@ -1,0 +1,32 @@
+rules:
+- path: /api/v2/audit_logs
+  methods:
+  - GET
+  query_params:
+    page[after]: cur-2
+    page[size]: '2'
+  request_headers:
+    Authorization:
+    - Basic dXNlckBleGFtcGxlLmNvbS90b2tlbjp0ZXN0LWFwaS10b2tlbg==
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"audit_logs\": [\n    {\n      \"url\": \"https://example.zendesk.com/api/v2/audit_logs/498485.json\",\n      \"id\": 498485,\n      \"action_label\": \"Exported\",\n      \"actor_id\": 1234,\n      \"source_id\": 9001,\n      \"source_type\": \"account_setting\",\n      \"source_label\": \"Data export\",\n      \"action\": \"exported\",\n      \"change_description\": \"Full JSON export requested\",\n      \"ip_address\": \"203.0.113.21\",\n      \"created_at\": \"2026-12-01T09:40:00Z\",\n      \"actor_name\": \"Jane Admin\"\n    }\n  ],\n  \"meta\": {\n    \"has_more\": false,\n    \"after_cursor\": null\n  }\n}"
+- path: /api/v2/audit_logs
+  methods:
+  - GET
+  query_params:
+    page[size]: '2'
+    sort: created_at
+  request_headers:
+    Authorization:
+    - Basic dXNlckBleGFtcGxlLmNvbS90b2tlbjp0ZXN0LWFwaS10b2tlbg==
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"audit_logs\": [\n    {\n      \"url\": \"https://example.zendesk.com/api/v2/audit_logs/498483.json\",\n      \"id\": 498483,\n      \"action_label\": \"Updated\",\n      \"actor_id\": 1234,\n      \"source_id\": 3456,\n      \"source_type\": \"user\",\n      \"source_label\": \"John Doe\",\n      \"action\": \"update\",\n      \"change_description\": \"Role changed from Light Agent to Admin\",\n      \"ip_address\": \"203.0.113.21\",\n      \"created_at\": \"2026-12-01T09:30:12Z\",\n      \"actor_name\": \"Jane Admin\"\n    },\n    {\n      \"url\": \"https://example.zendesk.com/api/v2/audit_logs/498484.json\",\n      \"id\": 498484,\n      \"action_label\": \"Signed in\",\n      \"actor_id\": 5678,\n      \"source_id\": 5678,\n      \"source_type\": \"user\",\n      \"source_label\": \"Sam Agent\",\n      \"action\": \"login\",\n      \"change_description\": \"Successful sign-in using Zendesk password\",\n      \"ip_address\": \"198.51.100.8\",\n      \"created_at\": \"\
+      2026-12-01T09:31:40Z\",\n      \"actor_name\": \"Sam Agent\"\n    }\n  ],\n  \"meta\": {\n    \"has_more\": true,\n    \"after_cursor\": \"cur-2\"\n  }\n}"
