@@ -1,4 +1,27 @@
 # newer versions go on top
+- version: "0.3.2"
+  changes:
+    - description: >-
+        Fix the audit data stream never collecting newer events when the Greenhouse API rejects
+        every page request. A resumed search that returns nothing older than the events already
+        read, and does not fill a page, now completes the collection window, instead of
+        requesting the next page of the same boundary events forever. A full page of such
+        events still asks for the next page, so events that share their millisecond are not
+        skipped.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22914
+    - description: >-
+        Collect faster while the Greenhouse API rejects page requests. After a rejection, the
+        audit data stream follows each page with a new search for an hour instead of requesting
+        the next page, continues within the same poll, and waits for the Retry-After time on
+        HTTP 429 responses instead of stopping until the next poll.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22914
+    - description: >-
+        Report a rejected page request as an error document that includes the Greenhouse
+        response, so that it can be found and alerted on.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22914
 - version: "0.3.1"
   changes:
     - description: >-

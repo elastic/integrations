@@ -60,6 +60,28 @@ Integrating device inventory data and Microsoft Intune audit logs into SIEM dash
    - Audit: Select LOG → AuditLogs.
    - Managed Device: Select LOG → IntuneDevices, and LOG → DeviceComplianceOrg to also collect device compliance records.
 
+### Authentication
+
+The Event Hub input supports two authentication types. The same type is used for the Event Hub and for the storage account that holds the checkpoints.
+
+- **Connection String** (default): the agent uses an Event Hub connection string and a storage account key. Both rely on shared access keys.
+- **Client Secret**: the agent uses a Microsoft Entra ID application (service principal) and its client secret. Use this type when shared access keys are disabled on the Event Hub namespace or the storage account, or when you already use a service principal for other Azure integrations.
+
+To use client secret authentication:
+
+1. Register an application in Microsoft Entra ID and create a client secret for it. Note the **Tenant ID**, the **Client ID** (application ID) and the client secret value. For more detail, refer to [Register an application in Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+2. Assign these Azure roles to the application's service principal:
+
+   | Role | Scope | Purpose |
+   | --- | --- | --- |
+   | [Azure Event Hubs Data Receiver](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/analytics#azure-event-hubs-data-receiver) | The Event Hub, or its Event Hubs namespace | Read events from the Event Hub. |
+   | [Storage Blob Data Contributor](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage#storage-blob-data-contributor) | The storage account used for checkpoints | Create the checkpoint container, and read and write the checkpoint and ownership data. |
+
+   For more detail, refer to [Assign Azure roles using the Azure portal](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-portal).
+3. When you add the integration, set **Authentication Type** to **Client Secret** and enter the **Event Hub Namespace** as a fully qualified name, for example `mynamespace.servicebus.windows.net`.
+
+Client secret authentication is only supported by processor v2. When you select **Client Secret**, the integration sets the processor version to v2, whatever the **Processor version** setting is. If the agent ran processor v1 before, its checkpoints are migrated to v2 on the first start. On Azure Government, Azure China or Azure Germany, also set **Authority Host** to the correct login endpoint.
+
 ## How do I deploy this integration?
 
 This integration supports Agent-based installations.
@@ -76,9 +98,16 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 4. While adding the integration, enter the following Event Hub settings. They apply to the whole integration:
    - Azure Event Hub
    - Consumer Group
-   - Connection String
+   - Authentication Type
    - Storage Account
-   - Storage Account Key
+   - For **Connection String** authentication:
+     - Connection String
+     - Storage Account Key
+   - For **Client Secret** authentication:
+     - Event Hub Namespace
+     - Tenant ID
+     - Client ID
+     - Client Secret
    - Resource Manager Endpoint (optional)
 5. Under **Collect Microsoft Intune logs via Azure Event Hub**, optionally set the **Storage Account Container**.
 6. Select **Save and continue** to save the integration.
@@ -137,6 +166,7 @@ For more information on architectures that can be used for scaling this integrat
 
 ## Troubleshooting
 
+- **Client secret authentication fails:** check that the client secret has not expired, that the **Tenant ID**, **Client ID** and fully qualified **Event Hub Namespace** are correct, and that the service principal has the Azure Event Hubs Data Receiver role on the Event Hub and the Storage Blob Data Contributor role on the storage account. Role assignments can take several minutes to take effect.
 - **Events are missing from `audit` or `managed_device`:** check the `logs-microsoft_intune.events-*` data stream. Events whose log category is not `AuditLogs`, `Devices` or `DeviceComplianceOrg` stay there, with the category in `microsoft_intune.events.category`. Events that are not valid JSON also stay there, with `event.kind` set to `pipeline_error`.
 
 ## Reference

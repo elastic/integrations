@@ -173,8 +173,10 @@ TID_SYN=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-char
 [ -n "$TID_CONF08" ] && [ "$TID_CONF08" != "null" ]
 [ -n "$TID_POOL" ] && [ "$TID_POOL" != "null" ]
 [ -n "$TID_DEP" ] && [ "$TID_DEP" != "null" ]
+TID_SUB=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.cluster_sub_attribution-default-*" | jq -r '.transforms[0].id')
 [ -n "$TID_AI" ] && [ "$TID_AI" != "null" ]
 [ -n "$TID_SYN" ] && [ "$TID_SYN" != "null" ]
+[ -n "$TID_SUB" ] && [ "$TID_SUB" != "null" ]
 
 # 3. Trigger consolidated 0.8.0 transforms via _schedule_now and verify dest_*-2 lookup indices & aliases.
 for tid in "$TID_CONF08" "$TID_POOL" "$TID_DEP"; do
