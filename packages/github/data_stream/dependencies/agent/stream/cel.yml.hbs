@@ -1,0 +1,676 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{api_url}}
+# The report download URL is on another host. Never forward the Authorization header to it.
+resource.redirect.forward_headers: false
+state:
+  access_token: {{access_token}}
+{{#if owner}}
+  owner: {{owner}}
+{{/if}}
+{{#if repositories}}
+  repositories:
+{{#each repositories as |repository|}}
+    - {{repository}}
+{{/each}}
+{{/if}}
+{{#if include_repositories}}
+  include_repositories:
+{{#each include_repositories as |repository_name|}}
+    - {{repository_name}}
+{{/each}}
+{{/if}}
+{{#if exclude_repositories}}
+  exclude_repositories:
+{{#each exclude_repositories as |repository_name|}}
+    - {{repository_name}}
+{{/each}}
+{{/if}}
+  report_check_interval: {{report_check_interval}}
+  report_timeout: {{report_timeout}}
+  max_pending_reports: {{max_pending_reports}}
+  max_retries: {{max_retries}}
+  include_archived: {{include_archived}}
+  batch_size: {{batch_size}}
+  max_array_objects: {{max_array_objects}}
+redact:
+  fields:
+    - access_token
+max_executions: 100000
+program: |-
+  // Collect one SPDX SBOM per GitHub repository with the asynchronous report flow:
+  // 1. generate the report (GET .../sbom/generate-report)
+  // 2. check the report until it is ready (GET .../sbom/fetch-report/{report_id}).
+  // GitHub answers 202 while the report is pending. When it is ready GitHub
+  // answers 302 and the HTTP client follows it to the download URL without the
+  // Authorization header, so the answer to this call is the SBOM itself.
+  //
+  // Every evaluation does exactly one step. The step is chosen by "plan.action".
+  // A sweep is one pass over all selected repositories.
+  //
+  // Saved progress (cursor), small and kept across restarts:
+  // cursor.sweep.started_at      when the sweep in progress started
+  // cursor.sweep.started_count   how many repositories of the list are done or have a report requested
+  // cursor.pending               reports that were requested and are not yet downloaded
+  // Working state, lost on restart and rebuilt from the cursor:
+  // queue            repositories that still need a report request
+  // pending          requested reports, with the time of their next check
+  // resume_after     do nothing before this time (rate limit or retry pause), epoch seconds
+  // fatal            message of a failure that stops the whole run
+  //
+  // The input pauses the run when the program returns "status_code": 429 and a
+  // "header" with "Retry-After". It then evaluates the program again with the same
+  // state. This is how the program waits.
+  {
+    "now_seconds": int(now),
+    "api_url": state.url.trim_right("/"),
+    "access_token": state.access_token,
+    "owner": state.?owner.orValue(""),
+    "listed_repositories": state.?repositories.orValue([]),
+    "include_names": state.?include_repositories.orValue([]).map(name, name.to_lower()),
+    "exclude_names": state.?exclude_repositories.orValue([]).map(name, name.to_lower()),
+    "check_wait_seconds": int(duration(state.report_check_interval).getSeconds()),
+    "report_timeout_seconds": int(duration(state.report_timeout).getSeconds()),
+    "max_pending_reports": int(state.max_pending_reports),
+    "max_retries": int(state.max_retries),
+    "include_archived": state.?include_archived.orValue(false),
+    "page_size": int(state.batch_size),
+    "max_array_objects": int(state.max_array_objects),
+    "has_queue": state.?queue.orValue(null) != null,
+    "queue": state.?queue.orValue([]),
+    "pending": state.?pending.orValue(state.?cursor.pending.orValue({})),
+    "sweep_started_at": state.?cursor.sweep.started_at.orValue(state.?sweep_started.orValue("")),
+    "started_count": int(state.?cursor.sweep.started_count.orValue(0)),
+    "next_page_url": state.?next_page_url.orValue(""),
+    "discovered": state.?discovered.orValue([]),
+    "attempts": int(state.?attempts.orValue(0)),
+    "resume_after": int(state.?resume_after.orValue(0)),
+    "fatal": state.?fatal.orValue(""),
+    "fatal_doc": state.?fatal_doc.orValue(""),
+  }.as(settings,
+    // Step 1: decide what to do now. No request is made here.
+    {
+      "pending_list": settings.pending.values(),
+      // A report is checked when its check time has come, and also when its deadline has passed.
+      // A report is never dropped without a check: the deadline only decides what a "still pending" answer means.
+      "due_reports": settings.pending.values().filter(report, int(report.next_check_at) <= settings.now_seconds || int(report.requested_at) + settings.report_timeout_seconds <= settings.now_seconds),
+      "head": (size(settings.queue) > 0) ? (settings.queue[0]) : {},
+      "queue_size": size(settings.queue),
+      // Empty when the settings are valid, otherwise the message of the configuration error.
+      "config_error": (settings.owner != "") == (size(settings.listed_repositories) > 0) ?
+        "Invalid repository selection: set either Organization or Repositories, not both and not neither."
+      : (settings.owner != "" && !settings.owner.matches("^[A-Za-z0-9-]{1,39}$")) ?
+        "Organization must be a GitHub login: 1 to 39 letters, digits or hyphens."
+      : (settings.owner == "" && settings.listed_repositories.exists(name, !name.matches("^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$") || name.split("/")[1] in [".", ".."])) ?
+        "Each entry of Repositories must have the form owner/repository, for example example-org/example-repo. The owner can have letters, digits and hyphens. The repository name can have letters, digits, hyphens, underscores and dots."
+      : (settings.owner == "" && (size(settings.include_names) > 0 || size(settings.exclude_names) > 0)) ?
+        "Include repositories and Exclude repositories can only be used with Organization."
+      : (settings.max_pending_reports < 1) ? "Maximum pending reports must be at least 1."
+      : (settings.check_wait_seconds < 1) ? "Report check interval must be at least 1s."
+      : (settings.report_timeout_seconds < 1) ? "Pending report timeout must be at least 1s."
+      : (settings.max_retries < 1) ? "Maximum tries per request must be at least 1."
+      : (settings.page_size < 1 || settings.page_size > 100) ? "Page size must be between 1 and 100."
+      : (settings.max_array_objects < 0) ? "Maximum objects in arrays must be 0 or more. Use 0 to turn the check off." : "",
+    }.as(facts,
+      {
+        "action": (settings.fatal != "") ?
+          "raise_fatal"
+        : (facts.config_error != "") ?
+          "invalid_settings"
+        : (settings.resume_after > settings.now_seconds) ?
+          "wait"
+        : (!settings.has_queue && settings.sweep_started_at == "") ?
+          "begin_sweep"
+        : !settings.has_queue ?
+          ((settings.owner != "") ? "discover" : "list_selected")
+        : (size(facts.due_reports) > 0) ?
+          "check_report"
+        : (facts.queue_size > 0 && size(facts.pending_list) < settings.max_pending_reports) ?
+          (facts.head.?id.hasValue() ? "generate_report" : "get_repository")
+        : (size(facts.pending_list) > 0) ? "wait" : "finish",
+        "wait_seconds": (settings.resume_after > settings.now_seconds) ?
+          (settings.resume_after - settings.now_seconds)
+        : (size(facts.pending_list) > 0) ? [1, int(facts.pending_list.map(report, report.next_check_at).min()) - settings.now_seconds].max() : 1,
+        "config_error": facts.config_error,
+        "report": (size(facts.due_reports) > 0) ? (facts.due_reports[0]) : {},
+        "repository": facts.head,
+        "sweep_started_at": (settings.sweep_started_at != "") ? settings.sweep_started_at : string(now),
+      }
+    ).as(plan,
+      plan.with(
+        {
+          "request_url": (plan.action == "discover") ?
+            (
+              (settings.next_page_url != "") ?
+                settings.next_page_url
+              :
+                settings.api_url + "/orgs/" + settings.owner + "/repos?" + {
+                  "type": ["all"],
+                  "per_page": [string(settings.page_size)],
+                  "sort": ["full_name"],
+                  "direction": ["asc"],
+                }.format_query()
+            )
+          : (plan.action == "get_repository") ?
+            (settings.api_url + "/repos/" + plan.repository.full_name)
+          : (plan.action == "generate_report") ?
+            (settings.api_url + "/repos/" + plan.repository.full_name + "/dependency-graph/sbom/generate-report")
+          : (plan.action == "check_report") ?
+            (settings.api_url + "/repos/" + plan.report.full_name + "/dependency-graph/sbom/fetch-report/" + plan.report.report_id)
+          :
+            "",
+          // Name of the step in error documents.
+          "stage": (plan.action == "discover") ?
+            "discover_repositories"
+          : (plan.action == "check_report") ? "fetch_report" : plan.action,
+          // The document fields that every error document has.
+          "error_base": {
+            "record_type": "error",
+            "collected_at": string(now),
+            "sweep_started_at": plan.sweep_started_at,
+            "repository": (plan.action == "check_report") ? plan.report.repository : plan.repository,
+          },
+        }
+      )
+    ).as(plan,
+      // Step 2: do the step. First the steps that need no request.
+      (plan.action == "wait") ?
+        state.with(
+          {
+            "status_code": 429,
+            "header": {"Retry-After": [string(plan.wait_seconds)]},
+            "events": [],
+          }
+        )
+      : (plan.action == "raise_fatal") ?
+        // Write the error document once and report the failure in the input status.
+        // The state and the saved progress of this sweep are cleared, so the next run
+        // starts a new sweep from the first repository. The cursor is replaced as a whole.
+        state.drop(["pending", "queue", "next_page_url", "discovered", "attempts", "resume_after", "fatal", "fatal_doc", "sweep_started"]).with(
+          {
+            "cursor": {"pending": {}},
+            "events": {"message": settings.fatal_doc, "error": {"code": "GitHubDependencies", "id": "collection_stopped", "message": settings.fatal}},
+            "want_more": false,
+          }
+        )
+      : (plan.action == "finish") ?
+        state.with(
+          {
+            "queue": null,
+            "sweep_started": "",
+            "events": [{"retry": true}],
+            "cursor": {"pending": {}, "last_sweep": {"started_at": plan.sweep_started_at, "finished_at": string(now)}},
+            "want_more": false,
+          }
+        )
+      : (plan.action == "begin_sweep") ?
+        // Remember when the sweep started, so that every document of the sweep, also the error
+        // documents of the discovery, has the same sweep start time. The cursor is written later.
+        state.with(
+          {
+            "sweep_started": plan.sweep_started_at,
+            "events": [{"retry": true}],
+            "want_more": true,
+          }
+        )
+      : (plan.action == "invalid_settings") ?
+        state.with(
+          {
+            "fatal": plan.config_error,
+            "fatal_doc": plan.error_base.with({"error": {"stage": "configuration", "message": plan.config_error}}).encode_json(),
+            "events": [{"retry": true}],
+            "want_more": true,
+          }
+        )
+      : (plan.action == "list_selected") ?
+        state.with(
+          {
+            "queue": tail(settings.listed_repositories.map(name, {"full_name": name}), settings.started_count),
+            "events": [{"retry": true}],
+            "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count}, "pending": settings.pending},
+            "want_more": true,
+          }
+        )
+      :
+        // The steps below make one request.
+        request("GET", plan.request_url).with(
+          {
+            "Header": {
+              "Authorization": ["Bearer " + settings.access_token],
+              "Accept": ["application/vnd.github+json"],
+              "X-GitHub-Api-Version": ["2022-11-28"],
+            },
+          }
+        ).do_request().as(response,
+          {
+            "status": response.StatusCode,
+            "remaining": response.Header[?"X-Ratelimit-Remaining"][?0].orValue(""),
+            "reset": response.Header[?"X-Ratelimit-Reset"][?0].orValue(""),
+            "retry_after": response.Header[?"Retry-After"][?0].orValue(""),
+            "request_id": response.Header[?"X-Github-Request-Id"][?0].orValue(""),
+            "link": response.Header[?"Link"][?0].orValue(""),
+            // The report is served as text/plain, so it is decoded here explicitly.
+            "body": (response.StatusCode == 200 || response.StatusCode == 201) ? try(response.Body.decode_json()) : null,
+            "body_text": (response.StatusCode == 200 || response.StatusCode == 201) ? "" : string(response.Body),
+          }.as(reply,
+            reply.with(
+              {
+                "limited": reply.status == 429 || reply.status == 403 && (
+                  reply.remaining == "0" || reply.retry_after != "" || reply.body_text.contains("rate limit")
+                ),
+                // Wait time after a rate limit answer: Retry-After when it is a number of seconds;
+                // otherwise until the reset time, only when the primary limit is used up (remaining is 0);
+                // otherwise 60 seconds (a secondary rate limit usually has neither header).
+                "wait_seconds": (type(try(int(reply.retry_after))) == int) ?
+                  int(reply.retry_after)
+                : (reply.remaining == "0" && type(try(int(reply.reset))) == int) ? (int(reply.reset) - settings.now_seconds + 1) : 60,
+                "pause_until": (reply.remaining == "0" && type(try(int(reply.reset))) == int) ? (int(reply.reset) + 1) : 0,
+                "next_page_url": reply.link.split(",").map(part, part.contains("rel=\"next\""), part.split(";")[0].trim_space().trim("<>")).as(urls, (size(urls) > 0) ? (urls[0]) : ""),
+                // A successful status with a body of the wrong shape is a failure.
+                "valid": (reply.status == 200 || reply.status == 201) && (
+                  (plan.action == "discover") ?
+                    (type(reply.body) == list)
+                  : (plan.action == "get_repository") ?
+                    (type(reply.body) == map && reply.body.?id.hasValue())
+                  : (plan.action == "generate_report") ?
+                    (type(reply.body) == map && reply.body.?sbom_url.hasValue())
+                  :
+                    type(reply.body) == map && reply.body.?packages.hasValue()
+                ),
+                "problem_text": (
+                  (reply.status == 200 || reply.status == 201) ?
+                    ("GitHub answered with status " + string(reply.status) + " but the response body does not have the expected shape.")
+                  : (reply.status == 401) ?
+                    "GitHub rejected the access token (401 Bad credentials). Check that the token is valid and has not expired."
+                  : (reply.status == 403) ?
+                    "GitHub refused the request (403). The token may not have the required permissions, or SAML single sign-on may not be authorized for the token."
+                  : (reply.status == 404) ?
+                    (
+                      (plan.action == "discover") ?
+                        "GitHub returned 404 Not Found for the organization. The organization may not exist, or the token has no access to it."
+                      : (plan.action == "get_repository") ?
+                        "GitHub returned 404 Not Found. The repository may not exist, may have been renamed, or the token has no access to it."
+                      : (plan.action == "generate_report") ?
+                        "GitHub returned 404 Not Found when asked to generate the SBOM report. This can mean: the repository does not exist, the token has no access to it, the repository was renamed, or the dependency graph is disabled for it."
+                      :
+                        "GitHub returned 404 Not Found: the SBOM report does not exist or has expired."
+                    )
+                  :
+                    "The GitHub request failed with status " + string(reply.status) + "."
+                ) + ((reply.body_text != "") ? (" GitHub response: " + reply.body_text.substring(0, [size(reply.body_text), 300].min())) : ""),
+              }
+            )
+          ).as(reply,
+            reply.with(
+              {
+                "kind": reply.limited ?
+                  "limited"
+                : (reply.status == 202 && plan.action == "check_report") ?
+                  "pending"
+                : reply.valid ?
+                  "ok"
+                : (reply.status == 401) ?
+                  "unauthorized"
+                : (reply.status == 404 || reply.status == 403 && plan.action != "check_report") ? "refused" : "failed",
+                "retries_used": (plan.action == "check_report") ? int(plan.report.attempts) : settings.attempts,
+                // The error document of this reply.
+                "error_event": {
+                  "message": plan.error_base.with(
+                    {
+                      "error": {
+                        "stage": plan.stage,
+                        "message": reply.problem_text,
+                        "status_code": reply.status,
+                        "request_id": reply.request_id,
+                      },
+                    }
+                  ).encode_json(),
+                },
+              }
+            )
+          ).as(reply,
+            (reply.kind == "limited") ?
+              // GitHub says the rate limit is used up. Ask the input to wait, then do this step again.
+              state.with(
+                {
+                  "status_code": 429,
+                  "header": {"Retry-After": [string([1, reply.wait_seconds].max())]},
+                  "events": [],
+                }
+              )
+            : (reply.kind == "pending" && int(plan.report.requested_at) + settings.report_timeout_seconds <= settings.now_seconds) ?
+              // The report is still being generated and this check was made after its deadline.
+              // Only now is the report dropped, with an error document.
+              state.with(
+                {
+                  "pending": settings.pending.drop([plan.report.report_id]),
+                  "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count}, "pending": settings.pending.drop([plan.report.report_id])},
+                  "resume_after": reply.pause_until,
+                  "events": [{"message": plan.error_base.with({"error": {"stage": "report_timeout", "message": "The SBOM report was still not ready when it was checked " + string(settings.now_seconds - int(plan.report.requested_at)) + " seconds after it was requested (limit " + string(settings.report_timeout_seconds) + " seconds). The report was dropped.", "status_code": reply.status, "request_id": reply.request_id}}).encode_json()}],
+                  "want_more": true,
+                }
+              )
+            : (reply.kind == "pending") ?
+              // The report is still being generated. Check it again later.
+              state.with(
+                {
+                  "pending": settings.pending.with({plan.report.report_id: plan.report.with({"next_check_at": settings.now_seconds + settings.check_wait_seconds})}),
+                  "resume_after": reply.pause_until,
+                  "events": [{"retry": true}],
+                  "want_more": true,
+                }
+              )
+            : (reply.kind == "ok") ?
+              (
+                (plan.action == "discover" || plan.action == "get_repository") ?
+                  ((plan.action == "discover") ? reply.body : [reply.body]).map(item,
+                    {
+                      "id": item.id,
+                      "node_id": item.?node_id.orValue(""),
+                      "name": item.name,
+                      "full_name": item.full_name,
+                      "owner": {"login": item.owner.login, "id": item.owner.id, "type": item.owner.?type.orValue("")},
+                      "html_url": item.?html_url.orValue(""),
+                      "visibility": item.?visibility.orValue(""),
+                      "private": item.?private.orValue(false),
+                      "fork": item.?fork.orValue(false),
+                      "archived": item.?archived.orValue(false),
+                      "disabled": item.?disabled.orValue(false),
+                      "default_branch": item.?default_branch.orValue(""),
+                      "pushed_at": item.?pushed_at.orValue(""),
+                    }
+                  ).as(fetched,
+                    (plan.action == "get_repository" && fetched[0].archived && !settings.include_archived) ?
+                      // The repository is archived and Include archived repositories is off. The report is not requested.
+                      // The repository was named in Repositories, so a missing document would be a silent failure:
+                      // write one error document and go on with the next repository.
+                      state.with(
+                        {
+                          "queue": tail(settings.queue, 1),
+                          "attempts": 0,
+                          "resume_after": reply.pause_until,
+                          "events": [
+                            {
+                              "message": plan.error_base.with(
+                                {
+                                  "repository": fetched[0],
+                                  "error": {
+                                    "stage": "repository_archived",
+                                    "message": "The repository is archived, so it was skipped. Turn on Include archived repositories to collect it, or remove it from Repositories.",
+                                  },
+                                }
+                              ).encode_json(),
+                            },
+                          ],
+                          "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count + 1}, "pending": settings.pending},
+                          "want_more": true,
+                        }
+                      )
+                    : (plan.action == "get_repository") ?
+                      // The repository is now known in full. The next step requests its report.
+                      state.with(
+                        {
+                          "queue": fetched + tail(settings.queue, 1),
+                          "attempts": 0,
+                          "resume_after": reply.pause_until,
+                          "events": [{"retry": true}],
+                          "want_more": true,
+                        }
+                      )
+                    : (reply.next_page_url != "" && !reply.next_page_url.has_prefix(settings.api_url + "/")) ?
+                      // Never send the access token to a host other than the configured API URL.
+                      state.with(
+                        {
+                          "fatal": "GitHub returned a next page URL that is outside the API URL. It was not followed.",
+                          "fatal_doc": plan.error_base.with({"error": {"stage": plan.stage, "message": "GitHub returned a next page URL that is outside the API URL. It was not followed."}}).encode_json(),
+                          "events": [{"retry": true}],
+                          "want_more": true,
+                        }
+                      )
+                    : (reply.next_page_url != "") ?
+                      // More pages: keep what was found and read the next page.
+                      state.with(
+                        {
+                          "next_page_url": reply.next_page_url,
+                          "discovered": settings.discovered + fetched,
+                          "attempts": 0,
+                          "resume_after": reply.pause_until,
+                          "events": [{"retry": true}],
+                          "want_more": true,
+                        }
+                      )
+                    :
+                    (settings.discovered + fetched).filter(repository,
+                      // Only repositories that the organization owns (forks owned by other accounts are not collected).
+                      // Names are compared without case, as GitHub does.
+                      repository.owner.login.to_lower() == settings.owner.to_lower() && (
+                        size(settings.include_names) == 0 || repository.name.to_lower() in settings.include_names ||
+                        repository.full_name.to_lower() in settings.include_names
+                      ) && !(
+                        repository.name.to_lower() in settings.exclude_names || repository.full_name.to_lower() in settings.exclude_names
+                      ) && (
+                        // Archived repositories are skipped unless Include archived repositories is on:
+                        // no request and no document, as for an excluded repository.
+                        settings.include_archived || !repository.archived
+                      )
+                    ).as(selected,
+                    (size(selected) == 0) ?
+                      // Nothing is selected. Report it once instead of finishing without a trace.
+                      state.with(
+                        {
+                          "fatal": "No repository was selected in organization " + settings.owner + ". The organization may have no repository that the token can access, or the include and exclude lists match none of them, or all of them are archived (see Include archived repositories).",
+                          "fatal_doc": plan.error_base.with({"error": {"stage": plan.stage, "message": "No repository was selected in organization " + settings.owner + ". The organization may have no repository that the token can access, or the include and exclude lists match none of them, or all of them are archived (see Include archived repositories)."}}).encode_json(),
+                          "events": [{"retry": true}],
+                          "want_more": true,
+                        }
+                      )
+                    :
+                      // Last page: apply the include and exclude lists. Exclude wins over include.
+                      state.with(
+                        {
+                          "next_page_url": "",
+                          "discovered": [],
+                          "attempts": 0,
+                          "queue": tail(selected, settings.started_count),
+                          "resume_after": reply.pause_until,
+                          "events": [{"retry": true}],
+                          "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count}, "pending": settings.pending},
+                          "want_more": true,
+                        }
+                      )
+                    )
+                  )
+                : (plan.action == "generate_report") ?
+                  // The report is requested. Save it as pending and move on to the next repository.
+                  reply.body.sbom_url.split("/").as(url_parts, url_parts[size(url_parts) - 1]).as(report_id,
+                    settings.pending.with(
+                      {
+                        report_id: {
+                          "report_id": report_id,
+                          "full_name": plan.repository.full_name,
+                          "repository": plan.repository,
+                          "requested_at": settings.now_seconds,
+                          "next_check_at": settings.now_seconds + settings.check_wait_seconds,
+                          "attempts": 0,
+                        },
+                      }
+                    ).as(pending_reports,
+                      state.with(
+                        {
+                          "pending": pending_reports,
+                          "queue": tail(settings.queue, 1),
+                          "attempts": 0,
+                          "resume_after": reply.pause_until,
+                          "events": [{"retry": true}],
+                          "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count + 1}, "pending": pending_reports},
+                          "want_more": true,
+                        }
+                      )
+                    )
+                  )
+                :
+                  // The report was downloaded.
+                  // Count the objects in arrays the way Elasticsearch does for index.mapping.array_objects.limit:
+                  // every object that is an element of an array counts, also inside another array (for example the
+                  // externalRefs of a package) and also in a field that is not indexed. Strings in arrays do not count.
+                  // The count covers every top-level array of the SBOM and the arrays inside the objects of those arrays
+                  // (two levels, which is all that SPDX 2.3 has), so an array that GitHub adds later is counted too.
+                  {
+                    "package_count": (type(reply.body.packages) == list) ? size(reply.body.packages) : 0,
+                    "relationship_count": (type(reply.body.?relationships.orValue(null)) == list) ? size(reply.body.relationships) : 0,
+                    "array_object_count": (
+                      reply.body.map(key, reply.body[key]).filter(value, type(value) == list).map(items,
+                        items.filter(element, type(element) == map).as(objects,
+                          size(objects) + (objects.map(object, (object.map(key, (type(object[key]) == list) ? size(object[key].filter(inner, type(inner) == map)) : 0) + [0]).sum()) + [0]).sum()
+                        )
+                      ) + [0]
+                    ).sum(),
+                  }.as(counts,
+                  state.with(
+                    {
+                      "pending": settings.pending.drop([plan.report.report_id]),
+                      "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count}, "pending": settings.pending.drop([plan.report.report_id])},
+                      "resume_after": reply.pause_until,
+                      "events": [
+                        (settings.max_array_objects > 0 && counts.array_object_count > settings.max_array_objects) ?
+                          // Elasticsearch would reject this document (it goes to the failure store, without a trace in the
+                          // data stream). Write an error document with the SBOM metadata and the counts instead.
+                          // The metadata is every key of the SBOM that is not an array, so no array of any kind (packages,
+                          // relationships, annotations, ...) is copied into the error document.
+                          // The check counts the SBOM only. It assumes that nothing else in the final document is an array of
+                          // objects (the agent, ECS and repository fields have none today). There is no headroom: an SBOM at
+                          // exactly the limit is accepted, and the repo-at-limit script test is the canary for this assumption.
+                          {
+                            "message": plan.error_base.with(
+                              {
+                                "error": {
+                                  "stage": "sbom_too_large",
+                                  "message": "The SBOM has " + string(counts.array_object_count) + " objects in arrays (" + string(counts.package_count) + " packages, " + string(counts.relationship_count) + " relationships and the other objects in arrays). This is more than the limit of " + string(settings.max_array_objects) + " objects in arrays per document that Elasticsearch accepts (index.mapping.array_objects.limit), so the SBOM was not stored. Add the repository to Exclude repositories (organization mode) or remove it from Repositories (repository list mode), or on self-managed Elasticsearch raise index.mapping.array_objects.limit and set Maximum objects in arrays to the same value.",
+                                },
+                                "snapshot": {
+                                  "report_id": plan.report.report_id,
+                                  "requested_at": string(timestamp(int(plan.report.requested_at))),
+                                  "package_count": counts.package_count,
+                                  "relationship_count": counts.relationship_count,
+                                  "array_object_count": counts.array_object_count,
+                                },
+                                "sbom": reply.body.drop(reply.body.map(key, key).filter(key, type(reply.body[key]) == list)),
+                              }
+                            ).encode_json(),
+                          }
+                        :
+                          // Emit the SBOM as received, with the repository and snapshot details.
+                          {
+                            "message": {
+                              "record_type": "sbom",
+                              "collected_at": string(now),
+                              "sweep_started_at": plan.sweep_started_at,
+                              "repository": plan.report.repository,
+                              "snapshot": {
+                                "report_id": plan.report.report_id,
+                                "requested_at": string(timestamp(int(plan.report.requested_at))),
+                                "array_object_count": counts.array_object_count,
+                              },
+                              "sbom": reply.body,
+                            }.encode_json(),
+                          },
+                      ],
+                      "want_more": true,
+                    }
+                  ))
+              )
+            :
+              // The request failed. Stop the run, retry, or give up on this repository or report.
+              (
+                reply.kind == "unauthorized" || plan.action == "discover" && !(
+                  reply.kind == "failed" && reply.retries_used + 1 < settings.max_retries
+                )
+              ) ?
+                state.with(
+                  {
+                    "fatal": reply.problem_text,
+                    "fatal_doc": reply.error_event.message,
+                    "events": [{"retry": true}],
+                    "want_more": true,
+                  }
+                )
+              : (reply.kind == "failed" && reply.retries_used + 1 < settings.max_retries) ?
+                (
+                  // Try again after a pause that grows with each try.
+                  (plan.action == "check_report") ?
+                    state.with(
+                      {
+                        "pending": settings.pending.with(
+                          {
+                            plan.report.report_id: plan.report.with(
+                              {
+                                "attempts": reply.retries_used + 1,
+                                "next_check_at": settings.now_seconds + settings.check_wait_seconds * (reply.retries_used + 1),
+                              }
+                            ),
+                          }
+                        ),
+                        "events": [{"retry": true}],
+                        "want_more": true,
+                      }
+                    )
+                  :
+                    state.with(
+                      {
+                        "attempts": reply.retries_used + 1,
+                        "resume_after": settings.now_seconds + settings.check_wait_seconds * (reply.retries_used + 1),
+                        "events": [{"retry": true}],
+                        "want_more": true,
+                      }
+                    )
+                )
+              : (plan.action == "check_report") ?
+                // Give up on this report. Write an error document.
+                state.with(
+                  {
+                    "pending": settings.pending.drop([plan.report.report_id]),
+                    "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count}, "pending": settings.pending.drop([plan.report.report_id])},
+                    "events": [reply.error_event],
+                    "want_more": true,
+                  }
+                )
+              :
+                // Give up on this repository. Write an error document and go on with the next one.
+                state.with(
+                  {
+                    "queue": tail(settings.queue, 1),
+                    "attempts": 0,
+                    "events": [reply.error_event],
+                    "cursor": {"sweep": {"started_at": plan.sweep_started_at, "started_count": settings.started_count + 1}, "pending": settings.pending},
+                    "want_more": true,
+                  }
+                )
+          )
+        )
+    )
+  )
+tags:
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

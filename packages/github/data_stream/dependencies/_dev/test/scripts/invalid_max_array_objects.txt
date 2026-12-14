@@ -1,0 +1,32 @@
+# A negative Maximum objects in arrays is a configuration error. The integration writes one error document
+# with the type `configuration` and does not make any request to GitHub. (0 turns the check off.)
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 15s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[]._source | [.event.kind, .event.outcome, .error.type] | join(",")' got_docs.json
+stdout '^event,failure,configuration$'
+exec jq -r '.hits.hits[]._source.error.message' got_docs.json
+stdout 'Maximum objects in arrays must be 0 or more'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-api.invalid:8090
+    access_token: test-token
+    owner: example-org
+    interval: 24h
+    max_array_objects: -1

@@ -1,0 +1,468 @@
+rules:
+  - path: /orgs/example-org/repos
+    methods: [GET]
+    query_params:
+      type: all
+      per_page: '3'
+      sort: full_name
+      direction: asc
+      page: []
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Link:
+            - '<http://{{ .request.host }}/organizations/9001/repos?per_page=3&type=all&sort=full_name&direction=asc&page=2>; rel="next"'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          [{"id":1001,"node_id":"R_kgDOEXAMPLE1001","name":"repo-alpha","full_name":"example-org/repo-alpha","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-alpha","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1002,"node_id":"R_kgDOEXAMPLE1002","name":"repo-beta","full_name":"example-org/repo-beta","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-beta","fork":true,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1003,"node_id":"R_kgDOEXAMPLE1003","name":"repo-excluded","full_name":"example-org/repo-excluded","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-excluded","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1099,"node_id":"R_kgDOEXAMPLE1099","name":"repo-external-fork","full_name":"other-account/repo-external-fork","private":false,"owner":{"login":"other-account","id":9099,"type":"Organization"},"html_url":"https://github.example.com/other-account/repo-external-fork","fork":true,"archived":false,"disabled":false,"visibility":"public","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}]
+  - path: /organizations/9001/repos
+    methods: [GET]
+    query_params:
+      type: all
+      per_page: '3'
+      sort: full_name
+      direction: asc
+      page: '2'
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Link:
+            - '<http://{{ .request.host }}/organizations/9001/repos?per_page=3&type=all&sort=full_name&direction=asc&page=3>; rel="next"'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          [{"id":1004,"node_id":"R_kgDOEXAMPLE1004","name":"repo-expired","full_name":"example-org/repo-expired","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-expired","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1005,"node_id":"R_kgDOEXAMPLE1005","name":"repo-large","full_name":"example-org/repo-large","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-large","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1006,"node_id":"R_kgDOEXAMPLE1006","name":"repo-no-graph","full_name":"example-org/repo-no-graph","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-no-graph","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}]
+  - path: /organizations/9001/repos
+    methods: [GET]
+    query_params:
+      type: all
+      per_page: '3'
+      sort: full_name
+      direction: asc
+      page: '3'
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          [{"id":1007,"node_id":"R_kgDOEXAMPLE1007","name":"repo-not-included","full_name":"example-org/repo-not-included","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-not-included","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1008,"node_id":"R_kgDOEXAMPLE1008","name":"repo-root-only","full_name":"example-org/repo-root-only","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-root-only","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"},{"id":1009,"node_id":"R_kgDOEXAMPLE1009","name":"repo-archived","full_name":"example-org/repo-archived","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-archived","fork":false,"archived":true,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}]
+  - path: /repos/example-org/repo-alpha/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '100'
+          X-Ratelimit-Remaining:
+            - '0'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "2s").Unix }}'
+        body: |-
+          {"message":"API rate limit exceeded for user ID 1.","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"}
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-alpha/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000001"}
+  - path: /repos/example-org/repo-alpha/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000001
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '1'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-alpha.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-alpha.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-alpha.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-alpha","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-642480356421","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:01Z"},"packages":[{"name":"com.github.example-org/repo-alpha","SPDXID":"SPDXRef-github-example-org-repo-alpha-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-alpha","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-alpha@main"}]},{"name":"lodash","SPDXID":"SPDXRef-npm-lodash-4.17.21-000001","versionInfo":"4.17.21","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","copyrightText":"Copyright (c) Example Authors","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/lodash@4.17.21"}]},{"name":"express","SPDXID":"SPDXRef-npm-express-4.18.2-000002","versionInfo":"4.18.2","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/express@4.18.2"}]},{"name":"internal-lib","SPDXID":"SPDXRef-cargo-internal-lib-none-000003","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:cargo/internal-lib"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-alpha-main-a1b2c3","relationshipType":"DESCRIBES"},{"spdxElementId":"SPDXRef-github-example-org-repo-alpha-main-a1b2c3","relatedSpdxElement":"SPDXRef-npm-lodash-4.17.21-000001","relationshipType":"DEPENDS_ON"},{"spdxElementId":"SPDXRef-github-example-org-repo-alpha-main-a1b2c3","relatedSpdxElement":"SPDXRef-npm-express-4.18.2-000002","relationshipType":"DEPENDS_ON"},{"spdxElementId":"SPDXRef-github-example-org-repo-alpha-main-a1b2c3","relatedSpdxElement":"SPDXRef-cargo-internal-lib-none-000003","relationshipType":"DEPENDS_ON"}]}
+  - path: /repos/example-org/repo-beta/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-beta/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000002"}
+  - path: /repos/example-org/repo-beta/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000002
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-beta.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /repos/example-org/repo-large/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-large/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000005"}
+  - path: /repos/example-org/repo-large/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000005
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-large.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /repos/example-org/repo-root-only/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-root-only/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000008"}
+  - path: /repos/example-org/repo-root-only/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000008
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-root-only.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-beta.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-beta.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-beta","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-319470032427","comment":"Exact versions could not be resolved for some packages. For more information: https://docs.github.com/en/code-security/supply-chain-security","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:02Z"},"packages":[{"name":"com.github.example-org/repo-beta","SPDXID":"SPDXRef-github-example-org-repo-beta-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-beta","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-beta@main"}]},{"name":"lodash","SPDXID":"SPDXRef-npm-lodash-3.10.1-000001","versionInfo":"3.10.1","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/lodash@3.10.1"}]},{"name":"express","SPDXID":"SPDXRef-npm-express-4.17.21-000002","versionInfo":"4.17.21","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/express@4.17.21"}]},{"name":"@example/ui","SPDXID":"SPDXRef-npm-example-ui-^2.0.0-000003","versionInfo":"^2.0.0","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/@example/ui@^2.0.0"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-beta-main-a1b2c3","relationshipType":"DESCRIBES"},{"spdxElementId":"SPDXRef-github-example-org-repo-beta-main-a1b2c3","relatedSpdxElement":"SPDXRef-npm-lodash-3.10.1-000001","relationshipType":"DEPENDS_ON"},{"spdxElementId":"SPDXRef-github-example-org-repo-beta-main-a1b2c3","relatedSpdxElement":"SPDXRef-npm-express-4.17.21-000002","relationshipType":"DEPENDS_ON"},{"spdxElementId":"SPDXRef-github-example-org-repo-beta-main-a1b2c3","relatedSpdxElement":"SPDXRef-npm-example-ui-^2.0.0-000003","relationshipType":"DEPENDS_ON"}]}
+  - path: /blob/repo-root-only.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-root-only.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-root-only","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-644961147115","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:03Z"},"packages":[{"name":"com.github.example-org/repo-root-only","SPDXID":"SPDXRef-github-example-org-repo-root-only-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-root-only","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-root-only@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-root-only-main-a1b2c3","relationshipType":"DESCRIBES"}]}
+  - path: /blob/repo-large.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-large.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-large","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-000000000005","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:04Z"},"packages":[{"name":"com.github.example-org/repo-large","SPDXID":"SPDXRef-github-example-org-repo-large-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-large","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-large@main"}]}{{ range $i := 10050 }},{"name":"synthetic-package-{{ $i }}","SPDXID":"SPDXRef-npm-synthetic-package-{{ $i }}-{{ $i }}",{{ if ge $i 50 }}"versionInfo":"1.0.{{ $i }}",{{ end }}"downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/synthetic-package-{{ $i }}"}]}{{ end }},{"name":"lodash","SPDXID":"SPDXRef-npm-lodash-4.17.21-01869f","versionInfo":"4.17.21","downloadLocation":"NOASSERTION","filesAnalyzed":false,"licenseConcluded":"MIT","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/lodash@4.17.21"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-large-main-a1b2c3","relationshipType":"DESCRIBES"}]}
+  - path: /repos/example-org/repo-no-graph/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '98'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"Not Found","documentation_url":"https://docs.github.com/rest/dependency-graph/sboms#request-the-generation-of-an-sbom-report","status":"404"}
+  - path: /repos/example-org/repo-expired/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-expired/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000004"}
+  - path: /repos/example-org/repo-expired/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000004
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"SBOM report not found or has expired.","documentation_url":"https://docs.github.com/rest/dependency-graph/sboms#fetch-a-software-bill-of-materials-sbom-for-a-repository","status":"404"}
+  - path: /repos/example-org/repo-archived/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-archived/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000009"}
+  - path: /repos/example-org/repo-archived/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000000009
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-archived.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-archived.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-archived.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-archived","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-644961147115","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:03Z"},"packages":[{"name":"com.github.example-org/repo-archived","SPDXID":"SPDXRef-github-example-org-repo-archived-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-archived","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-archived@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-archived-main-a1b2c3","relationshipType":"DESCRIBES"}]}

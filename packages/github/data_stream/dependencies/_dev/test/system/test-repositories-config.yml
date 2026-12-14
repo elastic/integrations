@@ -1,0 +1,23 @@
+wait_for_data_timeout: 1m
+input: cel
+deployer: docker
+service: github-dependencies-repositories
+vars: ~
+data_stream:
+  vars:
+    api_url: http://{{Hostname}}:{{Port}}
+    access_token: test-token
+    repositories:
+      - example-org/repo-alpha
+      - example-org/repo-archived
+      - example-org/repo-missing
+      - example-org/repo-missing-two
+      - example-org/repo-root-only
+    interval: 24h
+    report_check_interval: 2s
+# Documents: 2 SBOMs (alpha, root-only) and 3 errors (two repositories do not exist, one is archived).
+# Each failed repository has its own error document. repo-archived is archived and Include archived
+# repositories is off (the default), so it gets one repository_archived error document and no report request
+# (the mock would answer a report request, which would add a document and break the count).
+assert:
+  hit_count: 5

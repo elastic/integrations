@@ -1,0 +1,171 @@
+- name: github
+  type: group
+  fields:
+    - name: dependencies
+      type: group
+      fields:
+        - name: sweep_started_at
+          type: date
+          description: Time when the collection of all selected repositories (a sweep) started.
+        - name: error
+          type: group
+          fields:
+            - name: request_id
+              type: keyword
+              description: Value of the `X-GitHub-Request-Id` response header of the failed request. GitHub support can use it to find the request.
+        - name: repository
+          type: group
+          description: The repository that the SBOM or the error belongs to, as returned by the GitHub API.
+          fields:
+            - name: id
+              type: long
+              description: Numeric repository ID. It does not change when the repository is renamed.
+            - name: node_id
+              type: keyword
+              description: GraphQL node ID of the repository.
+            - name: name
+              type: keyword
+              description: Repository name, without the owner.
+            - name: full_name
+              type: keyword
+              description: Repository name with the owner, as `owner/repository`.
+            - name: owner
+              type: group
+              fields:
+                - name: login
+                  type: keyword
+                  description: Login of the repository owner.
+                - name: id
+                  type: long
+                  description: Numeric ID of the repository owner.
+                - name: type
+                  type: keyword
+                  description: Owner type, `Organization` or `User`.
+            - name: html_url
+              type: keyword
+              description: URL of the repository page on GitHub.
+            - name: visibility
+              type: keyword
+              description: Repository visibility, `public`, `private` or `internal`.
+            - name: private
+              type: boolean
+              description: Whether the repository is private.
+            - name: fork
+              type: boolean
+              description: Whether the repository is a fork.
+            - name: archived
+              type: boolean
+              description: Whether the repository is archived.
+            - name: disabled
+              type: boolean
+              description: Whether the repository is disabled.
+            - name: default_branch
+              type: keyword
+              description: Name of the default branch. The SBOM describes this branch.
+            - name: pushed_at
+              type: date
+              description: Time of the last push to the repository.
+        - name: snapshot
+          type: group
+          description: Details of the SBOM report that this document was made from.
+          fields:
+            - name: report_id
+              type: keyword
+              description: ID of the SBOM report that GitHub generated for this collection.
+            - name: requested_at
+              type: date
+              description: Time when the report was requested.
+            - name: package_count
+              type: long
+              description: Number of entries in the `packages` array of the SBOM. It includes the entry for the repository itself. On an `sbom_too_large` error document the SBOM arrays are not stored, and this field still has the number.
+            - name: relationship_count
+              type: long
+              description: Number of entries in the `relationships` array of the SBOM.
+            - name: array_object_count
+              type: long
+              description: >-
+                Number of objects in arrays of the SBOM: every object in the top-level arrays and in the arrays directly inside those objects, for example `packages`, their `external_refs` and `relationships`. Elasticsearch compares this number with `index.mapping.array_objects.limit` (default 50,000). It is also set on an `sbom_too_large` error document.
+            - name: package_name_versions
+              type: keyword
+              description: >-
+                One value per package, built as `name@version_info`, for example `lodash@4.17.21`. When the package has no `version_info`, the value is only the `name`. Duplicates are removed. Search for one value of this field to find the repositories that contain a package at a version. The value always comes from one package. A search for `sbom.packages.name` and `sbom.packages.version_info` can match a name from one package and a version from another package.
+        - name: sbom
+          type: group
+          description: The SPDX 2.3 SBOM from GitHub. Values are stored as received. Field names are the SPDX names converted to snake_case (`versionInfo` becomes `version_info`, `SPDXID` becomes `spdxid`).
+          fields:
+            - name: spdx_version
+              type: keyword
+              description: SPDX version, for example `SPDX-2.3`.
+            - name: data_license
+              type: keyword
+              description: License of the SBOM document itself.
+            - name: spdxid
+              type: keyword
+              description: SPDX ID of the document.
+            - name: name
+              type: keyword
+              description: Name of the SBOM, as `com.github.<owner>/<repository>`.
+            - name: document_namespace
+              type: keyword
+              description: URI that is new for every generated SBOM.
+            - name: comment
+              type: match_only_text
+              description: Comment from GitHub, for example that exact versions could not be resolved for some packages.
+            - name: creation_info
+              type: group
+              fields:
+                - name: created
+                  type: date
+                  description: Time when GitHub generated the SBOM.
+                - name: creators
+                  type: keyword
+                  description: Tools that created the SBOM.
+            - name: packages
+              type: group
+              description: >-
+                Package entries. This is an ordinary object array, not `nested`. The root entry that describes the repository itself is included.
+              fields:
+                - name: name
+                  type: keyword
+                  description: Package name.
+                - name: spdxid
+                  type: keyword
+                  description: SPDX ID of the package entry.
+                - name: version_info
+                  type: keyword
+                  description: Version, version range or branch name. It can be missing.
+                - name: download_location
+                  type: keyword
+                  description: Download location. It is `NOASSERTION` for dependencies.
+                - name: files_analyzed
+                  type: boolean
+                  description: Whether files of the package were analyzed.
+                - name: license_concluded
+                  type: keyword
+                  description: SPDX license expression concluded for the package.
+                - name: license_declared
+                  type: keyword
+                  description: SPDX license expression declared by the package. Only the root entry has it.
+                - name: copyright_text
+                  type: match_only_text
+                  description: Copyright text as received. It can contain names and email addresses of copyright holders.
+                - name: supplier
+                  type: keyword
+                  description: Supplier of the package, if GitHub provides it.
+                - name: external_refs
+                  type: group
+                  fields:
+                    - name: reference_category
+                      type: keyword
+                      description: Category of the reference, `PACKAGE-MANAGER`.
+                    - name: reference_type
+                      type: keyword
+                      description: Type of the reference, `purl`.
+                    - name: reference_locator
+                      type: keyword
+                      description: Package URL (purl) of the package.
+            - name: relationships
+              type: object
+              enabled: false
+              description: >-
+                Relationships between the entries of `packages`, each with `spdx_element_id`, `related_spdx_element` and `relationship_type` (`DESCRIBES` or `DEPENDS_ON`). It can contain duplicates. It is kept in the document source but is not indexed, so it cannot be searched or used in aggregations. Use `snapshot.relationship_count` for the number of entries.

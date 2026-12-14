@@ -1,0 +1,377 @@
+---
+description: Pipeline for processing GitHub repository dependency (SBOM) documents.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: parse_event_original
+      target_field: json
+      if: ctx.event?.original != null
+
+  # The `_id` is built from values that do not change when the same report is collected again.
+  # Repeated delivery of one SBOM (for example after an Agent restart) is stored once.
+  - fingerprint:
+      fields:
+        - json.repository.id
+        - json.sbom.documentNamespace
+      target_field: _id
+      tag: fingerprint_sbom_id
+      ignore_missing: true
+      if: ctx.json?.record_type == 'sbom'
+  - fingerprint:
+      fields:
+        - json.repository.id
+        - json.repository.full_name
+        - json.error.stage
+        - json.sweep_started_at
+      target_field: _id
+      tag: fingerprint_error_id
+      ignore_missing: true
+      if: ctx.json?.record_type == 'error'
+
+  # Dates
+  - date:
+      field: json.sbom.creationInfo.created
+      tag: date_sbom_created_to_timestamp
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.json?.record_type == 'sbom' && ctx.json?.sbom?.creationInfo?.created != null
+  - date:
+      field: json.collected_at
+      tag: date_collected_at_to_timestamp
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.json?.collected_at != null && (ctx.json?.record_type != 'sbom' || ctx.json?.sbom?.creationInfo?.created == null)
+  - date:
+      field: json.collected_at
+      tag: date_collected_at_to_event_created
+      target_field: event.created
+      formats:
+        - ISO8601
+      if: ctx.json?.collected_at != null
+  - date:
+      field: json.sweep_started_at
+      tag: date_sweep_started_at
+      target_field: github.dependencies.sweep_started_at
+      formats:
+        - ISO8601
+      if: ctx.json?.sweep_started_at != null
+
+  # Event categorization
+  - set:
+      field: event.kind
+      tag: set_event_kind_asset
+      value: asset
+      if: ctx.json?.record_type == 'sbom'
+  - set:
+      field: event.kind
+      tag: set_event_kind_event
+      value: event
+      if: ctx.json?.record_type == 'error'
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: ctx.json?.record_type == 'sbom'
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      value: failure
+      if: ctx.json?.record_type == 'error'
+  - append:
+      field: event.category
+      tag: append_event_category_package
+      value: package
+      allow_duplicates: false
+      if: ctx.json?.record_type != null
+  - append:
+      field: event.type
+      tag: append_event_type_info
+      value: info
+      allow_duplicates: false
+      if: ctx.json?.record_type != null
+
+  # Error documents
+  - set:
+      field: error.message
+      tag: set_error_message
+      copy_from: json.error.message
+      ignore_empty_value: true
+      if: ctx.json?.error?.message != null
+      description: >-
+        A document that stops the input also has `error.message` from the input.
+        The message of the error document replaces it.
+  - rename:
+      field: json.error.stage
+      tag: rename_error_stage
+      target_field: error.type
+      ignore_missing: true
+  - rename:
+      field: json.error.status_code
+      tag: rename_error_status_code
+      target_field: http.response.status_code
+      ignore_missing: true
+  - convert:
+      field: http.response.status_code
+      tag: convert_http_response_status_code
+      type: long
+      ignore_missing: true
+  - rename:
+      field: json.error.request_id
+      tag: rename_error_request_id
+      target_field: github.dependencies.error.request_id
+      ignore_missing: true
+      if: ctx.json?.error?.request_id != null && ctx.json.error.request_id != ''
+
+  # Repository: the owner is an organization only when GitHub says so.
+  - set:
+      field: organization.name
+      tag: set_organization_name
+      copy_from: json.repository.owner.login
+      ignore_empty_value: true
+      if: ctx.json?.repository?.owner?.type == 'Organization'
+  - set:
+      field: organization.id
+      tag: set_organization_id
+      copy_from: json.repository.owner.id
+      ignore_empty_value: true
+      if: ctx.json?.repository?.owner?.type == 'Organization'
+  - convert:
+      field: organization.id
+      tag: convert_organization_id_to_string
+      type: string
+      ignore_missing: true
+  - rename:
+      field: json.repository
+      tag: rename_repository
+      target_field: github.dependencies.repository
+      ignore_missing: true
+      if: ctx.json?.repository instanceof Map && ctx.json.repository.size() > 0
+  - remove:
+      field: github.dependencies.repository.pushed_at
+      tag: remove_empty_repository_pushed_at
+      ignore_missing: true
+      if: ctx.github?.dependencies?.repository?.pushed_at == ''
+  - date:
+      field: github.dependencies.repository.pushed_at
+      tag: date_repository_pushed_at_text
+      target_field: github.dependencies.repository.pushed_at
+      formats:
+        - ISO8601
+      if: ctx.github?.dependencies?.repository?.pushed_at instanceof String && ctx.github.dependencies.repository.pushed_at != ''
+
+  # Snapshot and SBOM. Values are stored as received; SBOM field names are converted to snake_case.
+  - rename:
+      field: json.snapshot
+      tag: rename_snapshot
+      target_field: github.dependencies.snapshot
+      ignore_missing: true
+  - date:
+      field: github.dependencies.snapshot.requested_at
+      tag: date_report_requested_at
+      target_field: github.dependencies.snapshot.requested_at
+      formats:
+        - ISO8601
+      if: ctx.github?.dependencies?.snapshot?.requested_at instanceof String
+  - rename:
+      field: json.sbom
+      tag: rename_sbom
+      target_field: github.dependencies.sbom
+      ignore_missing: true
+  - script:
+      tag: script_convert_sbom_camelcase_to_snake_case
+      description: >-
+        Converts the field names of the SBOM from camelCase to snake_case recursively, with the same rule as the
+        `xm_cyber.product` pipeline: `_` is inserted only where a lowercase letter is followed by an uppercase letter,
+        then the name is lower-cased (`versionInfo` becomes `version_info`, `spdxElementId` becomes `spdx_element_id`,
+        `SPDXID` becomes `spdxid`). Values are not changed. The other objects under `github.dependencies` (`repository`,
+        `snapshot`, `error`) already have snake_case names. The SBOM can have 50,000 objects, so every converted name is cached
+        (an SBOM repeats the same few names), a name is scanned character by character only the first time, and
+        the script only visits keys and list items.
+        This runs after the fingerprint and the date processors, which read the names as received, so the document `_id` does
+        not depend on the conversion.
+      lang: painless
+      if: ctx.github?.dependencies?.sbom instanceof Map
+      source: |
+        String toSnake(String key, Map cache) {
+          def cached = cache.get(key);
+          if (cached != null) {
+            return cached;
+          }
+          StringBuilder result = new StringBuilder();
+          for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            if (Character.isUpperCase(c)) {
+              if (i > 0 && Character.isLowerCase(key.charAt(i - 1))) {
+                result.append('_');
+              }
+              result.append(Character.toLowerCase(c));
+            } else {
+              result.append(c);
+            }
+          }
+          String converted = result.toString();
+          cache.put(key, converted);
+          return converted;
+        }
+        def convert(def value, Map cache) {
+          if (value instanceof Map) {
+            Map converted = new LinkedHashMap();
+            for (def entry : ((Map) value).entrySet()) {
+              def child = entry.getValue();
+              converted.put(toSnake((String) entry.getKey(), cache), (child instanceof Map || child instanceof List) ? convert(child, cache) : child);
+            }
+            return converted;
+          }
+          if (value instanceof List) {
+            List converted = new ArrayList();
+            for (def item : (List) value) {
+              converted.add((item instanceof Map || item instanceof List) ? convert(item, cache) : item);
+            }
+            return converted;
+          }
+          return value;
+        }
+        ctx.github.dependencies.sbom = convert(ctx.github.dependencies.sbom, new HashMap());
+  - script:
+      tag: script_count_packages_and_build_package_fields
+      description: >-
+        One pass over the SBOM packages. Counts packages and relationships. Adds one `name@version_info`
+        keyword per package to `snapshot.package_name_versions` (only `name` when the package has no
+        `version_info`). A search for one value of this field matches one package, so a name from one
+        package is never combined with a version from another package.
+        Also fills the ECS fields `package.name`, `package.version`, `package.type` (the purl type in lower case, the `pkg:` prefix in any case),
+        and `package.license` (`license_concluded`, else `license_declared`). A package without a name is skipped. Each one is a list without
+        duplicates and without empty values, and the lists are independent: the position of a name does
+        not match the position of a version. The root entry (the package that the document DESCRIBES,
+        which is the repository itself) is left out of `package.*`, because it is the repository and not a
+        dependency. `package_name_versions` keeps it. The SBOM is stored with snake_case field names (values as received).
+      lang: painless
+      if: ctx.github?.dependencies?.sbom?.packages instanceof List
+      source: |
+        def sbom = ctx.github.dependencies.sbom;
+        def packages = sbom.packages;
+        def snapshot = ctx.github.dependencies.snapshot;
+        if (snapshot == null) {
+          snapshot = new HashMap();
+          ctx.github.dependencies.snapshot = snapshot;
+        }
+        Set root_ids = new HashSet();
+        def relationships = sbom.relationships;
+        if (relationships instanceof List) {
+          for (def relationship : relationships) {
+            if (relationship instanceof Map && 'DESCRIBES'.equals(relationship.relationship_type) && relationship.related_spdx_element instanceof String) {
+              root_ids.add(relationship.related_spdx_element);
+            }
+          }
+        }
+        Set name_versions = new LinkedHashSet();
+        Set names = new LinkedHashSet();
+        Set versions = new LinkedHashSet();
+        Set types = new LinkedHashSet();
+        Set licenses = new LinkedHashSet();
+        for (def package_entry : packages) {
+          if (!(package_entry instanceof Map)) {
+            continue;
+          }
+          def name = package_entry.name;
+          def version = package_entry.version_info;
+          boolean has_version = version instanceof String && version.length() > 0;
+          if (name instanceof String && name.length() > 0) {
+            name_versions.add(has_version ? name + '@' + version : name);
+          }
+          if (!(name instanceof String) || name.length() == 0 || root_ids.contains(package_entry.spdxid)) {
+            continue;
+          }
+          names.add(name);
+          if (has_version) {
+            versions.add(version);
+          }
+          def refs = package_entry.external_refs;
+          if (refs instanceof List) {
+            for (def ref : refs) {
+              if (ref instanceof Map && 'purl'.equals(ref.reference_type) && ref.reference_locator instanceof String && ref.reference_locator.regionMatches(true, 0, 'pkg:', 0, 4)) {
+                String locator = ref.reference_locator;
+                int slash = locator.indexOf('/');
+                if (slash > 4) {
+                  types.add(locator.substring(4, slash).toLowerCase());
+                }
+                break;
+              }
+            }
+          }
+          def license = package_entry.license_concluded;
+          if (!(license instanceof String) || license.length() == 0 || 'NOASSERTION'.equals(license)) {
+            license = package_entry.license_declared;
+          }
+          if (license instanceof String && license.length() > 0 && !'NOASSERTION'.equals(license)) {
+            licenses.add(license);
+          }
+        }
+        snapshot.package_count = packages.size();
+        snapshot.package_name_versions = new ArrayList(name_versions);
+        if (relationships instanceof List) {
+          snapshot.relationship_count = relationships.size();
+        }
+        def pkg = new HashMap();
+        if (names.size() > 0) { pkg.name = new ArrayList(names); }
+        if (versions.size() > 0) { pkg.version = new ArrayList(versions); }
+        if (types.size() > 0) { pkg.type = new ArrayList(types); }
+        if (licenses.size() > 0) { pkg.license = new ArrayList(licenses); }
+        if (pkg.size() > 0) {
+          ctx.put('package', pkg);
+        }
+
+  # Cleanup
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+
+  - remove:
+      field: event.original
+      tag: remove_event_original
+      ignore_missing: true
+      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
+      description: >-
+        The SBOM is stored in `github.dependencies.sbom`. Keeping `event.original` would store
+        every SBOM twice. This is the last processor, so a pipeline failure keeps the original.
+
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

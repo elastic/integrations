@@ -1,6 +1,6 @@
 # GitHub Integration
 
-The GitHub integration collects events from the [GitHub API](https://docs.github.com/en/rest) and Azure Eventhub. It can also retrieve global advisories (reviewed or unreviewed) from the GitHub Security Advisories database, and collect an inventory of organization members and teams for entity analytics.
+The GitHub integration collects events from the [GitHub API](https://docs.github.com/en/rest) and Azure Eventhub. It can also retrieve global advisories (reviewed or unreviewed) from the GitHub Security Advisories database, and collect an inventory of organization members and teams for entity analytics, and the dependency inventory (SBOM) of repositories.
 
 ## Elastic Managed enabled integration
 
@@ -24,6 +24,8 @@ For Organizations:
   - You must be an organization owner.
   - You must be using GitHub Enterprise Cloud.
   - The organization must be part of an enterprise plan that includes audit log functionality.
+
+The prerequisites of the Dependencies data stream are different. See [Requirements](#requirements) in the Dependencies section.
 
 ## Logs
 
@@ -1834,3 +1836,563 @@ An example event for `teams` looks as following:
     ]
 }
 ```
+
+### Dependencies
+
+The Dependencies data stream collects the software dependency inventory of GitHub repositories. For every selected repository it asks GitHub for a Software Bill of Materials (SBOM) in SPDX 2.3 format using the [REST API](https://docs.github.com/en/rest/dependency-graph/sboms), and stores it as one document in the `github.dependencies` data stream.
+
+This data stream needs Elastic Agent 9.5.7 or later on the 9.5 line, or 9.6.0 or later, and therefore the integration requires Kibana 9.5.7 or later on the 9.5 line, or 9.6.0 or later. Version 3.1.0 is the last version of the integration for earlier Kibana versions.
+
+#### Compatibility
+
+* GitHub.com (`https://api.github.com`) is the only tested target.
+* GitHub Enterprise Server is not supported. No published version of it has the asynchronous SBOM endpoints that this integration needs.
+* Elastic Agent 9.5.7 or later on the 9.5 line, or 9.6.0 or later. Earlier versions of Elastic Agent cannot download the SBOM report, because they fail when they follow the redirect to the download location.
+
+#### How it works
+
+The integration uses only the asynchronous SBOM report flow of the GitHub REST API:
+
+1. It lists the repositories to collect: all repositories of an organization, or the repositories you name.
+2. For each repository it asks GitHub to generate an SBOM report.
+3. It checks the report every `Report check interval` (10 seconds by default) until GitHub says it is ready. Reports are usually ready within 10 seconds.
+4. It downloads the report from the temporary download location that GitHub gives. The access token is not sent to that location.
+5. It writes one document with the SBOM, plus the repository details and the report details. The ingest pipeline converts the field names of the SBOM from camelCase to snake_case (`versionInfo` becomes `version_info`, `SPDXID` becomes `spdxid`, `spdxElementId` becomes `spdx_element_id`). The values are not changed.
+
+A full collection of all selected repositories is called a sweep. A new sweep starts every `Interval` (24 hours by default). Sweeps never overlap: if a sweep takes longer than the interval, the next sweep starts after it ends. The integration does not skip repositories that did not change. Every sweep stores a new snapshot of every selected repository.
+
+The integration saves its progress, so that a restart continues the sweep and the reports that were requested but not yet downloaded. The saved progress is small: the number of repositories already handled and the list of pending reports. A sweep that stopped with an error is not resumed: the next interval starts again from the first repository. If the set of repositories changes between a restart and the resumed sweep, a repository can be collected twice or be skipped until the next sweep.
+
+When GitHub says that a rate limit is used up, the integration waits for the time that GitHub gives in the response headers. It does not use fixed limits.
+
+#### What data does the Dependencies data stream collect?
+
+The `dependencies` data stream has two kinds of documents:
+
+* SBOM documents (`event.kind: asset`, `event.outcome: success`): one document per repository and sweep. The document holds the SBOM in `github.dependencies.sbom`, with values as received and field names converted to snake_case, for example `version_info` and `license_concluded` (the `relationships` are stored but not searchable), details of the repository in `github.dependencies.repository`, and details of the report in `github.dependencies.snapshot`. A repository without dependencies still produces a document that holds only the entry for the repository itself.
+* Error documents (`event.kind: event`, `event.outcome: failure`): one document for each repository or report that could not be collected. `error.type` tells in which step the failure happened (`discover_repositories`, `get_repository`, `generate_report`, `fetch_report`, `report_timeout`, `sbom_too_large`, `repository_archived` or `configuration`). `error.message` explains the failure. `sbom_too_large` means that the SBOM has more objects in arrays than Elasticsearch accepts, see "Very large SBOMs". `repository_archived` means that a repository in **Repositories** is archived and **Include archived repositories** is off, so it was skipped. A failure is never written as an empty SBOM.
+
+#### Supported use cases
+
+* Find which repositories contain a package at a version, for example during a supply chain incident.
+* Keep an inventory of the dependencies and licenses of all repositories of an organization.
+* Check that SBOM generation works for every repository: a repository with no document, or with an error document, was not collected.
+
+#### Search for a package at a version
+
+Each SBOM document stores all packages of one repository as an array of objects. Elasticsearch flattens such an array. A search for the package name in `github.dependencies.sbom.packages.name` together with the version in `github.dependencies.sbom.packages.version_info` can therefore match a repository that has the name in one package and the version in another package.
+
+To avoid this, every document has the field `github.dependencies.snapshot.package_name_versions`. It has one keyword value per package, built as `name@version_info`, for example `lodash@4.17.21`. When a package has no `version_info`, the value is only the package name. A search for one value always matches one package.
+
+KQL:
+
+```
+github.dependencies.snapshot.package_name_versions: "lodash@4.17.21"
+```
+
+ES|QL:
+
+```
+FROM logs-github.dependencies-*
+| WHERE MV_CONTAINS(github.dependencies.snapshot.package_name_versions, "lodash@4.17.21")
+| KEEP github.dependencies.repository.full_name
+```
+
+#### ECS package fields
+
+Each SBOM document also has the ECS fields `package.name`, `package.version`, `package.type` and `package.license`, so that the data works with ECS based searches, dashboards and rules. They are lists with the values of all dependencies of the repository:
+
+* `package.name`: the `name` of each package.
+* `package.version`: the `version_info` of each package.
+* `package.type`: the package ecosystem, taken from the purl of the package (`npm`, `golang`, `maven`, `pypi`, `cargo`, `gem`, `nuget`, `composer`, `pub`, `githubactions`, and so on).
+* `package.license`: `license_concluded`, or `license_declared` when there is no concluded license. The value `NOASSERTION` is left out.
+
+Every list has no duplicates and no empty values, so a repository with 200 packages of the same ecosystem has one `package.type` value. The root entry of the SBOM (the entry that the document `DESCRIBES`, which is the repository itself) is not a dependency, so it is not in these lists. It stays in `github.dependencies.sbom.packages`. `package.reference` is not set: GitHub does not give a URL for a dependency (`download_location` is `NOASSERTION`), and a purl is not a URL.
+
+The lists are independent of each other. The position of a name in `package.name` does not match the position of its version in `package.version`. **A search for a package name together with a version must use `github.dependencies.snapshot.package_name_versions`, not `package.name` and `package.version`**, otherwise it can match a repository that has the name and the version in different packages. Use `package.name`, `package.type` and `package.license` alone for questions such as "which repositories use a Go module" or "which repositories use a package with a GPL license".
+
+`package.license` holds SPDX license identifiers and SPDX expressions exactly as GitHub reports them, for example `MIT`, `GPL-2.0-or-later` or `MIT OR GPL-3.0`. A search for "GPL" must therefore use a pattern and not an exact value:
+
+KQL:
+
+```
+package.license: *GPL*
+```
+
+ES|QL (the fields are lists, so an `==` or `LIKE` comparison on the list itself does not match. Use `MV_CONTAINS` for one exact value, or `MV_EXPAND` before a pattern):
+
+```
+FROM logs-github.dependencies-*
+| WHERE MV_CONTAINS(package.license, "GPL-3.0-only")
+| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name)
+
+FROM logs-github.dependencies-*
+| MV_EXPAND package.license
+| WHERE package.license LIKE "*GPL*"
+| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name) BY package.license
+```
+
+Each sweep adds one document per repository, so count distinct repositories when the time range covers more than one sweep.
+
+Limits of this search:
+
+* `version_info` is what GitHub reports. It can be a range such as `^2.0.0`, or a branch name, and about 1% of the packages have no version. The values are only as exact as the data of GitHub.
+* Versions are text. You cannot search for "lodash below 4.17.21".
+* Packages are not stored as `nested` objects. A `nested` mapping would reject SBOMs with more than 10,000 packages by default, and ES|QL does not support it.
+
+#### Dashboard
+
+The package installs the dashboard **[Logs GitHub] Dependency inventory**. Its panels are:
+
+* Collection overview: repositories collected, error documents, packages in all SBOMs, minutes since the last document, and a table of the collection sweeps (collected repositories, error documents and packages per sweep).
+* Packages: repositories by package ecosystem (`package.type`), repositories by package license, the most used packages, and the repositories with the most packages.
+* Package search: a table of repositories, filtered by the **Package at version (name@version)** control, which uses `github.dependencies.snapshot.package_name_versions`.
+* Raw data: a saved search of inventory and error documents. Expand a row to inspect the complete document, including its JSON. Package versions and licenses are independent lists; use the name@version field to identify a specific package version.
+* Errors: error documents by `error.type`, and a table of the repositories with errors, with the HTTP status and the message.
+
+The package panels (ecosystem, license and most used packages) group by package values and can be slow over many repositories and many sweeps. Use them with the default time range of one day. The controls filter by repository, package ecosystem, package license and package at a version. Each sweep adds one document per repository, and there is no "latest only" view. The dashboard opens with a time range of one day, which is one sweep with the default interval of 24 hours. With a longer time range, a repository is counted once for each sweep in the range.
+
+#### Requirements
+
+* A GitHub personal access token:
+  * Fine-grained token (preferred): resource owner is the organization, access to all repositories, and the repository permissions **Contents: read** and **Metadata: read**. If the organization requires approval of fine-grained tokens, an owner must approve it. One fine-grained token covers one organization.
+  * Classic token: scope `repo`. This also gives write access, because GitHub has no read-only scope for private repositories. If the organization uses SAML single sign-on, authorize the token for the organization. Without that, GitHub answers 404 or 403, and organization listings can silently miss repositories.
+  * GitHub App installation tokens expire after one hour and are not supported.
+* The dependency graph must be enabled on the repositories. It is off by default, also for public repositories. Organization owners can enable it for many repositories with a security configuration. It does not need a GitHub Advanced Security license. Repositories without it cannot produce an SBOM.
+* Network access from Elastic Agent to `api.github.com:443` and to the SBOM download host. At the time of writing this is `dgpproduction.blob.core.windows.net:443`. GitHub does not document it, so `*.blob.core.windows.net:443` is the safer entry. Proxy and TLS settings of the integration apply to both hosts.
+
+#### Deployment
+
+The `dependencies` data stream works with Elastic Managed and with Elastic Agent-based installations. Elastic Managed deployments need the managed Elastic Agent in version 9.5.7 or later on the 9.5 line, or 9.6.0 or later.
+
+#### Agent-based installation
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md). You can install only one Elastic Agent per host.
+
+#### Set up steps in GitHub
+
+1. Enable the dependency graph on the repositories to collect.
+2. Create the access token described above.
+
+##### Vendor resources
+
+- [REST API endpoints for software bill of materials (SBOM)](https://docs.github.com/en/rest/dependency-graph/sboms)
+- [About the dependency graph](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependency-graph)
+- [Permissions required for fine-grained personal access tokens](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+- [Rate limits for the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+
+#### Set up steps in Kibana
+
+1. In Kibana, go to **Management > Integrations** and add the **GitHub** integration.
+2. Enter the **Access token**.
+3. Select the repositories in one of two ways. Set exactly one of them. If you set both or none, or if you set **Include repositories** or **Exclude repositories** together with **Repositories**, the integration writes one error document with the type `configuration` and stops. Values of zero for the report settings and a page size outside 1 to 100 are rejected in the same way.
+   * **Organization**: collects every repository that the organization owns and the token can access, including forks that the organization owns. Archived repositories are skipped unless you turn on **Include archived repositories** (see below). Forks owned by other accounts are never collected. Optionally set **Include repositories** and **Exclude repositories** with exact repository names, without the owner. Letter case is ignored, as on GitHub. A repository in both lists is excluded. A skipped archived repository gets no request and no document, like an excluded repository. The integration also keeps only repositories whose owner is the organization, so a repository of another account is never collected even if GitHub lists it.
+   * **Repositories**: a list of `owner/repository` names. An entry must be `owner/repository`. The owner can have letters, digits and hyphens, and the repository name can have letters, digits, hyphens, underscores and dots. Any other value is a configuration error. The organization name is checked in the same way. An archived repository in the list gets one error document with the type `repository_archived` and no report request, unless you turn on **Include archived repositories**.
+4. Optionally change the other settings:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Include archived repositories | off | Archived repositories are skipped by default. GitHub often has no dependency graph for them (404), so turning this on collects their inventories but also produces more error documents. This is an advanced setting. |
+| Interval | `24h` | Time between two sweeps. |
+| Report check interval | `10s` | Time between two checks of a report that is not ready. Each check uses one request from the GitHub rate limit. |
+| Pending report timeout | `6h` | A report that is still pending when it is checked after this time (counted from the report request) is dropped and an error document is written. A report is never dropped without a check, so a long rate limit wait does not drop reports. Keep it above one hour (the longest rate limit wait) and below one week (the time GitHub keeps a report). This setting is hidden by default and can be changed under advanced options. |
+| Maximum pending reports | `50` | Reports that are requested and not yet downloaded. No more reports are requested until some are downloaded. |
+| Maximum tries per request | `3` | Tries for one repository or report before an error document is written. Rate limit pauses are not counted. |
+| Page size | `100` | Repositories per page when an organization is listed. |
+| HTTP client timeout | `60s` | Timeout of one request. |
+| Enable request tracing | off | Debug only. On Elastic Agent 9.5.7 and 9.6.0 the trace contains the signed download URL, which is valid for 5 minutes. |
+
+#### Validation
+
+After the first sweep, open Discover and select the `logs-github.dependencies-*` data view. You should see one SBOM document for each selected repository. Filter on `event.outcome: failure` to see the repositories that could not be collected.
+
+#### Troubleshooting
+
+- No data after the integration was added: a sweep of many repositories takes time. GitHub has been observed to allow about 100 report requests per minute (this limit is not documented), and every report needs at least one more request from a budget of 5,000 per hour. A sweep of 6,000 repositories takes more than an hour.
+- `generate_report` error with status 404: GitHub answers 404 when the repository does not exist, when the token has no access to it, when the repository was renamed, or when the dependency graph is disabled for it. The integration does not make an extra request to tell these apart. Archived repositories and forks often return 404. Archived repositories are skipped by default, so this mostly concerns forks, and archived repositories when **Include archived repositories** is on.
+- `fetch_report` error with status 404: the report does not exist or has expired.
+- Status 401 (`Bad credentials`): the token is invalid, revoked or expired. The integration writes exactly one error document, and the input goes into a degraded state. The saved progress of the sweep is cleared, so the next interval starts a new sweep from the first repository (it does not continue the failed sweep). This is the same for every failure that stops the run: configuration errors, a next page URL outside the API URL, and an organization with no selected repository. It does not try the other repositories with a bad token.
+- Status 403 that is not a rate limit: the token has no permission, or SAML single sign-on is not authorized for the token.
+- `report_timeout` error: a check made after `Pending report timeout` still showed that GitHub had not finished the report. The repository is collected again in the next sweep.
+- Download errors on Elastic Agent older than 9.5.7 or 9.6.0 (`http: read on closed response body`): upgrade Elastic Agent.
+- Documents are missing and the Elastic Agent logs show errors from the Elasticsearch output with status 413: the SBOM is larger than Elasticsearch accepts. See "Very large SBOMs".
+- An error document with `error.type` `sbom_too_large`: the SBOM has more objects in arrays than `Maximum objects in arrays` (default 50,000, the Elasticsearch limit `index.mapping.array_objects.limit`). The SBOM was not stored. See "Very large SBOMs" for the remedies.
+- A repository has no document and no error document: its SBOM was most likely rejected by Elasticsearch after the integration sent it, for example because of indexing pressure, so the integration cannot write an error document for it. Check three places. First, search the Elastic Agent logs for `es_rejected_execution_exception` (indexing pressure) and for status 413 (request too large). Second, read the failure store with the `::failures` selector, `FROM logs-github.dependencies-*::failures | KEEP @timestamp, error.type, error.message, document.source`. The repository is inside the stored source document in `document.source`. A `document_parsing_exception` for the object-array limit should not appear when `Maximum objects in arrays` matches the Elasticsearch limit. Third, make sure the repository is not in `Exclude repositories` and that the sweep finished. See "Very large SBOMs" for the causes and remedies.
+
+#### Performance and scaling
+
+* Output size: one document has about the size of its SBOM. Small repositories give a few KB, a repository with 4,000 packages about 3 MB, and the largest SBOM seen (28,000 packages, 248,000 relationships) about 72 MB. For 5,600 repositories, expect roughly 0.5 to 1.6 GB of JSON per sweep.
+* Large documents: Elasticsearch limits what it accepts for one document and one request. See "Very large SBOMs" below.
+* Run limit: one run of the input can make at most 100,000 evaluation steps. A step is one API request or one wait. A sweep needs about 3 steps per repository (one to request the report, one or two to check it) plus about 60 steps for listing 6,000 repositories and a few waits for rate limits, so about 18,000 steps for 6,000 repositories. If a sweep still reaches the limit, the run ends, the saved progress is kept, and the rest of the sweep continues at the next interval. Reports that stay pending for a long time use more steps, one per check.
+* Memory: Elastic Agent holds the downloaded report and its decoded form in memory while it handles one repository. The largest report seen was 72 MB.
+* Retention: every sweep stores a new snapshot of every repository. The data stream keeps 30 days of data by default, using an ILM policy on stacks with ILM and a data stream lifecycle on Serverless. Change the retention to match your needs. The `_id` of a document is built from the repository ID and the report namespace, so the same report delivered twice is stored once.
+* GitHub rate limits: the token shares the `core` rate limit (5,000 requests per hour) with other users of the same token. Other GitHub data streams that use the same token reduce the budget.
+
+For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.
+
+#### Very large SBOMs
+
+A few repositories have a very large SBOM. One document has about the size of its SBOM, and the largest SBOM seen has about 28,000 packages and about 72 MB. Elasticsearch has limits that such a document can reach. The numbers below were observed in one test on an Elastic Cloud Serverless project with Elastic Agent 9.6.0. They are observations, not guarantees.
+
+##### The two limits
+
+* Indexing pressure: Elasticsearch limits the memory used by the indexing requests that are running. A document needs about 4.8 times its size in memory. A document of about 72 MB was rejected even when it was the only document in the request, with `es_rejected_execution_exception` ("rejected execution of primary operation ... max_primary_bytes=322122547"). On Serverless, the limit grows with the project (161 MB on a first run and 322 MB later) and you cannot change it. Elastic Agent does not retry the request. The rejection appears only in the Elastic Agent log. There is no document and no error document.
+* Object-array limit: the setting `index.mapping.array_objects.limit` (default 50,000) caps the number of objects in all arrays of one document. Every object that is an element of an array counts: the entries of `packages`, the `external_refs` of every package, and the entries of `relationships`. In one test on Serverless, an SBOM with exactly 50,000 such objects was accepted and one with 50,001 was rejected. The count is the same when a field is not indexed (`enabled: false`), so `relationships` and `external_refs` count even if they were not indexed. Arrays of strings do not count. A repository with about 12,900 packages (about 9.7 MB) went over the limit. Elasticsearch sends such a document to the data stream failure store (`logs-github.dependencies-<namespace>::failures`) with `document_parsing_exception` ("The total number of objects across all arrays in the document has exceeded the allowed limit of [50000]"), and the data stream gets no document. On Serverless you cannot change this setting. **The integration checks this limit itself**, see "SBOMs over the object-array limit" below.
+
+##### SBOMs over the object-array limit
+
+The integration counts the objects in arrays of every SBOM before it sends it. It counts the objects in every array at the top level of the SBOM and in the arrays inside the objects of those arrays (for example `packages`, `relationships` and the `external_refs` of each package), so an array that GitHub adds to the SBOM later is counted too. Precisely: the count is the number of objects that are elements of a top-level array, plus the number of objects that are elements of an array that is a direct field of one of those objects. Arrays inside other objects (for example a field that is an object with an array) and deeper levels are not counted, because SPDX 2.3 has none. When the count is above `Maximum objects in arrays` (advanced setting, default 50,000), the integration writes an error document instead of the SBOM, so the repository is not lost silently. The error document has `event.kind: event`, `event.outcome: failure` and `error.type: sbom_too_large`. Its `error.message` says how many objects the SBOM has and which limit it is over. It has the repository, the sweep, the SBOM metadata (`spdx_version`, `name`, `document_namespace`, `creation_info`) and the counts `github.dependencies.snapshot.package_count`, `relationship_count` and `array_object_count`. It does not have any array of the SBOM: every top-level field that is an array (`packages`, `relationships` and any other) is left out, and the other fields are kept. A repository has one document in a sweep: either the SBOM or this error document. The SBOM documents also have `array_object_count`, so you can see which repositories are close to the limit.
+
+To find these repositories, search for `error.type: sbom_too_large`, or use the errors table of the dashboard.
+
+* If you raised `index.mapping.array_objects.limit` on a self-managed deployment or Elastic Cloud Hosted, set `Maximum objects in arrays` to the same value.
+* The count covers the SBOM only. It assumes that nothing else in the document is an array of objects (the Elastic Agent, ECS and repository fields have none today), so there is no headroom: an SBOM with exactly 50,000 objects is accepted. The `repo-at-limit` script test of the package is the canary for this assumption.
+* `0` turns the check off. Elasticsearch then rejects such an SBOM and it goes to the failure store, as described above. A negative value is a configuration error.
+* The check does not look at the size of the document. A large SBOM below the object limit can still be rejected because of indexing pressure (see above).
+
+##### `relationships` is stored but not searchable
+
+`github.dependencies.sbom.relationships` is stored in the document source (with snake_case field names), but it is not indexed (`enabled: false`). You can see it in the document view of Discover, but you cannot search it, and ES|QL cannot return it (it comes back as `null`). You cannot aggregate on its fields either, for example `relationship_type`. The number of entries is in `github.dependencies.snapshot.relationship_count`. The package search does not need relationships. Not indexing them saves index size and mapping work, but it does not lower the object count for the limit above.
+
+##### Documents lost together with a large one
+
+With the default output settings, Elastic Agent sends many documents in one bulk request. Elasticsearch rejected the whole bulk request that contained the 72 MB document, so 10 small repositories in the same request were lost too. They also have no document and no error document, only Elastic Agent log lines.
+
+To avoid this, use a dedicated Elasticsearch output that sends one document per request:
+
+1. In Kibana, go to **Fleet** > **Settings** > **Outputs** and select **Add output**.
+2. Select the type **Elasticsearch**. Copy the host and the authentication settings of your current output. On Serverless and Elastic Cloud Hosted, the new output needs the same host and the same credentials or API key as the default output.
+3. Set the performance preset to **Custom** and enter this in **Advanced YAML configuration**:
+
+   ```yaml
+   bulk_max_size: 1
+   queue.mem.events: 32
+   queue.mem.flush.min_events: 1
+   queue.mem.flush.timeout: 1s
+   ```
+
+   `queue.mem.events` must be at least 32. A lower value makes the Elastic Agent component fail.
+4. In the agent policy of this integration, select the new output as **Output for integrations**.
+
+Changing the output restarts all inputs of the policy and starts a new collection, so a new collection starts and the repositories get another document. On Serverless, the default (preconfigured) output allows only a change of its preset and YAML, so a new output is the clean way. With this output, a sweep of about 1,000 repositories took about 35 minutes in our measurement, with no throttling.
+
+The output does not help with the large document itself. It is still rejected, but it no longer takes other repositories with it.
+
+##### Find the repositories that are missing
+
+* Count the repositories with a document, and compare the count with the number you expect. In ES|QL:
+
+  ```
+  FROM logs-github.dependencies-*
+  | STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name) BY event.outcome
+  ```
+
+  The dashboard shows the same counts. To compare names, list the repositories that have a document and check your expected list against it:
+
+  ```
+  FROM logs-github.dependencies-*
+  | STATS documents = COUNT(*) BY github.dependencies.repository.full_name
+  | SORT github.dependencies.repository.full_name
+  ```
+
+* Search the Elastic Agent logs for `es_rejected_execution_exception`.
+* Read the failure store with the `::failures` selector. The repository is inside the stored source document:
+
+  ```
+  FROM logs-github.dependencies-*::failures
+  | KEEP @timestamp, error.type, error.message, document.source
+  ```
+
+##### Remedies
+
+* Add the repositories that cannot be indexed to `Exclude repositories`, so the integration does not collect them. This works with `Organization`. With `Repositories`, remove them from the list.
+* Or collect them with a separate agent policy and output. For example, create a policy with this integration in explicit mode that lists only the large repositories (`owner/repository`), and send it to a self-managed or Elastic Cloud Hosted deployment where you can raise the limits below.
+* On self-managed Elasticsearch and Elastic Cloud Hosted, you can raise `index.mapping.array_objects.limit` with the index settings of the `logs-github.dependencies@custom` component template. This was not tested.
+* General Elasticsearch behaviour, not tested with this integration: the indexing pressure limit is set with `indexing_pressure.memory.limit`. A request must also be at most `http.max_content_length` bytes (100 MB by default, a static setting in `elasticsearch.yml`, or in the user settings on Elastic Cloud Hosted), otherwise Elasticsearch answers with status 413. This setting may not be changeable on Serverless.
+
+#### API usage
+
+These APIs are used by the Dependencies data stream:
+
+* `GET /orgs/{org}/repos`: lists the repositories of an organization (organization mode).
+* `GET /repos/{owner}/{repo}`: reads a repository (repository list mode).
+* `GET /repos/{owner}/{repo}/dependency-graph/sbom/generate-report`: asks for an SBOM report.
+* `GET /repos/{owner}/{repo}/dependency-graph/sbom/fetch-report/{sbom_uuid}`: checks the report. When it is ready GitHub redirects to a temporary download location. The integration sets `resource.redirect.forward_headers: false`, so the access token is never sent to the download location (accepted by Elastic Agent 9.5.7 and later).
+
+The synchronous endpoint `GET /repos/{owner}/{repo}/dependency-graph/sbom` is deprecated by GitHub and is never used.
+
+#### Dependencies fields
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
+| error.message | Error message. | match_only_text |
+| error.type | The type of the error, for example the class name of the exception. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| github.dependencies.error.request_id | Value of the `X-GitHub-Request-Id` response header of the failed request. GitHub support can use it to find the request. | keyword |
+| github.dependencies.repository.archived | Whether the repository is archived. | boolean |
+| github.dependencies.repository.default_branch | Name of the default branch. The SBOM describes this branch. | keyword |
+| github.dependencies.repository.disabled | Whether the repository is disabled. | boolean |
+| github.dependencies.repository.fork | Whether the repository is a fork. | boolean |
+| github.dependencies.repository.full_name | Repository name with the owner, as `owner/repository`. | keyword |
+| github.dependencies.repository.html_url | URL of the repository page on GitHub. | keyword |
+| github.dependencies.repository.id | Numeric repository ID. It does not change when the repository is renamed. | long |
+| github.dependencies.repository.name | Repository name, without the owner. | keyword |
+| github.dependencies.repository.node_id | GraphQL node ID of the repository. | keyword |
+| github.dependencies.repository.owner.id | Numeric ID of the repository owner. | long |
+| github.dependencies.repository.owner.login | Login of the repository owner. | keyword |
+| github.dependencies.repository.owner.type | Owner type, `Organization` or `User`. | keyword |
+| github.dependencies.repository.private | Whether the repository is private. | boolean |
+| github.dependencies.repository.pushed_at | Time of the last push to the repository. | date |
+| github.dependencies.repository.visibility | Repository visibility, `public`, `private` or `internal`. | keyword |
+| github.dependencies.sbom.comment | Comment from GitHub, for example that exact versions could not be resolved for some packages. | match_only_text |
+| github.dependencies.sbom.creation_info.created | Time when GitHub generated the SBOM. | date |
+| github.dependencies.sbom.creation_info.creators | Tools that created the SBOM. | keyword |
+| github.dependencies.sbom.data_license | License of the SBOM document itself. | keyword |
+| github.dependencies.sbom.document_namespace | URI that is new for every generated SBOM. | keyword |
+| github.dependencies.sbom.name | Name of the SBOM, as `com.github.\<owner\>/\<repository\>`. | keyword |
+| github.dependencies.sbom.packages.copyright_text | Copyright text as received. It can contain names and email addresses of copyright holders. | match_only_text |
+| github.dependencies.sbom.packages.download_location | Download location. It is `NOASSERTION` for dependencies. | keyword |
+| github.dependencies.sbom.packages.external_refs.reference_category | Category of the reference, `PACKAGE-MANAGER`. | keyword |
+| github.dependencies.sbom.packages.external_refs.reference_locator | Package URL (purl) of the package. | keyword |
+| github.dependencies.sbom.packages.external_refs.reference_type | Type of the reference, `purl`. | keyword |
+| github.dependencies.sbom.packages.files_analyzed | Whether files of the package were analyzed. | boolean |
+| github.dependencies.sbom.packages.license_concluded | SPDX license expression concluded for the package. | keyword |
+| github.dependencies.sbom.packages.license_declared | SPDX license expression declared by the package. Only the root entry has it. | keyword |
+| github.dependencies.sbom.packages.name | Package name. | keyword |
+| github.dependencies.sbom.packages.spdxid | SPDX ID of the package entry. | keyword |
+| github.dependencies.sbom.packages.supplier | Supplier of the package, if GitHub provides it. | keyword |
+| github.dependencies.sbom.packages.version_info | Version, version range or branch name. It can be missing. | keyword |
+| github.dependencies.sbom.relationships | Relationships between the entries of `packages`, each with `spdx_element_id`, `related_spdx_element` and `relationship_type` (`DESCRIBES` or `DEPENDS_ON`). It can contain duplicates. It is kept in the document source but is not indexed, so it cannot be searched or used in aggregations. Use `snapshot.relationship_count` for the number of entries. | object |
+| github.dependencies.sbom.spdx_version | SPDX version, for example `SPDX-2.3`. | keyword |
+| github.dependencies.sbom.spdxid | SPDX ID of the document. | keyword |
+| github.dependencies.snapshot.array_object_count | Number of objects in arrays of the SBOM: every object in the top-level arrays and in the arrays directly inside those objects, for example `packages`, their `external_refs` and `relationships`. Elasticsearch compares this number with `index.mapping.array_objects.limit` (default 50,000). It is also set on an `sbom_too_large` error document. | long |
+| github.dependencies.snapshot.package_count | Number of entries in the `packages` array of the SBOM. It includes the entry for the repository itself. On an `sbom_too_large` error document the SBOM arrays are not stored, and this field still has the number. | long |
+| github.dependencies.snapshot.package_name_versions | One value per package, built as `name@version_info`, for example `lodash@4.17.21`. When the package has no `version_info`, the value is only the `name`. Duplicates are removed. Search for one value of this field to find the repositories that contain a package at a version. The value always comes from one package. A search for `sbom.packages.name` and `sbom.packages.version_info` can match a name from one package and a version from another package. | keyword |
+| github.dependencies.snapshot.relationship_count | Number of entries in the `relationships` array of the SBOM. | long |
+| github.dependencies.snapshot.report_id | ID of the SBOM report that GitHub generated for this collection. | keyword |
+| github.dependencies.snapshot.requested_at | Time when the report was requested. | date |
+| github.dependencies.sweep_started_at | Time when the collection of all selected repositories (a sweep) started. | date |
+| http.response.status_code | HTTP response status code. | long |
+| input.type | Type of filebeat input. | keyword |
+| log.offset | Log offset. | long |
+| organization.id | Unique identifier for the organization. | keyword |
+| organization.name | Organization name. | keyword |
+| organization.name.text | Multi-field of `organization.name`. | match_only_text |
+| package.license | License under which the package was released. Use a short name, e.g. the license identifier from SPDX License List where possible (https://spdx.org/licenses/). | keyword |
+| package.name | Package name | keyword |
+| package.type | Type of package. This should contain the package file type, rather than the package manager name. Examples: rpm, dpkg, brew, npm, gem, nupkg, jar. | keyword |
+| package.version | Package version | keyword |
+| tags | List of keywords used to tag each event. | keyword |
+
+
+#### Dependencies sample event
+
+In the sample event below, Elasticsearch lists the values of an array of objects per field. The documents keep the array of objects as received.
+
+An example event for `dependencies` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-09T09:00:01.000Z",
+    "agent": {
+        "ephemeral_id": "6e590c18-54a3-4c1d-b739-6059893955e5",
+        "id": "1d53a426-922e-4e1d-8850-cc11d57e8e96",
+        "name": "elastic-agent-44524",
+        "type": "filebeat",
+        "version": "9.6.0"
+    },
+    "data_stream": {
+        "dataset": "github.dependencies",
+        "namespace": "81455",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.5.0"
+    },
+    "elastic_agent": {
+        "id": "1d53a426-922e-4e1d-8850-cc11d57e8e96",
+        "snapshot": false,
+        "version": "9.6.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "package"
+        ],
+        "created": "2026-12-13T23:36:07.860Z",
+        "dataset": "github.dependencies",
+        "ingested": "2026-12-13T23:36:14Z",
+        "kind": "asset",
+        "module": "github",
+        "outcome": "success",
+        "type": [
+            "info"
+        ]
+    },
+    "github": {
+        "dependencies": {
+            "repository": {
+                "archived": false,
+                "default_branch": "main",
+                "disabled": false,
+                "fork": false,
+                "full_name": "example-org/repo-alpha",
+                "html_url": "https://github.example.com/example-org/repo-alpha",
+                "id": 1001,
+                "name": "repo-alpha",
+                "node_id": "R_kgDOEXAMPLE1001",
+                "owner": {
+                    "id": 9001,
+                    "login": "example-org",
+                    "type": "Organization"
+                },
+                "private": true,
+                "pushed_at": "2026-12-01T10:00:00.000Z",
+                "visibility": "private"
+            },
+            "sbom": {
+                "creation_info": {
+                    "created": "2026-12-09T09:00:01.000Z",
+                    "creators": [
+                        "Tool: protobom-v0.0.0-example",
+                        "Tool: GitHub.com-Dependency-Graph",
+                        "Tool: dependabot"
+                    ]
+                },
+                "data_license": "CC0-1.0",
+                "document_namespace": "https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-642480356421",
+                "name": "com.github.example-org/repo-alpha",
+                "packages": {
+                    "copyright_text": "Copyright (c) Example Authors",
+                    "download_location": [
+                        "git+https://github.example.com/example-org/repo-alpha",
+                        "NOASSERTION",
+                        "NOASSERTION",
+                        "NOASSERTION"
+                    ],
+                    "external_refs": {
+                        "reference_category": [
+                            "PACKAGE-MANAGER",
+                            "PACKAGE-MANAGER",
+                            "PACKAGE-MANAGER",
+                            "PACKAGE-MANAGER"
+                        ],
+                        "reference_locator": [
+                            "pkg:github/example-org/repo-alpha@main",
+                            "pkg:npm/lodash@4.17.21",
+                            "pkg:npm/express@4.18.2",
+                            "pkg:cargo/internal-lib"
+                        ],
+                        "reference_type": [
+                            "purl",
+                            "purl",
+                            "purl",
+                            "purl"
+                        ]
+                    },
+                    "files_analyzed": [
+                        false,
+                        false,
+                        false,
+                        false
+                    ],
+                    "license_concluded": [
+                        "MIT",
+                        "Apache-2.0",
+                        "MIT"
+                    ],
+                    "license_declared": "Apache-2.0",
+                    "name": [
+                        "com.github.example-org/repo-alpha",
+                        "lodash",
+                        "express",
+                        "internal-lib"
+                    ],
+                    "spdxid": [
+                        "SPDXRef-github-example-org-repo-alpha-main-a1b2c3",
+                        "SPDXRef-npm-lodash-4.17.21-000001",
+                        "SPDXRef-npm-express-4.18.2-000002",
+                        "SPDXRef-cargo-internal-lib-none-000003"
+                    ],
+                    "version_info": [
+                        "main",
+                        "4.17.21",
+                        "4.18.2"
+                    ]
+                },
+                "spdx_version": "SPDX-2.3",
+                "spdxid": "SPDXRef-DOCUMENT"
+            },
+            "snapshot": {
+                "array_object_count": 12,
+                "package_count": 4,
+                "package_name_versions": [
+                    "com.github.example-org/repo-alpha@main",
+                    "lodash@4.17.21",
+                    "express@4.18.2",
+                    "internal-lib"
+                ],
+                "relationship_count": 4,
+                "report_id": "11111111-2222-4333-8444-000000000001",
+                "requested_at": "2026-12-13T23:36:03.000Z"
+            },
+            "sweep_started_at": "2026-12-13T23:36:00.642Z"
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "organization": {
+        "id": "9001",
+        "name": "example-org"
+    },
+    "package": {
+        "license": [
+            "MIT",
+            "Apache-2.0"
+        ],
+        "name": [
+            "lodash",
+            "express",
+            "internal-lib"
+        ],
+        "type": [
+            "npm",
+            "cargo"
+        ],
+        "version": [
+            "4.17.21",
+            "4.18.2"
+        ]
+    },
+    "tags": [
+        "forwarded",
+        "github-dependencies"
+    ]
+}
+```
+
+
+### Data streams using ILM policies
+
+#### dependencies Policy
+| Key | Value |
+|---|---|
+| data_retention | 30d |
+

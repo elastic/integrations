@@ -1,0 +1,64 @@
+# A rate limit wait that is longer than the report timeout must not drop the report.
+# The report timeout is 3 seconds and the check of the report is answered with 429 and
+# Retry-After 6 six times. The HTTP client of the input retries a 429 by itself at most
+# 5 times per request, so the 6th answer can only be reached after the CEL program returned
+# status_code 429 and the input paused and evaluated the program again in the same run.
+# (The interval is 24h, so a later run cannot be the reason the document exists.)
+# The report is then checked again and downloaded: one SBOM document and no report_timeout
+# error document.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+mkdir github-dependencies-slow-report
+cp ${PACKAGE_ROOT}/_dev/deploy/docker/files/config-slow-report.yml github-dependencies-slow-report/config.yml
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} github-dependencies-slow-report
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[]._source | [.event.kind, .event.outcome, .github.dependencies.repository.full_name, (.error.type // "none")] | join(",")' got_docs.json
+stdout '^asset,success,example-org/repo-slow,none$'
+exec jq -r '.hits.total.value' got_docs.json
+stdout '^1$'
+
+# The download came more than 3 seconds (the report timeout) after the sweep started, in the same sweep.
+exec jq -r '.hits.hits[]._source | (.event.created | sub("\\.[0-9]+Z$";"Z") | fromdateiso8601) - (.github.dependencies.sweep_started_at | sub("\\.[0-9]+Z$";"Z") | fromdateiso8601) | if . >= 4 then "waited" else "not waited \(.)" end' got_docs.json
+stdout '^waited$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down github-dependencies-slow-report
+
+-- github-dependencies-slow-report/docker-compose.yml --
+version: '2.3'
+services:
+  github-dependencies-slow-report:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: github-dependencies-slow-report
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml:ro
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-dependencies-slow-report:8090
+    access_token: test-token
+    repositories:
+      - example-org/repo-slow
+    interval: 24h
+    report_check_interval: 1s
+    report_timeout: 3s
