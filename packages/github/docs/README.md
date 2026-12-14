@@ -1870,7 +1870,7 @@ When GitHub says that a rate limit is used up, the integration waits for the tim
 The `dependencies` data stream has two kinds of documents:
 
 * SBOM documents (`event.kind: asset`, `event.outcome: success`): one document per repository and sweep. The document holds the SBOM in `github.dependencies.sbom`, with values as received and field names converted to snake_case, for example `version_info` and `license_concluded` (the `relationships` are stored but not searchable), details of the repository in `github.dependencies.repository`, and details of the report in `github.dependencies.snapshot`. A repository without dependencies still produces a document that holds only the entry for the repository itself.
-* Error documents (`event.kind: event`, `event.outcome: failure`): one document for each repository or report that could not be collected. `error.type` tells in which step the failure happened (`discover_repositories`, `get_repository`, `generate_report`, `fetch_report`, `report_timeout`, `sbom_too_large`, `repository_archived` or `configuration`). `error.message` explains the failure. `sbom_too_large` means that the SBOM has more objects in arrays than Elasticsearch accepts, see "Very large SBOMs". `repository_archived` means that a repository in **Repositories** is archived and **Include archived repositories** is off, so it was skipped. A failure is never written as an empty SBOM.
+* Error documents (`event.kind: event`, `event.outcome: failure`): one document for each repository or report that could not be collected. `error.type` tells in which step the failure happened (`discover_repositories`, `get_repository`, `generate_report`, `fetch_report`, `report_timeout`, `sbom_too_large`, `repository_archived` or `configuration`). `error.message` explains the failure. `sbom_too_large` means that the SBOM has more objects in arrays than Elasticsearch accepts, see the Very large SBOMs section. `repository_archived` means that a repository in **Repositories** is archived and **Include archived repositories** is off, so it was skipped. A failure is never written as an empty SBOM.
 
 #### Supported use cases
 
@@ -1900,7 +1900,7 @@ FROM logs-github.dependencies-*
 
 #### ECS package fields
 
-Each SBOM document also has the ECS fields `package.name`, `package.version`, `package.type` and `package.license`, so that the data works with ECS based searches, dashboards and rules. They are lists with the values of all dependencies of the repository:
+Each SBOM document also has the ECS fields `package.name`, `package.version`, `package.type`, and `package.license`, so that the data works with ECS based searches, dashboards, and rules. They are lists with the values of all dependencies of the repository:
 
 * `package.name`: the `name` of each package.
 * `package.version`: the `version_info` of each package.
@@ -1937,7 +1937,7 @@ Each sweep adds one document per repository, so count distinct repositories when
 Limits of this search:
 
 * `version_info` is what GitHub reports. It can be a range such as `^2.0.0`, or a branch name, and about 1% of the packages have no version. The values are only as exact as the data of GitHub.
-* Versions are text. You cannot search for "lodash below 4.17.21".
+* Versions are text. You cannot search for a version range such as lodash below 4.17.21.
 * Packages are not stored as `nested` objects. A `nested` mapping would reject SBOMs with more than 10,000 packages by default, and ES|QL does not support it.
 
 #### Dashboard
@@ -1947,7 +1947,7 @@ The package installs the dashboard **[Logs GitHub] Dependency inventory**. Its p
 * Collection overview: repositories collected, error documents, packages in all SBOMs, minutes since the last document, and a table of the collection sweeps (collected repositories, error documents and packages per sweep).
 * Packages: repositories by package ecosystem (`package.type`), repositories by package license, the most used packages, and the repositories with the most packages.
 * Package search: a table of repositories, filtered by the **Package at version (name@version)** control, which uses `github.dependencies.snapshot.package_name_versions`.
-* Raw data: a saved search of inventory and error documents. Expand a row to inspect the complete document, including its JSON. Package versions and licenses are independent lists; use the name@version field to identify a specific package version.
+* Raw data: a saved search of inventory and error documents. Expand a row to inspect the complete document, including its JSON. Package versions and licenses are independent lists. Use the name@version field to identify a specific package version.
 * Errors: error documents by `error.type`, and a table of the repositories with errors, with the HTTP status and the message.
 
 The package panels (ecosystem, license and most used packages) group by package values and can be slow over many repositories and many sweeps. Use them with the default time range of one day. The controls filter by repository, package ecosystem, package license and package at a version. Each sweep adds one document per repository, and there is no "latest only" view. The dashboard opens with a time range of one day, which is one sweep with the default interval of 24 hours. With a longer time range, a repository is counted once for each sweep in the range.
@@ -1972,7 +1972,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 #### Set up steps in GitHub
 
 1. Enable the dependency graph on the repositories to collect.
-2. Create the access token described above.
+2. Create the access token described in Requirements.
 
 ##### Vendor resources
 
@@ -1983,10 +1983,10 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 #### Set up steps in Kibana
 
-1. In Kibana, go to **Management > Integrations** and add the **GitHub** integration.
+1. In Kibana, go to **Management** → **Integrations** and add the **GitHub** integration.
 2. Enter the **Access token**.
 3. Select the repositories in one of two ways. Set exactly one of them. If you set both or none, or if you set **Include repositories** or **Exclude repositories** together with **Repositories**, the integration writes one error document with the type `configuration` and stops. Values of zero for the report settings and a page size outside 1 to 100 are rejected in the same way.
-   * **Organization**: collects every repository that the organization owns and the token can access, including forks that the organization owns. Archived repositories are skipped unless you turn on **Include archived repositories** (see below). Forks owned by other accounts are never collected. Optionally set **Include repositories** and **Exclude repositories** with exact repository names, without the owner. Letter case is ignored, as on GitHub. A repository in both lists is excluded. A skipped archived repository gets no request and no document, like an excluded repository. The integration also keeps only repositories whose owner is the organization, so a repository of another account is never collected even if GitHub lists it.
+   * **Organization**: collects every repository that the organization owns and the token can access, including forks that the organization owns. Archived repositories are skipped unless you turn on **Include archived repositories** (see the settings table in the next step). Forks owned by other accounts are never collected. Optionally set **Include repositories** and **Exclude repositories** with exact repository names, without the owner. Letter case is ignored, as on GitHub. A repository in both lists is excluded. A skipped archived repository gets no request and no document, like an excluded repository. The integration also keeps only repositories whose owner is the organization, so a repository of another account is never collected even if GitHub lists it.
    * **Repositories**: a list of `owner/repository` names. An entry must be `owner/repository`. The owner can have letters, digits and hyphens, and the repository name can have letters, digits, hyphens, underscores and dots. Any other value is a configuration error. The organization name is checked in the same way. An archived repository in the list gets one error document with the type `repository_archived` and no report request, unless you turn on **Include archived repositories**.
 4. Optionally change the other settings:
 
@@ -2011,18 +2011,18 @@ After the first sweep, open Discover and select the `logs-github.dependencies-*`
 - No data after the integration was added: a sweep of many repositories takes time. GitHub has been observed to allow about 100 report requests per minute (this limit is not documented), and every report needs at least one more request from a budget of 5,000 per hour. A sweep of 6,000 repositories takes more than an hour.
 - `generate_report` error with status 404: GitHub answers 404 when the repository does not exist, when the token has no access to it, when the repository was renamed, or when the dependency graph is disabled for it. The integration does not make an extra request to tell these apart. Archived repositories and forks often return 404. Archived repositories are skipped by default, so this mostly concerns forks, and archived repositories when **Include archived repositories** is on.
 - `fetch_report` error with status 404: the report does not exist or has expired.
-- Status 401 (`Bad credentials`): the token is invalid, revoked or expired. The integration writes exactly one error document, and the input goes into a degraded state. The saved progress of the sweep is cleared, so the next interval starts a new sweep from the first repository (it does not continue the failed sweep). This is the same for every failure that stops the run: configuration errors, a next page URL outside the API URL, and an organization with no selected repository. It does not try the other repositories with a bad token.
+- Status 401 (`Bad credentials`): the token is invalid, revoked, or expired. The integration writes exactly one error document, and the input goes into a degraded state. The saved progress of the sweep is cleared, so the next interval starts a new sweep from the first repository (it does not continue the failed sweep). This is the same for every failure that stops the run: configuration errors, a next page URL outside the API URL, and an organization with no selected repository. It does not try the other repositories with a bad token.
 - Status 403 that is not a rate limit: the token has no permission, or SAML single sign-on is not authorized for the token.
 - `report_timeout` error: a check made after `Pending report timeout` still showed that GitHub had not finished the report. The repository is collected again in the next sweep.
 - Download errors on Elastic Agent older than 9.5.7 or 9.6.0 (`http: read on closed response body`): upgrade Elastic Agent.
-- Documents are missing and the Elastic Agent logs show errors from the Elasticsearch output with status 413: the SBOM is larger than Elasticsearch accepts. See "Very large SBOMs".
-- An error document with `error.type` `sbom_too_large`: the SBOM has more objects in arrays than `Maximum objects in arrays` (default 50,000, the Elasticsearch limit `index.mapping.array_objects.limit`). The SBOM was not stored. See "Very large SBOMs" for the remedies.
-- A repository has no document and no error document: its SBOM was most likely rejected by Elasticsearch after the integration sent it, for example because of indexing pressure, so the integration cannot write an error document for it. Check three places. First, search the Elastic Agent logs for `es_rejected_execution_exception` (indexing pressure) and for status 413 (request too large). Second, read the failure store with the `::failures` selector, `FROM logs-github.dependencies-*::failures | KEEP @timestamp, error.type, error.message, document.source`. The repository is inside the stored source document in `document.source`. A `document_parsing_exception` for the object-array limit should not appear when `Maximum objects in arrays` matches the Elasticsearch limit. Third, make sure the repository is not in `Exclude repositories` and that the sweep finished. See "Very large SBOMs" for the causes and remedies.
+- Documents are missing and the Elastic Agent logs show errors from the Elasticsearch output with status 413: the SBOM is larger than Elasticsearch accepts. See the Very large SBOMs section.
+- An error document with `error.type` `sbom_too_large`: the SBOM has more objects in arrays than `Maximum objects in arrays` (default 50,000, the Elasticsearch limit `index.mapping.array_objects.limit`). The SBOM was not stored. See the Very large SBOMs section for the remedies.
+- A repository has no document and no error document: its SBOM was most likely rejected by Elasticsearch after the integration sent it, for example because of indexing pressure, so the integration cannot write an error document for it. Check three places. First, search the Elastic Agent logs for `es_rejected_execution_exception` (indexing pressure) and for status 413 (request too large). Second, read the failure store with the `::failures` selector, `FROM logs-github.dependencies-*::failures | KEEP @timestamp, error.type, error.message, document.source`. The repository is inside the stored source document in `document.source`. A `document_parsing_exception` for the object-array limit should not appear when `Maximum objects in arrays` matches the Elasticsearch limit. Third, make sure the repository is not in `Exclude repositories` and that the sweep finished. See the Very large SBOMs section for the causes and remedies.
 
 #### Performance and scaling
 
 * Output size: one document has about the size of its SBOM. Small repositories give a few KB, a repository with 4,000 packages about 3 MB, and the largest SBOM seen (28,000 packages, 248,000 relationships) about 72 MB. For 5,600 repositories, expect roughly 0.5 to 1.6 GB of JSON per sweep.
-* Large documents: Elasticsearch limits what it accepts for one document and one request. See "Very large SBOMs" below.
+* Large documents: Elasticsearch limits what it accepts for one document and one request. See the Very large SBOMs section.
 * Run limit: one run of the input can make at most 100,000 evaluation steps. A step is one API request or one wait. A sweep needs about 3 steps per repository (one to request the report, one or two to check it) plus about 60 steps for listing 6,000 repositories and a few waits for rate limits, so about 18,000 steps for 6,000 repositories. If a sweep still reaches the limit, the run ends, the saved progress is kept, and the rest of the sweep continues at the next interval. Reports that stay pending for a long time use more steps, one per check.
 * Memory: Elastic Agent holds the downloaded report and its decoded form in memory while it handles one repository. The largest report seen was 72 MB.
 * Retention: every sweep stores a new snapshot of every repository. The data stream keeps 30 days of data by default, using an ILM policy on stacks with ILM and a data stream lifecycle on Serverless. Change the retention to match your needs. The `_id` of a document is built from the repository ID and the report namespace, so the same report delivered twice is stored once.
@@ -2032,11 +2032,11 @@ For more information on architectures that can be used for scaling this integrat
 
 #### Very large SBOMs
 
-A few repositories have a very large SBOM. One document has about the size of its SBOM, and the largest SBOM seen has about 28,000 packages and about 72 MB. Elasticsearch has limits that such a document can reach. The numbers below were observed in one test on an Elastic Cloud Serverless project with Elastic Agent 9.6.0. They are observations, not guarantees.
+A few repositories have a very large SBOM. One document has about the size of its SBOM, and the largest SBOM seen has about 28,000 packages and about 72 MB. Elasticsearch has limits that such a document can reach. The numbers in this section were observed in one test on an Elastic Cloud Serverless project with Elastic Agent 9.6.0. They are observations, not guarantees.
 
 ##### The two limits
 
-* Indexing pressure: Elasticsearch limits the memory used by the indexing requests that are running. A document needs about 4.8 times its size in memory. A document of about 72 MB was rejected even when it was the only document in the request, with `es_rejected_execution_exception` ("rejected execution of primary operation ... max_primary_bytes=322122547"). On Serverless, the limit grows with the project (161 MB on a first run and 322 MB later) and you cannot change it. Elastic Agent does not retry the request. The rejection appears only in the Elastic Agent log. There is no document and no error document.
+* Indexing pressure: Elasticsearch limits the memory used by the indexing requests that are running. A document needs about 4.8 times its size in memory. A document of about 72 MB was rejected even when it was the only document in the request, with `es_rejected_execution_exception` (the message includes `rejected execution of primary operation` and `max_primary_bytes=322122547`). On Serverless, the limit grows with the project (161 MB on a first run and 322 MB later) and you cannot change it. Elastic Agent does not retry the request. The rejection appears only in the Elastic Agent log. There is no document and no error document.
 * Object-array limit: the setting `index.mapping.array_objects.limit` (default 50,000) caps the number of objects in all arrays of one document. Every object that is an element of an array counts: the entries of `packages`, the `external_refs` of every package, and the entries of `relationships`. In one test on Serverless, an SBOM with exactly 50,000 such objects was accepted and one with 50,001 was rejected. The count is the same when a field is not indexed (`enabled: false`), so `relationships` and `external_refs` count even if they were not indexed. Arrays of strings do not count. A repository with about 12,900 packages (about 9.7 MB) went over the limit. Elasticsearch sends such a document to the data stream failure store (`logs-github.dependencies-<namespace>::failures`) with `document_parsing_exception` ("The total number of objects across all arrays in the document has exceeded the allowed limit of [50000]"), and the data stream gets no document. On Serverless you cannot change this setting. **The integration checks this limit itself**, see "SBOMs over the object-array limit" below.
 
 ##### SBOMs over the object-array limit
@@ -2047,8 +2047,8 @@ To find these repositories, search for `error.type: sbom_too_large`, or use the 
 
 * If you raised `index.mapping.array_objects.limit` on a self-managed deployment or Elastic Cloud Hosted, set `Maximum objects in arrays` to the same value.
 * The count covers the SBOM only. It assumes that nothing else in the document is an array of objects (the Elastic Agent, ECS and repository fields have none today), so there is no headroom: an SBOM with exactly 50,000 objects is accepted. The `repo-at-limit` script test of the package is the canary for this assumption.
-* `0` turns the check off. Elasticsearch then rejects such an SBOM and it goes to the failure store, as described above. A negative value is a configuration error.
-* The check does not look at the size of the document. A large SBOM below the object limit can still be rejected because of indexing pressure (see above).
+* `0` turns the check off. Elasticsearch then rejects such an SBOM and it goes to the failure store, as described in The two limits. A negative value is a configuration error.
+* The check does not look at the size of the document. A large SBOM below the object limit can still be rejected because of indexing pressure (see The two limits).
 
 ##### `relationships` is stored but not searchable
 
@@ -2060,7 +2060,7 @@ With the default output settings, Elastic Agent sends many documents in one bulk
 
 To avoid this, use a dedicated Elasticsearch output that sends one document per request:
 
-1. In Kibana, go to **Fleet** > **Settings** > **Outputs** and select **Add output**.
+1. In Kibana, go to **Fleet** → **Settings** → **Outputs** and select **Add output**.
 2. Select the type **Elasticsearch**. Copy the host and the authentication settings of your current output. On Serverless and Elastic Cloud Hosted, the new output needs the same host and the same credentials or API key as the default output.
 3. Set the performance preset to **Custom** and enter this in **Advanced YAML configuration**:
 
@@ -2108,7 +2108,7 @@ The output does not help with the large document itself. It is still rejected, b
 * Add the repositories that cannot be indexed to `Exclude repositories`, so the integration does not collect them. This works with `Organization`. With `Repositories`, remove them from the list.
 * Or collect them with a separate agent policy and output. For example, create a policy with this integration in explicit mode that lists only the large repositories (`owner/repository`), and send it to a self-managed or Elastic Cloud Hosted deployment where you can raise the limits below.
 * On self-managed Elasticsearch and Elastic Cloud Hosted, you can raise `index.mapping.array_objects.limit` with the index settings of the `logs-github.dependencies@custom` component template. This was not tested.
-* General Elasticsearch behaviour, not tested with this integration: the indexing pressure limit is set with `indexing_pressure.memory.limit`. A request must also be at most `http.max_content_length` bytes (100 MB by default, a static setting in `elasticsearch.yml`, or in the user settings on Elastic Cloud Hosted), otherwise Elasticsearch answers with status 413. This setting may not be changeable on Serverless.
+* General Elasticsearch behavior, not tested with this integration: the indexing pressure limit is set with `indexing_pressure.memory.limit`. A request must also be at most `http.max_content_length` bytes (100 MB by default, a static setting in `elasticsearch.yml`, or in the user settings on Elastic Cloud Hosted), otherwise Elasticsearch answers with status 413. You might not be able to change this setting on Serverless.
 
 #### API usage
 
@@ -2147,7 +2147,7 @@ The synchronous endpoint `GET /repos/{owner}/{repo}/dependency-graph/sbom` is de
 | github.dependencies.error.request_id | Value of the `X-GitHub-Request-Id` response header of the failed request. GitHub support can use it to find the request. | keyword |
 | github.dependencies.repository.archived | Whether the repository is archived. | boolean |
 | github.dependencies.repository.default_branch | Name of the default branch. The SBOM describes this branch. | keyword |
-| github.dependencies.repository.disabled | Whether the repository is disabled. | boolean |
+| github.dependencies.repository.disabled | Whether GitHub has blocked access to the repository (the `disabled` property of the GitHub API). | boolean |
 | github.dependencies.repository.fork | Whether the repository is a fork. | boolean |
 | github.dependencies.repository.full_name | Repository name with the owner, as `owner/repository`. | keyword |
 | github.dependencies.repository.html_url | URL of the repository page on GitHub. | keyword |
