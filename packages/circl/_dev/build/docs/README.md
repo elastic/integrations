@@ -115,7 +115,7 @@ A note on **Initial Interval**, because it does not behave the way the name sugg
 
 ## Performance and scaling
 
-This integration collects a small, bounded reference catalog rather than a continuous event stream. At the time of writing, the public CIRCL instance holds roughly 5,700 assertions totalling about 9.5 MB, which a first-run backfill retrieves in six requests. Steady-state polling at the default hourly interval retrieves only records created since the previous poll, so ongoing cost is negligible.
+This integration collects a small, bounded reference catalog rather than a continuous event stream. Steady-state polling at the default hourly interval retrieves only records created since the previous poll, so ongoing cost is negligible.
 
 The vendor's access-patterns documentation asks consumers not to repeatedly enumerate the API to mirror the dataset. The integration is built accordingly: it performs one complete pull to bootstrap itself and then switches to windowed collection. Do not work around this by reinstalling the integration to force repeated full pulls.
 
@@ -125,7 +125,7 @@ For more information on architectures that can be used for scaling this integrat
 
 ### Inputs used
 
-The reference below describes the CEL input in general terms, including credential and endpoint options that other integrations rely on. This integration requires no credentials and builds its own request URL, so only the settings listed in the Kibana setup steps apply here.
+The reference below describes the CEL input in general terms, including credential and endpoint options that other integrations rely on. This integration requires no credentials and builds its own request URL, so those options do not apply here. The settings that do apply are the ones in the Kibana setup steps and the integration's other options, such as Preserve original event and, under the advanced options, HTTP Client Timeout, Proxy URL and SSL Configuration.
 
 {{ inputDocs }}
 

@@ -398,10 +398,26 @@ processors:
             continue;
           }
           def item = new HashMap();
-          for (def key : ['type', 'source', 'signal']) {
+          for (def key : ['type', 'source']) {
             def value = raw.get(key);
             if (value instanceof String && !((String) value).trim().isEmpty()) {
               item.put(key, value);
+            }
+          }
+          def signal = raw.get('signal');
+          if (signal instanceof String) {
+            if (!((String) signal).trim().isEmpty()) {
+              item.put('signal', signal);
+            }
+          } else if (signal instanceof List) {
+            def signals = new ArrayList();
+            for (def entry : signal) {
+              if (entry instanceof String && !((String) entry).trim().isEmpty()) {
+                signals.add(((String) entry).trim());
+              }
+            }
+            if (!signals.isEmpty()) {
+              item.put('signal', signals);
             }
           }
           def confidence = raw.get('confidence');

@@ -116,7 +116,7 @@ A note on **Initial Interval**, because it does not behave the way the name sugg
 
 ## Performance and scaling
 
-This integration collects a small, bounded reference catalog rather than a continuous event stream. At the time of writing, the public CIRCL instance holds roughly 5,700 assertions totalling about 9.5 MB, which a first-run backfill retrieves in six requests. Steady-state polling at the default hourly interval retrieves only records created since the previous poll, so ongoing cost is negligible.
+This integration collects a small, bounded reference catalog rather than a continuous event stream. Steady-state polling at the default hourly interval retrieves only records created since the previous poll, so ongoing cost is negligible.
 
 The vendor's access-patterns documentation asks consumers not to repeatedly enumerate the API to mirror the dataset. The integration is built accordingly: it performs one complete pull to bootstrap itself and then switches to windowed collection. Do not work around this by reinstalling the integration to force repeated full pulls.
 
@@ -126,7 +126,7 @@ For more information on architectures that can be used for scaling this integrat
 
 ### Inputs used
 
-The reference below describes the CEL input in general terms, including credential and endpoint options that other integrations rely on. This integration requires no credentials and builds its own request URL, so only the settings listed in the Kibana setup steps apply here.
+The reference below describes the CEL input in general terms, including credential and endpoint options that other integrations rely on. This integration requires no credentials and builds its own request URL, so those options do not apply here. The settings that do apply are the ones in the Kibana setup steps and the integration's other options, such as Preserve original event and, under the advanced options, HTTP Client Timeout, Proxy URL and SSL Configuration.
 
 These inputs can be used with this integration:
 <details>
@@ -219,7 +219,7 @@ Fields that are common to all assertions are mapped to ECS. Evidence supplied by
 | circl.kev.product | Affected product as named by the asserting catalog. | keyword |
 | circl.kev.references.id | Identifier attached to a reference. The namespace is unstable and holds either a vulnerability identifier or a source slug. | keyword |
 | circl.kev.scope.asset_exposure | Exposure of the affected assets, such as `internet-facing`, `internal`, `vpn-accessible` or `unknown`. | keyword |
-| circl.kev.scope.notes | Full synthesized summary of the assertion. This is a ` | `-delimited string of `Label: value` segments rather than prose. | keyword |
+| circl.kev.scope.notes | Full synthesized summary of the assertion. This is a `&#124;`-delimited string of `Label: value` segments rather than prose. | keyword |
 | circl.kev.scope.notes.text | Multi-field of `circl.kev.scope.notes`. | match_only_text |
 | circl.kev.scope.observation_regions | Regions where the exploitation evidence was observed, reflecting sensor coverage rather than a global limit. | keyword |
 | circl.kev.scope.sector | Targeted sectors, taken from the MISP galaxy sector list. | keyword |
@@ -240,6 +240,8 @@ Fields that are common to all assertions are mapped to ECS. Evidence supplied by
 | data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.id | Unique identifier for the error. | keyword |
 | error.message | Error message. | match_only_text |
 | event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
