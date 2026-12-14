@@ -22,7 +22,7 @@ redact:
     - api_token
 program: |-
   state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
-  state.?until.orValue(string(now)).as(until,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
     request("GET", state.url.trim_right("/") + "/api/v1/reports/connections?" + {
       "from_date": [since],
       "to_date": [until],
@@ -30,7 +30,7 @@ program: |-
     }.format_query()).with({"Header": {"Authorization": ["Bearer " + state.api_token], "Content-Type": ["application/json"]}}).do_request().as(resp, (resp.StatusCode == 200) ?
       resp.Body.decode_json().as(body,
         (body.?records.orValue([])).as(data,
-          state.?pending_since.orValue(state.?cursor.since.orValue("")).as(prev,
+          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
             (size(data) > 0 ? data.map(e, timestamp(e.start_date)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
               (body.?records_remaining.orValue(0) > 0 && body.?next_offset.orValue(null) != null).as(more, state.with({
                 "events": data.map(e, {"message": e.encode_json()}),
