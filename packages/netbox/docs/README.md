@@ -729,10 +729,12 @@ retain the NetBox source timestamps in `netbox.created` and
 The package installs a managed continuous transform that writes the newest full
 snapshot for each `netbox.url` to the lookup index alias
 `netbox.prefix_lookup`. The transform ignores incremental events and pipeline
-errors. It removes a prefix after the prefix has been absent from full snapshots
-for 72 hours. With the default daily snapshot interval, queries can require a
-snapshot from the last two days while allowing one missed collection before the
-transform removes the entry.
+errors. Its retention policy removes prefixes whose latest full-snapshot
+observation is older than 72 hours when the transform completes a checkpoint.
+If collection stops or an empty snapshot produces no events, a checkpoint might
+not complete and stale lookup documents can remain. Every lookup query must
+therefore filter on `netbox.snapshot.time`. With the default daily snapshot
+interval, a two-day freshness window allows one missed collection.
 
 The following ES|QL example enriches source IP addresses with a current NetBox
 prefix:

@@ -26,15 +26,16 @@ latest:
   sort: "netbox.snapshot.time"
 description: >-
   Latest complete-snapshot state for each NetBox prefix. The lookup index is
-  intended for ES|QL range joins and expires prefixes that have not appeared in
-  a complete snapshot for 72 hours.
+  intended for ES|QL range joins. Its retention policy removes prefixes whose
+  latest full-snapshot observation is older than 72 hours when the transform
+  completes a checkpoint.
 frequency: 5m
 settings:
   deduce_mappings: false
   unattended: true
 sync:
   time:
-    field: "@timestamp"
+    field: "event.ingested"
     delay: 120s
 retention_policy:
   time:
@@ -42,5 +43,5 @@ retention_policy:
     max_age: 72h
 _meta:
   managed: true
-  fleet_transform_version: 0.1.0
+  fleet_transform_version: 0.2.0
   run_as_kibana_system: false
