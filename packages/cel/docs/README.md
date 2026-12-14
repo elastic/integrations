@@ -20,7 +20,7 @@ The named resource is a string value that the CEL program can use to identify th
 
 ## JWT authentication
 
-The input can sign a JWT with a private key and use it to authenticate to an API. The JWT settings are under "Advanced options" and need Elastic Agent 9.5.8 or later. Set **JWT Auth Mode** to turn the feature on. JWT authentication is used only if Basic, Digest and Token authentication are not set, and it takes precedence over OAuth2.
+The input can sign a JWT with a private key and use it to authenticate to an API. The JWT settings are under "Advanced options" and need Elastic Agent 9.5.8 or later in the 9.5 series, or 9.6.1 or later. Elastic Agent 9.6.0 does not have this feature. Set **JWT Auth Mode** to turn the feature on. JWT authentication is used only if Basic, Digest and Token authentication are not set, and it takes precedence over OAuth2.
 
 There are three modes:
 
