@@ -1,0 +1,196 @@
+---
+description: Pipeline for processing Neo4j Query logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: neo4j.query
+    if: ctx.event?.original != null
+    tag: json_event_original_84d392e3
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_84d392e3_128aff37
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: neo4j
+      ds: query
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: neo4j.query.time
+    target_field: '@timestamp'
+    formats:
+    - yyyy-MM-dd HH:mm:ss.SSSZ
+    - ISO8601
+    if: ctx.neo4j?.query?.time != null
+    tag: date_neo4j_query_time_094974c3
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_neo4j_query_time_094974c3_64a5ed29
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: database
+    allow_duplicates: false
+    tag: append_event_category_b9854129
+- append:
+    field: event.type
+    value: access
+    allow_duplicates: false
+    tag: append_event_type_d3b74f03
+- set:
+    field: user.name
+    copy_from: neo4j.query.username
+    ignore_empty_value: true
+    if: ctx.neo4j?.query?.username != null
+    tag: set_user_name_615f5ece
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: log.level
+    copy_from: neo4j.query.level
+    ignore_empty_value: true
+    if: ctx.neo4j?.query?.level != null
+    tag: set_log_level_33f43a15
+- convert:
+    field: log.level
+    type: string
+    ignore_missing: true
+    tag: convert_log_level_ac9ff071
+    on_failure:
+    - remove:
+        field: log.level
+        ignore_missing: true
+        tag: remove_bad_log_level_a4b2a8a5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_log_level_ac9ff071_ab4732a9
+- set:
+    field: error.message
+    copy_from: neo4j.query.failure_reason
+    ignore_empty_value: true
+    if: ctx.neo4j?.query?.failure_reason != null
+    tag: set_error_message_d1828ac2
+- grok:
+    field: event.original
+    patterns:
+    - client/%{IP:source.ip}:%{INT:source.port:int}\\tserver/%{IP:destination.ip}:%{INT:destination.port:int}
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_event_original_42240713
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.neo4j?.query?.event == 'success'
+    tag: set_event_outcome_98edb5f5
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.neo4j?.query?.event == 'failure'
+    tag: set_event_outcome_f085845f
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_query_1c057b8c
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_query_64ba1587
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_query_a41df949
