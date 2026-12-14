@@ -1,0 +1,166 @@
+---
+description: Pipeline for processing Cisco Catalyst Center Assurance issues.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: cisco_catalyst_center.issue
+    if: ctx.event?.original != null
+    tag: json_event_original_05c844c5
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_05c844c5_209e7348
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: cisco_catalyst_center
+      ds: issue
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: cisco_catalyst_center.issue.last_occurence_time
+    target_field: '@timestamp'
+    formats:
+    - UNIX_MS
+    if: ctx.cisco_catalyst_center?.issue?.last_occurence_time != null
+    tag: date_cisco_catalyst_center_issue_last_occurence_time_a5466959
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_cisco_catalyst_center_issue_last_occurence_ff76fb91
+- set:
+    field: event.kind
+    value: alert
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: network
+    allow_duplicates: false
+    tag: append_event_category_bdd47514
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.id
+    copy_from: cisco_catalyst_center.issue.issue_id
+    ignore_empty_value: true
+    if: ctx.cisco_catalyst_center?.issue?.issue_id != null
+    tag: set_event_id_47607a29
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: message
+    copy_from: cisco_catalyst_center.issue.name
+    ignore_empty_value: true
+    if: ctx.cisco_catalyst_center?.issue?.name != null
+    tag: set_message_92be7489
+- set:
+    field: host.id
+    copy_from: cisco_catalyst_center.issue.device_id
+    ignore_empty_value: true
+    if: ctx.cisco_catalyst_center?.issue?.device_id != null
+    tag: set_host_id_91f763fb
+- convert:
+    field: host.id
+    type: string
+    ignore_missing: true
+    tag: convert_host_id_cfb16c00
+    on_failure:
+    - remove:
+        field: host.id
+        ignore_missing: true
+        tag: remove_bad_host_id_fcc00e10
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_id_cfb16c00_e0ed1cdc
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_issue_1eb4aa77
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_issue_6f010e13
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_issue_b4adc399

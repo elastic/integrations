@@ -1,0 +1,86 @@
+format_version: 3.3.2
+name: cisco_catalyst_center
+title: Cisco Catalyst Center
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs and assurance issues from Cisco Catalyst Center (formerly DNA Center) with Elastic Agent.
+type: integration
+categories:
+- security
+- network
+- network_security
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/cisco_catalyst_center-logo.svg
+  title: Cisco Catalyst Center logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: cisco_catalyst_center
+  title: Cisco Catalyst Center
+  description: Collect audit logs and assurance issues from Cisco Catalyst Center (formerly DNA Center) with Elastic Agent.
+  inputs:
+  - type: cel
+    title: Collect Cisco Catalyst Center data via API
+    description: Collecting data from the Catalyst Center Intent API.
+    vars:
+    - name: url
+      type: text
+      title: Catalyst Center URL
+      description: Catalyst Center base URL, for example `https://catalyst.example.com`.
+      multi: false
+      required: true
+      show_user: true
+    - name: username
+      type: text
+      title: Username
+      description: User with the Observer (read-only) role.
+      multi: false
+      required: true
+      show_user: true
+    - name: password
+      type: password
+      title: Password
+      description: Password of that user.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+    - name: enable_request_tracer
+      type: bool
+      title: Enable request tracing
+      description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+      multi: false
+      required: false
+      show_user: false
+      default: false
+owner:
+  github: zmour
+  type: community
