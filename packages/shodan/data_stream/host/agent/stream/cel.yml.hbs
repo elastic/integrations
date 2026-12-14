@@ -24,7 +24,7 @@ redact:
   fields:
     - api_key
 program: |-
-  state.?idx.orValue(0).as(idx, state.ips[idx].as(ip,
+  int(state.?idx.orValue(0)).as(idx, state.ips[idx].as(ip,
     request("GET", state.url.trim_right("/") + "/shodan/host/" + ip + "?" + {"key": [state.api_key]}.format_query()).do_request().as(resp,
       (resp.StatusCode == 200 || resp.StatusCode == 404) ?
         ((resp.StatusCode == 200) ? resp.Body.decode_json() : {"data": []}).as(h, state.with({
