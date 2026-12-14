@@ -1,0 +1,23 @@
+rules:
+- path: /oauth2/token
+  methods:
+  - POST
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 3600\n}"
+- path: /api/1_1/sensors/401/taskings
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"id\": 401,\n  \"version\": 4,\n  \"indicators\": [\n    {\n      \"id\": 1001,\n      \"type\": \"ip\",\n      \"value\": \"198.51.100.7\",\n      \"classification\": \"U\",\n      \"fileHashes\": null,\n      \"links\": {\n        \"details\": {\n          \"href\": \"https://analyst1.example.com/api/1_1/indicator/1001\"\n        }\n      }\n    },\n    {\n      \"id\": 1002,\n      \"type\": \"file\",\n      \"value\": null,\n      \"classification\": \"U\",\n      \"fileHashes\": {\n        \"MD5\": \"00000000000000000000000000000001\",\n        \"SHA1\": \"0000000000000000000000000000000000000001\",\n        \"SHA256\": \"0000000000000000000000000000000000000000000000000000000000000001\"\n      },\n      \"links\": {\n        \"details\": {\n          \"href\": \"https://analyst1.example.com/api/1_1/indicator/1002\"\n        }\n      }\n    },\n    {\n      \"id\": 1003,\n      \"type\": \"domain\",\n      \"value\": \"added.example.com\",\n      \"classification\"\
+      : \"U\",\n      \"fileHashes\": null,\n      \"links\": {\n        \"details\": {\n          \"href\": \"https://analyst1.example.com/api/1_1/indicator/1003\"\n        }\n      }\n    },\n    {\n      \"id\": 1004,\n      \"type\": \"url\",\n      \"value\": \"https://login.example.net/verify\",\n      \"classification\": \"U\",\n      \"fileHashes\": null\n    }\n  ]\n}"
