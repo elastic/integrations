@@ -38,7 +38,7 @@ program: |-
     state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
   :
   state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
-  state.?until.orValue(string(now)).as(until,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
     request("GET", state.url.trim_right("/") + "/api/v2/alerts?" + {
       "filter": ['postedTime ge "' + since + '" and postedTime lt "' + until + '"'],
       "orderby": ["postedTime ASC"],
@@ -47,7 +47,7 @@ program: |-
     }.format_query()).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request().as(resp, (resp.StatusCode == 200) ?
       resp.Body.decode_json().as(body,
         (body.?content.orValue([])).as(data,
-          state.?pending_since.orValue(state.?cursor.since.orValue("")).as(prev,
+          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
             (size(data) > 0 ? data.map(e, timestamp(e.postedTime)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
               (body.?page.number.orValue(1) < body.?page.totalPages.orValue(0)).as(more, state.with({
   "token": token,
