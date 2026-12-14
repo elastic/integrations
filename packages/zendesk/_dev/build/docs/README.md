@@ -4,6 +4,12 @@ The Zendesk integration collects the account audit log (settings changes, role c
 from the [Zendesk Audit Logs API](https://developer.zendesk.com/api-reference/ticketing/account-configuration/audit_logs/).
 The audit log requires a Zendesk Suite Enterprise plan (or Support Enterprise).
 
+## What you can do with it
+
+- Track admin and role changes on your Zendesk account.
+- Alert on bulk data exports and unusual sign-in locations of agents.
+- Keep a searchable, long-term audit trail beyond Zendesk's retention.
+
 ## Data streams
 
 - **`audit`**: Collects the Zendesk account audit log.
