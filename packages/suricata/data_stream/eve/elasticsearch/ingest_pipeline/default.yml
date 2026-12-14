@@ -757,20 +757,37 @@ processors:
       field: related.ip
       value: '{{{destination.ip}}}'
       allow_duplicates: false
-  - gsub:
-      tag: gsub_suricata_eve_http_xff_cleanup
-      description: Strip whitespace and the plus signs some proxies add around the entries of the X-Forwarded-For header.
-      field: suricata.eve.http.xff
-      target_field: _tmp_.xff
-      pattern: '[\s+]'
-      replacement: ''
-      ignore_missing: true
+  - set:
+      tag: set_tmp_xff
+      description: Copy the X-Forwarded-For header so that it can be split without changing the original field.
+      field: _tmp_.xff
+      copy_from: suricata.eve.http.xff
       if: ctx.suricata?.eve?.http?.xff instanceof String
   - split:
       tag: split_suricata_eve_http_xff
       field: _tmp_.xff
       separator: ','
       ignore_missing: true
+  - foreach:
+      tag: foreach_xff_trim
+      description: Remove the whitespace around each X-Forwarded-For entry.
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        trim:
+          tag: trim_xff_entry
+          field: _ingest._value
+  - foreach:
+      tag: foreach_xff_strip_leading_plus
+      description: Remove the plus sign some proxies add in front of an entry. Plus signs or spaces inside an entry are kept, so the entry fails the IP validation below.
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        gsub:
+          tag: gsub_xff_leading_plus
+          field: _ingest._value
+          pattern: '^\+\s*'
+          replacement: ''
   - foreach:
       tag: foreach_xff_strip_brackets_port
       description: Reduce each X-Forwarded-For entry of the form `[ipv6]` or `[ipv6]:port` to the bare address.
