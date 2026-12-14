@@ -1,0 +1,102 @@
+format_version: 3.3.2
+name: alibaba_cloud
+title: Alibaba Cloud ActionTrail
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect Alibaba Cloud ActionTrail audit events from Simple Log Service (SLS) with Elastic Agent.
+type: integration
+categories:
+- security
+- cloud
+- cloudsecurity_cdr
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/alibaba_cloud-logo.svg
+  title: Alibaba Cloud ActionTrail logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: alibaba_cloud
+  title: Alibaba Cloud ActionTrail
+  description: Collect Alibaba Cloud ActionTrail audit events from Simple Log Service (SLS) with Elastic Agent.
+  inputs:
+  - type: kafka
+    title: Collect ActionTrail events from SLS (Kafka protocol)
+    description: Collecting ActionTrail events through the Kafka-compatible SLS consumption endpoint.
+    vars:
+    - name: hosts
+      type: text
+      title: Bootstrap servers
+      description: SLS Kafka endpoint, for example `<project>.eu-central-1.log.aliyuncs.com:10012`.
+      multi: true
+      required: true
+      show_user: true
+    - name: topics
+      type: text
+      title: Topics
+      description: Name of the Logstore that receives the trail.
+      multi: true
+      required: true
+      show_user: true
+    - name: group_id
+      type: text
+      title: Consumer group ID
+      description: Kafka consumer group used by Elastic Agent.
+      multi: false
+      required: true
+      show_user: true
+      default: elastic-agent
+    - name: client_id
+      type: text
+      title: Client ID
+      description: Kafka client ID.
+      multi: false
+      required: false
+      show_user: false
+      default: elastic-agent
+    - name: username
+      type: text
+      title: SASL username
+      description: Name of the SLS project.
+      multi: false
+      required: true
+      show_user: true
+    - name: password
+      type: password
+      title: SASL password
+      description: '`<AccessKey ID>#<AccessKey Secret>` of a RAM user allowed to read the Logstore.'
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: initial_offset
+      type: select
+      title: Initial offset
+      description: Where to start on first run.
+      multi: false
+      required: false
+      show_user: false
+      default: oldest
+      options:
+      - value: oldest
+        text: Oldest
+      - value: newest
+        text: Newest
+    - name: ssl
+      type: yaml
+      title: SSL configuration
+      description: TLS settings. TLS is required by the service.
+      multi: false
+      required: false
+      show_user: false
+      default: 'enabled: true
+
+        '
+owner:
+  github: zmour
+  type: community

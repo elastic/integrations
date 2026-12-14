@@ -1,0 +1,33 @@
+hosts:
+{{#each hosts as |host|}}
+  - {{host}}
+{{/each}}
+topics:
+{{#each topics as |topic|}}
+  - {{topic}}
+{{/each}}
+group_id: {{group_id}}
+{{#if client_id}}
+client_id: {{client_id}}
+{{/if}}
+sasl.mechanism: PLAIN
+username: {{username}}
+password: {{password}}
+initial_offset: {{initial_offset}}
+{{#if ssl}}
+ssl: {{ssl}}
+{{/if}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
