@@ -1,0 +1,65 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  request("GET", state.url.trim_right("/") + "/v1/phishing/security_tests?" + {
+      "page": [string(((state.?next_page.orValue(null) != null) ? state.next_page : 1))],
+      "per_page": [string(state.page_size)],
+    }.format_query()).with({"Header": {"Authorization": ["Bearer " + state.api_key], "Accept": ["application/json"]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+    resp.Body.decode_json().as(body,
+      (body).as(data,
+        (size(body) >= int(state.page_size)).as(more, state.with({
+          "events": data.map(e, {"message": e.encode_json()}),
+          "want_more": more,
+          "next_page": more ? dyn(int(((state.?next_page.orValue(null) != null) ? state.next_page : 1)) + 1) : null,
+        }))
+      )
+    )
+  :
+    state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /v1/phishing/security_tests: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
