@@ -1,0 +1,370 @@
+---
+description: Pipeline for processing Azure DevOps Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: azure_devops.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_80efc5c1
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_80efc5c1_e73d3165
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: azure_devops
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: azure_devops.audit.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.azure_devops?.audit?.timestamp != null
+    tag: date_azure_devops_audit_timestamp_2bdce63a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_azure_devops_audit_timestamp_2bdce63a_2543a843
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- set:
+    field: event.id
+    copy_from: azure_devops.audit.id
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.id != null
+    tag: set_event_id_75b9f1b7
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: azure_devops.audit.action_id
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.action_id != null
+    tag: set_event_action_92766dfe
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.provider
+    copy_from: azure_devops.audit.area
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.area != null
+    tag: set_event_provider_84d24ebe
+- convert:
+    field: event.provider
+    type: string
+    ignore_missing: true
+    tag: convert_event_provider_5cb196e9
+    on_failure:
+    - remove:
+        field: event.provider
+        ignore_missing: true
+        tag: remove_bad_event_provider_bc775998
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_provider_5cb196e9_9f74ca08
+- set:
+    field: message
+    copy_from: azure_devops.audit.details
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.details != null
+    tag: set_message_d5d3d507
+- set:
+    field: user.email
+    copy_from: azure_devops.audit.actor_upn
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.actor_upn != null
+    tag: set_user_email_df1cb762
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: user.id
+    copy_from: azure_devops.audit.actor_user_id
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.actor_user_id != null
+    tag: set_user_id_99fb36da
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.full_name
+    copy_from: azure_devops.audit.actor_display_name
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.actor_display_name != null
+    tag: set_user_full_name_ccb70d93
+- convert:
+    field: user.full_name
+    type: string
+    ignore_missing: true
+    tag: convert_user_full_name_644a36ca
+    on_failure:
+    - remove:
+        field: user.full_name
+        ignore_missing: true
+        tag: remove_bad_user_full_name_30371dd4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_full_name_644a36ca_450b583c
+- set:
+    field: source.ip
+    copy_from: azure_devops.audit.ip_address
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.ip_address != null
+    tag: set_source_ip_977e2fd8
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user_agent.original
+    copy_from: azure_devops.audit.user_agent
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.user_agent != null
+    tag: set_user_agent_original_67111da5
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: transaction.id
+    copy_from: azure_devops.audit.correlation_id
+    ignore_empty_value: true
+    if: ctx.azure_devops?.audit?.correlation_id != null
+    tag: set_transaction_id_463c2331
+- convert:
+    field: transaction.id
+    type: string
+    ignore_missing: true
+    tag: convert_transaction_id_3e232e57
+    on_failure:
+    - remove:
+        field: transaction.id
+        ignore_missing: true
+        tag: remove_bad_transaction_id_7ee38e49
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_transaction_id_3e232e57_06772be6
+- fingerprint:
+    fields:
+    - azure_devops.audit.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_azure_devops_audit_id_1f20a882
+- set:
+    field: cloud.provider
+    value: azure
+    tag: set_cloud_provider_2653f72b
+- append:
+    field: event.type
+    value: creation
+    if: ctx.azure_devops?.audit?.category == 'create'
+    tag: append_event_type_c6e8f189
+- append:
+    field: event.type
+    value: change
+    if: ctx.azure_devops?.audit?.category == 'modify'
+    tag: append_event_type_d4079dfb
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.azure_devops?.audit?.category == 'remove'
+    tag: append_event_type_60cf4000
+- append:
+    field: event.type
+    value: access
+    if: ctx.azure_devops?.audit?.category == 'access'
+    tag: append_event_type_83e09294
+- append:
+    field: event.type
+    value: start
+    if: ctx.azure_devops?.audit?.category == 'execute'
+    tag: append_event_type_980f224c
+- append:
+    field: event.category
+    value: iam
+    if: ctx.azure_devops?.audit?.area == 'Token' || ctx.azure_devops?.audit?.area == 'Group' || ctx.azure_devops?.audit?.area == 'Security'
+    tag: append_event_category_aea155c6
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_59ece11a
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.user
+    value: '{{{user.full_name}}}'
+    allow_duplicates: false
+    if: ctx.user?.full_name != null
+    tag: append_related_user_7ab43234
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
