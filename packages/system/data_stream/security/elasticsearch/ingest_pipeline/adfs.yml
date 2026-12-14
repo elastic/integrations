@@ -119,6 +119,7 @@ processors:
             user = new HashMap();
             ctx.put('user', user);
           }
+          String relatedName = null;
           if (userId.startsWith('S-1-')) {
             user.put('id', userId);
           } else {
@@ -137,24 +138,25 @@ processors:
             if (domain != null) {
               user.put('domain', domain);
             }
-            Map related = asMap(ctx.related);
-            if (related == null) {
-              related = new HashMap();
-              ctx.put('related', related);
-            }
-            def existing = related.get('user');
-            ArrayList users = existing instanceof List ? new ArrayList(existing) : new ArrayList();
-            if (existing instanceof String) {
-              users.add(existing);
-            }
-            if (!users.contains(name)) {
-              users.add(name);
-            }
-            if (!users.contains(userId)) {
-              users.add(userId);
-            }
-            related.put('user', users);
+            relatedName = name;
           }
+          Map related = asMap(ctx.related);
+          if (related == null) {
+            related = new HashMap();
+            ctx.put('related', related);
+          }
+          def existing = related.get('user');
+          ArrayList users = existing instanceof List ? new ArrayList(existing) : new ArrayList();
+          if (existing instanceof String) {
+            users.add(existing);
+          }
+          if (relatedName != null && !users.contains(relatedName)) {
+            users.add(relatedName);
+          }
+          if (!users.contains(userId)) {
+            users.add(userId);
+          }
+          related.put('user', users);
         }
 
         String ipAddress = text(adfs.get('ip_address'));
