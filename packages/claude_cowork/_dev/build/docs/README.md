@@ -27,6 +27,8 @@ The integration processes these event types:
 | `tool_result` | Tool execution outcome (success/failure, duration). | `process` |
 | `tool_decision` | Permission decision for a tool call (accept/reject, source). | `iam` |
 | `api_request` | API call to Anthropic (model, cost, tokens, duration). | `api` |
+| `api_request_body` | Messages API request body. Present when `otlpContentCapture` includes `rawApiBodies`. | `api` |
+| `api_response_body` | Messages API response body. Present when `otlpContentCapture` includes `rawApiBodies`. | `api` |
 | `api_error` | Failed API call to Anthropic. | `api` |
 | `api_refusal` | Content safety refusal from the model. | `api` |
 | `api_retries_exhausted` | API call gave up after retries. | `api` |
@@ -47,9 +49,11 @@ The integration processes these event types:
 - An Elastic deployment running version 9.4.0 or later.
 - Claude Cowork with telemetry configured to send to your Elastic deployment.
 
-Cowork content is controlled by the managed device key `otlpContentCapture`, not by the Claude Code `OTEL_LOG_*` variables. Include `userPrompts` to fill `gen_ai.input.messages` from `user_prompt`, `assistantResponses` to fill `gen_ai.output.messages` from `assistant_response` (responses are also sent when `userPrompts` is listed), and `toolDetails` to send `tool_input` and `tool_parameters`. `gen_ai.tool.call.arguments` is copied from `tool_input`. When the key is unset, current Claude Desktop sends metadata only and those fields stay empty.
+Cowork content is controlled by the managed device key `otlpContentCapture`, not by the Claude Code `OTEL_LOG_*` variables. Include `userPrompts` to fill `gen_ai.input.messages` from `user_prompt`, `assistantResponses` to fill `gen_ai.output.messages` from `assistant_response` (responses are also sent when `userPrompts` is listed), and `toolDetails` to send `tool_input` and `tool_parameters`. `gen_ai.tool.call.arguments` is copied from `tool_input`. Include `rawApiBodies` to send `api_request_body` and `api_response_body`. Those events keep the Messages API JSON in `claude_cowork.events.body`. A request body fills `gen_ai.input.messages`. A response body fills `gen_ai.output.messages`. When the key is unset, current Claude Desktop sends metadata only and those fields stay empty.
 
-On `api_request`, `gen_ai.operation.name` is `chat`. The internal source stays in `claude_cowork.events.query_source`. `tool_result` events set `gen_ai.operation.name` to `execute_tool`. Cache token counts stay on `claude_cowork.events.cache_read_tokens` and `claude_cowork.events.cache_creation_tokens`. Those counts are not ECS fields.
+On `api_request`, `gen_ai.operation.name` is `chat`. The internal source stays in `claude_cowork.events.query_source`. `tool_result` events set `gen_ai.operation.name` to `execute_tool`. Cache read counts are copied to `gen_ai.usage.cache_read.input_tokens`, and cache creation counts to `gen_ai.usage.cache_write.input_tokens`. The vendor fields `claude_cowork.events.cache_read_tokens` and `claude_cowork.events.cache_creation_tokens` stay.
+
+To identify the person behind an event, use `user.email` or `claude_cowork.events.user.account_uuid`. `user.id` is an anonymous device or installation id and can change, so it does not identify a person.
 
 ## How do I deploy this integration?
 
