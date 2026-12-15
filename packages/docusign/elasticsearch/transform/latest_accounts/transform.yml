@@ -58,9 +58,11 @@ sync:
     delay: 120s
 # The ingest pipeline sets _id from a fingerprint of the account record and
 # the UTC day it was collected, so every account that still exists is indexed
-# again on each day with a successful run. A 3 day retention covers the
-# default 24h interval, one missed run and a day of margin. Accounts that are
-# removed in DocuSign drop out up to 3 days after they were last collected.
+# again on each day with a successful run. The retention policy is applied
+# only when the transform completes a checkpoint, and that needs new account
+# documents. While collection works, accounts that are removed in DocuSign
+# drop out up to 3 days after they were last collected. If collection stops,
+# no checkpoint completes and the destination keeps its accounts.
 retention_policy:
   time:
     field: "@timestamp"
