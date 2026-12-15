@@ -47,7 +47,29 @@ processors:
         SYSLOG_END: "(?:(:|\\s)\\s+)"
         # exactly match the syntax for firepower management logs
         PROCESS_HOST: "(?:%{PROCESS:process.name}:\\s%{SYSLOGHOST:host.name})"
-        HOST_PROCESS: "(?:%{SYSLOGHOST:host.hostname}:?\\s+)?(?:%{PROCESS:process.name}?(?:\\[(?:%{POSINT:process.pid:long}|%{FTD_DATE:_temp_.raw_date})\\])?)?"
+        HOST_PROCESS: "(?:%{SYSLOGHOST:host.hostname}:?\\s+)?(?:%{PROCESS:process.name}?(?:\\[(?:%{POSINT:process.pid:long}|%{BRACKET_DATE:_temp_.bracket_date})\\])?)?"
+        # Same shapes as FTD_DATE, with their own capture names so a leading timestamp is not captured twice.
+        # ISO needs the "T" separator here: the date processor does not accept a space.
+        BRACKET_DATE: "(?:%{BRACKET_ISO}|%{BRACKET_ASA})"
+        BRACKET_ISO: "%{YEAR}-%{MONTHNUM}-%{MONTHDAY}T%{HOUR}:?%{MINUTE}(?::?%{SECOND})?%{ISO8601_TIMEZONE:_temp_.bracket_tz}?"
+        BRACKET_ASA: "(?:%{DAY} )?%{MONTH}  *%{MONTHDAY}(?: %{YEAR})? %{TIME}(?: %{TZ:_temp_.bracket_tz})?"
+  # A timestamp in the process brackets is used only when the header has no leading timestamp.
+  - set:
+      tag: set__temp__raw_date_bracket
+      field: _temp_.raw_date
+      copy_from: _temp_.bracket_date
+      if: ctx._temp_?.raw_date == null && ctx._temp_?.bracket_date != null
+  - set:
+      tag: set__temp__tz_bracket
+      field: _temp_.tz
+      copy_from: _temp_.bracket_tz
+      if: ctx._temp_?.raw_date == ctx._temp_?.bracket_date && ctx._temp_?.bracket_tz != null && ctx._temp_?.tz == null
+  - remove:
+      tag: remove__temp__bracket
+      field:
+        - _temp_.bracket_date
+        - _temp_.bracket_tz
+      ignore_missing: true
   - grok:
       field: _temp_.full_message
       tag: grok_extra_timestamp
