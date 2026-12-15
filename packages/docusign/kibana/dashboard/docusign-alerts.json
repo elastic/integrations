@@ -1561,7 +1561,7 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "4ecf2fd6-4780-3d0e-cc57-21eded6edc05",
+                                "layerId": "e1d98c58-f57a-13eb-3b3e-7a504fed06b3",
                                 "layerType": "data",
                                 "paging": {
                                     "size": 10,
@@ -1569,15 +1569,15 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| WHERE event.kind == \"alert\"\n| EVAL alert = COALESCE(rule.name, \"Unknown\")\n| STATS alerts = COUNT(*), severity = MAX(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert\n| SORT alerts DESC\n| LIMIT 20\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| WHERE event.kind == \"alert\"\n| EVAL alert = COALESCE(rule.name, \"Unknown\")\n| STATS alerts = COUNT(*), severity = VALUES(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert\n| EVAL severity = MV_CONCAT(severity, \", \")\n| SORT alerts DESC\n| LIMIT 20\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "4ecf2fd6-4780-3d0e-cc57-21eded6edc05": {
+                                        "e1d98c58-f57a-13eb-3b3e-7a504fed06b3": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE event.kind == \"alert\"\n| EVAL alert = COALESCE(rule.name, \"Unknown\")\n| STATS alerts = COUNT(*), severity = MAX(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert\n| SORT alerts DESC\n| LIMIT 20\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| WHERE event.kind == \"alert\"\n| EVAL alert = COALESCE(rule.name, \"Unknown\")\n| STATS alerts = COUNT(*), severity = VALUES(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert\n| EVAL severity = MV_CONCAT(severity, \", \")\n| SORT alerts DESC\n| LIMIT 20\n"
                                             },
                                             "columns": [
                                                 {
@@ -2087,13 +2087,13 @@
                 }
             },
             {
-                "panelIndex": "cf983519-712c-76ac-4e17-66f4e80cb0f4",
+                "panelIndex": "b65a5709-311c-eb92-1c7c-90ea69de7737",
                 "gridData": {
                     "x": 0,
                     "y": 15,
                     "w": 48,
                     "h": 15,
-                    "i": "cf983519-712c-76ac-4e17-66f4e80cb0f4",
+                    "i": "b65a5709-311c-eb92-1c7c-90ea69de7737",
                     "sectionId": "19868ac2-1ea4-2d27-7bea-d8380dd39454"
                 },
                 "type": "lens",
@@ -2104,7 +2104,7 @@
                         }
                     },
                     "attributes": {
-                        "title": "Events associated with alerts",
+                        "title": "Events associated with alerts (empty while the Alert or Severity control is set)",
                         "visualizationType": "lnsDatatable",
                         "type": "lens",
                         "references": [],

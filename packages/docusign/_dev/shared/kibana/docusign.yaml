@@ -637,7 +637,8 @@ dashboards:
                   FROM logs-docusign.monitor-*
                   | WHERE event.kind == "alert"
                   | EVAL alert = COALESCE(rule.name, "Unknown")
-                  | STATS alerts = COUNT(*), severity = MAX(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert
+                  | STATS alerts = COUNT(*), severity = VALUES(docusign.monitor.alert.severity), users = COUNT_DISTINCT(user.id), accounts = COUNT_DISTINCT(docusign.monitor.account_id), last_seen = MAX(@timestamp) BY alert
+                  | EVAL severity = MV_CONCAT(severity, ", ")
                   | SORT alerts DESC
                   | LIMIT 20
                 breakdowns:
@@ -721,9 +722,9 @@ dashboards:
                 paging:
                   enabled: true
                   page_size: 10
-            - title: Events associated with alerts
+            - title: Events associated with alerts (empty while the Alert or Severity control is set)
               description: >-
-                Monitor events whose event ID is listed in the associated event IDs of an alert. Both the alert and the event must be in the selected time range.
+                Monitor events whose event ID is listed in the associated event IDs of an alert. Both the alert and the event must be in the selected time range. The Alert and Severity controls hide this panel, because events have neither field.
               size: {w: 48, h: 15}
               esql:
                 type: datatable

@@ -28,7 +28,10 @@ rules:
     # now has one new event, and the program follows endCursor to page 5, which
     # ends the round. Later rounds only see page 5 with no data.
     # A program that lost its cursor and started again from an ISO date-time
-    # would get page 1 again, adding duplicate documents to the hit count.
+    # would request page 1 a second time. The page 1 rule answers that request
+    # with a different event, which raises the hit count to 8. (Page 1 again,
+    # with the same event IDs, would add nothing, because the pipeline gives
+    # the same event the same document ID.)
 
     methods: [GET]
     query_params:
@@ -363,6 +366,39 @@ rules:
                 "device": "Other",
                 "browser": "Firefox 133.0",
                 "os": "Linux",
+                "data": {}
+              }
+            ]
+          }
+          `}}
+      # A second request for a start cursor never happens when the program keeps
+      # its cursor. A program that lost its cursor would get this event, and
+      # the hit count would go to 8.
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "endCursor": "aa_638691873001112223_5",
+            "resultData": [
+              {
+                "timestamp": "2026-12-06T08:20:00.000Z",
+                "eventId": "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                "site": "NA3",
+                "accountId": "4998e187-b3a5-4241-8911-be27fae60925",
+                "organizationId": "dbdfcf7b-64e7-463c-9126-6c6e078923db",
+                "userId": "a95de5ab-2a3d-4c18-9e34-101505cbb3ae",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                "ipAddress": "198.51.100.23",
+                "object": "User",
+                "action": "Login",
+                "property": "",
+                "field": "",
+                "result": "Success",
+                "source": "Web",
+                "isUserMemberOfDomain": true,
                 "data": {}
               }
             ]
