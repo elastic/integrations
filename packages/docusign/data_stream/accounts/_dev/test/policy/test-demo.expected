@@ -26,22 +26,26 @@ inputs:
             useragent.split(" ")[0].split("/").as(ua,
               (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
                 ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
-                  (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8) || (v[1] == 6 && v[2] < 1)))) ? ua[1] : ""
+                  (
+                    v[0] < 9 || v[0] == 9 && (
+                      v[1] < 5 || v[1] == 5 && v[2] < 8 || v[1] == 6 && v[2] < 1
+                    )
+                  ) ? (ua[1]) : ""
                 )
               :
                 ""
             ).as(old_agent,
               (old_agent != "") ?
-                state.with({
-                  "events": [
-                    {
+                state.with(
+                  {
+                    "events": {
                       "error": {
                         "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later, but not 9.6.0; this agent is version " + old_agent,
                       },
                     },
-                  ],
-                  "want_more": false,
-                })
+                    "want_more": false,
+                  }
+                )
               :
                 // Each run is a full listing of the organizations the user administers,
                 // in a single request.
@@ -72,7 +76,7 @@ inputs:
                               "id": resp.Status,
                               "message": "GET /Management/v2/organizations: " + (
                                 (resp.StatusCode == 200) ?
-                                  "the response is not valid JSON: " + try(body)
+                                  ("the response is not valid JSON: " + try(body))
                                 : (size(resp.Body) != 0) ?
                                   string(resp.Body)
                                 :
