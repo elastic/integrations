@@ -2,7 +2,7 @@
 
 [Idira Endpoint Privilege Manager (EPM)](https://www.cyberark.com/products/endpoint-privilege-manager/) enforces least privilege and enables organizations to block and contain attacks on endpoint computers, reducing the risk of information being stolen or encrypted and held for ransom. A combination of privilege security, application control and credential theft prevention reduces the risk of malware infection. It was formerly named CyberArk EPM.
 
-The CyberArk EPM integration collects events (raw and aggregated), policy audit events (raw and aggregated), and admin audit logs using the REST API.
+The Idira EPM integration collects events (raw and aggregated), policy audit events (raw and aggregated), and admin audit logs using the REST API.
 
 ## Elastic Managed enabled integration
 
@@ -12,7 +12,7 @@ For more information, refer to [Elastic Managed integrations](https://www.elasti
 
 ## Compatibility
 
-This module has been tested against the CyberArk EPM version **24.12.0.4372**.
+This module has been tested against EPM version **24.12.0.4372**.
 
 ## Data streams
 
@@ -30,7 +30,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 ## Setup
 
-The integration supports two authentication methods against the CyberArk EPM REST API. Complete the CyberArk-side setup for the method you intend to use.
+The integration supports two authentication methods against the Idira EPM REST API. Complete the vendor-side setup for the method you intend to use.
 
 ### Option 1: EPM authentication
 
@@ -56,8 +56,8 @@ This method uses the OAuth2 client credentials flow with a CyberArk Identity ser
 ### Enable the integration in Elastic
 
 1. In Kibana navigate to **Management → Integrations**.
-2. In the search bar, type **CyberArk EPM**.
-3. Select the **CyberArk EPM** integration and add it.
+2. In the search bar, type **Idira Endpoint Privilege Manager**.
+3. Select the **Idira Endpoint Privilege Manager** integration and add it.
 4. Select the **Authentication Method** and fill in the parameters prefixed with the matching label. Parameters prefixed with the other label can be left empty.
     - **EPM**: `[EPM] URL`, `[EPM] Username`, `[EPM] Password` and `[EPM] Session Timeout`.
     - **CyberArk Identity**: `[Identity] EPM Server URL`, `[Identity] Identity ID`, `[Identity] Application ID`, `[Identity] Client ID` and `[Identity] Client Secret`.
@@ -70,7 +70,7 @@ This method uses the OAuth2 client credentials flow with a CyberArk Identity ser
 
 ### Collection behavior
 
-The Raw Event, Policy Audit Raw Event, Aggregated Event and Policy Audit Aggregated Event data streams collect events by their CyberArk EPM arrival time (`arrivalTime`), which is when the EPM service received the event, not when it occurred on the endpoint. EPM agents upload events in batches, so an event can reach EPM long after it occurred. The `@timestamp` field is set from the arrival time.
+The Raw Event, Policy Audit Raw Event, Aggregated Event and Policy Audit Aggregated Event data streams collect events by their Idira EPM arrival time (`arrivalTime`), which is when the EPM service received the event, not when it occurred on the endpoint. EPM agents upload events in batches, so an event can reach EPM long after it occurred. The `@timestamp` field is set from the arrival time.
 
 Consecutive polling windows overlap by the Lookback parameter in the advanced section (default `2m`). Events collected twice because of the overlap are deduplicated.
 
