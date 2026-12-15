@@ -42,6 +42,8 @@ Rate limit configuration snapshots:
 - Requests per minute (RPM), input tokens per minute (ITPM), output tokens per minute (OTPM)
 - Model group membership and batch request limits
 
+`gen_ai.request.model` on a rate-limit document lists every model in the group. A search or count for one model also matches that snapshot. Filter by `data_stream.dataset` when counting by model.
+
 ### Supported use cases
 
 - **Token usage monitoring**: Track consumption trends across models and workspaces
@@ -158,10 +160,12 @@ The `usage` data stream collects token usage metrics from the Anthropic Usage AP
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
-| gen_ai.provider.name | Generative AI provider name. | keyword |
-| gen_ai.request.model | Model named on the usage bucket. | keyword |
-| gen_ai.usage.input_tokens | Sum of uncached, cached, and cache-creation input tokens in the bucket. | long |
-| gen_ai.usage.output_tokens | Output tokens in the bucket. | long |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
+| gen_ai.usage.cache_read.input_tokens | The number of input tokens served from a provider-managed cache. This value SHOULD be included in `gen_ai.usage.input_tokens`. | long |
+| gen_ai.usage.cache_write.input_tokens | The number of input tokens written to a provider-managed cache. This value SHOULD be included in `gen_ai.usage.input_tokens`. | long |
+| gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |
+| gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |
 | input.type | Type of input that generated the event. | keyword |
 
 
@@ -193,9 +197,9 @@ The `cost` data stream collects daily cost data from the Anthropic Cost API.
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
-| gen_ai.provider.name | Generative AI provider name. | keyword |
-| gen_ai.request.model | Model named on the cost line. | keyword |
-| gen_ai.token.type | ECS token direction for this cost line. Uncached, cache-read, and cache-creation tokens are input. Output tokens are output. | keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
+| gen_ai.token.type | The type of token being counted. | keyword |
 | input.type | Type of input that generated the event. | keyword |
 
 
@@ -225,8 +229,8 @@ The `rate_limit` data stream collects rate limit configuration from the Anthropi
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
-| gen_ai.provider.name | Generative AI provider name. | keyword |
-| gen_ai.request.model | Model names in the rate limit group. | keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
 | input.type | Type of input that generated the event. | keyword |
 
 

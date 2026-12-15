@@ -4,7 +4,7 @@ processors:
   - set:
       field: ecs.version
       tag: set_ecs_version
-      value: '9.3.0'
+      value: '9.6.0'
   - remove:
       field:
         - organization
@@ -151,11 +151,17 @@ processors:
       tag: sum_gen_ai_usage_input_tokens
       description: >-
         Sum uncached, cached, and cache-creation input tokens into
-        gen_ai.usage.input_tokens. The vendor token fields are kept.
+        gen_ai.usage.input_tokens. Copy the cached count to
+        gen_ai.usage.cache_read.input_tokens and the cache-creation count to
+        gen_ai.usage.cache_write.input_tokens. The vendor token fields are kept.
       lang: painless
       source: |
         long total = 0;
         boolean any = false;
+        boolean hasCached = false;
+        boolean hasCreated = false;
+        long cached = 0;
+        long created = 0;
         if (ctx.anthropic != null && ctx.anthropic.usage != null) {
           def usage = ctx.anthropic.usage;
           if (usage.uncached_input_tokens instanceof Number) {
@@ -163,12 +169,16 @@ processors:
             any = true;
           }
           if (usage.cached_input_tokens instanceof Number) {
-            total += ((Number) usage.cached_input_tokens).longValue();
+            cached = ((Number) usage.cached_input_tokens).longValue();
+            total += cached;
             any = true;
+            hasCached = true;
           }
           if (usage.cache_creation_input_tokens instanceof Number) {
-            total += ((Number) usage.cache_creation_input_tokens).longValue();
+            created = ((Number) usage.cache_creation_input_tokens).longValue();
+            total += created;
             any = true;
+            hasCreated = true;
           }
         }
         if (!any) {
@@ -181,6 +191,12 @@ processors:
           ctx.gen_ai.usage = new HashMap();
         }
         ctx.gen_ai.usage.input_tokens = total;
+        if (hasCached) {
+          ctx.gen_ai.usage.cache_read = ['input_tokens': cached];
+        }
+        if (hasCreated) {
+          ctx.gen_ai.usage.cache_write = ['input_tokens': created];
+        }
   - set:
       field: event.kind
       tag: set_event_kind
