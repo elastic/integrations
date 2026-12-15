@@ -36,6 +36,15 @@ streams:
         show_user: true
         default: 120h
         description: How far back to look for indicators the first time the agent is started. Supported units for this parameter are h/m/s.
+      - name: use_publish_timestamp
+        type: bool
+        title: Collect by Event Publish Time
+        multi: false
+        required: false
+        show_user: true
+        default: false
+        description: >-
+          By default the integration asks MISP for attributes whose own `timestamp` is newer than the last poll. Attributes added by feed or server synchronisation keep the timestamp set by the source organisation, which can already be older than the last poll, so they are never collected unless they are edited. When enabled, the integration instead asks for attributes of events whose `publish_timestamp` is newer than the last poll, so every attribute of an event is collected each time the event is published or republished. Attributes of unpublished events are not collected in this mode, and republishing a large event re-sends all of its attributes (unchanged attributes are deduplicated on ingest).
       - name: daily_refetch
         type: bool
         title: Enable Refetch

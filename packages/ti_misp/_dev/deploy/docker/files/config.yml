@@ -1,4 +1,208 @@
 rules:
+  - path: /attributes/restSearch # PUBLISH MODE step 2: incremental polls, cursor=1750000200 (max Event.publish_timestamp of step 1) -> empty (repeats)
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"1","publish_timestamp":"1750000200"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: "{\n  \"response\": {\n    \"Attribute\": []\n  }\n}  "
+  - path: /attributes/restSearch # PUBLISH MODE step 1b: pagination page 2 of the first poll -> empty (stops pagination)
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"2","publish_timestamp":"\d+"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: "{\n  \"response\": {\n    \"Attribute\": []\n  }\n}  "
+  - path: /attributes/restSearch # PUBLISH MODE step 1: first poll (publish_timestamp=now-initial_interval) -> 5 attributes of 2 published events
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"1","publish_timestamp":"\d+"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: |-
+          {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "11",
+                  "event_id": "7937",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "ip-src",
+                  "to_ids": true,
+                  "uuid": "0f6b1e11-5c1a-4d2e-9b7f-3a8c2d1e4f11",
+                  "timestamp": "1740000001",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "192.0.2.11",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7937",
+                    "info": "Feed import test event A",
+                    "orgc_id": "32",
+                    "uuid": "a3fe7061-4c98-4e49-8796-57178e2e43df",
+                    "timestamp": "1750000090",
+                    "publish_timestamp": "1750000100",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "12",
+                  "event_id": "7937",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "ip-dst",
+                  "to_ids": true,
+                  "uuid": "0f6b1e12-5c1a-4d2e-9b7f-3a8c2d1e4f12",
+                  "timestamp": "1740000002",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "192.0.2.12",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7937",
+                    "info": "Feed import test event A",
+                    "orgc_id": "32",
+                    "uuid": "a3fe7061-4c98-4e49-8796-57178e2e43df",
+                    "timestamp": "1750000090",
+                    "publish_timestamp": "1750000100",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "13",
+                  "event_id": "7937",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "domain",
+                  "to_ids": true,
+                  "uuid": "0f6b1e13-5c1a-4d2e-9b7f-3a8c2d1e4f13",
+                  "timestamp": "1740000003",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "feed-a.example.test",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7937",
+                    "info": "Feed import test event A",
+                    "orgc_id": "32",
+                    "uuid": "a3fe7061-4c98-4e49-8796-57178e2e43df",
+                    "timestamp": "1750000090",
+                    "publish_timestamp": "1750000100",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "14",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "ip-src",
+                  "to_ids": true,
+                  "uuid": "0f6b1e14-5c1a-4d2e-9b7f-3a8c2d1e4f14",
+                  "timestamp": "1740000004",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "198.51.100.14",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000190",
+                    "publish_timestamp": "1750000200",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "15",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "sha256",
+                  "to_ids": true,
+                  "uuid": "0f6b1e15-5c1a-4d2e-9b7f-3a8c2d1e4f15",
+                  "timestamp": "1740000005",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000190",
+                    "publish_timestamp": "1750000200",
+                    "threat_level_id": "1"
+                  }
+                }
+              ]
+            }
+          }
   - path: /events/restSearch # sequence 3, page 1 (repeats)
     methods: ["POST"]
     request_headers:

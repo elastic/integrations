@@ -48,6 +48,12 @@ request.transforms:
 - set:
     target: body.returnFormat
     value: json
+# The request window filter and the cursor source depend on the collection mode. By default the
+# stream filters on the attribute's own `timestamp` (MISP: Attribute.timestamp). With
+# use_publish_timestamp it filters on the owning event's `publish_timestamp` instead
+# (MISP: Event.publish_timestamp), so attributes that reach MISP with an older timestamp (feed and
+# server sync imports keep the timestamp set by the source organisation) are still collected the
+# next time their event is published.
 {{#if daily_refetch}}
 # Refetch mode: every refetch_interval, reset the request window to initial_interval to re-fetch
 # all attributes (picking up current decay scores). The decision is made once, in the
@@ -59,9 +65,9 @@ request.transforms:
     # value, but it can read .last_response.url.params. When this poll performs a refetch (or it is the
     # first poll), the marker advances to now; otherwise the existing marker is carried forward.
     #
-    # This param is sent to MISP on the wire, but MISP restSearch reads its filters from the POST JSON
-    # body (and CakePHP-style /key:value/ path params), not from the ?query=string, so this extra query
-    # parameter is ignored by the server. This mirrors the existing url.params.timestamp workaround.
+    # This param is sent to MISP on the wire. MISP restSearch merges ?query=string keys into its filter
+    # set (AppController::_harvestParameters), so the name must not be a MISP filter name; an unknown
+    # key is carried through and ignored. This mirrors the url.params.window_start workaround below.
     target: url.params.daily_refetch_at
     value: |-
       [[- $now := now -]]
@@ -89,7 +95,7 @@ request.transforms:
     default: '[[ formatDate now "RFC3339" ]]'
 - set:
     # Refetch from initial_interval exactly when the marker set above differs from the stored one.
-    target: body.timestamp
+    target: body.{{#if use_publish_timestamp}}publish_timestamp{{else}}timestamp{{/if}}
     value: |-
       [[- $lastRefetch := "" -]]
       [[- with index .cursor "last_daily_refetch" -]]
@@ -105,25 +111,35 @@ request.transforms:
     default: '[[ (now (parseDuration "-{{initial_interval}}")).Unix ]]'
 {{else}}
 - set:
-    target: body.timestamp
+    target: body.{{#if use_publish_timestamp}}publish_timestamp{{else}}timestamp{{/if}}
     value: >-
       [[- if index .cursor "timestamp" -]]
         [[- .cursor.timestamp -]]
       [[- else -]]
-        [[- .last_response.url.params.Get "timestamp" -]]
+        [[- .last_response.url.params.Get "window_start" -]]
       [[- end -]]
     default: '[[ (now (parseDuration "-{{initial_interval}}")).Unix ]]'
 {{/if}}
 - set:
-    # Ignored by MISP, set as a workaround to make it available in response.pagination.
-    target: url.params.timestamp
-    value: '[[.body.timestamp]]'
+    # Workaround to make the window start available in response.pagination. MISP restSearch merges
+    # ?query=string keys into its filters and they override the body, so this must not be named after
+    # a MISP filter: a query param called `timestamp` is applied as an Attribute.timestamp filter, which
+    # would silently defeat use_publish_timestamp. An unknown key is ignored by the server.
+    target: url.params.window_start
+    value: '[[.body.{{#if use_publish_timestamp}}publish_timestamp{{else}}timestamp{{/if}}]]'
 - set:
     target: body.includeDecayScore
     value: true
 - set:
     target: body.order
+{{#if use_publish_timestamp}}
+    # All attributes of an event share one publish_timestamp, so a large event is one long run of
+    # ties. Attribute.id makes the order stable across pages; without it rows can be skipped or
+    # repeated between pages.
+    value: Event.publish_timestamp,Attribute.id
+{{else}}
     value: timestamp
+{{/if}}
 
 response.split:
   target: body.response.Attribute
@@ -147,11 +163,11 @@ response.pagination:
     fail_on_template_error: true
     do_not_log_failure: true
 - set:
-    target: body.timestamp
-    value: '[[.last_response.url.params.Get "timestamp"]]'
+    target: body.{{#if use_publish_timestamp}}publish_timestamp{{else}}timestamp{{/if}}
+    value: '[[.last_response.url.params.Get "window_start"]]'
 - set:
-    target: url.params.timestamp
-    value: '[[.last_response.url.params.Get "timestamp"]]'
+    target: url.params.window_start
+    value: '[[.last_response.url.params.Get "window_start"]]'
 {{#if daily_refetch}}
 - set:
     # Carry the refetch marker across pagination so it survives onto the final response that the
@@ -160,8 +176,15 @@ response.pagination:
     value: '[[.last_response.url.params.Get "daily_refetch_at"]]'
 {{/if}}
 cursor:
+  # The cursor key is `timestamp` in both modes so that switching modes keeps a usable lower bound:
+  # both values are Unix seconds and recent, so the first poll after a switch only re-fetches a
+  # short window.
   timestamp:
+{{#if use_publish_timestamp}}
+    value: '[[.last_event.Event.publish_timestamp]]'
+{{else}}
     value: '[[.last_event.timestamp]]'
+{{/if}}
 {{#if daily_refetch}}
   last_daily_refetch:
     # Persist the refetch marker chosen by the request transform. The cursor template runs with an
