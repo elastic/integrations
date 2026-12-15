@@ -1,0 +1,97 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: azure_metrics
+      name: test-identity-federation-azure_metrics
+      streams:
+        - add_cloud_metadata: true
+          client_id: 11111111-1111-1111-1111-111111111111
+          data_stream:
+            dataset: azure.compute_vm_scaleset
+          default_resource_type: Microsoft.Compute/virtualMachineScaleSets
+          metricsets:
+            - monitor
+          period: 300s
+          refresh_list_interval: 600s
+          resources:
+            - metrics:
+                - ignore_unsupported: true
+                  name:
+                    - CPU Credits Remaining
+                    - CPU Credits Consumed
+                  namespace: Microsoft.Compute/virtualMachineScaleSets
+                  timegrain: PT5M
+                - dimensions:
+                    - name: VMName
+                      value: '*'
+                  ignore_unsupported: true
+                  name:
+                    - Available Memory Bytes
+                    - Available Memory Percentage
+                    - Percentage CPU
+                    - Disk Read Bytes
+                    - Disk Write Bytes
+                    - Disk Read Operations/Sec
+                    - Disk Write Operations/Sec
+                    - Network Out Total
+                    - Network In Total
+                    - Outbound Flows Maximum Creation Rate
+                    - Inbound Flows Maximum Creation Rate
+                    - Outbound Flows
+                    - Inbound Flows
+                    - OS Disk Queue Depth
+                    - OS Disk Write Operations/Sec
+                    - OS Disk Read Operations/Sec
+                    - OS Disk Write Bytes/sec
+                    - OS Disk Read Bytes/sec
+                  namespace: Microsoft.Compute/virtualMachineScaleSets
+                  timegrain: PT5M
+                - dimensions:
+                    - name: VMName
+                      value: '*'
+                    - name: LUN
+                      value: '*'
+                  ignore_unsupported: true
+                  name:
+                    - Data Disk Read Bytes/sec
+                    - Data Disk Write Bytes/sec
+                    - Data Disk Read Operations/Sec
+                    - Data Disk Write Operations/Sec
+                    - Data Disk Queue Depth
+                    - Data Disk Bandwidth Consumed Percentage
+                  namespace: Microsoft.Compute/virtualMachineScaleSets
+                  timegrain: PT5M
+                - dimensions:
+                    - name: VirtualMachine
+                      value: '*'
+                  ignore_unsupported: true
+                  name:
+                    - Memory\Commit Limit
+                    - Memory\Committed Bytes
+                    - Memory\% Committed Bytes In Use
+                    - Memory\Available Bytes
+                  namespace: Azure.VM.Windows.GuestMetrics
+                  timegrain: PT5M
+              resource_query: resourceType eq 'Microsoft.Compute/virtualMachineScaleSets'
+          subscription_id: 22222222-2222-2222-2222-222222222222
+          tenant_id: 00000000-0000-0000-0000-000000000000
+          use_cloud_connectors: true
+      type: azure/metrics
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-*-*
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
