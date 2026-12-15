@@ -19,7 +19,6 @@ auth.oauth2:
   token_url: {{url}}/v1/oauth/token
 state:
   initial_interval: {{escape_string initial_interval}}
-  lookback: {{#if lookback}}{{escape_string lookback}}{{else}}0s{{/if}}
   # Older stacks drop the default User-Agent with auth.oauth2.
   user_agent: "1Password-Elastic-Filebeat/{{#if _meta.package.version}}{{_meta.package.version}}{{else}}1.41.0{{/if}} (events-api-v3)"
 redact:
@@ -45,12 +44,7 @@ program: |-
                 }
               :
                 {
-                  // An invalid lookback is treated as 0s.
-                  "start_time": [
-                    try(duration(string(state.lookback))).as(d,
-                      timestamp(since) - ((type(d) == string) ? duration("0s") : [d, duration("0s")].max())
-                    ).format(time_layout.RFC3339Nano),
-                  ],
+                  "start_time": [since],
                   "max_page_size": ["1000"],
                 }
             ).format_query()
