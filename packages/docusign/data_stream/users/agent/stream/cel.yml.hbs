@@ -37,22 +37,26 @@ program: |-
   useragent.split(" ")[0].split("/").as(ua,
     (size(ua) == 2 && ua[1].matches("^[0-9]+\\.[0-9]+\\.[0-9]+")) ?
       ua[1].split("-")[0].split("+")[0].split(".").map(n, int(n)).as(v,
-        (v[0] < 9 || (v[0] == 9 && (v[1] < 5 || (v[1] == 5 && v[2] < 8) || (v[1] == 6 && v[2] < 1)))) ? ua[1] : ""
+        (
+          v[0] < 9 || v[0] == 9 && (
+            v[1] < 5 || v[1] == 5 && v[2] < 8 || v[1] == 6 && v[2] < 1
+          )
+        ) ? (ua[1]) : ""
       )
     :
       ""
   ).as(old_agent,
     (old_agent != "") ?
-      state.with({
-        "events": [
-          {
+      state.with(
+        {
+          "events": {
             "error": {
               "message": "the DocuSign integration needs Elastic Agent 9.5.8 or later, but not 9.6.0; this agent is version " + old_agent,
             },
           },
-        ],
-        "want_more": false,
-      })
+          "want_more": false,
+        }
+      )
     :
       // Each run is a full listing. The walk in the cursor holds the accounts
       // still to list and the start position in the first of them. With no walk,
@@ -89,7 +93,7 @@ program: |-
                       "id": resp.Status,
                       "message": "GET /oauth/userinfo: " + (
                         (resp.StatusCode == 200) ?
-                          "the response is not valid JSON: " + try(body)
+                          ("the response is not valid JSON: " + try(body))
                         : (size(resp.Body) != 0) ?
                           string(resp.Body)
                         :
@@ -154,7 +158,7 @@ program: |-
                             "id": resp.Status,
                             "message": "GET /restapi/v2.1/accounts/" + work.account.account_id + "/users: " + (
                               (resp.StatusCode == 200) ?
-                                "the response is not valid JSON: " + try(body)
+                                ("the response is not valid JSON: " + try(body))
                               : (size(resp.Body) != 0) ?
                                 string(resp.Body)
                               :
