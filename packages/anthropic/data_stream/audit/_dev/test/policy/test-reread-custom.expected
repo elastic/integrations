@@ -1,0 +1,237 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: anthropic
+      name: test-reread-custom-anthropic
+      streams:
+        - config_version: 2
+          data_stream:
+            dataset: anthropic.audit
+          interval: 5m
+          processors:
+            - drop_event.when.equals.retry: true
+          program: |-
+            (
+              state.?cursor.reread.hasValue() ?
+                {
+                  "created_at.gte": [state.cursor.reread.start],
+                  "order": ["asc"],
+                  ?"after_id": state.?cursor.reread.after_id.optMap(id, [id]),
+                }
+              : state.?cursor.first_id.hasValue() ?
+                {
+                  ?"before_id": state.?cursor.page_id.hasValue() ?
+                    (state.?cursor.page_id.optMap(id, [id]))
+                  : state.?cursor.first_id.optMap(id, [id]),
+                }
+              :
+                {
+                  "created_at.gte": [string(now - duration(state.initial_interval))],
+                  "created_at.lt": [string(now)],
+                  ?"after_id": state.?cursor.page_id.optMap(id, [id]),
+                }
+            ).with(
+              {
+                "limit": [state.?cursor.reread.hasValue() ? "5000" : string(int(state.batch_size))],
+                ?"activity_types[]": (size(state.?activity_types.orValue([])) != 0) ?
+                  optional.of(state.activity_types)
+                :
+                  optional.none(),
+                ?"actor_ids[]": (size(state.?actor_ids.orValue([])) != 0) ?
+                  optional.of(state.actor_ids)
+                :
+                  optional.none(),
+                ?"organization_ids[]": (size(state.?organization_ids.orValue([])) != 0) ?
+                  optional.of(state.organization_ids)
+                :
+                  optional.none(),
+              }
+            ).as(query,
+              state.with(
+                request(
+                  "GET",
+                  state.url.trim_right("/") + "/v1/compliance/activities?" + query.format_query()
+                ).with(
+                  {
+                    "Header": {
+                      "x-api-key": [state.api_key],
+                    },
+                  }
+                ).do_request().as(resp,
+                  (resp.StatusCode == 200) ?
+                    resp.Body.decode_json().as(body,
+                      (
+                        state.?cursor.reread.hasValue() ?
+                          {
+                            "events": body.?data.orValue([]).map(e, {"message": e.encode_json()}),
+                            "cursor": body.?has_more.orValue(false) ?
+                              state.cursor.with({"reread": state.cursor.reread.with({"after_id": body.last_id})})
+                            :
+                              {
+                                ?"first_id": state.cursor.?first_id,
+                                ?"last_reread": state.cursor.reread.long ?
+                                  optional.of(string(now))
+                                :
+                                  state.cursor.?last_reread,
+                                ?"reread_floor": state.cursor.?reread_floor,
+                              },
+                            "want_more": body.?has_more.orValue(false),
+                          }
+                        :
+                          (
+                            // A cursor without last_reread, new_install and reread_floor was
+                            // written by an earlier version of the integration.
+                            state.?cursor.hasValue() && !state.?cursor.new_install.hasValue() &&
+                            !state.?cursor.last_reread.hasValue() && !state.?cursor.reread_floor.hasValue()
+                          ).as(legacy,
+                            (
+                              body.?has_more.orValue(false) ?
+                                {
+                                  ?"first_id": state.?cursor.first_id,
+                                  "page_id": state.?cursor.first_id.hasValue() ?
+                                    body.first_id
+                                  :
+                                    body.last_id,
+                                  ?"run_first_id": (!state.?cursor.page_id.hasValue() && has(body.first_id)) ?
+                                    optional.of(body.first_id)
+                                  :
+                                    state.?cursor.run_first_id,
+                                  ?"last_reread": state.?cursor.last_reread,
+                                  ?"new_install": state.?cursor.hasValue() ?
+                                    state.?cursor.new_install
+                                  :
+                                    optional.of(true),
+                                  ?"reread_floor": legacy ?
+                                    optional.of(string(now))
+                                  :
+                                    state.?cursor.reread_floor,
+                                }
+                              :
+                                {
+                                  ?"first_id": state.?cursor.first_id.hasValue() ?
+                                    ((has(body.first_id) && body.first_id != null) ? optional.of(body.first_id) : state.?cursor.first_id)
+                                  : state.?cursor.run_first_id.hasValue() ?
+                                    state.?cursor.run_first_id
+                                  : (
+                                    !state.?cursor.page_id.hasValue() && has(body.first_id) &&
+                                    body.first_id != null
+                                  ) ?
+                                    optional.of(body.first_id)
+                                  :
+                                    state.?cursor.first_id,
+                                  ?"last_reread": state.?cursor.last_reread.hasValue() ?
+                                    state.?cursor.last_reread
+                                  :
+                                    optional.of(string(now)),
+                                  ?"reread_floor": legacy ?
+                                    optional.of(string(now))
+                                  :
+                                    state.?cursor.reread_floor,
+                                  ?"reread": state.?cursor.last_reread.hasValue() ?
+                                    (state.?reread_window.hasValue() && now - timestamp(state.cursor.last_reread) >= duration("24h")).as(long_due,
+                                      (long_due ? (state.?reread_window) : (state.?lookback)).optMap(w,
+                                        {
+                                          "start": (
+                                            state.?cursor.reread_floor.hasValue() && timestamp(state.cursor.reread_floor) > now - duration(w)
+                                          ) ?
+                                            state.cursor.reread_floor
+                                          :
+                                            string(now - duration(w)),
+                                          "long": long_due,
+                                        }
+                                      )
+                                    )
+                                  :
+                                    optional.none(),
+                                }
+                            ).as(cursor,
+                              {
+                                "events": body.?data.orValue([]).map(e, {"message": e.encode_json()}),
+                                "cursor": cursor,
+                                "want_more": body.?has_more.orValue(false) || cursor.?reread.hasValue(),
+                              }
+                            )
+                          )
+                      ).as(out,
+                        out.with(
+                          {
+                            // The input does not persist the cursor of an empty batch and ends
+                            // the run, so publish a placeholder, dropped by the drop_event
+                            // processor, when the batch continues the run or changes the cursor.
+                            "events": (size(out.events) == 0 && (out.want_more || dyn(out.cursor) != dyn(state.?cursor.orValue({})))) ?
+                              dyn([{"retry": true}])
+                            :
+                              dyn(out.events),
+                          }
+                        )
+                      )
+                    )
+                  :
+                    {
+                      "events": {
+                        "error": {
+                          "code": string(resp.StatusCode),
+                          "id": string(resp.Status),
+                          "message": "GET /v1/compliance/activities: " + (
+                            (size(resp.Body) != 0) ?
+                              string(resp.Body)
+                            :
+                              string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                          ),
+                        },
+                      },
+                      "want_more": false,
+                    }
+                )
+              )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields:
+                - api_key
+          resource.headers:
+            Accept:
+                - application/json
+            anthropic-version:
+                - "2023-06-01"
+          resource.rate_limit.burst: 10
+          resource.rate_limit.limit: 10
+          resource.timeout: 60s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://api.anthropic.com
+          state:
+            activity_types: null
+            actor_ids: null
+            api_key: ${SECRET_0}
+            batch_size: 1000
+            initial_interval: 24h
+            lookback: 2h
+            organization_ids: null
+            reread_window: 168h
+            url: https://api.anthropic.com
+          tags:
+            - forwarded
+            - anthropic-audit
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-anthropic.audit-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
