@@ -108,6 +108,55 @@ processors:
             }
           }
         }
+  - script:
+      lang: painless
+      tag: normalize_event_category
+      description: >-
+        Keep only ECS allowed values in event.category. The auditd input falls
+        back to the go-libaudit audit event type name (for example unknown,
+        mac, mac-decision, audit-rule) when no ECS category is known for a
+        record type. Map the one case with a clear ECS equivalent, drop the
+        rest, and remove the field when nothing valid remains.
+      if: ctx.event?.category != null
+      params:
+        allowed:
+          - api
+          - authentication
+          - configuration
+          - database
+          - driver
+          - email
+          - file
+          - host
+          - iam
+          - intrusion_detection
+          - library
+          - malware
+          - network
+          - package
+          - process
+          - registry
+          - session
+          - threat
+          - vulnerability
+          - web
+      source: |
+        def values = ctx.event.category instanceof List ? ctx.event.category : [ctx.event.category];
+        def result = new ArrayList();
+        for (def v : values) {
+          def category = v;
+          if (category == 'mac' && ctx.auditd?.message_type == 'user_role_change') {
+            category = 'session';
+          }
+          if (params.allowed.contains(category) && !result.contains(category)) {
+            result.add(category);
+          }
+        }
+        if (result.isEmpty()) {
+          ctx.event.remove('category');
+        } else {
+          ctx.event.category = result;
+        }
   - rename:
       field: auditd.sequence
       target_field: event.sequence
