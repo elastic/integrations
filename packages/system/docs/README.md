@@ -1388,6 +1388,18 @@ system, one document is provided.
 - OpenBSD
 - Windows
 
+#### Ignoring filesystem types
+
+The `filesystem` and `fsstat` data streams have a **List of filesystem types to ignore** setting (`filesystem.ignore_types`). Filesystems whose type matches an entry in this list are not collected. The setting behaves as follows:
+
+| Setting | Result |
+|---------|--------|
+| Empty (default) | Elastic Agent uses the Metricbeat default. On Linux, this ignores every filesystem type marked as `nodev` in `/proc/filesystems`, for example `tmpfs`, `overlay`, `nfs`, and `nfs4`. On Windows and macOS, no filesystem type is ignored. |
+| One or more types, for example `tmpfs` and `overlay` | Only the listed types are ignored. The Metricbeat default list no longer applies, so filesystem types that are marked as `nodev` but not listed, such as `nfs4`, are collected. |
+| A single space as the only entry | No filesystem type is ignored. The policy then contains an empty list entry rather than an unset value, which turns off the Metricbeat default. |
+
+Enter each type as a separate entry. Do not enter several types separated by commas in one entry. On Windows, add `unavailable` to skip volumes that are not ready, such as CD-ROM drives, and `unknown` to skip filesystems of unknown type.
+
 #### Permissions
 
 This data should be available without elevated permissions.

@@ -1,0 +1,36 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: system
+      name: test-filesystem-ignore-types-list-system
+      streams:
+        - data_stream:
+            dataset: system.filesystem
+          filesystem.ignore_types:
+            - tmpfs
+            - overlay
+          metricsets:
+            - filesystem
+          period: 1m
+          processors:
+            - drop_event.when.regexp:
+                system.filesystem.mount_point: ^/(sys|cgroup|proc|dev|etc|host|lib|snap)($|/)
+      type: system/metrics
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-system.filesystem-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
