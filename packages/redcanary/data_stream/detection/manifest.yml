@@ -1,0 +1,79 @@
+title: "Red Canary Detections"
+type: logs
+streams:
+  - input: cel
+    title: Red Canary detections via REST API
+    description: Collect confirmed Red Canary detections from the `/openapi/v3/detections` REST API endpoint.
+    template_path: cel.yml.hbs
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: Duration between requests to the Red Canary API. Supported units for this parameter are h/m/s.
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to look for detections on the first run, for example `24h`. Supported units for this parameter are h/m/s.
+        required: true
+        show_user: false
+        default: 24h
+      - name: batch_size
+        type: integer
+        title: Batch Size
+        description: Number of detections to request per page (`per_page`).
+        required: true
+        show_user: false
+        default: 100
+      - name: max_pages
+        type: integer
+        title: Max Pages Per Interval
+        description: >-
+          Soft cap on how many detection pages to follow via `links.next` within one
+          poll interval. Empty pages always stop pagination even if `links.next` is set.
+        required: true
+        show_user: false
+        default: 100
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported time units are ns, us, ms, s, m, h.
+        required: false
+        show_user: false
+        default: 30s
+      - name: enable_request_tracer
+        type: bool
+        title: Enable Request Tracer
+        description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-cel#_resource_tracer_filename) for details.
+        required: false
+        show_user: false
+        default: false
+      - name: preserve_original_event
+        type: bool
+        title: Preserve Original Event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-and-enhancing-data) for details.
+        required: false
+        show_user: false
+elasticsearch:
+  index_template:
+    mappings:
+      subobjects: false

@@ -1,0 +1,90 @@
+title: "Red Canary EDR Telemetry"
+type: logs
+streams:
+  - input: aws-s3
+    title: Red Canary EDR telemetry via AWS S3/SQS
+    description: Collect endpoint telemetry from Red Canary Canary Exporter via S3 or SQS.
+    template_path: aws-s3.yml.hbs
+    vars:
+      - name: bucket_list_prefix
+        type: text
+        title: "[S3] Bucket Prefix"
+        description: Prefix to filter S3 objects (e.g., `red_canary/telemetry/`).
+        show_user: false
+        required: false
+      - name: interval
+        type: text
+        title: "[S3] Polling Interval"
+        description: >-
+          Time interval for polling the S3 bucket listing. Supported units: h/m/s.
+        default: 1m
+        show_user: false
+        required: false
+      - name: number_of_workers
+        type: integer
+        title: "[S3/SQS] Number of Workers"
+        description: Number of workers that will process S3 objects concurrently.
+        default: 5
+        show_user: false
+        required: false
+      - name: start_timestamp
+        type: text
+        title: "[S3] Start Timestamp"
+        description: >-
+          Only read S3 objects with last modified timestamp newer than this value. Format: `YYYY-MM-DDTHH:MM:SSZ` (e.g., `2024-01-01T00:00:00Z`).
+        show_user: false
+        required: false
+      - name: ignore_older
+        type: text
+        title: "[S3] Ignore Older Timespan"
+        description: >-
+          Ignore S3 objects older than this timespan. Accepts durations like `48h`, `2h30m`.
+        show_user: false
+        required: false
+      - name: visibility_timeout
+        type: text
+        title: "[SQS] Visibility Timeout"
+        description: >-
+          Duration that received SQS messages are hidden from subsequent retrieve requests. Maximum is 12 hours.
+        show_user: false
+        required: false
+      - name: api_timeout
+        type: text
+        title: "[SQS] API Timeout"
+        description: >-
+          Maximum duration of the AWS API call. Must be less than half of the visibility timeout.
+        show_user: false
+        required: false
+      - name: max_number_of_messages
+        type: integer
+        title: "[SQS] Maximum Concurrent SQS Messages"
+        description: >-
+          Maximum number of SQS messages that can be inflight at any time.
+        default: 5
+        show_user: false
+        required: false
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - redcanary-edr
+      - name: preserve_original_event
+        type: bool
+        title: Preserve Original Event
+        description: >-
+          Preserves the raw, unparsed event in `event.original`.
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Additional Elastic Agent processors. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false

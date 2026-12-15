@@ -1,0 +1,125 @@
+- name: redcanary
+  type: group
+  fields:
+    - name: detection
+      type: group
+      description: Fields from a Red Canary confirmed detection (`/openapi/v3/detections`).
+      fields:
+        - name: type
+          type: keyword
+          description: JSON:API resource type of the object, for example `Detection`.
+        - name: headline
+          type: keyword
+          description: Headline (title) of the detection, prefixed with the detection ID.
+        - name: severity
+          type: keyword
+          description: Severity of the detection as reported by Red Canary (`critical`, `high`, `medium`, `low`).
+        - name: classification
+          type: group
+          description: Red Canary classification of the detection.
+          fields:
+            - name: superclassification
+              type: keyword
+              description: Top-level classification of the detection, for example `Malware` or `Credential Access`.
+            - name: subclassification
+              type: keyword
+              description: Sub-classifications of the detection.
+        - name: last_acknowledged_at
+          type: date
+          description: Time the detection was last acknowledged.
+        - name: last_acknowledged_by
+          type: group
+          description: User that last acknowledged the detection.
+          fields:
+            - name: type
+              type: keyword
+              description: Resource type of the acknowledging user object.
+            - name: attributes
+              type: group
+              fields:
+                - name: id
+                  type: keyword
+                  description: Identifier of the user.
+                - name: email
+                  type: keyword
+                  description: Email address of the user.
+                - name: name
+                  type: keyword
+                  description: Name of the user.
+                - name: name_and_email
+                  type: keyword
+                  description: Name and email address of the user.
+        - name: last_remediated_status
+          type: group
+          description: Most recent remediation status recorded for the detection.
+          fields:
+            - name: reason
+              type: keyword
+              description: Reason given for the remediation status.
+            - name: remediation_state
+              type: keyword
+              description: Remediation state, for example `remediated`.
+            - name: marked_at
+              type: date
+              description: Time the remediation status was recorded.
+            - name: marked_by
+              type: group
+              description: User that recorded the remediation status.
+              fields:
+                - name: type
+                  type: keyword
+                  description: Resource type of the user object.
+                - name: attributes
+                  type: group
+                  fields:
+                    - name: id
+                      type: keyword
+                      description: Identifier of the user.
+                    - name: email
+                      type: keyword
+                      description: Email address of the user.
+                    - name: name
+                      type: keyword
+                      description: Name of the user.
+                    - name: name_and_email
+                      type: keyword
+                      description: Name and email address of the user.
+        - name: relationships
+          type: group
+          description: Related resources of the detection.
+          fields:
+            - name: affected_endpoint
+              type: group
+              description: Endpoint affected by the detection.
+              fields:
+                - name: links
+                  type: group
+                  fields:
+                    - name: related
+                      type: keyword
+                      description: API URL of the affected endpoint.
+                - name: data
+                  type: group
+                  fields:
+                    - name: type
+                      type: keyword
+                      description: Resource type of the affected endpoint.
+                    - name: id
+                      type: keyword
+                      description: Red Canary identifier of the affected endpoint.
+        - name: links
+          type: group
+          description: API links of the detection.
+          fields:
+            - name: self
+              type: group
+              fields:
+                - name: href
+                  type: keyword
+                  description: API URL of the detection.
+            - name: detectors
+              type: group
+              fields:
+                - name: href
+                  type: keyword
+                  description: API URL of the detectors that contributed to the detection.

@@ -1,0 +1,129 @@
+- name: red_canary
+  type: group
+  fields:
+    - name: engine_type
+      type: keyword
+      description: Red Canary engine type (e.g. endpoint).
+    - name: schema_version
+      type: keyword
+      description: Red Canary telemetry schema version string.
+    - name: enrichments
+      type: flattened
+      description: Vendor enrichments object when present.
+    - name: customer_metadata
+      type: flattened
+      description: Customer metadata object when present.
+    - name: cgroups
+      type: keyword
+      description: Linux cgroup paths associated with the process.
+    - name: sensor_backend_ts
+      type: date
+      description: Timestamp when the sensor reported the event to the Red Canary backend.
+    - name: container_hostname
+      type: keyword
+      description: Hostname observed inside the container runtime.
+    - name: user_identity_provider_guid
+      type: keyword
+      description: Identity provider GUID when available.
+    - name: is_shell_activity
+      type: boolean
+      description: Whether the activity was attributed to shell activity.
+    - name: network
+      type: group
+      fields:
+        - name: local_ip_type
+          type: keyword
+          description: Source-reported type of the local IP (e.g. ipv4, ipv6).
+        - name: remote_ip_type
+          type: keyword
+          description: Source-reported type of the remote IP.
+        - name: remote_location
+          type: keyword
+          description: Source-reported remote location code (vendor field may be misspelled upstream).
+    - name: exe_file_identity
+      type: group
+      fields:
+        - name: device_id
+          type: long
+          description: Device identifier from file identity metadata.
+        - name: inode
+          type: keyword
+          description: Inode from file identity metadata.
+        - name: path
+          type: keyword
+          description: Path from file identity metadata.
+    - name: file
+      type: group
+      fields:
+        - name: destination_name
+          type: keyword
+          description: Destination file name for rename operations.
+    - name: script
+      type: group
+      fields:
+        - name: content
+          type: match_only_text
+          description: Script content for script load events.
+    - name: login_user
+      type: group
+      fields:
+        - name: id
+          type: keyword
+          description: Login user identifier (UID).
+        - name: name
+          type: keyword
+          description: Login user short name.
+        - name: full_name
+          type: keyword
+          description: Login user display name.
+        - name: domain
+          type: keyword
+          description: Login user domain.
+    - name: process
+      type: group
+      fields:
+        - name: native_id
+          type: keyword
+          description: Platform-native process identifier string.
+        - name: image_id
+          type: keyword
+          description: Globally unique process image identifier.
+        - name: integrity_level
+          type: keyword
+          description: Windows process integrity level when applicable.
+        - name: stdio
+          type: group
+          fields:
+            - name: stdin
+              type: keyword
+              description: Process standard input path or handle metadata.
+            - name: stdout
+              type: keyword
+              description: Process standard output path or handle metadata.
+            - name: stderr
+              type: keyword
+              description: Process standard error path or handle metadata.
+        - name: pe
+          type: group
+          fields:
+            - name: internal_name
+              type: keyword
+              description: PE internal name when available.
+            - name: file_description
+              type: keyword
+              description: PE file description when available.
+            - name: product_name
+              type: keyword
+              description: PE product name when available.
+        - name: parent
+          type: group
+          fields:
+            - name: native_id
+              type: keyword
+              description: Parent process native identifier string.
+            - name: image_id
+              type: keyword
+              description: Globally unique parent process image identifier.
+            - name: integrity_level
+              type: keyword
+              description: Windows parent process integrity level when applicable.

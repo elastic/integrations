@@ -1,0 +1,1032 @@
+---
+description: Ingest pipeline for Red Canary Canary Exporter EDR telemetry (NDJSON via aws-s3).
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: "9.3.0"
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: >-
+        Renames the original `message` field to `event.original` to store a copy of the original
+        message. The `event.original` field is not touched if the document already has one.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is not required when `event.original` is present.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json_from_event_original
+      if: ctx.event?.original != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_json_parse_failure
+            value: "{{{_ingest.on_failure_message}}}"
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+      if: ctx.json != null
+  # --- ECS categorization by event_type_cd ---
+  - append:
+      field: event.category
+      tag: cat_process_start
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_start'
+  - append:
+      field: event.type
+      tag: type_process_start
+      value: start
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_start'
+  - append:
+      field: event.category
+      tag: cat_process_end
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_end'
+  - append:
+      field: event.type
+      tag: type_process_end
+      value: end
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_end'
+  - append:
+      field: event.category
+      tag: cat_network_connection
+      value: network
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'network_connection'
+  - append:
+      field: event.type
+      tag: type_network_connection
+      value: connection
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'network_connection'
+  - append:
+      field: event.category
+      tag: cat_file_creation
+      value: file
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_creation'
+  - append:
+      field: event.type
+      tag: type_file_creation
+      value: creation
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_creation'
+  - append:
+      field: event.category
+      tag: cat_file_modification
+      value: file
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_modification'
+  - append:
+      field: event.type
+      tag: type_file_modification
+      value: change
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_modification'
+  - append:
+      field: event.category
+      tag: cat_file_deletion
+      value: file
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_deletion'
+  - append:
+      field: event.type
+      tag: type_file_deletion
+      value: deletion
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_deletion'
+  - append:
+      field: event.category
+      tag: cat_file_rename
+      value: file
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_rename'
+  - append:
+      field: event.type
+      tag: type_file_rename
+      value: change
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'file_rename'
+  - append:
+      field: event.category
+      tag: cat_script_load
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'script_load'
+  - append:
+      field: event.type
+      tag: type_script_load
+      value: info
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'script_load'
+  - append:
+      field: event.category
+      tag: cat_module_load
+      value: library
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'module_load'
+  - append:
+      field: event.type
+      tag: type_module_load
+      value: start
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'module_load'
+  - append:
+      field: event.category
+      tag: cat_registry_key_creation
+      value: registry
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_key_creation'
+  - append:
+      field: event.type
+      tag: type_registry_key_creation
+      value: creation
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_key_creation'
+  - append:
+      field: event.category
+      tag: cat_registry_key_deletion
+      value: registry
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_key_deletion'
+  - append:
+      field: event.type
+      tag: type_registry_key_deletion
+      value: deletion
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_key_deletion'
+  - append:
+      field: event.category
+      tag: cat_registry_value_write
+      value: registry
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_value_write'
+  - append:
+      field: event.type
+      tag: type_registry_value_write
+      value: change
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_value_write'
+  - append:
+      field: event.category
+      tag: cat_registry_value_deletion
+      value: registry
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_value_deletion'
+  - append:
+      field: event.type
+      tag: type_registry_value_deletion
+      value: deletion
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'registry_value_deletion'
+  - append:
+      field: event.category
+      tag: cat_remote_thread_creation
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'remote_thread_creation'
+  - append:
+      field: event.type
+      tag: type_remote_thread_creation
+      value: start
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'remote_thread_creation'
+  - append:
+      field: event.category
+      tag: cat_process_handle_open
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_handle_open'
+  - append:
+      field: event.type
+      tag: type_process_handle_open
+      value: access
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_handle_open'
+  - append:
+      field: event.category
+      tag: cat_process_thread_open
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_thread_open'
+  - append:
+      field: event.type
+      tag: type_process_thread_open
+      value: access
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'process_thread_open'
+  - append:
+      field: event.category
+      tag: cat_child_process
+      value: process
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'child_process'
+  - append:
+      field: event.type
+      tag: type_child_process
+      value: start
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'child_process'
+  - append:
+      field: event.category
+      tag: cat_binary
+      value: file
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'binary'
+  - append:
+      field: event.type
+      tag: type_binary
+      value: info
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'binary'
+  - append:
+      field: event.category
+      tag: cat_endpoint
+      value: host
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'endpoint'
+  - append:
+      field: event.type
+      tag: type_endpoint
+      value: info
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'endpoint'
+  - append:
+      field: event.category
+      tag: cat_model_attributes
+      value: host
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'model_attributes'
+  - append:
+      field: event.type
+      tag: type_model_attributes
+      value: info
+      allow_duplicates: false
+      if: ctx.json?.event_type_cd == 'model_attributes'
+  # --- Timestamps ---
+  - date:
+      field: json.activity_at_ts
+      target_field: "@timestamp"
+      formats:
+        - ISO8601
+      timezone: UTC
+      tag: date_activity_at_ts
+      if: ctx.json?.activity_at_ts != null && ctx.json.activity_at_ts != ''
+  - date:
+      field: json.ingest_ts
+      target_field: event.ingested
+      formats:
+        - ISO8601
+      timezone: UTC
+      tag: date_ingest_ts
+      if: ctx.json?.ingest_ts != null && ctx.json.ingest_ts != ''
+  # --- Observer constants ---
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: Red Canary
+      if: ctx.json != null
+  - set:
+      field: observer.type
+      tag: set_observer_type
+      value: endpoint
+      if: ctx.json != null
+  # --- Network connection: map local/remote to source/destination by direction ---
+  - rename:
+      field: json.local_ip
+      tag: net_out_local_ip_to_source
+      target_field: source.ip
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'outbound'
+  - rename:
+      field: json.local_port
+      tag: net_out_local_port_to_source
+      target_field: source.port
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'outbound'
+  - rename:
+      field: json.remote_ip
+      tag: net_out_remote_ip_to_dest
+      target_field: destination.ip
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'outbound'
+  - rename:
+      field: json.remote_port
+      tag: net_out_remote_port_to_dest
+      target_field: destination.port
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'outbound'
+  - rename:
+      field: json.domain
+      tag: net_out_domain_to_dest
+      target_field: destination.domain
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'outbound' && ctx.json?.domain != null && ctx.json.domain != ''
+  - rename:
+      field: json.local_ip
+      tag: net_in_local_ip_to_dest
+      target_field: destination.ip
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'inbound'
+  - rename:
+      field: json.local_port
+      tag: net_in_local_port_to_dest
+      target_field: destination.port
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'inbound'
+  - rename:
+      field: json.remote_ip
+      tag: net_in_remote_ip_to_source
+      target_field: source.ip
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'inbound'
+  - rename:
+      field: json.remote_port
+      tag: net_in_remote_port_to_source
+      target_field: source.port
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'inbound'
+  - rename:
+      field: json.domain
+      tag: net_in_domain_to_source
+      target_field: source.domain
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'inbound' && ctx.json?.domain != null && ctx.json.domain != ''
+  - rename:
+      field: json.protocol_cd
+      tag: rename_protocol_to_network_transport
+      target_field: network.transport
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection'
+  - rename:
+      field: json.direction_cd
+      tag: rename_direction_to_network_direction
+      target_field: network.direction
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection'
+  - rename:
+      field: json.local_ip_type_cd
+      tag: rename_local_ip_type
+      target_field: red_canary.network.local_ip_type
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_ip_type_cd != null && ctx.json.local_ip_type_cd != ''
+  - rename:
+      field: json.remote_ip_type_cd
+      tag: rename_remote_ip_type
+      target_field: red_canary.network.remote_ip_type
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_ip_type_cd != null && ctx.json.remote_ip_type_cd != ''
+  - rename:
+      field: json.remote_locataion_cd
+      tag: rename_remote_location_typo_field
+      target_field: red_canary.network.remote_location
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_locataion_cd != null && ctx.json.remote_locataion_cd != ''
+  # --- File operations ---
+  - rename:
+      field: json.file_path
+      tag: rename_file_path_creation_mod_del
+      target_field: file.path
+      ignore_missing: true
+      if: >-
+        ctx.json?.event_type_cd == 'file_creation' || ctx.json?.event_type_cd == 'file_modification'
+        || ctx.json?.event_type_cd == 'file_deletion'
+  - rename:
+      field: json.file_name
+      tag: rename_file_name_creation_mod_del
+      target_field: file.name
+      ignore_missing: true
+      if: >-
+        ctx.json?.event_type_cd == 'file_creation' || ctx.json?.event_type_cd == 'file_modification'
+        || ctx.json?.event_type_cd == 'file_deletion'
+  - rename:
+      field: json.file_md5
+      tag: rename_file_md5_creation_mod_del
+      target_field: file.hash.md5
+      ignore_missing: true
+      if: >-
+        (ctx.json?.event_type_cd == 'file_creation' || ctx.json?.event_type_cd == 'file_modification'
+        || ctx.json?.event_type_cd == 'file_deletion') && ctx.json?.file_md5 != null
+        && ctx.json.file_md5 != ''
+  - rename:
+      field: json.file_sha256
+      tag: rename_file_sha256_creation_mod_del
+      target_field: file.hash.sha256
+      ignore_missing: true
+      if: >-
+        (ctx.json?.event_type_cd == 'file_creation' || ctx.json?.event_type_cd == 'file_modification'
+        || ctx.json?.event_type_cd == 'file_deletion') && ctx.json?.file_sha256 != null
+        && ctx.json.file_sha256 != ''
+  # --- File rename ---
+  - rename:
+      field: json.source_file_path
+      tag: rename_source_file_path
+      target_field: file.path
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'file_rename'
+  - rename:
+      field: json.source_file_name
+      tag: rename_source_file_name
+      target_field: file.name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'file_rename'
+  - rename:
+      field: json.destination_file_path
+      tag: rename_destination_file_path
+      target_field: file.target_path
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'file_rename'
+  - rename:
+      field: json.destination_file_name
+      tag: rename_destination_file_name
+      target_field: red_canary.file.destination_name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'file_rename' && ctx.json?.destination_file_name != null && ctx.json.destination_file_name != ''
+  # --- Script load ---
+  - rename:
+      field: json.script_content
+      tag: rename_script_content
+      target_field: red_canary.script.content
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'script_load' && ctx.json?.script_content != null && ctx.json.script_content != ''
+  # --- process_start-specific user and PE fields ---
+  - rename:
+      field: json.user_uid
+      tag: rename_user_uid
+      target_field: user.id
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.user_uid != null && ctx.json.user_uid != ''
+  - rename:
+      field: json.user_username
+      tag: rename_user_username
+      target_field: user.name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.user_username != null && ctx.json.user_username != ''
+  - rename:
+      field: json.user_name
+      tag: rename_user_full_name
+      target_field: user.full_name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.user_name != null && ctx.json.user_name != ''
+  - rename:
+      field: json.user_domain
+      tag: rename_user_domain
+      target_field: user.domain
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.user_domain != null && ctx.json.user_domain != ''
+  - rename:
+      field: json.login_user_uid
+      tag: rename_login_user_uid
+      target_field: red_canary.login_user.id
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_uid != null && ctx.json.login_user_uid != ''
+  - rename:
+      field: json.login_user_username
+      tag: rename_login_user_username
+      target_field: red_canary.login_user.name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_username != null && ctx.json.login_user_username != ''
+  - rename:
+      field: json.login_user_name
+      tag: rename_login_user_full_name
+      target_field: red_canary.login_user.full_name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_name != null && ctx.json.login_user_name != ''
+  - rename:
+      field: json.login_user_domain
+      tag: rename_login_user_domain
+      target_field: red_canary.login_user.domain
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_domain != null && ctx.json.login_user_domain != ''
+  - rename:
+      field: json.user_identity_provider_guid
+      tag: rename_user_identity_provider_guid
+      target_field: red_canary.user_identity_provider_guid
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.user_identity_provider_guid != null && ctx.json.user_identity_provider_guid != ''
+  - rename:
+      field: json.is_shell_activity
+      tag: rename_is_shell_activity
+      target_field: red_canary.is_shell_activity
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.is_shell_activity != null
+  - rename:
+      field: json.process_standard_input
+      tag: rename_process_stdin
+      target_field: red_canary.process.stdio.stdin
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_standard_input != null && ctx.json.process_standard_input != ''
+  - rename:
+      field: json.process_standard_output
+      tag: rename_process_stdout
+      target_field: red_canary.process.stdio.stdout
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_standard_output != null && ctx.json.process_standard_output != ''
+  - rename:
+      field: json.process_standard_error
+      tag: rename_process_stderr
+      target_field: red_canary.process.stdio.stderr
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_standard_error != null && ctx.json.process_standard_error != ''
+  - rename:
+      field: json.process_internal_name
+      tag: rename_process_pe_internal_name
+      target_field: red_canary.process.pe.internal_name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_internal_name != null && ctx.json.process_internal_name != ''
+  - rename:
+      field: json.process_file_description
+      tag: rename_process_pe_file_description
+      target_field: red_canary.process.pe.file_description
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_file_description != null && ctx.json.process_file_description != ''
+  - rename:
+      field: json.process_product_name
+      tag: rename_process_pe_product_name
+      target_field: red_canary.process.pe.product_name
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_product_name != null && ctx.json.process_product_name != ''
+  - rename:
+      field: json.process_integrity_level
+      tag: rename_process_integrity_level
+      target_field: red_canary.process.integrity_level
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_integrity_level != null
+  - rename:
+      field: json.parent_process_integrity_level
+      tag: rename_parent_process_integrity_level
+      target_field: red_canary.process.parent.integrity_level
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.parent_process_integrity_level != null
+  # --- Kubernetes / container context ---
+  - set:
+      field: orchestrator.resource.type
+      tag: set_orchestrator_resource_type_pod
+      value: pod
+      if: >-
+        ctx.json?.container_pod_id != null && ctx.json.container_pod_id != ''
+  - rename:
+      field: json.container_pod_id
+      tag: rename_container_pod_id
+      target_field: orchestrator.resource.id
+      ignore_missing: true
+      if: ctx.json?.container_pod_id != null && ctx.json.container_pod_id != ''
+  - rename:
+      field: json.container_pod_name
+      tag: rename_container_pod_name
+      target_field: orchestrator.resource.name
+      ignore_missing: true
+      if: ctx.json?.container_pod_name != null && ctx.json.container_pod_name != ''
+  - rename:
+      field: json.container_pod_namespace
+      tag: rename_container_pod_namespace
+      target_field: orchestrator.namespace
+      ignore_missing: true
+      if: ctx.json?.container_pod_namespace != null && ctx.json.container_pod_namespace != ''
+  - rename:
+      field: json.container_id
+      tag: rename_container_id
+      target_field: container.id
+      ignore_missing: true
+      if: ctx.json?.container_id != null && ctx.json.container_id != ''
+  - rename:
+      field: json.container_name
+      tag: rename_container_name
+      target_field: container.name
+      ignore_missing: true
+      if: ctx.json?.container_name != null && ctx.json.container_name != ''
+  - rename:
+      field: json.container_image
+      tag: rename_container_image
+      target_field: container.image.name
+      ignore_missing: true
+      if: ctx.json?.container_image != null && ctx.json.container_image != ''
+  - append:
+      field: container.image.hash.all
+      tag: append_container_image_digest
+      value: "{{json.container_image_id}}"
+      allow_duplicates: false
+      if: ctx.json?.container_image_id != null && ctx.json.container_image_id != ''
+  - remove:
+      field: json.container_image_id
+      tag: remove_json_container_image_id
+      ignore_missing: true
+      if: ctx.json?.container_image_id != null
+  - rename:
+      field: json.container_image_tags
+      tag: rename_container_image_tags
+      target_field: container.image.tag
+      ignore_missing: true
+      if: ctx.json?.container_image_tags != null
+  - rename:
+      field: json.container_hostname
+      tag: rename_container_hostname_custom
+      target_field: red_canary.container_hostname
+      ignore_missing: true
+      if: ctx.json?.container_hostname != null && ctx.json.container_hostname != ''
+  # --- Common ECS renames from json ---
+  - rename:
+      field: json.event_type_cd
+      tag: rename_event_type_to_event_action
+      target_field: event.action
+      ignore_missing: true
+      if: ctx.json?.event_type_cd != null && ctx.json.event_type_cd != ''
+  - rename:
+      field: json.host_name
+      tag: rename_host_name
+      target_field: host.name
+      ignore_missing: true
+      if: ctx.json?.host_name != null && ctx.json.host_name != ''
+  - rename:
+      field: json.endpoint_operating_system
+      tag: rename_endpoint_os_full
+      target_field: host.os.full
+      ignore_missing: true
+      if: ctx.json?.endpoint_operating_system != null && ctx.json.endpoint_operating_system != ''
+  - rename:
+      field: json.endpoint_platform
+      tag: rename_endpoint_platform
+      target_field: host.os.platform
+      ignore_missing: true
+      if: ctx.json?.endpoint_platform != null && ctx.json.endpoint_platform != ''
+  - rename:
+      field: json.sensor_id
+      tag: rename_sensor_id
+      target_field: observer.serial_number
+      ignore_missing: true
+      if: ctx.json?.sensor_id != null && ctx.json.sensor_id != ''
+  - rename:
+      field: json.sensor_product_cd
+      tag: rename_sensor_product
+      target_field: observer.product
+      ignore_missing: true
+      if: ctx.json?.sensor_product_cd != null && ctx.json.sensor_product_cd != ''
+  - rename:
+      field: json.sensor_product_ver
+      tag: rename_sensor_version
+      target_field: observer.version
+      ignore_missing: true
+      if: ctx.json?.sensor_product_ver != null && ctx.json.sensor_product_ver != ''
+  - rename:
+      field: json.customer_name
+      tag: rename_customer_name
+      target_field: organization.name
+      ignore_missing: true
+      if: ctx.json?.customer_name != null && ctx.json.customer_name != ''
+  - rename:
+      field: json.process_pid
+      tag: rename_process_pid
+      target_field: process.pid
+      ignore_missing: true
+      if: ctx.json?.process_pid != null
+  - rename:
+      field: json.process_name
+      tag: rename_process_name
+      target_field: process.name
+      ignore_missing: true
+      if: ctx.json?.process_name != null && ctx.json.process_name != ''
+  - rename:
+      field: json.process_path
+      tag: rename_process_executable
+      target_field: process.executable
+      ignore_missing: true
+      if: ctx.json?.process_path != null && ctx.json.process_path != ''
+  - rename:
+      field: json.process_command_line
+      tag: rename_process_command_line
+      target_field: process.command_line
+      ignore_missing: true
+      if: ctx.json?.process_command_line != null && ctx.json.process_command_line != ''
+  - rename:
+      field: json.process_sha256
+      tag: rename_process_sha256
+      target_field: process.hash.sha256
+      ignore_missing: true
+      if: ctx.json?.process_sha256 != null && ctx.json.process_sha256 != ''
+  - rename:
+      field: json.process_md5
+      tag: rename_process_md5
+      target_field: process.hash.md5
+      ignore_missing: true
+      if: ctx.json?.process_md5 != null && ctx.json.process_md5 != ''
+  - rename:
+      field: json.process_sha1
+      tag: rename_process_sha1
+      target_field: process.hash.sha1
+      ignore_missing: true
+      if: ctx.json?.process_sha1 != null && ctx.json.process_sha1 != ''
+  - date:
+      field: json.process_started_at_ts
+      target_field: process.start
+      formats:
+        - ISO8601
+      timezone: UTC
+      tag: date_process_start
+      if: ctx.json?.process_started_at_ts != null && ctx.json.process_started_at_ts != ''
+  - rename:
+      field: json.working_directory
+      tag: rename_working_directory
+      target_field: process.working_directory
+      ignore_missing: true
+      if: ctx.json?.working_directory != null && ctx.json.working_directory != ''
+  - rename:
+      field: json.globally_unique_process_id
+      tag: rename_process_entity_id
+      target_field: process.entity_id
+      ignore_missing: true
+      if: ctx.json?.globally_unique_process_id != null && ctx.json.globally_unique_process_id != ''
+  - rename:
+      field: json.parent_process_pid
+      tag: rename_parent_process_pid
+      target_field: process.parent.pid
+      ignore_missing: true
+      if: ctx.json?.parent_process_pid != null
+  - rename:
+      field: json.parent_process_name
+      tag: rename_parent_process_name
+      target_field: process.parent.name
+      ignore_missing: true
+      if: ctx.json?.parent_process_name != null && ctx.json.parent_process_name != ''
+  - rename:
+      field: json.parent_process_path
+      tag: rename_parent_process_executable
+      target_field: process.parent.executable
+      ignore_missing: true
+      if: ctx.json?.parent_process_path != null && ctx.json.parent_process_path != ''
+  - rename:
+      field: json.parent_process_command_line
+      tag: rename_parent_process_command_line
+      target_field: process.parent.command_line
+      ignore_missing: true
+      if: ctx.json?.parent_process_command_line != null && ctx.json.parent_process_command_line != ''
+  - rename:
+      field: json.parent_process_sha256
+      tag: rename_parent_process_sha256
+      target_field: process.parent.hash.sha256
+      ignore_missing: true
+      if: ctx.json?.parent_process_sha256 != null && ctx.json.parent_process_sha256 != ''
+  - rename:
+      field: json.parent_process_md5
+      tag: rename_parent_process_md5
+      target_field: process.parent.hash.md5
+      ignore_missing: true
+      if: ctx.json?.parent_process_md5 != null && ctx.json.parent_process_md5 != ''
+  - rename:
+      field: json.parent_process_sha1
+      tag: rename_parent_process_sha1
+      target_field: process.parent.hash.sha1
+      ignore_missing: true
+      if: ctx.json?.parent_process_sha1 != null && ctx.json.parent_process_sha1 != ''
+  - date:
+      field: json.parent_process_started_at_ts
+      target_field: process.parent.start
+      formats:
+        - ISO8601
+      timezone: UTC
+      tag: date_parent_process_start
+      if: ctx.json?.parent_process_started_at_ts != null && ctx.json.parent_process_started_at_ts != ''
+  - rename:
+      field: json.globally_unique_parent_process_id
+      tag: rename_parent_entity_id
+      target_field: process.parent.entity_id
+      ignore_missing: true
+      if: ctx.json?.globally_unique_parent_process_id != null && ctx.json.globally_unique_parent_process_id != ''
+  - rename:
+      field: json.process_native_id
+      tag: rename_process_native_id
+      target_field: red_canary.process.native_id
+      ignore_missing: true
+      if: ctx.json?.process_native_id != null && ctx.json.process_native_id != ''
+  - rename:
+      field: json.globally_unique_process_image_id
+      tag: rename_process_image_id
+      target_field: red_canary.process.image_id
+      ignore_missing: true
+      if: ctx.json?.globally_unique_process_image_id != null && ctx.json.globally_unique_process_image_id != ''
+  - rename:
+      field: json.globally_unique_parent_process_image_id
+      tag: rename_parent_process_image_id
+      target_field: red_canary.process.parent.image_id
+      ignore_missing: true
+      if: ctx.json?.globally_unique_parent_process_image_id != null && ctx.json.globally_unique_parent_process_image_id != ''
+  - rename:
+      field: json.parent_process_native_id
+      tag: rename_parent_process_native_id
+      target_field: red_canary.process.parent.native_id
+      ignore_missing: true
+      if: ctx.json?.parent_process_native_id != null && ctx.json.parent_process_native_id != ''
+  - rename:
+      field: json.engine_type
+      tag: rename_engine_type
+      target_field: red_canary.engine_type
+      ignore_missing: true
+      if: ctx.json?.engine_type != null && ctx.json.engine_type != ''
+  - rename:
+      field: json.schema_ver
+      tag: rename_schema_ver
+      target_field: red_canary.schema_version
+      ignore_missing: true
+      if: ctx.json?.schema_ver != null && ctx.json.schema_ver != ''
+  - date:
+      field: json.sensor_backend_ts
+      target_field: red_canary.sensor_backend_ts
+      formats:
+        - ISO8601
+      timezone: UTC
+      tag: date_sensor_backend_ts
+      if: ctx.json?.sensor_backend_ts != null && ctx.json.sensor_backend_ts != ''
+  - rename:
+      field: json.enrichments
+      tag: rename_enrichments
+      target_field: red_canary.enrichments
+      ignore_missing: true
+      if: ctx.json?.enrichments != null
+  - rename:
+      field: json.customer_metadata
+      tag: rename_customer_metadata
+      target_field: red_canary.customer_metadata
+      ignore_missing: true
+      if: ctx.json?.customer_metadata != null
+  - rename:
+      field: json.cgroups
+      tag: rename_cgroups
+      target_field: red_canary.cgroups
+      ignore_missing: true
+      if: ctx.json?.cgroups != null
+  - rename:
+      field: json.exe_file_identity.device_id
+      tag: rename_exe_file_identity_device_id
+      target_field: red_canary.exe_file_identity.device_id
+      ignore_missing: true
+      if: ctx.json?.exe_file_identity != null && ctx.json.exe_file_identity?.device_id != null
+  - rename:
+      field: json.exe_file_identity.inode
+      tag: rename_exe_file_identity_inode
+      target_field: red_canary.exe_file_identity.inode
+      ignore_missing: true
+      if: >-
+        ctx.json?.exe_file_identity != null && ctx.json.exe_file_identity?.inode != null
+        && ctx.json.exe_file_identity.inode != ''
+  - rename:
+      field: json.exe_file_identity.path
+      tag: rename_exe_file_identity_path
+      target_field: red_canary.exe_file_identity.path
+      ignore_missing: true
+      if: ctx.json?.exe_file_identity != null && ctx.json.exe_file_identity?.path != null && ctx.json.exe_file_identity.path != ''
+  - remove:
+      field: json.exe_file_identity
+      tag: remove_exe_file_identity_source
+      ignore_missing: true
+      if: ctx.json?.exe_file_identity != null
+  # --- Convert network ports to long where needed ---
+  - convert:
+      field: source.port
+      tag: convert_source_port_long
+      type: long
+      ignore_missing: true
+      if: ctx.source?.port != null
+  - convert:
+      field: destination.port
+      tag: convert_destination_port_long
+      type: long
+      ignore_missing: true
+      if: ctx.destination?.port != null
+  # --- related.* enrichment ---
+  - append:
+      field: related.ip
+      tag: related_append_source_ip
+      value: "{{source.ip}}"
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: related_append_destination_ip
+      value: "{{destination.ip}}"
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      field: related.user
+      tag: related_append_user_name
+      value: "{{user.name}}"
+      allow_duplicates: false
+      if: ctx.user?.name != null && ctx.user.name != ''
+  - append:
+      field: related.user
+      tag: related_append_login_user_name
+      value: "{{red_canary.login_user.name}}"
+      allow_duplicates: false
+      if: ctx.red_canary?.login_user?.name != null && ctx.red_canary.login_user.name != ''
+  - append:
+      field: related.hosts
+      tag: related_append_host_name
+      value: "{{host.name}}"
+      allow_duplicates: false
+      if: ctx.host?.name != null && ctx.host.name != ''
+  - append:
+      field: related.hosts
+      tag: related_append_container_hostname
+      value: "{{red_canary.container_hostname}}"
+      allow_duplicates: false
+      if: ctx.red_canary?.container_hostname != null && ctx.red_canary.container_hostname != ''
+  - append:
+      field: related.hosts
+      tag: related_append_pod_name
+      value: "{{orchestrator.resource.name}}"
+      allow_duplicates: false
+      if: ctx.orchestrator?.resource?.name != null && ctx.orchestrator.resource.name != ''
+  - append:
+      field: related.hash
+      tag: related_append_process_md5
+      value: "{{process.hash.md5}}"
+      allow_duplicates: false
+      if: ctx.process?.hash?.md5 != null && ctx.process.hash.md5 != ''
+  - append:
+      field: related.hash
+      tag: related_append_process_sha256
+      value: "{{process.hash.sha256}}"
+      allow_duplicates: false
+      if: ctx.process?.hash?.sha256 != null && ctx.process.hash.sha256 != ''
+  - append:
+      field: related.hash
+      tag: related_append_process_sha1
+      value: "{{process.hash.sha1}}"
+      allow_duplicates: false
+      if: ctx.process?.hash?.sha1 != null && ctx.process.hash.sha1 != ''
+  - append:
+      field: related.hash
+      tag: related_append_parent_md5
+      value: "{{process.parent.hash.md5}}"
+      allow_duplicates: false
+      if: ctx.process?.parent?.hash?.md5 != null && ctx.process.parent.hash.md5 != ''
+  - append:
+      field: related.hash
+      tag: related_append_parent_sha256
+      value: "{{process.parent.hash.sha256}}"
+      allow_duplicates: false
+      if: ctx.process?.parent?.hash?.sha256 != null && ctx.process.parent.hash.sha256 != ''
+  - append:
+      field: related.hash
+      tag: related_append_parent_sha1
+      value: "{{process.parent.hash.sha1}}"
+      allow_duplicates: false
+      if: ctx.process?.parent?.hash?.sha1 != null && ctx.process.parent.hash.sha1 != ''
+  - append:
+      field: related.hash
+      tag: related_append_file_md5
+      value: "{{file.hash.md5}}"
+      allow_duplicates: false
+      if: ctx.file?.hash?.md5 != null && ctx.file.hash.md5 != ''
+  - append:
+      field: related.hash
+      tag: related_append_file_sha256
+      value: "{{file.hash.sha256}}"
+      allow_duplicates: false
+      if: ctx.file?.hash?.sha256 != null && ctx.file.hash.sha256 != ''
+  # --- Drop remaining parsed vendor object ---
+  - remove:
+      field: json
+      tag: remove_json_object
+      ignore_missing: true
+      if: ctx.json != null
+  - remove:
+      field: event.original
+      tag: remove_event_original_when_not_preserved
+      ignore_failure: true
+      ignore_missing: true
+      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
+  - append:
+      field: tags
+      tag: append_preserve_on_collector_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_failure_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_on_pipeline_failure
+      value: preserve_original_event
+      allow_duplicates: false

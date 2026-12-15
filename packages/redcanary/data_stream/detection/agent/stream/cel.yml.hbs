@@ -1,0 +1,151 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+# Red Canary documents ~20 requests/minute; stay under it (0.3 req/s = 18 req/min).
+resource.rate_limit.limit: 0.3
+resource.rate_limit.burst: 1
+resource.url: {{url}}
+state:
+  api_key: {{api_key}}
+  batch_size: {{batch_size}}
+  initial_interval: {{initial_interval}}
+  max_pages: {{max_pages}}
+redact:
+  fields:
+    - api_key
+program: |-
+  // The API includes the since boundary. Save the published IDs at that
+  // timestamp so a new detection with the same timestamp can still be emitted.
+  state.?cursor.orValue({}).as(saved,
+    state.with(
+      request(
+        "GET",
+        state.url.trim_right("/") + "/openapi/v3/detections?" + (
+          (saved.?next.orValue("") != "") ?
+            saved.next.parse_url().RawQuery
+          :
+            {
+              "since": [
+                saved.?last_confirmed_at.orValue(
+                  (now - duration(state.initial_interval)).format("2006-01-02T15:04:05.000Z")
+                ),
+              ],
+              "page": ["1"],
+              "per_page": [string(int(state.batch_size))],
+              "direction": ["asc"],
+            }.format_query()
+        )
+      ).with({
+        "Header": {
+          "X-Api-Key": [state.api_key],
+          "Accept": ["application/json"],
+        },
+      }).do_request().as(resp,
+        (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            // Only confirmed records can advance the since checkpoint.
+            body.?data.orValue([]).map(e,
+              e.?attributes.confirmed_at.orValue(null).as(confirmed_at,
+                {
+                  "confirmed_at": (confirmed_at == null) ? "" : confirmed_at,
+                  "id": string(e.id),
+                  "raw": e,
+                }
+              )
+            ).as(data,
+              {
+                "confirmed_at": (["", saved.?last_confirmed_at.orValue("")] + data.map(e, e.confirmed_at)).max(),
+                "events": data.filter(e,
+                  (e.confirmed_at == "") ?
+                    !(e.id in saved.?unconfirmed_ids.orValue([]))
+                  :
+                    e.confirmed_at != saved.?last_confirmed_at.orValue("") ||
+                    !(e.id in saved.?last_confirmed_ids.orValue([]))
+                ).map(e, {"message": e.raw.encode_json()}),
+                "unconfirmed_ids": saved.?unconfirmed_ids.orValue([]) + data.filter(e,
+                  e.confirmed_at == "" && !(e.id in saved.?unconfirmed_ids.orValue([]))
+                ).map(e, e.id),
+                // Use the source page, since a page with only duplicates may lead
+                // to new detections. Empty source pages end the walk.
+                "next": (size(data) > 0 && body.?links.next.orValue(null) != null) ?
+                  string(body.links.next)
+                :
+                  "",
+                "pages_fetched": int(saved.?pages_fetched.orValue(0)) + 1,
+              }.as(page,
+                {
+                  "events": (size(page.events) > 0) ?
+                    page.events
+                  :
+                    [{"retry": true}],
+                  "cursor": {
+                    ?"last_confirmed_at": (page.confirmed_at != "") ?
+                      optional.of(page.confirmed_at)
+                    :
+                      optional.none(),
+                    "last_confirmed_ids": (
+                      (page.confirmed_at == saved.?last_confirmed_at.orValue("")) ?
+                        saved.?last_confirmed_ids.orValue([])
+                      :
+                        []
+                    ) + data.filter(e,
+                      page.confirmed_at != "" && e.confirmed_at == page.confirmed_at && (
+                        page.confirmed_at != saved.?last_confirmed_at.orValue("") ||
+                        !(e.id in saved.?last_confirmed_ids.orValue([]))
+                      )
+                    ).map(e, e.id),
+                    // Bound the cache for records without a confirmation timestamp.
+                    // Confirmed records use their own boundary and can still publish.
+                    "unconfirmed_ids": tail(page.unconfirmed_ids, max(0, size(page.unconfirmed_ids) - 1000)),
+                    // Preserve the pending page if the per-interval cap is reached.
+                    ?"next": (page.next != "") ? optional.of(page.next) : optional.none(),
+                    ?"pages_fetched": (page.next != "" && page.pages_fetched < int(state.max_pages)) ?
+                      optional.of(page.pages_fetched)
+                    :
+                      optional.none(),
+                  },
+                  "want_more": page.next != "" && page.pages_fetched < int(state.max_pages),
+                }
+              )
+            )
+          )
+        :
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /openapi/v3/detections: " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+              },
+            },
+            "want_more": false,
+          }
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

@@ -1,0 +1,215 @@
+format_version: "3.4.2"
+name: redcanary
+title: "Red Canary"
+version: "0.1.0"
+source:
+  license: "Elastic-2.0"
+description: "Collect endpoint telemetry from Red Canary MDR via Canary Exporter (S3/SQS) and confirmed detections via the REST API."
+type: integration
+categories:
+  - edr_xdr
+  - security
+conditions:
+  kibana:
+    version: "^8.19.0 || ^9.1.0"
+  elastic:
+    subscription: "basic"
+screenshots:
+  - src: /img/sample-screenshot.png
+    title: Sample screenshot
+    size: 600x600
+    type: image/png
+icons:
+  - src: /img/sample-logo.svg
+    title: Red Canary logo
+    size: 32x32
+    type: image/svg+xml
+policy_templates:
+  - name: redcanary
+    title: Red Canary
+    description: Collect Red Canary EDR telemetry (Canary Exporter) and confirmed detections (REST API).
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        is_default: true
+        release: beta
+        organization: security
+        division: security
+        team: security-service-integrations
+    inputs:
+      - type: aws-s3
+        title: "Collect Red Canary telemetry via AWS S3 or SQS"
+        description: "Collect endpoint telemetry from Red Canary Canary Exporter via S3 bucket or SQS queue."
+        deployment_modes: ["default"]
+        vars:
+          - name: collect_s3_logs
+            required: true
+            show_user: true
+            title: Collect logs via S3 Bucket
+            description: >-
+              Enable to collect logs by listing an S3 bucket. When disabled, logs are collected via an SQS queue (recommended).
+            type: bool
+            multi: false
+            default: false
+          - name: bucket_arn
+            type: text
+            title: "[S3] Bucket ARN"
+            description: >-
+              ARN of the S3 bucket containing Red Canary telemetry objects. Required when collecting via S3 bucket.
+            multi: false
+            required: false
+            show_user: true
+          - name: queue_url
+            type: text
+            title: "[SQS] Queue URL"
+            description: >-
+              URL of the SQS queue receiving S3 event notifications for Red Canary telemetry objects. Required when collecting via SQS (recommended).
+            multi: false
+            required: false
+            show_user: true
+          - name: access_key_id
+            type: password
+            title: Access Key ID
+            description: AWS access key ID for authenticating to S3 and SQS.
+            multi: false
+            required: false
+            show_user: true
+            secret: false
+          - name: secret_access_key
+            type: password
+            title: Secret Access Key
+            description: AWS secret access key for authenticating to S3 and SQS.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+          - name: session_token
+            type: password
+            title: Session Token
+            description: AWS session token for temporary credentials.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+          - name: shared_credential_file
+            type: text
+            title: Shared Credential File
+            description: Directory of the shared credentials file.
+            multi: false
+            required: false
+            show_user: false
+          - name: credential_profile_name
+            type: text
+            title: Credential Profile Name
+            description: Profile name in the shared credentials file.
+            multi: false
+            required: false
+            show_user: false
+          - name: role_arn
+            type: text
+            title: Role ARN
+            description: AWS IAM role ARN for cross-account access via STS AssumeRole.
+            multi: false
+            required: false
+            show_user: false
+          - name: endpoint
+            type: text
+            title: Endpoint
+            description: Custom endpoint used to access AWS S3 and SQS.
+            multi: false
+            required: false
+            show_user: false
+            default: ""
+          - name: default_region
+            type: text
+            title: Default AWS Region
+            description: Default region to use for AWS API requests.
+            multi: false
+            required: false
+            show_user: false
+            default: ""
+          - name: fips_enabled
+            type: bool
+            title: Enable S3 FIPS
+            description: Enabling this option changes the service name from `s3` to `s3-fips` for connecting to the correct service endpoint.
+            multi: false
+            required: false
+            show_user: false
+            default: false
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of `http[s]://<user>:<password>@<server name/ip>:<port>`.
+            multi: false
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL/TLS configuration for the connection to S3 and SQS.
+            multi: false
+            required: false
+            show_user: false
+            default: |
+              #certificate_authorities:
+              #  - |
+              #    -----BEGIN CERTIFICATE-----
+              #    MIIDCjCCAfKgAwIBAgITJ706Mu2wJlKckpIvkWxEHvEyijANBgkqhkiG9w0BAQsF
+              #    ADAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwIBcNMTkwNzIyMTkyOTA0WhgPMjExOTA2
+              #    MjgxOTI5MDRaMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcNAQEB
+              #    BQADggEPADCCAQoCggEBANce58Y/JykI58iyOXpxGfw0/gMvF0hUQAcUrSMxEO6n
+              #    fZKrklDRNjvFLZ2dgDN3N/bOaQjG/wLQAaNI14/e6xDbkvOsfiBH/RXS+0mRSih0
+              #    F9YYmJVtMD7NWS06gFGKAX1LjJyS2v5O40icFv8VB7bM0dInzI8viEbh0BZkcefI
+              #    QQA9ED4wqkG3OYhLzRBT4m0YgKRFzWMA0TjibOPDBwyDCX6+Sq9AEbCgGGUXGNT2
+              #    g1GheWduXM0J7ntS9tCpHaddH/RSKfIxRNBG92AIa7o0hAcLsDkelqLguxJIHEOT
+              #    VMMbKOFCZJPPCbRmSJGQ+ogS2gi38IBEQLRQ8YKJlb0CAwEAAaNTMFEwHQYDVR0O
+              #    BBYEFAM7JsXSTv8p5/2cVAiMNCU3hVHaMB8GA1UdIwQYMBaAFAM7JsXSTv8p5/2c
+              #    VAiMNCU3hVHaMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAGo1
+              #    -----END CERTIFICATE-----
+      - type: cel
+        title: Collect Red Canary detections via REST API
+        description: Poll /openapi/v3/detections into logs-redcanary.detection-*.
+        vars:
+          - name: url
+            type: text
+            title: URL
+            description: >-
+              Base Red Canary portal URL, for example `https://example.my.redcanary.co`. Do not include `/openapi/v3/detections`.
+            multi: false
+            required: true
+            show_user: true
+            default: https://example.my.redcanary.co
+          - name: api_key
+            type: password
+            title: API Key
+            description: >-
+              Red Canary API authentication token. Sent as the `X-Api-Key` request header.
+            multi: false
+            required: true
+            show_user: true
+            secret: true
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of `http[s]://<user>:<password>@<server name/ip>:<port>`.
+            multi: false
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+            multi: false
+            required: false
+            show_user: false
+            default: |
+              #certificate_authorities:
+              #  - |
+              #    -----BEGIN CERTIFICATE-----
+              #    ...
+              #    -----END CERTIFICATE-----
+owner:
+  github: elastic/integrations
+  type: elastic
