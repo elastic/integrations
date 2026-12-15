@@ -96,7 +96,7 @@ Complete the Anthropic-side setup before deploying — request Compliance API ac
 
 1. In Kibana, navigate to **Management → Integrations** and search for **Anthropic**.
 2. Click **Add Anthropic** and enter the Compliance Access Key or Admin API Key you created.
-3. Configure the polling interval (default: 5 minutes). The default initial lookback is 24 hours.
+3. Configure the polling interval (default: 5 minutes). The default initial lookback is 24 hours. Optionally adjust the look-back and daily re-read windows described under [Late-arriving activities](#late-arriving-activities).
 4. Optionally filter collection by activity type, actor ID, or organization ID to scope events to specific users, event types, or child organizations.
 5. Save the integration policy and assign it to the Elastic Agent policy that should collect Anthropic data.
 
@@ -108,6 +108,18 @@ After deploying the integration:
 2. In Kibana, open **Discover** and filter for `data_stream.dataset: "anthropic.audit"`.
 3. Verify that events are being ingested with populated `@timestamp`, `event.action`, and actor fields.
 4. Generate an Anthropic admin action (for example, sign in to the console or create an API key) and confirm a corresponding event appears within roughly one polling interval.
+
+### Late-arriving activities
+
+The Activity Feed can show an activity after newer ones were already read, with a `created_at` that is already in the past. For example, `anthropic_access` and `cmek_preserve` activities are delivered up to 2 business days after the event, and `ccr_session_deleted` can arrive hours or days late. To collect them, the integration:
+
+* reads new activities on every poll, as before;
+* re-reads the **Look-back Window** (`lookback`, default `4h`) after every poll that completes the forward read;
+* re-reads the **Daily Re-read Window** (`reread_window`, default `360h`, which is 15 days) once a day.
+
+The windows overlap with activities that are already stored. The ingest pipeline sets the document `_id` from the activity id, so the data stream rejects the repeated activities as version conflicts and each activity is stored once. Leave a window empty to turn that re-read off. Durations use Go syntax such as `4h` or `90m`; days are not supported, so write 15 days as `360h`.
+
+The re-reads add one request per poll and, once a day, one request per 5000 activities in the daily window, well below the rate limit described under Scaling. After an upgrade from an earlier version, the re-reads start at the time of the upgrade, so activities that were collected before the upgrade are not stored a second time. An activity created before the upgrade that only becomes visible later is therefore not collected.
 
 ## Troubleshooting
 

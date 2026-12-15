@@ -29,12 +29,24 @@ state:
   activity_types: {{activity_types}}
   actor_ids: {{actor_ids}}
   organization_ids: {{organization_ids}}
+{{#if lookback}}
+  lookback: {{lookback}}
+{{/if}}
+{{#if reread_window}}
+  reread_window: {{reread_window}}
+{{/if}}
 redact:
   fields:
     - api_key
 program: |-
   (
-    state.?cursor.first_id.hasValue() ?
+    state.?cursor.reread.hasValue() ?
+      {
+        "created_at.gte": [state.cursor.reread.start],
+        "order": ["asc"],
+        ?"after_id": state.?cursor.reread.after_id.optMap(id, [id]),
+      }
+    : state.?cursor.first_id.hasValue() ?
       {
         ?"before_id": state.?cursor.page_id.hasValue() ?
           (state.?cursor.page_id.optMap(id, [id]))
@@ -48,7 +60,7 @@ program: |-
       }
   ).with(
     {
-      "limit": [string(int(state.batch_size))],
+      "limit": [state.?cursor.reread.hasValue() ? "5000" : string(int(state.batch_size))],
       ?"activity_types[]": (size(state.?activity_types.orValue([])) != 0) ?
         optional.of(state.activity_types)
       :
@@ -76,33 +88,80 @@ program: |-
       ).do_request().as(resp,
         (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
-            {
-              "events": body.?data.orValue([]).map(e, {"message": e.encode_json()}),
-              "cursor": body.?has_more.orValue(false) ?
+            state.?cursor.reread.hasValue() ?
+              {
+                "events": body.?data.orValue([]).map(e, {"message": e.encode_json()}),
+                "cursor": body.?has_more.orValue(false) ?
+                  state.cursor.with({"reread": state.cursor.reread.with({"after_id": body.last_id})})
+                :
+                  {
+                    ?"first_id": state.cursor.?first_id,
+                    ?"last_reread": state.cursor.reread.long ?
+                      optional.of(string(now))
+                    :
+                      state.cursor.?last_reread,
+                    ?"reread_floor": state.cursor.?reread_floor,
+                  },
+                "want_more": body.?has_more.orValue(false),
+              }
+            :
+              (
+                body.?has_more.orValue(false) ?
+                  {
+                    ?"first_id": state.?cursor.first_id,
+                    "page_id": state.?cursor.first_id.hasValue() ?
+                      body.first_id
+                    :
+                      body.last_id,
+                    ?"run_first_id": (!state.?cursor.page_id.hasValue() && has(body.first_id)) ?
+                      optional.of(body.first_id)
+                    :
+                      state.?cursor.run_first_id,
+                    ?"last_reread": state.?cursor.last_reread,
+                    ?"reread_floor": state.?cursor.reread_floor,
+                  }
+                :
+                  {
+                    ?"first_id": state.?cursor.first_id.hasValue() ?
+                      ((has(body.first_id) && body.first_id != null) ? optional.of(body.first_id) : state.?cursor.first_id)
+                    : state.?cursor.run_first_id.hasValue() ?
+                      state.?cursor.run_first_id
+                    : (!state.?cursor.page_id.hasValue() && has(body.first_id) && body.first_id != null) ?
+                      optional.of(body.first_id)
+                    :
+                      state.?cursor.first_id,
+                    ?"last_reread": state.?cursor.last_reread.hasValue() ?
+                      state.?cursor.last_reread
+                    :
+                      optional.of(string(now)),
+                    ?"reread_floor": (state.?cursor.first_id.hasValue() && !state.?cursor.last_reread.hasValue()) ?
+                      optional.of(string(now))
+                    :
+                      state.?cursor.reread_floor,
+                    ?"reread": state.?cursor.last_reread.hasValue() ?
+                      (
+                        state.?reread_window.hasValue() && now - timestamp(state.cursor.last_reread) >= duration("24h")
+                      ).as(long_due,
+                        (long_due ? state.?reread_window : state.?lookback).optMap(w,
+                          {
+                            "start": (state.?cursor.reread_floor.hasValue() && timestamp(state.cursor.reread_floor) > now - duration(w)) ?
+                              state.cursor.reread_floor
+                            :
+                              string(now - duration(w)),
+                            "long": long_due,
+                          }
+                        )
+                      )
+                    :
+                      optional.none(),
+                  }
+              ).as(cursor,
                 {
-                  ?"first_id": state.?cursor.first_id,
-                  "page_id": state.?cursor.first_id.hasValue() ?
-                    body.first_id
-                  :
-                    body.last_id,
-                  ?"run_first_id": (!state.?cursor.page_id.hasValue() && has(body.first_id)) ?
-                    optional.of(body.first_id)
-                  :
-                    state.?cursor.run_first_id,
+                  "events": body.?data.orValue([]).map(e, {"message": e.encode_json()}),
+                  "cursor": cursor,
+                  "want_more": body.?has_more.orValue(false) || cursor.?reread.hasValue(),
                 }
-              :
-                {
-                  ?"first_id": state.?cursor.first_id.hasValue() ?
-                    ((has(body.first_id) && body.first_id != null) ? optional.of(body.first_id) : state.?cursor.first_id)
-                  : state.?cursor.run_first_id.hasValue() ?
-                    state.?cursor.run_first_id
-                  : (!state.?cursor.page_id.hasValue() && has(body.first_id) && body.first_id != null) ?
-                    optional.of(body.first_id)
-                  :
-                    state.?cursor.first_id,
-                },
-              "want_more": body.?has_more.orValue(false),
-            }
+              )
           )
         :
           {
