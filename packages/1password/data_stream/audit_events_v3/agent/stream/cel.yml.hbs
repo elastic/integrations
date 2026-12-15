@@ -19,6 +19,7 @@ auth.oauth2:
   token_url: {{url}}/v1/oauth/token
 state:
   initial_interval: {{escape_string initial_interval}}
+  lookback: {{#if lookback}}{{escape_string lookback}}{{else}}0s{{/if}}
   # Older stacks drop the default User-Agent with auth.oauth2.
   user_agent: "1Password-Elastic-Filebeat/{{#if _meta.package.version}}{{_meta.package.version}}{{else}}1.41.0{{/if}} (events-api-v3)"
 redact:
@@ -30,103 +31,118 @@ program: |-
       now - ((type(d) == string) ? duration("720h") : [[d, duration("720h")].min(), duration("0s")].max())
     ).format(time_layout.RFC3339)
   ).as(since,
-    state.with(
-      try(
-        request(
-          "GET",
-          state.url.trim_right("/") + "/v3/accounts/-/audit-events?" + (
-            (state.?page_token.orValue("") != "") ?
-              // page_token can't be combined with start_time.
-              {
-                "page_token": [state.page_token],
-                "max_page_size": ["1000"],
-              }
-            :
-              {
-                "start_time": [since],
-                "max_page_size": ["1000"],
-              }
-          ).format_query()
-        ).with(
-          {
-            "Header": {
-              "User-Agent": [state.user_agent],
-            },
-          }
-        ).do_request(),
-        "_transport_error"
-      ).as(resp,
-        resp.?_transport_error.hasValue() ?
-          {
-            "events": {
-              "error": {
-                "message": (string(resp._transport_error).contains("oauth2") || string(resp._transport_error).contains("/v1/oauth/token")) ?
-                  ("POST /v1/oauth/token: " + string(resp._transport_error) + "; check the client ID, client secret and API URL (region)")
-                :
-                  "GET /v3/accounts/-/audit-events: " + string(resp._transport_error),
+    state.?cursor.page_token.orValue("").as(page_token,
+      state.with(
+        try(
+          request(
+            "GET",
+            state.url.trim_right("/") + "/v3/accounts/-/audit-events?" + (
+              (page_token != "") ?
+                // page_token can't be combined with start_time.
+                {
+                  "page_token": [page_token],
+                  "max_page_size": ["1000"],
+                }
+              :
+                {
+                  // An invalid lookback is treated as 0s.
+                  "start_time": [
+                    try(duration(string(state.lookback))).as(d,
+                      timestamp(since) - ((type(d) == string) ? duration("0s") : [d, duration("0s")].max())
+                    ).format(time_layout.RFC3339Nano),
+                  ],
+                  "max_page_size": ["1000"],
+                }
+            ).format_query()
+          ).with(
+            {
+              "Header": {
+                "User-Agent": [state.user_agent],
               },
-            },
-            "page_token": "",
-            "want_more": false,
-          }
-        : (resp.StatusCode == 200) ?
-          try(resp.Body.decode_json()).as(body,
-            (
-              is_error(body.with({})) || type(body.?results.orValue([])) != list ||
-              // An empty page can be {}, but an object with neither field didn't come from the API.
-              (size(body) > 0 && !has(body.results) && !has(body.next_page_token))
-            ) ?
-              {
-                "events": {
-                  "error": {
-                    "message": "GET /v3/accounts/-/audit-events: response is not a JSON object with a results list",
-                  },
-                },
-                "page_token": "",
-                "want_more": false,
-              }
-            :
-              {
-                "events": body.?results.orValue([]).map(e, {"message": e.encode_json()}),
-                // Fractional digits vary, so compare as timestamps.
-                "cursor": {
-                  "last_insert_time": body.?results[0].hasValue() ?
-                    [
-                      timestamp(since),
-                      timestamp(body.results[size(body.results) - 1].insert_time),
-                    ].max().format(time_layout.RFC3339Nano)
-                  :
-                    since,
-                },
-                "page_token": body.?next_page_token.orValue(""),
-                "want_more": body.?next_page_token.orValue("") != "",
-              }
-          )
-        :
-          string(resp.Body).trim_space().as(resp_body,
+            }
+          ).do_request(),
+          "_transport_error"
+        ).as(resp,
+          resp.?_transport_error.hasValue() ?
             {
               "events": {
                 "error": {
-                  "code": string(resp.StatusCode),
-                  "id": string(resp.Status),
-                  "message": "GET /v3/accounts/-/audit-events: " + (
-                    (resp.StatusCode == 401) ?
-                      (string(resp.Status) + ": " + resp_body + "; check the client ID, client secret and API URL (region), and that the Events API v3 is turned on for the account")
-                    : (resp.StatusCode == 403 && resp_body in ["", "{}"]) ?
-                      (string(resp.Status) + ": access token rejected; check the client ID, client secret and API URL (region)")
-                    : (resp.StatusCode == 403) ?
-                      (string(resp.Status) + ": " + resp_body + "; check that the OAuth application has the View audit events permission")
-                    : (resp_body != "") ?
-                      resp_body
-                    :
-                      string(resp.Status)
-                  ),
+                  "message": (
+                    string(resp._transport_error).contains("oauth2") || string(resp._transport_error).contains("/v1/oauth/token")
+                  ) ?
+                    ("POST /v1/oauth/token: " + string(resp._transport_error) + "; check the client ID, client secret and API URL (region)")
+                  :
+                    "GET /v3/accounts/-/audit-events: " + string(resp._transport_error),
                 },
               },
-              "page_token": "",
               "want_more": false,
             }
-          )
+          : (resp.StatusCode == 200) ?
+            try(resp.Body.decode_json()).as(body,
+              (
+                is_error(body.with({})) || type(body.?results.orValue([])) != list ||
+                // An empty page can be {}, but an object with neither field didn't come from the API.
+                size(body) > 0 && !has(body.results) && !has(body.next_page_token)
+              ) ?
+                {
+                  "events": {
+                    "error": {
+                      "message": "GET /v3/accounts/-/audit-events: response is not a JSON object with a results list",
+                    },
+                  },
+                  "want_more": false,
+                }
+              :
+                ([timestamp(since), timestamp(state.?cursor.max_insert_time.orValue(since))] + body.?results.orValue([]).map(e, timestamp(e.insert_time))).max().format(time_layout.RFC3339Nano).as(max_insert_time,
+                  {
+                    "events": body.?results.orValue([]).map(e, {"message": e.encode_json()}),
+                    // The start time only advances after the last page.
+                    "cursor": (body.?next_page_token.orValue("") != "") ?
+                      {
+                        "last_insert_time": since,
+                        "page_token": body.next_page_token,
+                        "max_insert_time": max_insert_time,
+                      }
+                    :
+                      {
+                        "last_insert_time": max_insert_time,
+                      },
+                    "want_more": body.?next_page_token.orValue("") != "",
+                  }
+                )
+            )
+          :
+            string(resp.Body).trim_space().as(resp_body,
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /v3/accounts/-/audit-events: " + (
+                      (resp.StatusCode == 401) ?
+                        (string(resp.Status) + ": " + resp_body + "; check the client ID, client secret and API URL (region), and that the Events API v3 is turned on for the account")
+                      : (resp.StatusCode == 403 && resp_body in ["", "{}"]) ?
+                        (string(resp.Status) + ": access token rejected; check the client ID, client secret and API URL (region)")
+                      : (resp.StatusCode == 403) ?
+                        (string(resp.Status) + ": " + resp_body + "; check that the OAuth application has the View audit events permission")
+                      : (resp_body != "") ?
+                        resp_body
+                      :
+                        string(resp.Status)
+                    ),
+                  },
+                },
+                // A rejected page token restarts the query; other errors retry the same request.
+                "cursor": (resp.StatusCode == 400 && page_token != "") ?
+                  {
+                    "last_insert_time": since,
+                  }
+                :
+                  state.?cursor.orValue({}),
+                "want_more": false,
+              }
+            )
+        )
       )
     )
   )
