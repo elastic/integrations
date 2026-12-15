@@ -170,6 +170,32 @@ processors:
       ignore_missing: true
       if: ctx.json?.links != null
 
+  # --- Normalize numeric API IDs to keyword strings ---
+  - convert:
+      field: event.id
+      tag: convert_event_id_to_string
+      type: string
+      ignore_missing: true
+      if: ctx.event?.id != null
+  - convert:
+      field: redcanary.detection.last_acknowledged_by.attributes.id
+      tag: convert_last_acknowledged_by_id_to_string
+      type: string
+      ignore_missing: true
+      if: ctx.redcanary?.detection?.last_acknowledged_by?.attributes?.id != null
+  - convert:
+      field: redcanary.detection.last_remediated_status.marked_by.attributes.id
+      tag: convert_last_remediated_marked_by_id_to_string
+      type: string
+      ignore_missing: true
+      if: ctx.redcanary?.detection?.last_remediated_status?.marked_by?.attributes?.id != null
+  - convert:
+      field: redcanary.detection.relationships.affected_endpoint.data.id
+      tag: convert_affected_endpoint_id_to_string
+      type: string
+      ignore_missing: true
+      if: ctx.redcanary?.detection?.relationships?.affected_endpoint?.data?.id != null
+
   # --- ECS categorization ---
   - set:
       field: event.kind
