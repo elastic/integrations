@@ -186,10 +186,10 @@ All JumpCloud Directory Insights events are available in the `jumpcloud.events` 
 | jumpcloud.event.mdm_type |  | keyword |
 | jumpcloud.event.mech |  | keyword |
 | jumpcloud.event.message |  | keyword |
-| jumpcloud.event.message_chain.message_details |  | keyword |
+| jumpcloud.event.message_chain.message_details | Additional details of the result, such as `OK`. | keyword |
 | jumpcloud.event.message_chain.message_details.text | Multi-field of `jumpcloud.event.message_chain.message_details`. | match_only_text |
-| jumpcloud.event.message_chain.response_code |  | keyword |
-| jumpcloud.event.message_chain.response_message |  | keyword |
+| jumpcloud.event.message_chain.response_code | Response code of the result, such as `200` or `401`. | keyword |
+| jumpcloud.event.message_chain.response_message | Message describing the result. A `message_chain` that is sent as a string is stored here. | keyword |
 | jumpcloud.event.message_chain.response_message.text | Multi-field of `jumpcloud.event.message_chain.response_message`. | match_only_text |
 | jumpcloud.event.mfa |  | boolean |
 | jumpcloud.event.mfa_meta.type |  | keyword |
