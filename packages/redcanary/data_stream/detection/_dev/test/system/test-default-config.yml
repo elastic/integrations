@@ -1,0 +1,17 @@
+wait_for_data_timeout: 1m
+input: cel
+service: redcanary-detection-mock
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_key: test-api-key
+data_stream:
+  vars:
+    interval: 2s
+    initial_interval: 24h
+    batch_size: 2
+    preserve_original_event: true
+assert:
+  # Round 1: page 1 (1001, 1002) + page 2 (1003) + terminal page 3 (1004) = 4
+  # Round 2: cursor resume since=2024-06-01T14:00:00.000Z (1005)          = 1
+  # Later rounds: empty page -> placeholder event dropped by the agent.
+  hit_count: 5
