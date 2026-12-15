@@ -118,6 +118,41 @@ To start collecting data with this integration, you need to:
 - Register a new Azure app, by adding credentials, and assigning roles.
 - Specify the integration settings in Kibana, which will determine how the integration will access the Azure APIs.
 
+If you use Identity Federation, do not register an app. Refer to [Use Identity Federation](#use-identity-federation).
+
+### Azure Credentials
+
+In the integration policy, the **Setup Access** section has a **Preferred method** selector.
+Select the option that matches how you want to authenticate. Kibana shows only the fields that this option needs, and these fields are required.
+
+| Preferred method | Fields | Details |
+|---|---|---|
+| Client Secret | `tenant_id`, `client_id`, `client_secret` | [Register a new Azure app](#register-a-new-azure-app) |
+| Identity Federation | `tenant_id`, `client_id` | Agentless only. [Use Identity Federation](#use-identity-federation) |
+
+#### Use Identity Federation
+
+Identity Federation is available only for Elastic Managed (agentless) deployments. It uses no client secret.
+The agentless agent gets an Elastic workload identity token. Microsoft Entra exchanges this token for an access token through a federated identity credential.
+
+An Azure Resource Manager (ARM) template creates these Azure resources:
+
+* A user-assigned managed identity with a federated identity credential. The credential trusts your Elastic deployment or project.
+* A role assignment that gives the **Monitoring Reader** role to the identity on the subscription.
+
+The template assigns a role on the subscription. Thus, to deploy the template, you must have the **Owner** or **User Access Administrator** role on the subscription.
+
+1. In Kibana, add the Azure Resource Metrics integration with the agentless deployment.
+2. In **Setup Access**, set **Preferred method** to **Identity Federation**.
+3. Select **Deploy to Azure**. The Azure portal opens the template.
+4. Select the subscription, the resource group, and the region.
+5. Select **Review + create**. Then select **Create**.
+6. When the deployment is complete, open the **Outputs** tab.
+7. Copy the `TenantId` value to **Tenant ID** and the `ClientId` value to **Client ID**.
+8. Enter the **Subscription ID** and the other settings. Then save the integration.
+
+The **Client Secret** option is available for agent-based and agentless deployments.
+
 ### Register a new Azure app
 
 To register your app, follow these steps:
