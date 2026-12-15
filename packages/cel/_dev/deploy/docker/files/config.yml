@@ -90,3 +90,41 @@ rules:
       - status_code: 200
         body: |-
           {"message": "success"}
+  - path: /testjwt/api
+    methods: [GET]
+    request_headers:
+      Accept:
+        - "application/json"
+      Authorization:
+        - "^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+    responses:
+      - status_code: 200
+        body: |-
+          {"message": "success"}
+  - path: /testjwt/token
+    methods: [POST]
+    # The server merges form parameters into the query before it matches rules.
+    query_params:
+      grant_type: urn:ietf:params:oauth:grant-type:jwt-bearer
+      assertion: "{assertion:[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+}"
+    request_headers:
+      Content-Type:
+        - application/x-www-form-urlencoded
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token": "testjwtaccess","token_type": "Bearer","expires_in": 3599}
+  - path: /testjwt/grantapi
+    methods: [GET]
+    request_headers:
+      Accept:
+        - "application/json"
+      Authorization:
+        - "^Bearer testjwtaccess$"
+    responses:
+      - status_code: 200
+        body: |-
+          {"message": "success"}

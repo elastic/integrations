@@ -1,0 +1,47 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cloudflare_logpush
+      name: test-aws-s3-r2-cloudflare_logpush
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_list_interval: 2m
+          bucket_list_prefix: turnstile_events
+          data_stream:
+            dataset: cloudflare_logpush.turnstile_events
+          default_region: auto
+          endpoint: https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com
+          fields:
+            _conf:
+                enable_deduplication: true
+          fields_under_root: true
+          non_aws_bucket_name: cloudflare-logpush-turnstile-events
+          number_of_workers: 5
+          publisher_pipeline.disable_host: true
+          secret_access_key: ${SECRET_1}
+          ssl: null
+          tags:
+            - collect_s3_logs
+            - preserve_original_event
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cloudflare_logpush.turnstile_events-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}

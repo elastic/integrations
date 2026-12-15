@@ -251,6 +251,66 @@ The keys in this format are named like the data stream's fields, so they differ 
 
 **Note: Private Cloud Controller Metrics records are only produced when Private Cloud Controllers are deployed for ZPA Business Continuity. This data stream is enabled by default, so upgrading adds a listener on port 9026.**
 
+### KRB Inspection Logs
+
+Default port: _9027_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-krb-inspection-log-fields
+
+Zscaler KRB Inspection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.krb_inspection","log_timestamp":%j{LogTimestamp:time},"customer":%j{Customer},"connection_id":%j{ConnectionID},"user_id":%j{UserID},"assistant_id":%j{AssistantID},"domain":%j{Domain},"server_port":%d{ServerPort},"transport":%j{Transport},"inspection_protocol_config":%j{InspectionProtocolConfig},"traffic_classification":%j{TrafficClassfication},"protocol_classification":%j{ProtocolClassification},"protocol_inspection_error":%j{ProtocolInspectionError},"protocol_version":%j{ProtocolVersion},"protocol_activity_type":%j{ProtocolActivityType},"realm":%j{KRBRealm},"client_realm":%j{KRBClientRealm},"user_principal":%j{KRBUserPrincipal},"service_principal":%j{KRBServicePrincipal},"encryption":%j{KRBEncryption},"ticket_encryption":%j{KRBTicketEncryption},"error_code":%j{KRBErrorCode},"application":%d{Application},"application_group":%j{ApplicationGroup},"inspection_policy":%d{InspectionPolicy},"inspection_profile":%d{InspectionProfile},"paranoia_level":%j{ParanoiaLevel},"inspection_controls_hit_count":%d{InspectionControlsHitCount},"processing_time":%d{ProcessingTime},"request_processing_time":%d{RequestProcessingTime},"response_processing_time":%d{ResponseProcessingTime},"total_bytes_processed":%d{TotalBytesProcessed},"request_bytes":%d{RequestBytes},"response_bytes":%d{ResponseBytes},"double_encryption":%d{DoubleEncryption},"inspection_controls":[%j(,){InspectionControlArray}],"inspection_control_types":[%j(,){ControlTypeArray}],"inspection_control_categories":[%j(,){InspectionControlCategories}],"actions":[%j(,){Actions}],"severities":[%j(,){SeveritiesArray}],"descriptions":[%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.krb_inspection","log_timestamp":"Mon Nov 30 09:15:02 2026","customer":"Example Corp","connection_id":"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","user_id":"jdoe@example.com","assistant_id":"72058340004151810","domain":"dc1.example.com","server_port":88,"transport":"TCP","inspection_protocol_config":"KERBEROS","traffic_classification":"Classified","protocol_classification":"KRB","protocol_inspection_error":"","protocol_version":"5","protocol_activity_type":"AS_REQ","realm":"EXAMPLE.COM","client_realm":"EXAMPLE.COM","user_principal":"jdoe","service_principal":"krbtgt/EXAMPLE.COM","encryption":"aes256-cts-hmac-sha1-96","ticket_encryption":"aes256-cts-hmac-sha1-96","error_code":"0","application":216197915188658190,"application_group":"216197915188658180","inspection_policy":216197915188658200,"inspection_profile":216197915188658210,"paranoia_level":"1","inspection_controls_hit_count":0,"processing_time":120,"request_processing_time":70,"response_processing_time":50,"total_bytes_processed":3418,"request_bytes":1709,"response_bytes":1709,"double_encryption":0,"inspection_controls":[],"inspection_control_types":[],"inspection_control_categories":[],"actions":[],"severities":[],"descriptions":[]}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: KRB Inspection logs are only produced when Active Directory inspection is enabled on application segments with the ZPA AppProtection add-on. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9027.**
+
+### LDAP Inspection Logs
+
+Default port: _9028_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-ldap-inspection-log-fields
+
+Zscaler LDAP Inspection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.ldap_inspection","log_timestamp":%j{LogTimestamp:time},"customer":%j{Customer},"connection_id":%j{ConnectionID},"user_id":%j{UserID},"assistant_id":%j{AssistantID},"domain":%j{Domain},"server_port":%d{ServerPort},"transport":%j{Transport},"inspection_protocol_config":%j{InspectionProtocolConfig},"traffic_classification":%j{TrafficClassfication},"protocol_classification":%j{ProtocolClassification},"protocol_inspection_error":%j{ProtocolInspectionError},"protocol_version":%j{ProtocolVersion},"protocol_activity_type":%j{ProtocolActivityType},"null_bind_requests":%d{LDAPNullBindRequests},"bind_requests":%d{LDAPBindRequests},"general_requests":%d{LDAPGeneralRequests},"modify_requests":%d{LDAPModifyRequests},"search_requests":%d{LDAPSearchRequests},"group_query_requests":%d{LDAPGroupQueryRequests},"acl_query_requests":%d{LDAPACLQueryRequests},"object_property_requests":%d{LDAPObjectPropertyRequests},"base_object_queries":%d{LDAPBaseObjectQueries},"single_level_queries":%d{LDAPSingleLevelQueries},"whole_sub_tree_queries":%d{LDAPWholeSubTreeQueries},"application":%d{Application},"application_group":%j{ApplicationGroup},"inspection_policy":%d{InspectionPolicy},"inspection_profile":%d{InspectionProfile},"paranoia_level":%j{ParanoiaLevel},"inspection_controls_hit_count":%d{InspectionControlsHitCount},"processing_time":%d{ProcessingTime},"request_processing_time":%d{RequestProcessingTime},"response_processing_time":%d{ResponseProcessingTime},"total_bytes_processed":%d{TotalBytesProcessed},"request_bytes":%d{RequestBytes},"response_bytes":%d{ResponseBytes},"double_encryption":%d{DoubleEncryption},"inspection_controls":[%j(,){InspectionControlArray}],"inspection_control_types":[%j(,){ControlTypeArray}],"inspection_control_categories":[%j(,){InspectionControlCategories}],"actions":[%j(,){Actions}],"severities":[%j(,){SeveritiesArray}],"descriptions":[%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.ldap_inspection","log_timestamp":"Mon Nov 30 09:15:02 2026","customer":"Example Corp","connection_id":"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","user_id":"jdoe@example.com","assistant_id":"72058340004151810","domain":"dc1.example.com","server_port":389,"transport":"TCP","inspection_protocol_config":"LDAP","traffic_classification":"Classified","protocol_classification":"LDAP","protocol_inspection_error":"","protocol_version":"3","protocol_activity_type":"SEARCH","null_bind_requests":0,"bind_requests":1,"general_requests":13,"modify_requests":0,"search_requests":12,"group_query_requests":0,"acl_query_requests":0,"object_property_requests":0,"base_object_queries":2,"single_level_queries":4,"whole_sub_tree_queries":6,"application":216197915188658190,"application_group":"216197915188658180","inspection_policy":216197915188658200,"inspection_profile":216197915188658210,"paranoia_level":"1","inspection_controls_hit_count":0,"processing_time":120,"request_processing_time":70,"response_processing_time":50,"total_bytes_processed":3418,"request_bytes":1709,"response_bytes":1709,"double_encryption":0,"inspection_controls":[],"inspection_control_types":[],"inspection_control_categories":[],"actions":[],"severities":[],"descriptions":[]}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: LDAP Inspection logs are only produced when Active Directory inspection is enabled on application segments with the ZPA AppProtection add-on. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9028.**
+
+### SMB Inspection Logs
+
+Default port: _9029_
+
+Vendor documentation: https://help.zscaler.com/zpa/understanding-smb-inspection-log-fields
+
+Zscaler SMB Inspection response format (v1):  
+```
+{"version":"v1","sourcetype":"zscaler_zpa.smb_inspection","log_timestamp":%j{LogTimestamp:time},"customer":%j{Customer},"connection_id":%j{ConnectionID},"user_id":%j{UserID},"assistant_id":%j{AssistantID},"domain":%j{Domain},"server_port":%d{ServerPort},"transport":%j{Transport},"inspection_protocol_config":%j{InspectionProtocolConfig},"traffic_classification":%j{TrafficClassfication},"protocol_classification":%j{ProtocolClassification},"protocol_inspection_error":%j{ProtocolInspectionError},"protocol_version":%j{ProtocolVersion},"protocol_activity_type":%j{ProtocolActivityType},"session_control_requests":%d{SMBSessionControlRequests},"file_operation_requests":%d{SMBFileOperationRequests},"general_message_requests":%d{SMBGeneralMessageRequests},"rpc":%d{SMBRPC},"enumeration":%d{SMBEnumeration},"session_enumeration":%d{SMBSessionEnumeration},"user_list_enum":%d{SMBUserListEnum},"application":%d{Application},"application_group":%j{ApplicationGroup},"inspection_policy":%d{InspectionPolicy},"inspection_profile":%d{InspectionProfile},"paranoia_level":%j{ParanoiaLevel},"inspection_controls_hit_count":%d{InspectionControlsHitCount},"processing_time":%d{ProcessingTime},"request_processing_time":%d{RequestProcessingTime},"response_processing_time":%d{ResponseProcessingTime},"total_bytes_processed":%d{TotalBytesProcessed},"request_bytes":%d{RequestBytes},"response_bytes":%d{ResponseBytes},"double_encryption":%d{DoubleEncryption},"inspection_controls":[%j(,){InspectionControlArray}],"inspection_control_types":[%j(,){ControlTypeArray}],"inspection_control_categories":[%j(,){InspectionControlCategories}],"actions":[%j(,){Actions}],"severities":[%j(,){SeveritiesArray}],"descriptions":[%j(,){DescriptiveExplanationsArray}]}\n
+```
+
+Sample Response: 
+```json
+{"version":"v1","sourcetype":"zscaler_zpa.smb_inspection","log_timestamp":"Mon Nov 30 09:15:02 2026","customer":"Example Corp","connection_id":"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n","user_id":"jdoe@example.com","assistant_id":"72058340004151810","domain":"dc1.example.com","server_port":445,"transport":"TCP","inspection_protocol_config":"SMB","traffic_classification":"Classified","protocol_classification":"SMB","protocol_inspection_error":"","protocol_version":"3.1.1","protocol_activity_type":"FILE_OPERATION","session_control_requests":3,"file_operation_requests":27,"general_message_requests":4,"rpc":2,"enumeration":0,"session_enumeration":0,"user_list_enum":0,"application":216197915188658190,"application_group":"216197915188658180","inspection_policy":216197915188658200,"inspection_profile":216197915188658210,"paranoia_level":"1","inspection_controls_hit_count":0,"processing_time":120,"request_processing_time":70,"response_processing_time":50,"total_bytes_processed":3418,"request_bytes":1709,"response_bytes":1709,"double_encryption":0,"inspection_controls":[],"inspection_control_types":[],"inspection_control_categories":[],"actions":[],"severities":[],"descriptions":[]}
+```
+
+The keys in this format are named like the data stream's fields, so they differ from Zscaler's default format for this log type. Use this format as given.
+
+**Note: SMB Inspection logs are only produced when Active Directory inspection is enabled on application segments with the ZPA AppProtection add-on. Records where AppProtection controls were hit are indexed with `event.kind: alert`. This data stream is enabled by default, so upgrading adds a listener on port 9029.**
+
 ## Fields and Sample Event
 
 ### App Connector Status Logs
@@ -2234,6 +2294,490 @@ An example event for `private_cloud_controller` looks as following:
             "used_tcp_ports_ipv6": 5,
             "used_udp_ports_ipv4": 4,
             "used_udp_ports_ipv6": 5
+        }
+    }
+}
+```
+
+### KRB Inspection Logs
+
+**Exported fields**
+
+| Field | Description | Type | Unit |
+|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
+| input.type | Type of filebeat input. | keyword |  |
+| log.offset | Log offset. | long |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |
+| zscaler_zpa.krb_inspection.actions | The inspection control actions. | keyword |  |
+| zscaler_zpa.krb_inspection.application | The application. | keyword |  |
+| zscaler_zpa.krb_inspection.application_group | The application group. | keyword |  |
+| zscaler_zpa.krb_inspection.assistant_id | The App Connector ID. | keyword |  |
+| zscaler_zpa.krb_inspection.client_realm | The Kerberos client realm. | keyword |  |
+| zscaler_zpa.krb_inspection.connection_id | The application connection ID. | keyword |  |
+| zscaler_zpa.krb_inspection.double_encryption | The double encryption status. | boolean |  |
+| zscaler_zpa.krb_inspection.encryption | The Kerberos encryption type. | keyword |  |
+| zscaler_zpa.krb_inspection.error_code | The Kerberos error code. | keyword |  |
+| zscaler_zpa.krb_inspection.inspection_control_types | The inspection control types. | keyword |  |
+| zscaler_zpa.krb_inspection.inspection_controls_hit_count | The number of AppProtection control hits. | long |  |
+| zscaler_zpa.krb_inspection.inspection_policy | The AppProtection policy. | keyword |  |
+| zscaler_zpa.krb_inspection.inspection_profile | The AppProtection profile. | keyword |  |
+| zscaler_zpa.krb_inspection.inspection_protocol_config | The protocol inspection configuration. | keyword |  |
+| zscaler_zpa.krb_inspection.paranoia_level | The OWASP predefined paranoia level. | long |  |
+| zscaler_zpa.krb_inspection.processing_time | The total inspection processing time. | long |  |
+| zscaler_zpa.krb_inspection.protocol_activity_type | The protocol activity type. | keyword |  |
+| zscaler_zpa.krb_inspection.protocol_classification | The protocol classification. | keyword |  |
+| zscaler_zpa.krb_inspection.protocol_inspection_error | The protocol inspection error. | keyword |  |
+| zscaler_zpa.krb_inspection.protocol_version | The protocol version. | keyword |  |
+| zscaler_zpa.krb_inspection.realm | The Kerberos realm. | keyword |  |
+| zscaler_zpa.krb_inspection.request_processing_time | The request inspection processing time. | long |  |
+| zscaler_zpa.krb_inspection.response_processing_time | The response inspection processing time. | long |  |
+| zscaler_zpa.krb_inspection.service_principal | The Kerberos service principal name. | keyword |  |
+| zscaler_zpa.krb_inspection.severities | The inspection control severities. | keyword |  |
+| zscaler_zpa.krb_inspection.ticket_encryption | The Kerberos ticket encryption type. | keyword |  |
+| zscaler_zpa.krb_inspection.total_bytes_processed | The total bytes processed. | long | byte |
+| zscaler_zpa.krb_inspection.traffic_classification | The traffic classification. | keyword |  |
+| zscaler_zpa.krb_inspection.user_principal | The Kerberos user principal name. | keyword |  |
+
+
+An example event for `krb_inspection` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-30T09:15:02.000Z",
+    "agent": {
+        "ephemeral_id": "2a4aba93-6c73-4548-befe-a58b291e8824",
+        "id": "545171a7-99ce-4b10-ada9-167ba8060175",
+        "name": "elastic-agent-72316",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.krb_inspection",
+        "namespace": "73506",
+        "type": "logs"
+    },
+    "destination": {
+        "bytes": 1709,
+        "domain": "dc1.example.com",
+        "port": 88
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "545171a7-99ce-4b10-ada9-167ba8060175",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "network",
+            "authentication"
+        ],
+        "dataset": "zscaler_zpa.krb_inspection",
+        "ingested": "2026-12-03T16:55:00Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.krb_inspection\",\"log_timestamp\":\"Mon Nov 30 09:15:02 2026\",\"customer\":\"Example Corp\",\"connection_id\":\"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n\",\"user_id\":\"jdoe@example.com\",\"assistant_id\":\"72058340004151810\",\"domain\":\"dc1.example.com\",\"server_port\":88,\"transport\":\"TCP\",\"inspection_protocol_config\":\"KERBEROS\",\"traffic_classification\":\"Classified\",\"protocol_classification\":\"KRB\",\"protocol_inspection_error\":\"\",\"protocol_version\":\"5\",\"protocol_activity_type\":\"AS_REQ\",\"realm\":\"EXAMPLE.COM\",\"client_realm\":\"EXAMPLE.COM\",\"user_principal\":\"jdoe\",\"service_principal\":\"krbtgt/EXAMPLE.COM\",\"encryption\":\"aes256-cts-hmac-sha1-96\",\"ticket_encryption\":\"aes256-cts-hmac-sha1-96\",\"error_code\":\"0\",\"application\":216197915188658190,\"application_group\":\"216197915188658180\",\"inspection_policy\":216197915188658200,\"inspection_profile\":216197915188658210,\"paranoia_level\":\"1\",\"inspection_controls_hit_count\":0,\"processing_time\":120,\"request_processing_time\":70,\"response_processing_time\":50,\"total_bytes_processed\":3418,\"request_bytes\":1709,\"response_bytes\":1709,\"double_encryption\":0,\"inspection_controls\":[],\"inspection_control_types\":[],\"inspection_control_categories\":[],\"actions\":[],\"severities\":[],\"descriptions\":[]}",
+        "type": [
+            "protocol",
+            "info"
+        ]
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:52572"
+        }
+    },
+    "network": {
+        "protocol": "kerberos",
+        "transport": "tcp"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "related": {
+        "hosts": [
+            "dc1.example.com"
+        ],
+        "user": [
+            "jdoe",
+            "jdoe@example.com"
+        ]
+    },
+    "source": {
+        "bytes": 1709
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-krb_inspection"
+    ],
+    "user": {
+        "domain": "example.com",
+        "email": "jdoe@example.com",
+        "name": "jdoe"
+    },
+    "zscaler_zpa": {
+        "krb_inspection": {
+            "application": "216197915188658190",
+            "application_group": "216197915188658180",
+            "assistant_id": "72058340004151810",
+            "client_realm": "EXAMPLE.COM",
+            "connection_id": "q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n",
+            "double_encryption": false,
+            "encryption": "aes256-cts-hmac-sha1-96",
+            "error_code": "0",
+            "inspection_controls_hit_count": 0,
+            "inspection_policy": "216197915188658200",
+            "inspection_profile": "216197915188658210",
+            "inspection_protocol_config": "KERBEROS",
+            "paranoia_level": 1,
+            "processing_time": 120,
+            "protocol_activity_type": "AS_REQ",
+            "protocol_classification": "KRB",
+            "protocol_version": "5",
+            "realm": "EXAMPLE.COM",
+            "request_processing_time": 70,
+            "response_processing_time": 50,
+            "service_principal": "krbtgt/EXAMPLE.COM",
+            "ticket_encryption": "aes256-cts-hmac-sha1-96",
+            "total_bytes_processed": 3418,
+            "traffic_classification": "Classified",
+            "user_principal": "jdoe"
+        }
+    }
+}
+```
+
+### LDAP Inspection Logs
+
+**Exported fields**
+
+| Field | Description | Type | Unit |
+|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
+| input.type | Type of filebeat input. | keyword |  |
+| log.offset | Log offset. | long |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |
+| zscaler_zpa.ldap_inspection.acl_query_requests | The number of LDAP ACL query requests. | long |  |
+| zscaler_zpa.ldap_inspection.actions | The inspection control actions. | keyword |  |
+| zscaler_zpa.ldap_inspection.application | The application. | keyword |  |
+| zscaler_zpa.ldap_inspection.application_group | The application group. | keyword |  |
+| zscaler_zpa.ldap_inspection.assistant_id | The App Connector ID. | keyword |  |
+| zscaler_zpa.ldap_inspection.base_object_queries | The number of LDAP base object queries. | long |  |
+| zscaler_zpa.ldap_inspection.bind_requests | The number of LDAP bind requests. | long |  |
+| zscaler_zpa.ldap_inspection.connection_id | The application connection ID. | keyword |  |
+| zscaler_zpa.ldap_inspection.double_encryption | The double encryption status. | boolean |  |
+| zscaler_zpa.ldap_inspection.general_requests | The number of general LDAP requests. | long |  |
+| zscaler_zpa.ldap_inspection.group_query_requests | The number of LDAP group query requests. | long |  |
+| zscaler_zpa.ldap_inspection.inspection_control_types | The inspection control types. | keyword |  |
+| zscaler_zpa.ldap_inspection.inspection_controls_hit_count | The number of AppProtection control hits. | long |  |
+| zscaler_zpa.ldap_inspection.inspection_policy | The AppProtection policy. | keyword |  |
+| zscaler_zpa.ldap_inspection.inspection_profile | The AppProtection profile. | keyword |  |
+| zscaler_zpa.ldap_inspection.inspection_protocol_config | The protocol inspection configuration. | keyword |  |
+| zscaler_zpa.ldap_inspection.modify_requests | The number of LDAP modify requests. | long |  |
+| zscaler_zpa.ldap_inspection.null_bind_requests | The number of LDAP null bind requests. | long |  |
+| zscaler_zpa.ldap_inspection.object_property_requests | The number of LDAP object property requests. | long |  |
+| zscaler_zpa.ldap_inspection.paranoia_level | The OWASP predefined paranoia level. | long |  |
+| zscaler_zpa.ldap_inspection.processing_time | The total inspection processing time. | long |  |
+| zscaler_zpa.ldap_inspection.protocol_activity_type | The protocol activity type. | keyword |  |
+| zscaler_zpa.ldap_inspection.protocol_classification | The protocol classification. | keyword |  |
+| zscaler_zpa.ldap_inspection.protocol_inspection_error | The protocol inspection error. | keyword |  |
+| zscaler_zpa.ldap_inspection.protocol_version | The protocol version. | keyword |  |
+| zscaler_zpa.ldap_inspection.request_processing_time | The request inspection processing time. | long |  |
+| zscaler_zpa.ldap_inspection.response_processing_time | The response inspection processing time. | long |  |
+| zscaler_zpa.ldap_inspection.search_requests | The number of LDAP search requests. | long |  |
+| zscaler_zpa.ldap_inspection.severities | The inspection control severities. | keyword |  |
+| zscaler_zpa.ldap_inspection.single_level_queries | The number of LDAP single level queries. | long |  |
+| zscaler_zpa.ldap_inspection.total_bytes_processed | The total bytes processed. | long | byte |
+| zscaler_zpa.ldap_inspection.traffic_classification | The traffic classification. | keyword |  |
+| zscaler_zpa.ldap_inspection.whole_sub_tree_queries | The number of LDAP whole subtree queries. | long |  |
+
+
+An example event for `ldap_inspection` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-30T09:15:02.000Z",
+    "agent": {
+        "ephemeral_id": "b6df27bf-f5f2-494f-a59a-3a8a9d858a4d",
+        "id": "0cf1673c-75bd-4d71-bbe3-e571ae1492f5",
+        "name": "elastic-agent-74210",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.ldap_inspection",
+        "namespace": "11717",
+        "type": "logs"
+    },
+    "destination": {
+        "bytes": 1709,
+        "domain": "dc1.example.com",
+        "port": 389
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "0cf1673c-75bd-4d71-bbe3-e571ae1492f5",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "network"
+        ],
+        "dataset": "zscaler_zpa.ldap_inspection",
+        "ingested": "2026-12-03T16:56:00Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.ldap_inspection\",\"log_timestamp\":\"Mon Nov 30 09:15:02 2026\",\"customer\":\"Example Corp\",\"connection_id\":\"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n\",\"user_id\":\"jdoe@example.com\",\"assistant_id\":\"72058340004151810\",\"domain\":\"dc1.example.com\",\"server_port\":389,\"transport\":\"TCP\",\"inspection_protocol_config\":\"LDAP\",\"traffic_classification\":\"Classified\",\"protocol_classification\":\"LDAP\",\"protocol_inspection_error\":\"\",\"protocol_version\":\"3\",\"protocol_activity_type\":\"SEARCH\",\"null_bind_requests\":0,\"bind_requests\":1,\"general_requests\":13,\"modify_requests\":0,\"search_requests\":12,\"group_query_requests\":0,\"acl_query_requests\":0,\"object_property_requests\":0,\"base_object_queries\":2,\"single_level_queries\":4,\"whole_sub_tree_queries\":6,\"application\":216197915188658190,\"application_group\":\"216197915188658180\",\"inspection_policy\":216197915188658200,\"inspection_profile\":216197915188658210,\"paranoia_level\":\"1\",\"inspection_controls_hit_count\":0,\"processing_time\":120,\"request_processing_time\":70,\"response_processing_time\":50,\"total_bytes_processed\":3418,\"request_bytes\":1709,\"response_bytes\":1709,\"double_encryption\":0,\"inspection_controls\":[],\"inspection_control_types\":[],\"inspection_control_categories\":[],\"actions\":[],\"severities\":[],\"descriptions\":[]}",
+        "type": [
+            "protocol"
+        ]
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:52956"
+        }
+    },
+    "network": {
+        "protocol": "ldap",
+        "transport": "tcp"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "related": {
+        "hosts": [
+            "dc1.example.com"
+        ],
+        "user": [
+            "jdoe",
+            "jdoe@example.com"
+        ]
+    },
+    "source": {
+        "bytes": 1709
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-ldap_inspection"
+    ],
+    "user": {
+        "domain": "example.com",
+        "email": "jdoe@example.com",
+        "name": "jdoe"
+    },
+    "zscaler_zpa": {
+        "ldap_inspection": {
+            "acl_query_requests": 0,
+            "application": "216197915188658190",
+            "application_group": "216197915188658180",
+            "assistant_id": "72058340004151810",
+            "base_object_queries": 2,
+            "bind_requests": 1,
+            "connection_id": "q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n",
+            "double_encryption": false,
+            "general_requests": 13,
+            "group_query_requests": 0,
+            "inspection_controls_hit_count": 0,
+            "inspection_policy": "216197915188658200",
+            "inspection_profile": "216197915188658210",
+            "inspection_protocol_config": "LDAP",
+            "modify_requests": 0,
+            "null_bind_requests": 0,
+            "object_property_requests": 0,
+            "paranoia_level": 1,
+            "processing_time": 120,
+            "protocol_activity_type": "SEARCH",
+            "protocol_classification": "LDAP",
+            "protocol_version": "3",
+            "request_processing_time": 70,
+            "response_processing_time": 50,
+            "search_requests": 12,
+            "single_level_queries": 4,
+            "total_bytes_processed": 3418,
+            "traffic_classification": "Classified",
+            "whole_sub_tree_queries": 6
+        }
+    }
+}
+```
+
+### SMB Inspection Logs
+
+**Exported fields**
+
+| Field | Description | Type | Unit |
+|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
+| input.type | Type of filebeat input. | keyword |  |
+| log.offset | Log offset. | long |  |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |  |
+| zscaler_zpa.smb_inspection.actions | The inspection control actions. | keyword |  |
+| zscaler_zpa.smb_inspection.application | The application. | keyword |  |
+| zscaler_zpa.smb_inspection.application_group | The application group. | keyword |  |
+| zscaler_zpa.smb_inspection.assistant_id | The App Connector ID. | keyword |  |
+| zscaler_zpa.smb_inspection.connection_id | The application connection ID. | keyword |  |
+| zscaler_zpa.smb_inspection.double_encryption | The double encryption status. | boolean |  |
+| zscaler_zpa.smb_inspection.enumeration | The number of SMB enumeration requests. | long |  |
+| zscaler_zpa.smb_inspection.file_operation_requests | The number of SMB file operation requests. | long |  |
+| zscaler_zpa.smb_inspection.general_message_requests | The number of general SMB message requests. | long |  |
+| zscaler_zpa.smb_inspection.inspection_control_types | The inspection control types. | keyword |  |
+| zscaler_zpa.smb_inspection.inspection_controls_hit_count | The number of AppProtection control hits. | long |  |
+| zscaler_zpa.smb_inspection.inspection_policy | The AppProtection policy. | keyword |  |
+| zscaler_zpa.smb_inspection.inspection_profile | The AppProtection profile. | keyword |  |
+| zscaler_zpa.smb_inspection.inspection_protocol_config | The protocol inspection configuration. | keyword |  |
+| zscaler_zpa.smb_inspection.paranoia_level | The OWASP predefined paranoia level. | long |  |
+| zscaler_zpa.smb_inspection.processing_time | The total inspection processing time. | long |  |
+| zscaler_zpa.smb_inspection.protocol_activity_type | The protocol activity type. | keyword |  |
+| zscaler_zpa.smb_inspection.protocol_classification | The protocol classification. | keyword |  |
+| zscaler_zpa.smb_inspection.protocol_inspection_error | The protocol inspection error. | keyword |  |
+| zscaler_zpa.smb_inspection.protocol_version | The protocol version. | keyword |  |
+| zscaler_zpa.smb_inspection.request_processing_time | The request inspection processing time. | long |  |
+| zscaler_zpa.smb_inspection.response_processing_time | The response inspection processing time. | long |  |
+| zscaler_zpa.smb_inspection.rpc | The number of SMB RPC requests. | long |  |
+| zscaler_zpa.smb_inspection.session_control_requests | The number of SMB session control requests. | long |  |
+| zscaler_zpa.smb_inspection.session_enumeration | The number of SMB session enumeration requests. | long |  |
+| zscaler_zpa.smb_inspection.severities | The inspection control severities. | keyword |  |
+| zscaler_zpa.smb_inspection.total_bytes_processed | The total bytes processed. | long | byte |
+| zscaler_zpa.smb_inspection.traffic_classification | The traffic classification. | keyword |  |
+| zscaler_zpa.smb_inspection.user_list_enum | The number of SMB user list enumeration requests. | long |  |
+
+
+An example event for `smb_inspection` looks as following:
+
+```json
+{
+    "@timestamp": "2026-11-30T09:15:02.000Z",
+    "agent": {
+        "ephemeral_id": "808a2238-3443-4002-9ee1-11df2667eff1",
+        "id": "b4b39584-9895-44ff-9f11-e067abf6ff7e",
+        "name": "elastic-agent-94428",
+        "type": "filebeat",
+        "version": "8.13.0"
+    },
+    "data_stream": {
+        "dataset": "zscaler_zpa.smb_inspection",
+        "namespace": "68700",
+        "type": "logs"
+    },
+    "destination": {
+        "bytes": 1709,
+        "domain": "dc1.example.com",
+        "port": 445
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "b4b39584-9895-44ff-9f11-e067abf6ff7e",
+        "snapshot": false,
+        "version": "8.13.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "network"
+        ],
+        "dataset": "zscaler_zpa.smb_inspection",
+        "ingested": "2026-12-03T16:56:52Z",
+        "kind": "event",
+        "original": "{\"version\":\"v1\",\"sourcetype\":\"zscaler_zpa.smb_inspection\",\"log_timestamp\":\"Mon Nov 30 09:15:02 2026\",\"customer\":\"Example Corp\",\"connection_id\":\"q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n\",\"user_id\":\"jdoe@example.com\",\"assistant_id\":\"72058340004151810\",\"domain\":\"dc1.example.com\",\"server_port\":445,\"transport\":\"TCP\",\"inspection_protocol_config\":\"SMB\",\"traffic_classification\":\"Classified\",\"protocol_classification\":\"SMB\",\"protocol_inspection_error\":\"\",\"protocol_version\":\"3.1.1\",\"protocol_activity_type\":\"FILE_OPERATION\",\"session_control_requests\":3,\"file_operation_requests\":27,\"general_message_requests\":4,\"rpc\":2,\"enumeration\":0,\"session_enumeration\":0,\"user_list_enum\":0,\"application\":216197915188658190,\"application_group\":\"216197915188658180\",\"inspection_policy\":216197915188658200,\"inspection_profile\":216197915188658210,\"paranoia_level\":\"1\",\"inspection_controls_hit_count\":0,\"processing_time\":120,\"request_processing_time\":70,\"response_processing_time\":50,\"total_bytes_processed\":3418,\"request_bytes\":1709,\"response_bytes\":1709,\"double_encryption\":0,\"inspection_controls\":[],\"inspection_control_types\":[],\"inspection_control_categories\":[],\"actions\":[],\"severities\":[],\"descriptions\":[]}",
+        "type": [
+            "protocol"
+        ]
+    },
+    "input": {
+        "type": "tcp"
+    },
+    "log": {
+        "source": {
+            "address": "172.16.6.3:59246"
+        }
+    },
+    "network": {
+        "protocol": "smb",
+        "transport": "tcp"
+    },
+    "organization": {
+        "name": "Example Corp"
+    },
+    "related": {
+        "hosts": [
+            "dc1.example.com"
+        ],
+        "user": [
+            "jdoe",
+            "jdoe@example.com"
+        ]
+    },
+    "source": {
+        "bytes": 1709
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "zscaler_zpa-smb_inspection"
+    ],
+    "user": {
+        "domain": "example.com",
+        "email": "jdoe@example.com",
+        "name": "jdoe"
+    },
+    "zscaler_zpa": {
+        "smb_inspection": {
+            "application": "216197915188658190",
+            "application_group": "216197915188658180",
+            "assistant_id": "72058340004151810",
+            "connection_id": "q7Rk2LmXw9TfB4vNe1Hs,Zp3YdG8uKc+Wj0aQxE5n",
+            "double_encryption": false,
+            "enumeration": 0,
+            "file_operation_requests": 27,
+            "general_message_requests": 4,
+            "inspection_controls_hit_count": 0,
+            "inspection_policy": "216197915188658200",
+            "inspection_profile": "216197915188658210",
+            "inspection_protocol_config": "SMB",
+            "paranoia_level": 1,
+            "processing_time": 120,
+            "protocol_activity_type": "FILE_OPERATION",
+            "protocol_classification": "SMB",
+            "protocol_version": "3.1.1",
+            "request_processing_time": 70,
+            "response_processing_time": 50,
+            "rpc": 2,
+            "session_control_requests": 3,
+            "session_enumeration": 0,
+            "total_bytes_processed": 3418,
+            "traffic_classification": "Classified",
+            "user_list_enum": 0
         }
     }
 }

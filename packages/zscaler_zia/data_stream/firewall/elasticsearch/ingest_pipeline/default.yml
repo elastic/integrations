@@ -223,11 +223,11 @@ processors:
             tag: append_error_message_f1355ebb
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - append:
+  - set:
       field: destination.port
-      tag: append_zscaler_zia_firewall_client_destination_port_into_destination_port_ea1151c8
-      value: '{{{zscaler_zia.firewall.client.destination.port}}}'
-      allow_duplicates: false
+      tag: set_destination_port_from_zscaler_zia_firewall_client_destination_port_ea1151c8
+      copy_from: zscaler_zia.firewall.client.destination.port
+      ignore_empty_value: true
       if: ctx.zscaler_zia?.firewall?.client?.destination?.port != null
   - rename:
       field: json.cltdomain
@@ -279,11 +279,11 @@ processors:
             tag: append_error_message_c736e09e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - append:
+  - set:
       field: source.port
-      tag: append_zscaler_zia_firewall_client_source_port_into_source_port_87d883f5
-      value: '{{{zscaler_zia.firewall.client.source.port}}}'
-      allow_duplicates: false
+      tag: set_source_port_from_zscaler_zia_firewall_client_source_port_87d883f5
+      copy_from: zscaler_zia.firewall.client.source.port
+      ignore_empty_value: true
       if: ctx.zscaler_zia?.firewall?.client?.source?.port != null
   - rename:
       field: json.datacentercity
@@ -849,27 +849,6 @@ processors:
             tag: append_error_message_6cd7b160
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - append:
-      field: destination.port
-      tag: append_zscaler_zia_firewall_server_destination_port_into_destination_port_41067131
-      value: '{{{zscaler_zia.firewall.server.destination.port}}}'
-      allow_duplicates: false
-      if: ctx.zscaler_zia?.firewall?.server?.destination?.port != null
-  - foreach:
-      field: destination.port
-      tag: foreach_destination_port_to_convert_destination_port_to_long_ee9b665f
-      if: ctx.destination?.port instanceof List
-      processor:
-        convert:
-          field: _ingest._value
-          tag: convert_destination_port_to_long_65fcf880
-          type: long
-          ignore_missing: true
-          on_failure:
-            - append:
-                tag: append_error_message_53a20901
-                field: error.message
-                value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.ssip
       tag: convert_ssip_to_ip_5e1f214b
@@ -900,27 +879,6 @@ processors:
             tag: append_error_message_1394e33f
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - append:
-      field: source.port
-      tag: append_zscaler_zia_firewall_server_source_port_into_source_port_432d3636
-      value: '{{{zscaler_zia.firewall.server.source.port}}}'
-      allow_duplicates: false
-      if: ctx.zscaler_zia?.firewall?.server?.source?.port != null
-  - foreach:
-      field: source.port
-      tag: foreach_source_port_to_convert_source_port_to_long_dc94f480
-      if: ctx.source?.port instanceof List
-      processor:
-        convert:
-          field: _ingest._value
-          tag: convert_source_port_to_long_7ceeb239
-          type: long
-          ignore_missing: true
-          on_failure:
-            - append:
-                tag: append_error_message_ec3978cf
-                field: error.message
-                value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: json.numsessions
       tag: convert_numsessions_to_long_4328002f
@@ -1129,8 +1087,6 @@ processors:
         - zscaler_zia.firewall.redirect_policy_name
         - zscaler_zia.firewall.rule
         - zscaler_zia.firewall.rule_label
-        - zscaler_zia.firewall.server.destination.port
-        - zscaler_zia.firewall.server.source.port
         - zscaler_zia.firewall.time
         - zscaler_zia.firewall.user
       tag: remove_custom_duplicate_fields_c1d2856e
