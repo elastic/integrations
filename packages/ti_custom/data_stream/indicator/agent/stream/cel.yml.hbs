@@ -114,6 +114,18 @@ program: |
                 }
             ).do_request().as(resp, (resp.StatusCode == 200 || resp.StatusCode == 206) ?
                 bytes(resp.Body).decode_json().as(body,
+                    (body.?more.orValue(false) && has(body.next) && body.next != null && body.next != "").as(more,
+                    // Servers may return objects newest first, so the cursor only moves
+                    // after the last page; until then the newest timestamp is held in
+                    // pending_timestamp, which is not persisted.
+                    [
+                        ?(state.?want_more.orValue(false) ? state.?pending_timestamp : optional.none()),
+                        ?state.?cursor.last_timestamp,
+                        ?resp.Header[?"X-Taxii-Date-Added-First"][0],
+                        ?resp.Header[?"X-Taxii-Date-Added-Last"][0],
+                    ].map(t, !is_error(timestamp(t)), timestamp(t)).as(ts,
+                        (size(ts) > 0) ? optional.of(ts.max().format("2006-01-02T15:04:05.000000Z07:00")) : optional.none()
+                    ).as(newest,
                     {
                         "events": has(body.objects) && type(body.objects) == list ?
                             body.objects.map(e,
@@ -129,8 +141,8 @@ program: |
                         "api_key": state.?api_key.orValue(""),
                         "username": state.?username.orValue(""),
                         "password": state.?password.orValue(""),
-                        "want_more": body.?more.orValue(false) && has(body.next) && body.next != null && body.next != "",
-                        "next_url": (body.?more.orValue(false) && has(body.next) && body.next != null && body.next != "") ?
+                        "want_more": more,
+                        "next_url": more ?
                             (
                                 state.url.trim_right("/") + "/?" + {
                                     "next": [string(body.next)],
@@ -141,16 +153,12 @@ program: |
                         :
                             state.url,
                         ?"added_after": added_after,
+                        "pending_timestamp": newest.orValue(""),
                         "cursor": {
-                            ?"last_timestamp": [
-                                ?state.?cursor.last_timestamp,
-                                ?resp.Header[?"X-Taxii-Date-Added-First"][0],
-                                ?resp.Header[?"X-Taxii-Date-Added-Last"][0],
-                            ].map(t, !is_error(timestamp(t)), timestamp(t)).as(ts,
-                                (size(ts) > 0) ? optional.of(ts.max().format("2006-01-02T15:04:05.000000Z07:00")) : optional.none()
-                            ),
+                            ?"last_timestamp": more ? state.?cursor.last_timestamp : newest,
                         },
                     }
+                    ))
                 )
             :
                 {
