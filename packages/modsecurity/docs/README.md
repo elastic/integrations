@@ -101,7 +101,7 @@ SecAction "phase:1,nolog,pass,id:135,sanitiseRequestHeader:Authorization"
 
 Refer to the [ModSecurity v2 reference manual](https://github.com/owasp-modsecurity/ModSecurity/wiki/Reference-Manual-(v2.x)#sanitiseRequestHeader) for details on each action.
 
-These actions don't apply to ModSecurity v3 (libmodsecurity, used with Nginx): its reference manual lists them as not supported. With v3, avoid logging the data in the first place, for example by not enabling parts `C` and `I`.
+These actions don't apply to ModSecurity v3 (libmodsecurity, used with Nginx): its reference manual lists them as not supported. With v3, avoid logging the data in the first place, for example by not enabling parts `C` and `I`. Part `B` can't be left out, because the integration reads the URL, referrer and user agent from it, so restrict read access to the audit log file. The integration indexes only selected request headers (`Host`, `Content-Type`, `Content-Length`, `Referer`, `User-Agent` and `REMOTE_USER`). Other headers, such as `Authorization` and `Cookie`, are kept in Elasticsearch only in `event.original`, which is stored when **Preserve original event** is enabled and for events that fail to parse.
 
 ### Set up steps in Kibana
 
