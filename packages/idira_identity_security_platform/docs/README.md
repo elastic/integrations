@@ -7,9 +7,9 @@ The Idira Identity Security Platform integration for Elastic collects audit even
 
 Use this integration if your CyberArk services run on the Idira Identity Security Platform (formerly CyberArk Identity Security Platform, also called ISPSS). For other CyberArk products, use these integrations instead:
 
-- **Endpoint Privilege Manager (EPM)**: the [CyberArk EPM](https://www.elastic.co/docs/reference/integrations/cyberark_epm) integration collects the endpoint events, policy audit events and admin audit events from the EPM API. The Audit Service can also send EPM administration events (for example, an administrator views a set or a policy), and this integration collects those.
-- **Self-hosted Privileged Access Security (PAS) Vault**: the [CyberArk Privileged Access Security](https://www.elastic.co/docs/reference/integrations/cyberarkpas) integration.
-- **Self-hosted Privileged Threat Analytics (PTA)**: the [CyberArk PTA](https://www.elastic.co/docs/reference/integrations/cyberark_pta) integration.
+- **Endpoint Privilege Manager (EPM)**: the [Idira Endpoint Privilege Manager](https://www.elastic.co/docs/reference/integrations/cyberark_epm) integration collects the endpoint events, policy audit events and admin audit events from the EPM API. The Audit Service can also send EPM administration events (for example, an administrator views a set or a policy), and this integration collects those.
+- **Self-hosted Privileged Access Security (PAS) Vault**: the [Idira Privileged Access Manager, Self-Hosted](https://www.elastic.co/docs/reference/integrations/cyberarkpas) integration.
+- **Self-hosted Privileged Threat Analytics (PTA)**: the [Idira Privileged Threat Analytics (PTA)](https://www.elastic.co/docs/reference/integrations/cyberark_pta) integration.
 
 ### Compatibility
 This integration uses the Idira Identity Security Platform SIEM integration API (`/api/audits/stream`). It has been tested against an Idira Identity Security Platform tenant with the CyberArk Identity and Endpoint Privilege Manager services. The parsing of Privilege Cloud, Secure Infrastructure Access and Identity Threat Detection and Response events is based on the CyberArk documentation and sample events, not on events from a live tenant.
