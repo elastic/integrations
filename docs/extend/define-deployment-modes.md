@@ -37,7 +37,6 @@ policy_templates:
         enabled: false <2>
       agentless:
         enabled: true <3>
-        release: beta <4>
     data_streams:
       - billing
     ...
@@ -46,7 +45,6 @@ policy_templates:
 1. Defines the supported deployment modes
 2. Disables agent deployment support
 3. Enables agentless deployment support
-4. Sets the maturity of the agentless deployment mode, either `beta` or `ga`
 
 Here, only agentless mode is enable for the "billing" template.
 
@@ -55,7 +53,7 @@ Here, only agentless mode is enable for the "billing" template.
 Use `deployment_modes.agentless.release` to declare the maturity of the agentless deployment mode for a policy template. Allowed values are `beta` and `ga`.
 
 * If `release` is not defined, Kibana provides a default value based on the maturity of the agentless platform.
-* Packages where agentless is the only deployment mode should defer to the package's top-level `version`.
+* Packages where agentless is the only deployment mode, like the example above, should not set `release` and defer to the package's top-level `version` instead.
 * Kibana evaluates this setting only in version 9.5.0 or later.
 
 In `elastic/integrations`, set `release: beta` when you add agentless support to a policy template. Move to `ga` only after the integration has passed the Agentless operational readiness review (ORR). At that point, also set the owning `organization`, `division`, and `team` under `deployment_modes.agentless`.
