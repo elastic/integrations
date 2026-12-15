@@ -1,4 +1,13 @@
 # newer versions go on top
+- version: "2.0.0"
+  changes:
+    - description: Add `file.selinux`, `file.posix_acl_access` and `file.extended_attributes` to the package fields, and split the raw SELinux label sent by agents that do not yet emit it in its new form. The file_integrity module has emitted all three fields without the package declaring them. A label that cannot be split is kept whole in `file.selinux_label` and the rest of the event is indexed as usual.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22933
+    - description: >-
+        `file.selinux` and `file.extended_attributes` change type. Both were undeclared and so dynamically mapped, `file.selinux` as a keyword holding the whole label and `file.extended_attributes` as an object with one field per attribute name; they are now an object and a flattened field. Install this version before upgrading Elastic Agent. It accepts the SELinux label whether the agent sends it already split or whole, while an agent that sends the split form to a policy on an earlier version of this integration has its events for labelled files rejected and dropped. Documents indexed before the upgrade keep the old shape, so until the data stream's older backing indices age out, Kibana reports both fields as conflicting, and ES|QL cannot read either, returning null for documents of either shape; it offers a cast to `keyword` but rejects it. Query DSL searches and aggregations still run across both, but each shape answers only to its own field names, so name both `file.selinux` and the `file.selinux.user`, `file.selinux.role`, `file.selinux.domain`, `file.selinux.level` and `file.selinux.category` subfields while documents of both shapes are in range. A level that carries categories, such as `s0:c12,c34`, becomes `level: s0` and `category: c12,c34`, matching the `auditd` and `auditd_manager` integrations; if you split the label yourself with `rename` and `dissect` processors, remove them when you upgrade.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/22933
 - version: "1.19.0"
   changes:
     - description: Do not set a default for `hash_types`, so FIPS builds of Elastic Agent use `sha256` instead of failing on `sha1`. Add `file.hash.sha256` to the package fields, the dashboard and the saved search. Policies that already store `sha1` keep it, so on FIPS builds replace it with an approved algorithm such as `sha256`.
