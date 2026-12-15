@@ -1,6 +1,6 @@
 # Idira Privileged Access Manager, Self-Hosted
 
-The Idira Privileged Access Manager, Self-Hosted integration (formerly CyberArk Privileged Access Security) collects audit logs and monitoring data from [CyberArk's Vault](https://docs.cyberark.com/Product-Doc/OnlineHelp/Portal/Content/Resources/_TopNav/cc_Portal.htm) server.
+The Idira Privileged Access Manager, Self-Hosted integration (formerly CyberArk Privileged Access Security) collects audit logs and monitoring data from [Idira's Vault](https://docs.cyberark.com/Product-Doc/OnlineHelp/Portal/Content/Resources/_TopNav/cc_Portal.htm) server.
 
 ## Data streams
 
