@@ -1,0 +1,167 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cato_networks
+      name: test-default-cato_networks
+      streams:
+        - config_version: 2
+          data_stream:
+            dataset: cato_networks.event
+          interval: 5m
+          max_executions: 1000
+          program: |
+            state.with(
+              request(
+                "POST",
+                state.url.trim_right("/") + "/api/v1/graphql2"
+              ).with(
+                {
+                  "Header": {
+                    "Content-Type": ["application/json"],
+                    "x-api-key": [state.api_key],
+                  },
+                  "Body": {
+                    "query": state.query,
+                    "variables": {
+                      "accountIDs": state.account_ids,
+                      ?"marker": state.?cursor.marker,
+                      // filters is a list, or a single mapping that is wrapped into a list. Fleet parses the
+                      // YAML, so unquoted numbers and booleans in values are converted to the strings that
+                      // the API expects. The variable has no default, so state.filters is absent unless it is
+                      // set. A null, for example a value that only contains comments, sends no filters.
+                      ?"filters": (state.?filters.orValue(null) == null) ?
+                        optional.none()
+                      :
+                        optional.of(
+                          ((type(state.filters) == list) ? state.filters : [state.filters]).map(f,
+                            f.?values.hasValue() ?
+                              f.with({"values": ((type(f.values) == list) ? f.values : [f.values]).map(v, string(v))})
+                            :
+                              f
+                          )
+                        ),
+                    },
+                  }.encode_json(),
+                }
+              ).do_request().as(resp,
+                (resp.StatusCode == 200) ?
+                  resp.Body.decode_json().as(body,
+                    // in case of rate limit and wrong API key, StatusCode will be 200 and eventsFeed will be null
+                    (body.?data.eventsFeed.orValue(null) != null) ?
+                      (body.data.eventsFeed.?accounts.orValue([]).filter(account, account.?errorString.orValue("") != "").map(account, account.errorString)).as(account_errors,
+                        (size(account_errors) > 0) ?
+                          {
+                            "events": {
+                              "error": {
+                                "message": "POST " + state.url.trim_right("/") + "/api/v1/graphql2" + ": " + account_errors.join("; "),
+                              },
+                            },
+                            "want_more": false,
+                          }
+                        :
+                          {
+                            "events": (body.data.eventsFeed.?accounts.orValue(null) != null) ?
+                              body.data.eventsFeed.accounts.map(account, (account.?records.orValue(null) != null) ?
+                                account.records.map(record,
+                                  {
+                                    "message": record.fieldsMap.encode_json(),
+                                  }
+                                )
+                              :
+                                []
+                              ).flatten()
+                            :
+                              [],
+                            "cursor": {
+                              ?"marker": body.?data.eventsFeed.marker,
+                            },
+                            "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit,
+                          }
+                      )
+                    :
+                      {
+                        "events": {
+                          "error": {
+                            "message": "POST " + state.url.trim_right("/") + "/api/v1/graphql2" + ": " + (
+                              (has(body.errors) && size(body.errors) > 0) ?
+                                body.errors[0].message
+                              :
+                                "eventsFeed returned null (possible rate limit or invalid API key)"
+                            ),
+                          },
+                        },
+                        "want_more": false,
+                      }
+                  )
+                :
+                  {
+                    "events": {
+                      "error": {
+                        "code": string(resp.StatusCode),
+                        "id": string(resp.Status),
+                        "message": "POST " + state.url.trim_right("/") + "/api/v1/graphql2" + ": " + (
+                          (size(resp.Body) != 0) ?
+                            string(resp.Body)
+                          :
+                            string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                        ),
+                      },
+                    },
+                    "want_more": false,
+                  }
+              )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields:
+                - api_key
+          resource.rate_limit.burst: 1
+          resource.rate_limit.limit: 1.6
+          resource.ssl: null
+          resource.timeout: 30s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://api.catonetworks.com
+          state:
+            account_ids:
+                - "12345"
+            api_key: ${SECRET_0}
+            max_page_limit: 3000
+            query: |-
+                query EventsFeed($accountIDs: [ID!] $marker: String $filters: [EventFeedFieldFilterInput!]) {
+                  eventsFeed(accountIDs: $accountIDs marker: $marker filters: $filters) {
+                    fetchedCount
+                    marker
+                    accounts {
+                      errorString
+                      records {
+                        fieldsMap
+                      }
+                    }
+                  }
+                }
+          tags:
+            - forwarded
+            - cato_networks-event
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cato_networks.event-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

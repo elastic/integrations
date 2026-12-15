@@ -1,0 +1,114 @@
+# max_executions caps the number of pages fetched back-to-back in one cycle.
+# When the cap is hit while more pages remain, the input logs a warning and
+# stops; the next cycle resumes from the stored cursor marker. This proves the
+# marker survives across cycles: with max_executions=2 the first cycle fetches
+# pages 1 and 2 and stores marker m2, and the second cycle uses m2 to fetch the
+# terminal page 3. If the cursor were dropped, page 3 would never be requested.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m -container_name AGENT_CONTAINER -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} cato-mock
+date LOG_START
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Pages 1 and 2 from the first cycle, page 3 from the second cycle.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 12s -timeout 4m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# event_id is consumed by the fingerprint (_id) and later removed by the
+# pipeline, so assert the surviving cato_networks.event.internal_id instead.
+exec jq -r '[.hits.hits[]._source.cato_networks.event.internal_id | select(. != null)] | sort | unique | join(",")' got_docs.json
+stdout '^page-1,page-2,page-3$'
+
+# The max-executions warning is logged when the budget is exhausted mid-cycle.
+exec docker logs --since ${LOG_START} ${AGENT_CONTAINER}
+stderr 'reached maximum number of CEL executions: will continue at next periodic evaluation'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down cato-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://cato-mock:8080
+  api_key: test-api-key
+data_stream:
+  vars:
+    account_ids:
+      - "12345"
+    interval: 10s
+    max_executions: 2
+    resource_rate_limit_limit: "100"
+    resource_rate_limit_burst: 10
+    http_client_timeout: 30s
+
+-- cato-mock/docker-compose.yml --
+version: '2.3'
+services:
+  cato-mock:
+    image: docker.elastic.co/observability/stream:v0.20.0
+    hostname: cato-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+
+-- cato-mock/config.yml --
+rules:
+  # Second cycle resumes with marker m2 and receives the terminal page 3
+  # (fetchedCount below 3000 => want_more false, the cycle stops).
+  - path: /api/v1/graphql2
+    methods: [POST]
+    request_body: /.*"marker":"m2".*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"data":{"eventsFeed":{"fetchedCount":1,"marker":"m3","accounts":[{"errorString":"","records":[{"fieldsMap":{"account_id":"12345","account_name":"Demo-Mode","event_count":"1","event_id":"page-3","event_type":"Connectivity","event_sub_type":"ApiKey","internal_id":"page-3","internalId":"page-3","time":"1772448193810","time_str":"2026-03-02T10:43:13Z"}}]}]}}}
+  # Any later cycle (marker m3) gets an empty terminal page so the document
+  # count stays at 3 and the -confirm window is stable.
+  - path: /api/v1/graphql2
+    methods: [POST]
+    request_body: /.*"marker":"m3".*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"data":{"eventsFeed":{"fetchedCount":0,"marker":"m3","accounts":[]}}}
+  # First cycle, page 2 (full page => want_more true); stored marker becomes m2.
+  - path: /api/v1/graphql2
+    methods: [POST]
+    request_body: /.*"marker":"m1".*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"data":{"eventsFeed":{"fetchedCount":3000,"marker":"m2","accounts":[{"errorString":"","records":[{"fieldsMap":{"account_id":"12345","account_name":"Demo-Mode","event_count":"1","event_id":"page-2","event_type":"Connectivity","event_sub_type":"ApiKey","internal_id":"page-2","internalId":"page-2","time":"1772448192810","time_str":"2026-03-02T10:43:12Z"}}]}]}}}
+  # First request of the first cycle (no marker yet), page 1 (full page).
+  - path: /api/v1/graphql2
+    methods: [POST]
+    request_body: /.*"accountIDs":\["12345"\].*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"data":{"eventsFeed":{"fetchedCount":3000,"marker":"m1","accounts":[{"errorString":"","records":[{"fieldsMap":{"account_id":"12345","account_name":"Demo-Mode","event_count":"1","event_id":"page-1","event_type":"Connectivity","event_sub_type":"ApiKey","internal_id":"page-1","internalId":"page-1","time":"1772448191810","time_str":"2026-03-02T10:43:11Z"}}]}]}}}
