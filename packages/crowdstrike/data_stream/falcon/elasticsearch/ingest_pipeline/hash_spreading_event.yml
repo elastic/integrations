@@ -1,0 +1,143 @@
+---
+description: Pipeline for processing CrowdStrike HashSpreadingEvent logs.
+processors:
+  - set:
+      tag: set_event_kind_to_alert_b9d753b0
+      field: event.kind
+      value: alert
+  - append:
+      field: event.category
+      value: malware
+      tag: append_event_category_malware_1bab486a
+  - append:
+      field: event.type
+      value: info
+      tag: append_event_type_info_b3674cb5
+  - set:
+      field: event.action
+      value: hash_spreading
+      tag: set_event_action_to_hash_spreading_c2380ec4
+  - set:
+      field: file.name
+      copy_from: crowdstrike.event.FileName
+      tag: set_file_name_from_event_FileName_36d4d46a
+      ignore_empty_value: true
+  - set:
+      field: file.hash.sha256
+      copy_from: crowdstrike.event.SHA256String
+      tag: set_file_hash_sha256_from_event_SHA256String_0f768b09
+      ignore_empty_value: true
+  - set:
+      field: threat.indicator.type
+      value: file
+      tag: set_threat_indicator_type_to_file_63a8576f
+      if: ctx.crowdstrike?.event?.SHA256String != null
+  - set:
+      field: threat.indicator.file.hash.sha256
+      copy_from: crowdstrike.event.SHA256String
+      tag: set_threat_indicator_file_hash_sha256_from_event_SHA256String_5361e828
+      ignore_empty_value: true
+  - date:
+      field: crowdstrike.event.AlertTime
+      target_field: crowdstrike.event.AlertTime
+      tag: date_crowdstrike_event_AlertTime_ms_fc7a09c2
+      formats:
+        - UNIX_MS
+      if: 'ctx.crowdstrike?.event?.AlertTime != null && String.valueOf(ctx.crowdstrike.event.AlertTime).length() >= 12'
+      on_failure:
+        - append:
+            tag: append_error_message_c9bf6312
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: crowdstrike.event.AlertTime
+      target_field: crowdstrike.event.AlertTime
+      tag: date_crowdstrike_event_AlertTime_266ffbab
+      formats:
+        - UNIX
+      if: 'ctx.crowdstrike?.event?.AlertTime != null && String.valueOf(ctx.crowdstrike.event.AlertTime).length() <= 11'
+      on_failure:
+        - append:
+            tag: append_error_message_e04a592b
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - foreach:
+      field: crowdstrike.event.Sensors
+      tag: foreach_crowdstrike_event_Sensors_6e6c5f07
+      if: ctx.crowdstrike?.event?.Sensors instanceof List
+      ignore_failure: true
+      processor:
+        append:
+          field: related.hosts
+          tag: append_related_hosts_from_event_Sensors_HostnameField_412f7b1c
+          value: '{{{_ingest._value.HostnameField}}}'
+          allow_duplicates: false
+  - script:
+      tag: script_crowdstrike_event_Sensors_LastWriteTime_to_epoch_ms_d9bf3461
+      lang: painless
+      description: Normalize Sensors LastWriteTime to epoch milliseconds, as it may arrive in seconds or milliseconds.
+      if: ctx.crowdstrike?.event?.Sensors instanceof List
+      source: |
+        for (def sensor : ctx.crowdstrike.event.Sensors) {
+          if (!(sensor instanceof Map) || sensor.LastWriteTime == null) {
+            continue;
+          }
+          long value = Long.parseLong(String.valueOf(sensor.LastWriteTime));
+          sensor.LastWriteTime = String.valueOf(value).length() <= 11 ? value * 1000L : value;
+        }
+      on_failure:
+        - append:
+            tag: append_error_message_a4e4aea0
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - foreach:
+      field: crowdstrike.event.Sensors
+      tag: foreach_crowdstrike_event_Sensors_LastWriteTime_e24f2c65
+      if: ctx.crowdstrike?.event?.Sensors instanceof List
+      processor:
+        date:
+          field: _ingest._value.LastWriteTime
+          target_field: _ingest._value.LastWriteTime
+          tag: date_crowdstrike_event_Sensors_LastWriteTime_77bc5217
+          formats:
+            - UNIX_MS
+          ignore_failure: true
+  - append:
+      field: related.hash
+      value: '{{{crowdstrike.event.SHA256String}}}'
+      allow_duplicates: false
+      tag: append_related_hash_from_event_SHA256String_0b32c842
+      if: ctx.crowdstrike?.event?.SHA256String != null && ctx.crowdstrike.event.SHA256String != ""
+  - remove:
+      field:
+        - crowdstrike.event.FileName
+        - crowdstrike.event.SHA256String
+      tag: remove_custom_duplicate_fields_e1846a40
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_into_event_kind_400b52aa
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_tags_preserve_original_event_on_error_3447902a
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+
+on_failure:
+  - append:
+      tag: append_error_message_5c2a4672
+      field: error.message
+      value: |-
+        Processor "{{{ _ingest.on_failure_processor_type }}}" with tag "{{{ _ingest.on_failure_processor_tag }}}" in pipeline "{{{ _ingest.on_failure_pipeline }}}" failed with message "{{{ _ingest.on_failure_message }}}"
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_8a93e07c
+      value: pipeline_error
+  - append:
+      tag: append_tags_preserve_original_event_9142287c
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
