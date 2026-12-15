@@ -1,5 +1,5 @@
 # later versions go on top
-- version: "3.6.0"
+- version: "3.7.0"
   changes:
     - description: >-
         Share the Security data stream's winlog normalization pipelines and field definitions with the Windows
@@ -11,6 +11,19 @@
         data stream.
       type: enhancement
       link: https://github.com/elastic/integrations/pull/21236
+- version: "3.6.0"
+  changes:
+    - description: Populate `event.category`, `event.type`, `event.outcome`, and `event.action` on `system.auth` events that were parsed but not categorized, including account and password expiry, SSH authentication errors, login sessions, sudo commands, and user and group changes.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23123
+    - description: Fix user fields and categorization of `system.auth` events. Login sessions opened by daemons such as sshd or cron now set `user.name` to the session user and store the daemon uid in `process.real_user.id` instead of `user.id`, and sudo and su sessions store the account switched to in `user.effective.name` instead of setting an empty `user.name`. Several PAM and sshd messages no longer store extra message text in user names, and sudo commands and other non-authentication messages are no longer categorized as logins, failures, or lockouts.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23123
+- version: "3.5.1"
+  changes:
+    - description: Fix `system.auth` setting `user.name` to "PAM account configuration" for sshd "Access denied for user <account> by PAM account configuration" messages. The account is now stored in `user.name`.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/22942
 - version: "3.5.0"
   changes:
     - description: Fix `system.auth` sudo parsing so that `HOST=` is no longer captured as `system.auth.sudo.error` and `GROUP=`, `TSID=`, and `ENV=` are no longer merged into `system.auth.sudo.user`.

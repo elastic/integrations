@@ -1,0 +1,137 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies an executable making its first allowed outbound network connection across monitored OpenShell sandboxes within a 14-day history window. OpenShell policies can authorize destinations and binaries, but a newly observed executable successfully using egress may indicate a downloaded tool, repurposed interpreter, policy scope that is broader than intended, or a prompt-injected agent communicating through an approved endpoint.",
+        "false_positives": [
+            "New sandbox images, updated developer tools, and the first normal use of an authorized client across the monitored OpenShell environment can trigger this rule. Validate the executable path, destination, and policy rule before adding an exception."
+        ],
+        "from": "now-9m",
+        "history_window_start": "now-14d",
+        "index": [
+            "logs-openshell.ocsf-*"
+        ],
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.action",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "process.name",
+                "process.executable",
+                "process.command_line",
+                "process.parent.name",
+                "process.parent.executable",
+                "destination.domain",
+                "destination.ip",
+                "destination.port",
+                "rule.name",
+                "message"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Allowed Egress by Unusual Binary",
+        "new_terms_fields": [
+            "process.executable"
+        ],
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Allowed Egress by Unusual Binary\n\nThe OpenShell Sandbox Supervisor records the executable responsible for each outbound connection and whether policy\nallowed it. This new terms rule baselines `process.executable` over 14 days and alerts when an executable not previously\nobserved making an allowed outbound connection across monitored OpenShell sandboxes successfully reaches the network.\nBecause the connection was allowed, review whether the process and destination were intentionally covered by policy.\n\n### Possible investigation steps\n\n- Review `process.executable`, `process.command_line`, and `process.parent.*` to identify the binary and how it started.\n- Examine `destination.domain`, `destination.ip`, `destination.port`, and `rule.name` to determine which policy rule\n  authorized the connection.\n- Confirm whether the binary is part of the approved sandbox image or was downloaded, compiled, uploaded, or invoked\n  through an interpreter.\n- Pivot on the same `container.id` for preceding downloads, denied connections, policy changes, and subsequent activity\n  by the executable.\n- Review the agent task, prompt history, and recently consumed content for instructions that caused the network access.\n\n### False positive analysis\n\n- New images and approved tooling will alert on first use. Prefer exceptions scoped to the sandbox and full executable\n  path after confirming the destination and policy are expected.\n\n### Response and remediation\n\n- If the executable is unexpected, stop or isolate the sandbox and preserve the binary, supervisor logs, and agent\n  transcript.\n- Remove overly broad binary or destination authorization from the OpenShell policy.\n- Block suspicious destinations and rotate attached credentials if the connection may have exposed data or authority.",
+        "query": "data_stream.dataset : \"openshell.ocsf\" and event.code : \"4001\" and event.category : \"network\" and\n  event.type : \"connection\" and network.direction : \"egress\" and event.action : \"allowed\" and process.executable : *\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": ">=0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.direction",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "899133b4-ab5d-4006-8cea-720b8b491a0b",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in OpenShell, make `/var/log/openshell-ocsf.YYYY-MM-DD.jsonl` readable by Elastic Agent, and\nconfigure the integration to collect that path into the `logs-openshell.ocsf-*` data stream.",
+        "severity": "medium",
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Rule Type: New Terms",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1105",
+                        "name": "Ingress Tool Transfer",
+                        "reference": "https://attack.mitre.org/techniques/T1105/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATLAS",
+                "tactic": {
+                    "id": "AML.TA0014",
+                    "name": "Command and Control",
+                    "reference": "https://atlas.mitre.org/tactics/AML.TA0014/"
+                }
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 2
+    },
+    "id": "899133b4-ab5d-4006-8cea-720b8b491a0b_2",
+    "type": "security-rule"
+}

@@ -97,10 +97,16 @@ processors:
       field: azure.activitylogs.level
       target_field: log.level
       ignore_missing: true
-  - rename:
-      tag: rename_azure_activitylogs_durationMs_to_event_duration_d99d8e2b
+  - convert:
       field: azure.activitylogs.durationMs
+      tag: convert_activitylogs_durationms_to_event_duration
       target_field: event.duration
+      type: long
+      ignore_failure: true
+      if: ctx.azure?.activitylogs?.durationMs != null
+  - remove:
+      field: azure.activitylogs.durationMs
+      tag: remove_activitylogs_durationms
       ignore_missing: true
   - script:
       tag: script_7f8b9902
@@ -197,6 +203,11 @@ processors:
       field: azure.activitylogs.tenantId
       target_field: azure.activitylogs.tenant_id
       ignore_missing: true
+  - set:
+      tag: set_azure_tenant_id_from_azure_activitylogs_tenant_id_6d1f3a82
+      field: azure.tenant_id
+      copy_from: azure.activitylogs.tenant_id
+      ignore_empty_value: true
   - rename:
       tag: rename_azure_activitylogs_Level_to_azure_activitylogs_level_e67f7944
       field: azure.activitylogs.Level

@@ -449,7 +449,6 @@ An example event for `event` looks as following:
             "hash": "ABCDAA625E6961037B8904E113FD0C232A7D0EDC",
             "hostname": "win-test",
             "ipv4": "192.168.30.30",
-            "is_handled": false,
             "name": "An attempt to connect to URL",
             "object_uri": "https://test.com",
             "occurred": "2021-06-21T03:56:20.000Z",
@@ -592,7 +591,7 @@ An example event for `event` looks as following:
 | eset_protect.event.group_description | Description of the static group. | keyword |
 | eset_protect.event.group_name | The full path to the static group of the computer generating the event. If the path is longer than 255 characters, group_name only contains the static group name. | keyword |
 | eset_protect.event.handled | Indicates whether or not the detection was handled. | keyword |
-| eset_protect.event.hash | SHA1 hash associated with the event. | keyword |
+| eset_protect.event.hash | SHA1 or SHA256 hash associated with the event. | keyword |
 | eset_protect.event.hostname | Hostname of the computer generating the event. | keyword |
 | eset_protect.event.inbound | Whether or not the connection was inbound. | boolean |
 | eset_protect.event.ipv4 | IPv4 address of the computer generating the event. | ip |
