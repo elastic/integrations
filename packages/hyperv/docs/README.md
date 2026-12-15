@@ -149,11 +149,11 @@ An example event for `vmms` looks as following:
 | hyperv.vmms.vm_id | ID of the Hyper-V virtual machine. | keyword |
 | hyperv.vmms.vm_name | Name of the Hyper-V virtual machine. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| winlog.activity_id | A globally unique identifier that identifies the current activity. The events that are published with this identifier are part of the same activity.  | keyword |
-| winlog.api | The event log API type used to read the record. The possible values are "wineventlog" for the Windows Event Log API or "eventlogging" for the Event Logging API. The Event Logging API was designed for Windows Server 2003 or Windows 2000 operating systems. In Windows Vista, the event logging infrastructure was redesigned. On Windows Vista or later operating systems, the Windows Event Log API is used. Winlogbeat automatically detects which API to use for reading event logs.  | keyword |
-| winlog.channel | The name of the channel from which this record was read. This value is one of the names from the `event_logs` collection in the configuration.  | keyword |
-| winlog.computer_name | The name of the computer that generated the record. When using Windows event forwarding, this name can differ from `agent.hostname`.  | keyword |
-| winlog.event_data | The event-specific data. This field is mutually exclusive with `user_data`. If you are capturing event data on versions prior to Windows Vista, the parameters in `event_data` are named `param1`, `param2`, and so on, because event log parameters are unnamed in earlier versions of Windows.  | object |
+| winlog.activity_id | A globally unique identifier that identifies the current activity. The events that are published with this identifier are part of the same activity. | keyword |
+| winlog.api | The event log API type used to read the record. The possible values are "wineventlog" for the Windows Event Log API or "eventlogging" for the Event Logging API. The Event Logging API was designed for Windows Server 2003 or Windows 2000 operating systems. In Windows Vista, the event logging infrastructure was redesigned. On Windows Vista or later operating systems, the Windows Event Log API is used. Winlogbeat automatically detects which API to use for reading event logs. | keyword |
+| winlog.channel | The name of the channel from which this record was read. This value is one of the names from the `event_logs` collection in the configuration. | keyword |
+| winlog.computer_name | The name of the computer that generated the record. When using Windows event forwarding, this name can differ from `agent.hostname`. | keyword |
+| winlog.event_data | The event-specific data. This field is mutually exclusive with `user_data`. If you are capturing event data on versions prior to Windows Vista, the parameters in `event_data` are named `param1`, `param2`, and so on, because event log parameters are unnamed in earlier versions of Windows. | object |
 | winlog.event_data.AS_security_intelligence_creation_time |  | date |
 | winlog.event_data.AS_security_intelligence_version |  | keyword |
 | winlog.event_data.AV_security_intelligence_creation_time |  | date |
@@ -341,23 +341,23 @@ An example event for `vmms` looks as following:
 | winlog.event_data.param6 |  | keyword |
 | winlog.event_data.param7 |  | keyword |
 | winlog.event_data.param8 |  | keyword |
-| winlog.event_id | The event identifier. The value is specific to the source of the event.  | keyword |
-| winlog.keywords | The keywords are used to classify an event.  | keyword |
-| winlog.level | The level assigned to the event such as Information, Warning, or Critical.  | keyword |
-| winlog.opcode | The opcode defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged.  | keyword |
-| winlog.process.pid | The process ID (PID) of the process that generated/logged the event. This is often the event collector process and not necessarily the process that the event is about.  | long |
+| winlog.event_id | The event identifier. The value is specific to the source of the event. | keyword |
+| winlog.keywords | The keywords are used to classify an event. | keyword |
+| winlog.level | The level assigned to the event such as Information, Warning, or Critical. | keyword |
+| winlog.opcode | The opcode defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged. | keyword |
+| winlog.process.pid | The process ID (PID) of the process that generated/logged the event. This is often the event collector process and not necessarily the process that the event is about. | long |
 | winlog.process.thread.id |  | long |
-| winlog.provider_guid | A globally unique identifier that identifies the provider that logged the event.  | keyword |
-| winlog.provider_name | The source of the event log record (the application or service that logged the record).  | keyword |
-| winlog.record_id | The record ID of the event log record. The first record written to an event log is record number 1, and other records are numbered sequentially. If the record number reaches the maximum value (2^32^ for the Event Logging API and 2^64^ for the Windows Event Log API), the next record number will be 0.  | keyword |
-| winlog.related_activity_id | A globally unique identifier that identifies the activity to which control was transferred to. The related events would then have this identifier as their `activity_id` identifier.  | keyword |
-| winlog.task | The task defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged. The category used by the Event Logging API (on pre Windows Vista operating systems) is written to this field.  | keyword |
+| winlog.provider_guid | A globally unique identifier that identifies the provider that logged the event. | keyword |
+| winlog.provider_name | The source of the event log record (the application or service that logged the record). | keyword |
+| winlog.record_id | The record ID of the event log record. The first record written to an event log is record number 1, and other records are numbered sequentially. If the record number reaches the maximum value (2^32^ for the Event Logging API and 2^64^ for the Windows Event Log API), the next record number will be 0. | keyword |
+| winlog.related_activity_id | A globally unique identifier that identifies the activity to which control was transferred to. The related events would then have this identifier as their `activity_id` identifier. | keyword |
+| winlog.task | The task defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged. The category used by the Event Logging API (on pre Windows Vista operating systems) is written to this field. | keyword |
 | winlog.time_created | The time the event was created. | date |
-| winlog.user.domain | The domain that the account associated with this event is a member of.  | keyword |
-| winlog.user.identifier | The Windows security identifier (SID) of the account associated with this event. If Winlogbeat cannot resolve the SID to a name, then the `user.name`, `user.domain`, and `user.type` fields will be omitted from the event. If you discover Winlogbeat not resolving SIDs, review the log for clues as to what the problem may be.  | keyword |
-| winlog.user.name | Name of the user associated with this event.  | keyword |
-| winlog.user.type | The type of account associated with this event.  | keyword |
-| winlog.user_data | The event specific data. This field is mutually exclusive with `event_data`.  | object |
+| winlog.user.domain | The domain that the account associated with this event is a member of. | keyword |
+| winlog.user.identifier | The Windows security identifier (SID) of the account associated with this event. If Winlogbeat cannot resolve the SID to a name, then the `user.name`, `user.domain`, and `user.type` fields will be omitted from the event. If you discover Winlogbeat not resolving SIDs, review the log for clues as to what the problem may be. | keyword |
+| winlog.user.name | Name of the user associated with this event. | keyword |
+| winlog.user.type | The type of account associated with this event. | keyword |
+| winlog.user_data | The event specific data. This field is mutually exclusive with `event_data`. | object |
 | winlog.user_data.FileHash |  | keyword |
 | winlog.user_data.FileHashLength |  | long |
 | winlog.user_data.FilePath |  | keyword |
@@ -489,11 +489,11 @@ An example event for `worker` looks as following:
 | hyperv.worker.vm_id | ID of the Hyper-V virtual machine. | keyword |
 | hyperv.worker.vm_name | Name of the Hyper-V virtual machine. | keyword |
 | input.type | Type of filebeat input. | keyword |
-| winlog.activity_id | A globally unique identifier that identifies the current activity. The events that are published with this identifier are part of the same activity.  | keyword |
-| winlog.api | The event log API type used to read the record. The possible values are "wineventlog" for the Windows Event Log API or "eventlogging" for the Event Logging API. The Event Logging API was designed for Windows Server 2003 or Windows 2000 operating systems. In Windows Vista, the event logging infrastructure was redesigned. On Windows Vista or later operating systems, the Windows Event Log API is used. Winlogbeat automatically detects which API to use for reading event logs.  | keyword |
-| winlog.channel | The name of the channel from which this record was read. This value is one of the names from the `event_logs` collection in the configuration.  | keyword |
-| winlog.computer_name | The name of the computer that generated the record. When using Windows event forwarding, this name can differ from `agent.hostname`.  | keyword |
-| winlog.event_data | The event-specific data. This field is mutually exclusive with `user_data`. If you are capturing event data on versions prior to Windows Vista, the parameters in `event_data` are named `param1`, `param2`, and so on, because event log parameters are unnamed in earlier versions of Windows.  | object |
+| winlog.activity_id | A globally unique identifier that identifies the current activity. The events that are published with this identifier are part of the same activity. | keyword |
+| winlog.api | The event log API type used to read the record. The possible values are "wineventlog" for the Windows Event Log API or "eventlogging" for the Event Logging API. The Event Logging API was designed for Windows Server 2003 or Windows 2000 operating systems. In Windows Vista, the event logging infrastructure was redesigned. On Windows Vista or later operating systems, the Windows Event Log API is used. Winlogbeat automatically detects which API to use for reading event logs. | keyword |
+| winlog.channel | The name of the channel from which this record was read. This value is one of the names from the `event_logs` collection in the configuration. | keyword |
+| winlog.computer_name | The name of the computer that generated the record. When using Windows event forwarding, this name can differ from `agent.hostname`. | keyword |
+| winlog.event_data | The event-specific data. This field is mutually exclusive with `user_data`. If you are capturing event data on versions prior to Windows Vista, the parameters in `event_data` are named `param1`, `param2`, and so on, because event log parameters are unnamed in earlier versions of Windows. | object |
 | winlog.event_data.AS_security_intelligence_creation_time |  | date |
 | winlog.event_data.AS_security_intelligence_version |  | keyword |
 | winlog.event_data.AV_security_intelligence_creation_time |  | date |
@@ -681,23 +681,23 @@ An example event for `worker` looks as following:
 | winlog.event_data.param6 |  | keyword |
 | winlog.event_data.param7 |  | keyword |
 | winlog.event_data.param8 |  | keyword |
-| winlog.event_id | The event identifier. The value is specific to the source of the event.  | keyword |
-| winlog.keywords | The keywords are used to classify an event.  | keyword |
-| winlog.level | The level assigned to the event such as Information, Warning, or Critical.  | keyword |
-| winlog.opcode | The opcode defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged.  | keyword |
-| winlog.process.pid | The process ID (PID) of the process that generated/logged the event. This is often the event collector process and not necessarily the process that the event is about.  | long |
+| winlog.event_id | The event identifier. The value is specific to the source of the event. | keyword |
+| winlog.keywords | The keywords are used to classify an event. | keyword |
+| winlog.level | The level assigned to the event such as Information, Warning, or Critical. | keyword |
+| winlog.opcode | The opcode defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged. | keyword |
+| winlog.process.pid | The process ID (PID) of the process that generated/logged the event. This is often the event collector process and not necessarily the process that the event is about. | long |
 | winlog.process.thread.id |  | long |
-| winlog.provider_guid | A globally unique identifier that identifies the provider that logged the event.  | keyword |
-| winlog.provider_name | The source of the event log record (the application or service that logged the record).  | keyword |
-| winlog.record_id | The record ID of the event log record. The first record written to an event log is record number 1, and other records are numbered sequentially. If the record number reaches the maximum value (2^32^ for the Event Logging API and 2^64^ for the Windows Event Log API), the next record number will be 0.  | keyword |
-| winlog.related_activity_id | A globally unique identifier that identifies the activity to which control was transferred to. The related events would then have this identifier as their `activity_id` identifier.  | keyword |
-| winlog.task | The task defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged. The category used by the Event Logging API (on pre Windows Vista operating systems) is written to this field.  | keyword |
+| winlog.provider_guid | A globally unique identifier that identifies the provider that logged the event. | keyword |
+| winlog.provider_name | The source of the event log record (the application or service that logged the record). | keyword |
+| winlog.record_id | The record ID of the event log record. The first record written to an event log is record number 1, and other records are numbered sequentially. If the record number reaches the maximum value (2^32^ for the Event Logging API and 2^64^ for the Windows Event Log API), the next record number will be 0. | keyword |
+| winlog.related_activity_id | A globally unique identifier that identifies the activity to which control was transferred to. The related events would then have this identifier as their `activity_id` identifier. | keyword |
+| winlog.task | The task defined in the event. Task and opcode are typically used to identify the location in the application from where the event was logged. The category used by the Event Logging API (on pre Windows Vista operating systems) is written to this field. | keyword |
 | winlog.time_created | The time the event was created. | date |
-| winlog.user.domain | The domain that the account associated with this event is a member of.  | keyword |
-| winlog.user.identifier | The Windows security identifier (SID) of the account associated with this event. If Winlogbeat cannot resolve the SID to a name, then the `user.name`, `user.domain`, and `user.type` fields will be omitted from the event. If you discover Winlogbeat not resolving SIDs, review the log for clues as to what the problem may be.  | keyword |
-| winlog.user.name | Name of the user associated with this event.  | keyword |
-| winlog.user.type | The type of account associated with this event.  | keyword |
-| winlog.user_data | The event specific data. This field is mutually exclusive with `event_data`.  | object |
+| winlog.user.domain | The domain that the account associated with this event is a member of. | keyword |
+| winlog.user.identifier | The Windows security identifier (SID) of the account associated with this event. If Winlogbeat cannot resolve the SID to a name, then the `user.name`, `user.domain`, and `user.type` fields will be omitted from the event. If you discover Winlogbeat not resolving SIDs, review the log for clues as to what the problem may be. | keyword |
+| winlog.user.name | Name of the user associated with this event. | keyword |
+| winlog.user.type | The type of account associated with this event. | keyword |
+| winlog.user_data | The event specific data. This field is mutually exclusive with `event_data`. | object |
 | winlog.user_data.FileHash |  | keyword |
 | winlog.user_data.FileHashLength |  | long |
 | winlog.user_data.FilePath |  | keyword |
