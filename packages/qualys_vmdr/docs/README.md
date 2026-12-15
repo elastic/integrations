@@ -563,7 +563,6 @@ This is the `Knowledge Base` dataset.
 For the latest version of each QID in a data-stream namespace, use the
 `logs-qualys_vmdr_latest.knowledge_base` lookup index. The latest
 document is selected by `@timestamp`, which is populated from the Qualys service modification time.
-The `logs-qualys_vmdr.knowledge_base-*` data stream continues to retain the full history.
 The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search read the latest lookup index `logs-qualys_vmdr_latest.knowledge_base`. The full history stays in the `logs-qualys_vmdr.knowledge_base-*` data stream.
 An ES|QL `LOOKUP JOIN` on `event.id` returns one row per `data_stream.namespace`, so filter by namespace when several exist.
 
