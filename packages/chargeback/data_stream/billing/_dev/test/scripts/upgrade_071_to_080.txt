@@ -114,30 +114,33 @@ curl -sSf -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json"
 #!/bin/sh
 set -ex
 CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
 ES="https://localhost:9200"
+PKG_VER=$(curl -sSf -u elastic:changeme --cacert "$CA" -H "kbn-xsrf: true" "$KBN/api/fleet/epm/packages/chargeback" | jq -r '.item.version')
+[ -n "$PKG_VER" ] && [ "$PKG_VER" != "null" ]
 
-# 1. Verify 0.8.0 does not install any of the three retired transforms, and immediately
+# 1. Verify the upgraded package does not install any of the three retired transforms, and immediately
 #    stop leftover 0.7.x transforms (keeping their -1 indices intact for migration below).
 for retired in chargeback_currency_lookup billing_enrichment usage_deployment_metadata; do
-  RC08=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.8.0" | jq -r '.transforms | length // 0')
-  [ "$RC08" = "0" ]
+  RC_UPG=$(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-${PKG_VER}" | jq -r '.transforms | length // 0')
+  [ "$RC_UPG" = "0" ]
   for tid in $(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${retired}-*-0.7.*" | jq -r '.transforms[]?.id'); do
     curl -sSf -u elastic:changeme --cacert "$CA" -X POST "$ES/_transform/${tid}/_stop?force=true&wait_for_completion=true" >/dev/null
   done
 done
 
 # 1b. Verify the eight unchanged transforms kept their -default-0.7.1 IDs in place while
-#     Fleet rewrote their dest.pipeline to logs-chargeback.lookup-0.8.0-* and removed the
+#     Fleet rewrote their dest.pipeline to logs-chargeback.lookup-${PKG_VER}-* and removed the
 #     retired -chargeback_lookup.dest_billing_enrichment* source exclusion.
 for spec in \
-  "billing_cluster_cost:logs-chargeback.lookup-0.8.0-billing" \
-  "billing_credits:logs-chargeback.lookup-0.8.0-credits" \
-  "cluster_capacity_utilization:logs-chargeback.lookup-0.8.0-capacity_utilization" \
-  "cluster_datastream_contribution:logs-chargeback.lookup-0.8.0-usage" \
-  "cluster_tier_contribution:logs-chargeback.lookup-0.8.0-usage" \
-  "cluster_tier_and_ds_contribution:logs-chargeback.lookup-0.8.0-usage" \
-  "cluster_ai_contrib:logs-chargeback.lookup-0.8.0-usage" \
-  "cluster_synthetics_contrib:logs-chargeback.lookup-0.8.0-usage"; do
+  "billing_cluster_cost:logs-chargeback.lookup-${PKG_VER}-billing" \
+  "billing_credits:logs-chargeback.lookup-${PKG_VER}-credits" \
+  "cluster_capacity_utilization:logs-chargeback.lookup-${PKG_VER}-capacity_utilization" \
+  "cluster_datastream_contribution:logs-chargeback.lookup-${PKG_VER}-usage" \
+  "cluster_tier_contribution:logs-chargeback.lookup-${PKG_VER}-usage" \
+  "cluster_tier_and_ds_contribution:logs-chargeback.lookup-${PKG_VER}-usage" \
+  "cluster_ai_contrib:logs-chargeback.lookup-${PKG_VER}-usage" \
+  "cluster_synthetics_contrib:logs-chargeback.lookup-${PKG_VER}-usage"; do
   tname="${spec%%:*}"
   want_pipe="${spec##*:}"
   got_pipe=$(curl -sSf -u elastic:changeme --cacert "$CA" "$ES/_transform/logs-chargeback.${tname}-default-0.7.1" | jq -r '.transforms[0].dest.pipeline // empty')

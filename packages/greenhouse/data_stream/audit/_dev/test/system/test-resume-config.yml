@@ -1,7 +1,8 @@
 input: cel
 service: greenhouse
 vars:
-  # The /resume mock rejects page 2 with HTTP 400, the way Greenhouse does in production.
+  # The /resume mock rejects every page request with HTTP 400, the way Greenhouse does in
+  # production, and only returns a null next_search_after with an empty page.
   url: http://{{Hostname}}:{{Port}}/resume
   token_url: http://{{Hostname}}:{{Port}}/token
   harvest_url: http://{{Hostname}}:{{Port}}
@@ -19,13 +20,16 @@ data_stream:
     enable_request_tracer: true
     interval: 10s
 assert:
-  # 4 events from page 1 and 2 more from the search resumed with before_time; the boundary
-  # event that the resumed search repeats collapses on the ingest pipeline fingerprint.
-  hit_count: 6
+  # Window 1: 4 events from page 1 and 2 more from the resumed searches. Window 2: res5ID,
+  # which is only requested once window 1 completes. Plus one error document for the
+  # rejected page; later pages are followed by resumed searches, so there is no second one.
+  # Boundary events repeated by resumed searches collapse on the ingest pipeline fingerprint.
+  hit_count: 8
   # Both rejection actions are enriched, which requires the action held across the rejected
   # page (res2ID) and the sibling read by the resumed search (res3ID). Exact values are
   # asserted by the script test in _dev/test/scripts/paging_resume.txt.
   fields_present:
+    - error.message
     - greenhouse.audit.event.rejection.application_id
     - greenhouse.audit.event.rejection.reason.name
     - greenhouse.audit.event.rejection.reason.error
