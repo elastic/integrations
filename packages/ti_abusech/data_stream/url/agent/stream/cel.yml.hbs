@@ -81,7 +81,19 @@ program: |
                         "Content-Type": ["application/json"],
                       },
                     }
-                  ).do_request().as(auth_resp, auth_resp.StatusCode == 200 ?
+                  ).do_request().as(auth_resp,
+                    is_error(auth_resp) ?
+                      {
+                        "events": {
+                          "error": {
+                            "code": "connection_error",
+                            "id": "transport_error",
+                            "message": "POST " + base_url + "/v1/login: " + try(auth_resp),
+                          },
+                        },
+                        "want_more": false,
+                      }
+                    : auth_resp.StatusCode == 200 ?
                     auth_resp.Body.decode_json().as(auth_body,
                       {
                         "access_token": auth_body.token,
@@ -121,7 +133,19 @@ program: |
                       "Authorization": ["Bearer " + token.access_token],
                     },
                   }
-                ).do_request().as(resp, resp.StatusCode == 200 ?
+                ).do_request().as(resp,
+                  is_error(resp) ?
+                    {
+                      "events": {
+                        "error": {
+                          "code": "connection_error",
+                          "id": "transport_error",
+                          "message": "GET " + base_url + "/urlhaus/v1/urls: " + try(resp),
+                        },
+                      },
+                      "want_more": false,
+                    }
+                  : resp.StatusCode == 200 ?
                   resp.Body.decode_json().as(body,
                     {
                       "events": body.items.map(ind,
@@ -213,8 +237,19 @@ program: |
                 "Auth-Key": [state.auth_key],
               },
             }
-          ).as(req,
-            req.do_request().as(resp, resp.StatusCode == 200 ?
+          ).do_request().as(resp,
+            is_error(resp) ?
+              {
+                "events": {
+                  "error": {
+                    "code": "connection_error",
+                    "id": "transport_error",
+                    "message": "GET " + state.url.trim_right("/") + ":" + try(resp),
+                  },
+                },
+                "want_more": false,
+              }
+            : resp.StatusCode == 200 ?
               resp.Body.decode_json().as(body,
                 {
                   "events": has(body.urls) ?
@@ -240,7 +275,6 @@ program: |
                 "want_more": false,
               }
             )
-          )
       )
     )
   )

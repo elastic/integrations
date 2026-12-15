@@ -59,7 +59,19 @@ inputs:
                                   "Content-Type": ["application/json"],
                                 },
                               }
-                            ).do_request().as(auth_resp, auth_resp.StatusCode == 200 ?
+                            ).do_request().as(auth_resp,
+                              is_error(auth_resp) ?
+                                {
+                                  "events": {
+                                    "error": {
+                                      "code": "connection_error",
+                                      "id": "transport_error",
+                                      "message": "POST " + base_url + "/v1/login: " + try(auth_resp),
+                                    },
+                                  },
+                                  "want_more": false,
+                                }
+                              : auth_resp.StatusCode == 200 ?
                               auth_resp.Body.decode_json().as(auth_body,
                                 {
                                   "access_token": auth_body.token,
@@ -99,7 +111,19 @@ inputs:
                                 "Authorization": ["Bearer " + token.access_token],
                               },
                             }
-                          ).do_request().as(resp, resp.StatusCode == 200 ?
+                          ).do_request().as(resp,
+                            is_error(resp) ?
+                              {
+                                "events": {
+                                  "error": {
+                                    "code": "connection_error",
+                                    "id": "transport_error",
+                                    "message": "GET " + base_url + "/threatfox/v1/iocs: " + try(resp),
+                                  },
+                                },
+                                "want_more": false,
+                              }
+                            : resp.StatusCode == 200 ?
                             resp.Body.decode_json().as(body,
                               {
                                 "events": body.items.map(ind,
@@ -162,31 +186,50 @@ inputs:
                       "want_more": false,
                     }
                   :
-                    request(
-                      "POST",
-                      state.url,
-                      "{ \"query\": \"get_iocs\", \"days\": " + state.?cursor.days.orValue(state.initial_interval) + " }"
-                    ).with(
-                      {
-                        "Header": {
-                          "Content-Type": ["application/json"],
-                          "Auth-Key": [state.auth_key],
-                        },
-                      }
-                    ).as(req,
-                      req.do_request().as(resp, resp.StatusCode == 200 ?
-                        resp.Body.decode_json().as(body,
-                          {
-                            "events": has(body.data) ?
-                              body.data.map(ind, {"message": ind.encode_json()})
-                            :
-                              [],
-                            "cursor": {
-                              "days": "1",
-                            },
-                          }
+                    (
+                      has(state.?cursor.last_success) ?
+                        (now - timestamp(state.cursor.last_success)).as(elapsed,
+                          min((int(elapsed - duration("1ns")) / int(duration("24h"))) + 1, 7)
                         )
                       :
+                        int(state.?cursor.days.orValue(state.initial_interval))
+                    ).as(lookback,
+                      request(
+                        "POST",
+                        state.url,
+                        "{ \"query\": \"get_iocs\", \"days\": " + string(lookback) + " }"
+                      ).with(
+                        {
+                          "Header": {
+                            "Content-Type": ["application/json"],
+                            "Auth-Key": [state.auth_key],
+                          },
+                        }
+                      ).do_request().as(resp,
+                        is_error(resp) ?
+                          {
+                            "events": {
+                              "error": {
+                                "code": "connection_error",
+                                "id": "transport_error",
+                                "message": "POST " + state.url.trim_right("/") + ":" + try(resp),
+                              },
+                            },
+                            "want_more": false,
+                          }
+                        : resp.StatusCode == 200 ?
+                          resp.Body.decode_json().as(body,
+                            {
+                              "events": has(body.data) ?
+                                body.data.map(ind, {"message": ind.encode_json()})
+                              :
+                                [],
+                              "cursor": {
+                                "last_success": now.format(time_layout.RFC3339),
+                              },
+                            }
+                          )
+                        :
                         {
                           "events": {
                             "error": {
