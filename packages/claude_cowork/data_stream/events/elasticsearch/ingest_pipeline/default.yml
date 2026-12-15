@@ -258,6 +258,11 @@ processors:
       type: long
       ignore_missing: true
   - convert:
+      tag: convert_response_length
+      field: claude_cowork.events.response_length
+      type: long
+      ignore_missing: true
+  - convert:
       tag: convert_body_length
       field: claude_cowork.events.body_length
       type: long
@@ -377,6 +382,35 @@ processors:
       copy_from: claude_cowork.events.cache_creation_tokens
       ignore_empty_value: true
       if: ctx.claude_cowork?.events?.cache_creation_tokens instanceof Number
+  - script:
+      tag: add_cache_tokens_to_gen_ai_usage_input_tokens
+      description: Include cache read and cache write counts in gen_ai.usage.input_tokens.
+      lang: painless
+      source: |
+        long extra = 0;
+        boolean any = false;
+        if (ctx.gen_ai?.usage?.cache_read?.input_tokens instanceof Number) {
+          extra += ((Number) ctx.gen_ai.usage.cache_read.input_tokens).longValue();
+          any = true;
+        }
+        if (ctx.gen_ai?.usage?.cache_write?.input_tokens instanceof Number) {
+          extra += ((Number) ctx.gen_ai.usage.cache_write.input_tokens).longValue();
+          any = true;
+        }
+        if (!any) {
+          return;
+        }
+        long base = 0;
+        if (ctx.gen_ai?.usage?.input_tokens instanceof Number) {
+          base = ((Number) ctx.gen_ai.usage.input_tokens).longValue();
+        }
+        if (!(ctx.gen_ai instanceof Map)) {
+          ctx.gen_ai = new HashMap();
+        }
+        if (!(ctx.gen_ai.usage instanceof Map)) {
+          ctx.gen_ai.usage = new HashMap();
+        }
+        ctx.gen_ai.usage.input_tokens = base + extra;
   - set:
       tag: set_gen_ai_operation_name_chat
       field: gen_ai.operation.name
@@ -597,15 +631,42 @@ processors:
             });
         }
         def args = null;
+        def defs = null;
+        def inputMessages = null;
+        def outputMessages = null;
         if (ctx.gen_ai?.tool?.call instanceof Map) {
           args = ctx.gen_ai.tool.call.remove('arguments');
         }
+        if (ctx.gen_ai?.tool instanceof Map) {
+          defs = ctx.gen_ai.tool.remove('definitions');
+        }
+        if (ctx.gen_ai?.input instanceof Map) {
+          inputMessages = ctx.gen_ai.input.remove('messages');
+        }
+        if (ctx.gen_ai?.output instanceof Map) {
+          outputMessages = ctx.gen_ai.output.remove('messages');
+        }
         handleMap(ctx);
-        if (args != null) {
+        if (args != null || defs != null || inputMessages != null || outputMessages != null) {
           ctx.gen_ai = ctx.gen_ai ?: new HashMap();
+        }
+        if (args != null || defs != null) {
           ctx.gen_ai.tool = ctx.gen_ai.tool ?: new HashMap();
+        }
+        if (args != null) {
           ctx.gen_ai.tool.call = ctx.gen_ai.tool.call ?: new HashMap();
           ctx.gen_ai.tool.call.arguments = args;
+        }
+        if (defs != null) {
+          ctx.gen_ai.tool.definitions = defs;
+        }
+        if (inputMessages != null) {
+          ctx.gen_ai.input = ctx.gen_ai.input ?: new HashMap();
+          ctx.gen_ai.input.messages = inputMessages;
+        }
+        if (outputMessages != null) {
+          ctx.gen_ai.output = ctx.gen_ai.output ?: new HashMap();
+          ctx.gen_ai.output.messages = outputMessages;
         }
 
   - set:

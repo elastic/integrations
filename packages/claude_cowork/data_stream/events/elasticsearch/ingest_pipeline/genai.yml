@@ -15,7 +15,7 @@ processors:
 
   - script:
       tag: script_gen_ai_messages_from_body
-      description: Copy request messages and response content into ECS gen_ai message fields.
+      description: Copy request messages, response content, system instructions, and tool definitions into ECS gen_ai fields.
       lang: painless
       if: ctx._temp?.body instanceof Map
       source: |
@@ -35,7 +35,8 @@ processors:
               if (block.input instanceof Map) { call.arguments = block.input; }
               out.add(call);
             } else if (block.type == 'tool_result') {
-              out.add(['type': 'tool_call_response', 'id': block.tool_use_id, 'response': block.content]);
+              def response = block.content instanceof List ? toParts(block.content) : block.content;
+              out.add(['type': 'tool_call_response', 'id': block.tool_use_id, 'response': response]);
             } else if (block.type != null) {
               out.add(['type': block.type]);
             }
@@ -48,7 +49,20 @@ processors:
           List messages = new ArrayList();
           for (def message : body.messages) {
             if (!(message instanceof Map) || !(message.role instanceof String)) { continue; }
-            messages.add(['role': message.role, 'parts': toParts(message.content)]);
+            List cur = new ArrayList();
+            String curRole = message.role;
+            for (def p : toParts(message.content)) {
+              String r = p.type == 'tool_call_response' ? 'tool' : message.role;
+              if (r != curRole && !cur.isEmpty()) {
+                messages.add(['role': curRole, 'parts': cur]);
+                cur = new ArrayList();
+              }
+              curRole = r;
+              cur.add(p);
+            }
+            if (!cur.isEmpty()) {
+              messages.add(['role': curRole, 'parts': cur]);
+            }
           }
           if (messages.size() > 0) {
             Map input = ctx.gen_ai.input instanceof Map ? ctx.gen_ai.input : new HashMap();
@@ -56,11 +70,64 @@ processors:
             ctx.gen_ai.input = input;
           }
         }
+        if (body.system instanceof String && !body.system.isEmpty()) {
+          ctx.gen_ai.system_instructions = [['type': 'text', 'content': body.system]];
+        } else if (body.system instanceof List) {
+          List sys = toParts(body.system);
+          if (!sys.isEmpty()) { ctx.gen_ai.system_instructions = sys; }
+        }
+        if (body.tools instanceof List && !body.tools.isEmpty()) {
+          List defs = new ArrayList();
+          for (def t : body.tools) {
+            if (!(t instanceof Map)) { continue; }
+            String nt = t.type instanceof String ? t.type : null;
+            boolean client = nt == null || nt == 'custom';
+            if (!client && nt != null) {
+              client = nt.startsWith('bash_') || nt.startsWith('text_editor_') || nt.startsWith('computer_') || nt.startsWith('memory_');
+            }
+            Map d = ['type': client ? 'function' : 'extension', 'name': t.name ?: t.type];
+            if (t.description != null) { d.description = t.description; }
+            if (t.input_schema != null) { d.parameters = t.input_schema; }
+            defs.add(d);
+          }
+          Map tool = ctx.gen_ai.tool instanceof Map ? ctx.gen_ai.tool : new HashMap();
+          tool.definitions = defs;
+          ctx.gen_ai.tool = tool;
+        }
+        Map req = ctx.gen_ai.request instanceof Map ? ctx.gen_ai.request : new HashMap();
+        if (body.model instanceof String && !body.model.isEmpty() && !(req.model instanceof String)) {
+          req.model = body.model;
+        }
+        if (body.max_tokens instanceof Number) { req.max_tokens = ((Number) body.max_tokens).longValue(); }
+        if (body.temperature instanceof Number) { req.temperature = ((Number) body.temperature).doubleValue(); }
+        if (body.top_p instanceof Number) { req.top_p = ((Number) body.top_p).doubleValue(); }
+        if (body.top_k instanceof Number) { req.top_k = ((Number) body.top_k).doubleValue(); }
+        if (body.stop_sequences instanceof List && !body.stop_sequences.isEmpty()) { req.stop_sequences = body.stop_sequences; }
+        if (!req.isEmpty()) { ctx.gen_ai.request = req; }
+        if (body.model instanceof String && !body.model.isEmpty()) {
+          Map respModel = ctx.gen_ai.response instanceof Map ? ctx.gen_ai.response : new HashMap();
+          if (!(respModel.model instanceof String)) { respModel.model = body.model; }
+          ctx.gen_ai.response = respModel;
+        }
+        def fmt = body.output_config instanceof Map && body.output_config.format instanceof Map ? body.output_config.format.type : null;
+        if (fmt == 'json_schema' || fmt == 'json') {
+          Map output = ctx.gen_ai.output instanceof Map ? ctx.gen_ai.output : new HashMap();
+          output.type = 'json';
+          ctx.gen_ai.output = output;
+        }
         String eventName = ctx.claude_cowork?.events?.event?.name;
         if (eventName == 'api_response_body' && body.content != null) {
           String role = body.role instanceof String ? body.role : 'assistant';
+          Map om = ['role': role, 'parts': toParts(body.content)];
+          if (body.stop_reason instanceof String) {
+            Map reasons = ['end_turn': 'stop', 'stop_sequence': 'stop', 'max_tokens': 'length', 'model_context_window_exceeded': 'length', 'tool_use': 'tool_call', 'refusal': 'content_filter'];
+            om.finish_reason = reasons.getOrDefault(body.stop_reason, body.stop_reason);
+            Map resp = ctx.gen_ai.response instanceof Map ? ctx.gen_ai.response : new HashMap();
+            resp.finish_reasons = [body.stop_reason];
+            ctx.gen_ai.response = resp;
+          }
           Map output = ctx.gen_ai.output instanceof Map ? ctx.gen_ai.output : new HashMap();
-          output.messages = [['role': role, 'parts': toParts(body.content)]];
+          output.messages = [om];
           ctx.gen_ai.output = output;
         }
 

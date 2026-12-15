@@ -49,9 +49,9 @@ The integration processes these event types:
 - An Elastic deployment running version 9.4.0 or later.
 - Claude Cowork with telemetry configured to send to your Elastic deployment.
 
-Cowork content is controlled by the managed device key `otlpContentCapture`, not by the Claude Code `OTEL_LOG_*` variables. Include `userPrompts` to fill `gen_ai.input.messages` from `user_prompt`, `assistantResponses` to fill `gen_ai.output.messages` from `assistant_response` (responses are also sent when `userPrompts` is listed), and `toolDetails` to send `tool_input` and `tool_parameters`. `gen_ai.tool.call.arguments` is copied from `tool_input`. Include `rawApiBodies` to send `api_request_body` and `api_response_body`. Those events keep the Messages API JSON in `claude_cowork.events.body`. A request body fills `gen_ai.input.messages`. A response body fills `gen_ai.output.messages`. When the key is unset, current Claude Desktop sends metadata only and those fields stay empty.
+Cowork content is controlled by the managed device key `otlpContentCapture`, not by the Claude Code `OTEL_LOG_*` variables. Include `userPrompts` to fill `gen_ai.input.messages` from `user_prompt`, `assistantResponses` to fill `gen_ai.output.messages` from `assistant_response` (responses are also sent when `userPrompts` is listed), and `toolDetails` to send `tool_input` and `tool_parameters`. `gen_ai.tool.call.arguments` is copied from `tool_input`. Include `rawApiBodies` to send `api_request_body` and `api_response_body`. Those events keep the Messages API JSON in `claude_cowork.events.body`. A request body fills `gen_ai.input.messages`, `gen_ai.system_instructions`, `gen_ai.tool.definitions`, and the request settings. A response body fills `gen_ai.output.messages` and the stop reason. When the key is unset, current Claude Desktop sends metadata only and those fields stay empty.
 
-On `api_request`, `gen_ai.operation.name` is `chat`. The internal source stays in `claude_cowork.events.query_source`. `tool_result` events set `gen_ai.operation.name` to `execute_tool`. Cache read counts are copied to `gen_ai.usage.cache_read.input_tokens`, and cache creation counts to `gen_ai.usage.cache_write.input_tokens`. The vendor fields `claude_cowork.events.cache_read_tokens` and `claude_cowork.events.cache_creation_tokens` stay.
+On `api_request`, `gen_ai.operation.name` is `chat`. The internal source stays in `claude_cowork.events.query_source`. `tool_result` events set `gen_ai.operation.name` to `execute_tool`. Cache read counts are copied to `gen_ai.usage.cache_read.input_tokens`, and cache creation counts to `gen_ai.usage.cache_write.input_tokens`. Both counts are included in `gen_ai.usage.input_tokens`. The vendor fields `claude_cowork.events.cache_read_tokens` and `claude_cowork.events.cache_creation_tokens` stay.
 
 To identify the person behind an event, use `user.email` or `claude_cowork.events.user.account_uuid`. `user.id` is an anonymous device or installation id and can change, so it does not identify a person.
 
@@ -135,7 +135,7 @@ An example event for `events` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-15T10:11:24.456Z",
+    "@timestamp": "2026-12-15T11:00:05.910Z",
     "claude": {
         "deployment_mode": "1p"
     },
@@ -147,7 +147,7 @@ An example event for `events` looks as following:
             "event": {
                 "name": "user_prompt",
                 "sequence": 0,
-                "timestamp": "2026-12-15T10:11:24.456Z"
+                "timestamp": "2026-12-15T11:00:05.910Z"
             },
             "has_hooks": true,
             "has_mcp": true,
@@ -170,7 +170,7 @@ An example event for `events` looks as following:
     },
     "data_stream": {
         "dataset": "claude_cowork.events.otel",
-        "namespace": "93852",
+        "namespace": "39057",
         "type": "logs"
     },
     "ecs": {
@@ -180,9 +180,9 @@ An example event for `events` looks as following:
         "action": "user_prompt",
         "agent_id_status": "missing",
         "dataset": "claude_cowork.events.otel",
-        "ingested": "2026-12-15T10:11:34Z",
+        "ingested": "2026-12-15T11:00:15Z",
         "kind": "event",
-        "original": "{\"observed_timestamp\":\"1797329484456.175590\",\"@timestamp\":\"1797329484456.172590\",\"resource\":{\"attributes\":{\"service.name\":\"cowork\",\"service.version\":\"1.15962.1\",\"claude.deployment_mode\":\"1p\",\"host.arch\":\"amd64\",\"os.type\":\"linux\",\"os.version\":\"6.17.0-14-generic\"}},\"data_stream\":{\"namespace\":\"93852\",\"type\":\"logs\",\"dataset\":\"claude_cowork.events.otel\"},\"scope\":{\"name\":\"com.anthropic.claude_code.events\",\"version\":\"2.1.187\"},\"event_name\":\"user_prompt\",\"attributes\":{\"user.id\":\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2\",\"claude.deployment_mode\":\"1p\",\"user.account_uuid\":\"00000000-1111-2222-3333-444444444444\",\"terminal.type\":\"non-interactive\",\"event.name\":\"user_prompt\",\"event.timestamp\":\"2026-12-15T10:11:24.456159298Z\",\"prompt.id\":\"11111111-2222-3333-4444-555555555555\",\"event.sequence\":0,\"user.email\":\"test@example.com\",\"prompt_length\":27,\"elastic.preserve_original_event\":\"true\",\"organization.id\":\"00000000-0000-0000-0000-000000000001\",\"has_mcp\":\"true\",\"user.account_id\":\"user_01ExampleAccountId00000\",\"prompt\":\"Summarize the README file.\",\"session.id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"has_hooks\":\"true\"},\"body\":{\"text\":\"claude_cowork.user_prompt\"},\"event\":{},\"_version_type\":\"internal\",\"_index\":\"logs-claude_cowork.events.otel-93852\",\"_id\":null,\"_version\":-4}",
+        "original": "{\"observed_timestamp\":\"1797332405910.703428\",\"@timestamp\":\"1797332405910.700136\",\"resource\":{\"attributes\":{\"service.name\":\"cowork\",\"service.version\":\"1.15962.1\",\"claude.deployment_mode\":\"1p\",\"host.arch\":\"amd64\",\"os.type\":\"linux\",\"os.version\":\"6.17.0-14-generic\"}},\"data_stream\":{\"namespace\":\"39057\",\"type\":\"logs\",\"dataset\":\"claude_cowork.events.otel\"},\"scope\":{\"name\":\"com.anthropic.claude_code.events\",\"version\":\"2.1.187\"},\"event_name\":\"user_prompt\",\"attributes\":{\"user.id\":\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2\",\"claude.deployment_mode\":\"1p\",\"user.account_uuid\":\"00000000-1111-2222-3333-444444444444\",\"terminal.type\":\"non-interactive\",\"event.name\":\"user_prompt\",\"event.timestamp\":\"2026-12-15T11:00:05.910682136Z\",\"prompt.id\":\"11111111-2222-3333-4444-555555555555\",\"event.sequence\":0,\"user.email\":\"test@example.com\",\"prompt_length\":27,\"elastic.preserve_original_event\":\"true\",\"organization.id\":\"00000000-0000-0000-0000-000000000001\",\"has_mcp\":\"true\",\"user.account_id\":\"user_01ExampleAccountId00000\",\"prompt\":\"Summarize the README file.\",\"session.id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"has_hooks\":\"true\"},\"body\":{\"text\":\"claude_cowork.user_prompt\"},\"event\":{},\"_version_type\":\"internal\",\"_index\":\"logs-claude_cowork.events.otel-39057\",\"_id\":null,\"_version\":-4}",
         "outcome": "unknown",
         "provider": "claude-cowork"
     },
@@ -211,7 +211,7 @@ An example event for `events` looks as following:
             "version": "6.17.0-14-generic"
         }
     },
-    "observed_timestamp": "2026-12-15T10:11:24.45617559Z",
+    "observed_timestamp": "2026-12-15T11:00:05.910703428Z",
     "organization": {
         "id": "00000000-0000-0000-0000-000000000001"
     },
@@ -304,6 +304,7 @@ An example event for `events` looks as following:
 | claude_cowork.events.prompt_text | User prompt text. Present on user_prompt events when otlpContentCapture includes userPrompts. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path. | text |
 | claude_cowork.events.query_source | Internal source that issued an API request, such as sdk. This is not the model operation. | keyword |
 | claude_cowork.events.response | Model response text. Present on assistant_response events when otlpContentCapture includes assistantResponses, or when it includes userPrompts. | text |
+| claude_cowork.events.response_length | Length of the assistant response in characters. | long |
 | claude_cowork.events.safe_mode | Whether safe mode is active ("true" or "false"). | keyword |
 | claude_cowork.events.server_name | MCP server name from connection events. | keyword |
 | claude_cowork.events.server_scope | MCP server scope (for example project, user). | keyword |
@@ -348,12 +349,21 @@ An example event for `events` looks as following:
 | gen_ai.input.messages | The chat history provided to the model as an input. | flattened |
 | gen_ai.operation.name | The name of the operation being performed. | keyword |
 | gen_ai.output.messages | Messages returned by the model where each message represents a specific model response (choice, candidate). | flattened |
+| gen_ai.output.type | Represents the content type requested by the client. | keyword |
 | gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
+| gen_ai.request.max_tokens | The maximum number of tokens the model generates for a request. | long |
 | gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
+| gen_ai.request.stop_sequences | Sequences that stop generation. | keyword |
+| gen_ai.request.temperature | The temperature setting for the GenAI request. | double |
+| gen_ai.request.top_k | The top_k sampling setting for the GenAI request. | double |
+| gen_ai.request.top_p | The top_p sampling setting for the GenAI request. | double |
+| gen_ai.response.finish_reasons | Why the model stopped, using the raw Messages API stop_reason. | keyword |
 | gen_ai.response.id | The unique identifier for the completion. | keyword |
 | gen_ai.response.model | The name of the model that generated the response. | keyword |
+| gen_ai.system_instructions | The system message or instructions provided to the GenAI model separately from the chat history. | flattened |
 | gen_ai.tool.call.arguments | Parameters passed to the tool call. | flattened |
 | gen_ai.tool.call.id | The tool call identifier. | keyword |
+| gen_ai.tool.definitions | The list of source system tool definitions available to the GenAI agent or model. | flattened |
 | gen_ai.tool.name | Name of the tool utilized by the agent. | keyword |
 | gen_ai.tool.source.name | The name of the source the tool came from, such as an MCP server name, a gateway target or a registry id. Identifies where a tool was offered from, as opposed to `gen_ai.tool.name`, which identifies the tool itself. Not set for `inline` tools, which have no external source. | keyword |
 | gen_ai.tool.source.type | The type of the source the tool came from. This describes where the tool was offered from, not how it executes (see `gen_ai.tool.type`). `mcp_server`: an MCP server. `gateway_target`: a target behind a tool gateway. `registry`: an entry in a tool registry. `inline`: the tool definition was sent in the request itself (for example a function tool declared in the request's tool list), so no external source offered it. `gen_ai.tool.source.type` and `gen_ai.tool.type` vary independently: for example, `fetch_order_details` is a `function` tool (`gen_ai.tool.type`) offered by a `gateway_target` (`gen_ai.tool.source.type`), and `Slack` is an `extension` tool offered by an `mcp_server`. | keyword |
