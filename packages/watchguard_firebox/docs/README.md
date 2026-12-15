@@ -316,6 +316,8 @@ The `log` data stream provides events from WatchGuard Firebox of the following t
 | watchguard_firebox.log.feature_name |  | keyword |
 | watchguard_firebox.log.file_name |  | keyword |
 | watchguard_firebox.log.flags |  | keyword |
+| watchguard_firebox.log.fqdn_dst_match | Destination FQDN of the policy alias that matched the traffic. | keyword |
+| watchguard_firebox.log.fqdn_src_match | Source FQDN of the policy alias that matched the traffic. | keyword |
 | watchguard_firebox.log.from |  | keyword |
 | watchguard_firebox.log.from_header |  | keyword |
 | watchguard_firebox.log.gateway |  | keyword |
