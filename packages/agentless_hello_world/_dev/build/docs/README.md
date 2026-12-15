@@ -77,8 +77,6 @@ The input cursor stores `cursor.last_collected` between cycles. This variant doe
 Please refer to the following document for detailed information on ECS fields:
 - [Elastic Common Schema](https://www.elastic.co/guide/en/ecs/current/ecs-field-reference.html)
 
-**Exported fields**
-
 {{fields "generic"}}
 
 ## Metrics
@@ -86,7 +84,5 @@ Please refer to the following document for detailed information on ECS fields:
 ### Mock counter
 
 The mock counter data stream generates synthetic counter metrics.
-
-**Exported fields**
 
 {{fields "mock_counter"}}
