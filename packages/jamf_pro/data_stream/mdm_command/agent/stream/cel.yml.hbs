@@ -489,15 +489,12 @@ program: |-
                                     )[0]
                                 )
                               ).as(rest,
-                                (size(rest) == 0 || rest.exists(p, !p.ok)) ?
-                                  {"ok": false, "clients": first.clients}
-                                :
-                                  (first.clients + rest.map(p, p.clients).flatten()).as(all_clients,
-                                    {
-                                      "ok": first.total != null && size(all_clients) >= int(first.total),
-                                      "clients": all_clients,
-                                    }
-                                  )
+                                (first.clients + rest.map(p, p.ok ? p.clients : []).flatten()).as(all_clients,
+                                  {
+                                    "ok": size(rest) > 0 && !rest.exists(p, !p.ok) && first.total != null && size(all_clients) >= int(first.total),
+                                    "clients": all_clients,
+                                  }
+                                )
                               )
                           )
                       )[0]
