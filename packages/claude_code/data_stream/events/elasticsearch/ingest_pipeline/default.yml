@@ -427,7 +427,7 @@ processors:
       tag: set_gen_ai_operation_name_chat
       field: gen_ai.operation.name
       value: chat
-      if: "['api_request', 'api_error', 'api_refusal', 'api_request_body', 'api_response_body'].contains(ctx.claude_code?.events?.event?.name)"
+      if: "['api_request', 'api_error', 'api_refusal', 'api_request_body', 'api_response_body', 'api_retries_exhausted'].contains(ctx.claude_code?.events?.event?.name)"
   - set:
       tag: set_gen_ai_operation_name_execute_tool
       field: gen_ai.operation.name
@@ -578,7 +578,7 @@ processors:
       if: "ctx.claude_code?.events?.event?.name == 'api_request_body' || ctx.claude_code?.events?.event?.name == 'api_response_body'"
 
   - script:
-      description: This script processor iterates over the whole document to remove fields with null/empty values.
+      description: Remove null and empty values. Tool definitions and gen_ai message lists are kept, including empty values inside them.
       tag: remove_nulls
       source: |-
         void handleMap(Map map) {
@@ -602,14 +602,32 @@ processors:
             });
         }
         def defs = null;
+        def inputMessages = null;
+        def outputMessages = null;
         if (ctx.gen_ai?.tool instanceof Map) {
           defs = ctx.gen_ai.tool.remove('definitions');
+        }
+        if (ctx.gen_ai?.input instanceof Map) {
+          inputMessages = ctx.gen_ai.input.remove('messages');
+        }
+        if (ctx.gen_ai?.output instanceof Map) {
+          outputMessages = ctx.gen_ai.output.remove('messages');
         }
         handleMap(ctx);
         if (defs != null) {
           ctx.gen_ai = ctx.gen_ai ?: new HashMap();
           ctx.gen_ai.tool = ctx.gen_ai.tool ?: new HashMap();
           ctx.gen_ai.tool.definitions = defs;
+        }
+        if (inputMessages != null) {
+          ctx.gen_ai = ctx.gen_ai ?: new HashMap();
+          ctx.gen_ai.input = ctx.gen_ai.input ?: new HashMap();
+          ctx.gen_ai.input.messages = inputMessages;
+        }
+        if (outputMessages != null) {
+          ctx.gen_ai = ctx.gen_ai ?: new HashMap();
+          ctx.gen_ai.output = ctx.gen_ai.output ?: new HashMap();
+          ctx.gen_ai.output.messages = outputMessages;
         }
 
   - set:

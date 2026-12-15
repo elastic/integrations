@@ -70,11 +70,11 @@ Claude Code has four environment variables that control how much detail is inclu
 
 Set `OTEL_LOG_RAW_API_BODIES=1` to collect input and output messages. Claude Code then emits `api_request_body` and `api_response_body` events. The pipeline maps those bodies to `gen_ai.input.messages` and `gen_ai.output.messages`, and copies the system prompt, tool definitions, and request settings onto the matching `gen_ai` fields. `gen_ai.operation.name` is `chat` on API events and `execute_tool` on `tool_result` events. The internal thread name stays in `claude_code.events.query_source`.
 
+Enabling these gates provides richer forensic data but indexes potentially sensitive content (commands, file contents, prompts). When a gate is disabled, the corresponding fields are absent from the document — the pipeline handles this gracefully.
+
 ### User identity
 
 `user.email` holds the signed-in user's email, and `claude_code.events.user.account_uuid` (or `claude_code.events.user.account_id`) holds the Anthropic account. `user.id` is a random id for one installation. It differs per machine and changes when `~/.claude.json` is deleted, so it does not name a person.
-
-Enabling these gates provides richer forensic data but indexes potentially sensitive content (commands, file contents, prompts). When a gate is disabled, the corresponding fields are absent from the document — the pipeline handles this gracefully.
 
 ### Managed settings
 
@@ -296,13 +296,13 @@ An example event for `events` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-15T10:37:12.623Z",
+    "@timestamp": "2026-12-15T11:07:35.746Z",
     "claude_code": {
         "events": {
             "event": {
                 "name": "user_prompt",
                 "sequence": 0,
-                "timestamp": "2026-12-15T10:37:12.623Z"
+                "timestamp": "2026-12-15T11:07:35.746Z"
             },
             "has_hooks": true,
             "has_mcp": true,
@@ -325,7 +325,7 @@ An example event for `events` looks as following:
     },
     "data_stream": {
         "dataset": "claude_code.events.otel",
-        "namespace": "24760",
+        "namespace": "70000",
         "type": "logs"
     },
     "ecs": {
@@ -335,9 +335,9 @@ An example event for `events` looks as following:
         "action": "user_prompt",
         "agent_id_status": "missing",
         "dataset": "claude_code.events.otel",
-        "ingested": "2026-12-15T10:37:22Z",
+        "ingested": "2026-12-15T11:07:45Z",
         "kind": "event",
-        "original": "{\"observed_timestamp\":\"1797331032623.900042\",\"@timestamp\":\"1797331032623.896875\",\"resource\":{\"attributes\":{\"service.name\":\"claude-code\",\"service.version\":\"2.1.175\",\"host.arch\":\"amd64\",\"os.type\":\"linux\",\"os.version\":\"6.17.0-14-generic\"}},\"data_stream\":{\"namespace\":\"24760\",\"type\":\"logs\",\"dataset\":\"claude_code.events.otel\"},\"scope\":{\"name\":\"com.anthropic.claude_code.events\",\"version\":\"2.1.175\"},\"event_name\":\"user_prompt\",\"attributes\":{\"user.id\":\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2\",\"user.account_uuid\":\"00000000-1111-2222-3333-444444444444\",\"terminal.type\":\"xterm-256color\",\"event.name\":\"user_prompt\",\"event.timestamp\":\"2026-12-15T10:37:12.623866834Z\",\"prompt.id\":\"11111111-2222-3333-4444-555555555555\",\"event.sequence\":0,\"user.email\":\"test@example.com\",\"prompt_length\":18,\"elastic.preserve_original_event\":\"true\",\"organization.id\":\"00000000-0000-0000-0000-000000000001\",\"has_mcp\":\"true\",\"user.account_id\":\"user_01ExampleAccountId00000\",\"prompt\":\"What is 2 plus 2?\",\"session.id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"has_hooks\":\"true\"},\"body\":{\"text\":\"claude_code.user_prompt\"},\"event\":{},\"_version_type\":\"internal\",\"_index\":\"logs-claude_code.events.otel-24760\",\"_id\":null,\"_version\":-4}",
+        "original": "{\"observed_timestamp\":\"1797332855746.631970\",\"@timestamp\":\"1797332855746.629720\",\"resource\":{\"attributes\":{\"service.name\":\"claude-code\",\"service.version\":\"2.1.175\",\"host.arch\":\"amd64\",\"os.type\":\"linux\",\"os.version\":\"6.17.0-14-generic\"}},\"data_stream\":{\"namespace\":\"70000\",\"type\":\"logs\",\"dataset\":\"claude_code.events.otel\"},\"scope\":{\"name\":\"com.anthropic.claude_code.events\",\"version\":\"2.1.175\"},\"event_name\":\"user_prompt\",\"attributes\":{\"user.id\":\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2\",\"user.account_uuid\":\"00000000-1111-2222-3333-444444444444\",\"terminal.type\":\"xterm-256color\",\"event.name\":\"user_prompt\",\"event.timestamp\":\"2026-12-15T11:07:35.746605345Z\",\"prompt.id\":\"11111111-2222-3333-4444-555555555555\",\"event.sequence\":0,\"user.email\":\"test@example.com\",\"prompt_length\":18,\"elastic.preserve_original_event\":\"true\",\"organization.id\":\"00000000-0000-0000-0000-000000000001\",\"has_mcp\":\"true\",\"user.account_id\":\"user_01ExampleAccountId00000\",\"prompt\":\"What is 2 plus 2?\",\"session.id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"has_hooks\":\"true\"},\"body\":{\"text\":\"claude_code.user_prompt\"},\"event\":{},\"_version_type\":\"internal\",\"_index\":\"logs-claude_code.events.otel-70000\",\"_id\":null,\"_version\":-4}",
         "outcome": "unknown",
         "provider": "claude-code"
     },
@@ -357,7 +357,7 @@ An example event for `events` looks as following:
             "version": "6.17.0-14-generic"
         }
     },
-    "observed_timestamp": "2026-12-15T10:37:12.623900042Z",
+    "observed_timestamp": "2026-12-15T11:07:35.74663197Z",
     "organization": {
         "id": "00000000-0000-0000-0000-000000000001"
     },
@@ -544,7 +544,7 @@ An example event for `traces` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-15T10:37:51.691Z",
+    "@timestamp": "2026-12-15T11:08:22.980Z",
     "attributes": {
         "interaction": {
             "duration_ms": 12545,
@@ -576,7 +576,7 @@ An example event for `traces` looks as following:
     },
     "data_stream": {
         "dataset": "claude_code.otel",
-        "namespace": "83501",
+        "namespace": "89937",
         "type": "traces"
     },
     "duration": 12545000000,
@@ -589,7 +589,7 @@ An example event for `traces` looks as following:
             "session"
         ],
         "dataset": "claude_code.otel",
-        "ingested": "2026-12-15T10:38:14Z",
+        "ingested": "2026-12-15T11:08:46Z",
         "kind": "event",
         "type": [
             "info"
@@ -653,18 +653,18 @@ An example event for `traces` looks as following:
         "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
     },
     "span": {
-        "id": "6e8c297c464d19d8",
+        "id": "89c8d74f21b615cd",
         "name": "claude_code.interaction",
         "type": "interaction"
     },
-    "span_id": "6e8c297c464d19d8",
+    "span_id": "89c8d74f21b615cd",
     "terminal": {
         "type": "xterm-256color"
     },
     "trace": {
-        "id": "50279fb320313608cd0f6bdd5bd3ae46"
+        "id": "98d5baae935124b812357e8048174313"
     },
-    "trace_id": "50279fb320313608cd0f6bdd5bd3ae46",
+    "trace_id": "98d5baae935124b812357e8048174313",
     "user": {
         "account_id": "user_01ExampleAccountId00000",
         "account_uuid": "00000000-1111-2222-3333-444444444444",
