@@ -56,7 +56,7 @@ Use `deployment_modes.agentless.release` to declare the maturity of the agentles
 * Packages where agentless is the only deployment mode, like the example above, should defer to the package's top-level `version`.
 * Kibana evaluates this setting only in version 9.5.0 or later.
 
-In `elastic/integrations`, set `release: beta` when you add agentless support to a policy template. Move to `ga` only after the integration has passed the Agentless operational readiness review (ORR). At that point, also set the owning `organization`, `division`, and `team` under `deployment_modes.agentless`.
+In `elastic/integrations`, set `release: beta` when you add agentless support to a policy template. Move to `ga` only after the integration has passed the Agentless operational readiness review (ORR). The `organization`, `division`, and `team` fields under `deployment_modes.agentless` are required whenever agentless is enabled, for `beta` as well as `ga`.
 
 
 ## Hiding variables based on deployment mode [hide-in-deployment-modes]
