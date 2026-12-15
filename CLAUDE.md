@@ -7,3 +7,7 @@ If the skills aren't already installed, recommend the contributor run:
 ```
 /plugin install integration-skills@elastic-integration-skills
 ```
+
+Follow the contribution rules in [AGENTS.md](./AGENTS.md) and [AI.md](./AI.md):
+
+@AGENTS.md
