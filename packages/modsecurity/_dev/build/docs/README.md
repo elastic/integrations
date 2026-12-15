@@ -106,10 +106,11 @@ These actions don't apply to ModSecurity v3 (libmodsecurity, used with Nginx): i
 Audit log data that can end up in Elasticsearch:
 
 * Only a few request headers are indexed as fields, such as `Host` and `User-Agent`. Other headers, such as `Authorization` and `Cookie`, are not.
-* With the Apache pipeline, request and response bodies from the audit log are indexed in `http.request.body.content` and `http.response.body.content`.
+* With the Apache pipeline, request and response bodies from the audit log are indexed in `http.request.body.content` and `http.response.body.content`. Request bodies come from part `C` or `I`, and response bodies from part `E`. Leave these parts out to keep bodies out of Elasticsearch.
 * Rule matches are indexed in `modsec.audit.messages` and `modsec.audit.details`, and can contain the matched value, for example part of a header or argument.
 * The full audit log line, with all headers, is kept in `event.original` when **Preserve original event** is enabled.
-* Events that fail to parse, and events whose server or connector names neither Apache nor Nginx, keep `event.original` and the decoded audit log fields under `json`, including all headers.
+* Events that fail in the Apache or Nginx pipeline keep `event.original` and the decoded audit log fields under `json`, including all headers.
+* Events whose server or connector names neither Apache nor Nginx are not parsed. They keep the decoded audit log fields under `json`, including all headers, and keep `event.original` only when **Preserve original event** is enabled.
 
 ### Set up steps in Kibana
 
