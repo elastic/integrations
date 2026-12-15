@@ -68,7 +68,11 @@ Claude Code has four environment variables that control how much detail is inclu
 | `OTEL_LOG_TOOL_CONTENT` | Include `tool_result` content in tool events and spans. | Off |
 | `OTEL_LOG_RAW_API_BODIES` | Include raw API request and response bodies. | Off |
 
-Set `OTEL_LOG_RAW_API_BODIES=1` to collect input and output messages. Claude Code then emits `api_request_body` and `api_response_body` events, and the pipeline maps those bodies to `gen_ai.input.messages` and `gen_ai.output.messages`.
+Set `OTEL_LOG_RAW_API_BODIES=1` to collect input and output messages. Claude Code then emits `api_request_body` and `api_response_body` events. The pipeline maps those bodies to `gen_ai.input.messages` and `gen_ai.output.messages`, and copies the system prompt, tool definitions, and request settings onto the matching `gen_ai` fields. `gen_ai.operation.name` is `chat` on API events and `execute_tool` on `tool_result` events. The internal thread name stays in `claude_code.events.query_source`.
+
+### User identity
+
+`user.email` holds the signed-in user's email, and `claude_code.events.user.account_uuid` (or `claude_code.events.user.account_id`) holds the Anthropic account. `user.id` is a random id for one installation. It differs per machine and changes when `~/.claude.json` is deleted, so it does not name a person.
 
 Enabling these gates provides richer forensic data but indexes potentially sensitive content (commands, file contents, prompts). When a gate is disabled, the corresponding fields are absent from the document — the pipeline handles this gracefully.
 
@@ -292,13 +296,13 @@ An example event for `events` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-11-27T12:34:16.067Z",
+    "@timestamp": "2026-12-15T10:37:12.623Z",
     "claude_code": {
         "events": {
             "event": {
                 "name": "user_prompt",
                 "sequence": 0,
-                "timestamp": "2026-11-27T12:34:16.067Z"
+                "timestamp": "2026-12-15T10:37:12.623Z"
             },
             "has_hooks": true,
             "has_mcp": true,
@@ -321,19 +325,19 @@ An example event for `events` looks as following:
     },
     "data_stream": {
         "dataset": "claude_code.events.otel",
-        "namespace": "37976",
+        "namespace": "24760",
         "type": "logs"
     },
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
     },
     "event": {
         "action": "user_prompt",
         "agent_id_status": "missing",
         "dataset": "claude_code.events.otel",
-        "ingested": "2026-11-27T12:34:26Z",
+        "ingested": "2026-12-15T10:37:22Z",
         "kind": "event",
-        "original": "{\"observed_timestamp\":\"1795782856067.310005\",\"@timestamp\":\"1795782856067.307546\",\"resource\":{\"attributes\":{\"service.name\":\"claude-code\",\"service.version\":\"2.1.175\",\"host.arch\":\"amd64\",\"os.type\":\"linux\",\"os.version\":\"6.17.0-14-generic\"}},\"data_stream\":{\"namespace\":\"37976\",\"type\":\"logs\",\"dataset\":\"claude_code.events.otel\"},\"scope\":{\"name\":\"com.anthropic.claude_code.events\",\"version\":\"2.1.175\"},\"event_name\":\"user_prompt\",\"attributes\":{\"user.id\":\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2\",\"user.account_uuid\":\"00000000-1111-2222-3333-444444444444\",\"terminal.type\":\"xterm-256color\",\"event.name\":\"user_prompt\",\"event.timestamp\":\"2026-11-27T12:34:16.067288046Z\",\"prompt.id\":\"11111111-2222-3333-4444-555555555555\",\"event.sequence\":0,\"user.email\":\"test@example.com\",\"prompt_length\":18,\"elastic.preserve_original_event\":\"true\",\"organization.id\":\"00000000-0000-0000-0000-000000000001\",\"has_mcp\":\"true\",\"user.account_id\":\"user_01ExampleAccountId00000\",\"prompt\":\"What is 2 plus 2?\",\"session.id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"has_hooks\":\"true\"},\"body\":{\"text\":\"claude_code.user_prompt\"},\"event\":{},\"_version_type\":\"internal\",\"_index\":\"logs-claude_code.events.otel-37976\",\"_id\":null,\"_version\":-4}",
+        "original": "{\"observed_timestamp\":\"1797331032623.900042\",\"@timestamp\":\"1797331032623.896875\",\"resource\":{\"attributes\":{\"service.name\":\"claude-code\",\"service.version\":\"2.1.175\",\"host.arch\":\"amd64\",\"os.type\":\"linux\",\"os.version\":\"6.17.0-14-generic\"}},\"data_stream\":{\"namespace\":\"24760\",\"type\":\"logs\",\"dataset\":\"claude_code.events.otel\"},\"scope\":{\"name\":\"com.anthropic.claude_code.events\",\"version\":\"2.1.175\"},\"event_name\":\"user_prompt\",\"attributes\":{\"user.id\":\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2\",\"user.account_uuid\":\"00000000-1111-2222-3333-444444444444\",\"terminal.type\":\"xterm-256color\",\"event.name\":\"user_prompt\",\"event.timestamp\":\"2026-12-15T10:37:12.623866834Z\",\"prompt.id\":\"11111111-2222-3333-4444-555555555555\",\"event.sequence\":0,\"user.email\":\"test@example.com\",\"prompt_length\":18,\"elastic.preserve_original_event\":\"true\",\"organization.id\":\"00000000-0000-0000-0000-000000000001\",\"has_mcp\":\"true\",\"user.account_id\":\"user_01ExampleAccountId00000\",\"prompt\":\"What is 2 plus 2?\",\"session.id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"has_hooks\":\"true\"},\"body\":{\"text\":\"claude_code.user_prompt\"},\"event\":{},\"_version_type\":\"internal\",\"_index\":\"logs-claude_code.events.otel-24760\",\"_id\":null,\"_version\":-4}",
         "outcome": "unknown",
         "provider": "claude-code"
     },
@@ -353,7 +357,7 @@ An example event for `events` looks as following:
             "version": "6.17.0-14-generic"
         }
     },
-    "observed_timestamp": "2026-11-27T12:34:16.067310005Z",
+    "observed_timestamp": "2026-12-15T10:37:12.623900042Z",
     "organization": {
         "id": "00000000-0000-0000-0000-000000000001"
     },
@@ -406,6 +410,7 @@ An example event for `events` looks as following:
 | claude_code.events.agent_path_count | Number of agent paths in the plugin. | long |
 | claude_code.events.body | Raw Messages API JSON from api_request_body and api_response_body events. | text |
 | claude_code.events.body_length | Length of the raw Messages API body in bytes. | long |
+| claude_code.events.body_truncated | Whether Claude Code truncated the raw API body ("true" or "false"). | keyword |
 | claude_code.events.command_name | Slash command name from user_prompt events. | keyword |
 | claude_code.events.command_path_count | Number of command paths in the plugin. | long |
 | claude_code.events.cost_usd | Cost of the API request in USD. | double |
@@ -434,6 +439,8 @@ An example event for `events` looks as following:
 | claude_code.events.marketplace.name | Name of the marketplace entry. | keyword |
 | claude_code.events.mcp_server_name | Name of the MCP server. Extracted from tool_parameters_flattened by the ingest pipeline. | keyword |
 | claude_code.events.mcp_server_scope | MCP server scope from tool_parameters. | keyword |
+| claude_code.events.message.id | Messages API message id sent with a raw body event. | keyword |
+| claude_code.events.message.uuid | Messages API message UUID sent with a raw body event. | keyword |
 | claude_code.events.num_blocking | Number of hooks that blocked execution. | long |
 | claude_code.events.num_cancelled | Number of hooks that were cancelled. | long |
 | claude_code.events.num_hooks | Number of hooks registered for this event. | long |
@@ -446,6 +453,8 @@ An example event for `events` looks as following:
 | claude_code.events.prompt.id | Prompt turn identifier within a session. | keyword |
 | claude_code.events.prompt_length | Length of the user prompt in characters. | long |
 | claude_code.events.prompt_text | User prompt text. Only present when OTEL_LOG_USER_PROMPTS is enabled. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path. | text |
+| claude_code.events.query_source | Internal thread that issued the API call, such as repl_main_thread. This is not the model operation. | keyword |
+| claude_code.events.request_body_id | Identifier of the raw API body event. | keyword |
 | claude_code.events.safe_mode | Whether safe mode is active ("true" or "false"). | keyword |
 | claude_code.events.server_name | MCP server name from connection events. | keyword |
 | claude_code.events.server_scope | MCP server scope (for example project, user). | keyword |
@@ -481,7 +490,7 @@ An example event for `events` looks as following:
 | event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
 | event.duration | Duration of the event in nanoseconds. If `event.start` and `event.end` are known this value should be the difference between the end and start time. | long |
 | event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
-| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) might be required, for example for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
 | event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
 | event.provider | Source of the event. Event transports such as Syslog or the Windows Event Log typically mention the source of an event. It can be the name of the software that generated the event (e.g. Sysmon, httpd), or of a subsystem of the operating system (kernel, Microsoft-Windows-Security-Auditing). | keyword |
 | event.reason | Reason why this event happened, according to the source. This describes the why of a particular action or outcome captured in the event. Where `event.action` captures the action from the event, `event.reason` describes why that action was taken. For example, a web proxy with an `event.action` which denied the request may also populate `event.reason` with the reason why (e.g. `blocked site`). | keyword |
@@ -489,21 +498,33 @@ An example event for `events` looks as following:
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | file.path | Full path to the file, including the file name. It should include the drive letter, when appropriate. | keyword |
 | file.path.text | Multi-field of `file.path`. | match_only_text |
-| gen_ai.conversation.id | Conversation identifier. Copied from the Claude Code session id. | keyword |
-| gen_ai.input.messages | Input messages from an api_request_body event. | flattened |
-| gen_ai.operation.name | Model operation. api_request events are chat. | keyword |
-| gen_ai.output.messages | Output messages from an api_response_body event. | flattened |
-| gen_ai.provider.name | Generative AI provider name. | constant_keyword |
-| gen_ai.request.model | Model used for the generative AI request. | keyword |
-| gen_ai.response.id | Identifier for the generative AI response. | keyword |
-| gen_ai.response.model | Model that generated the response. | keyword |
-| gen_ai.tool.call.arguments | Arguments passed to the tool call. | flattened |
-| gen_ai.tool.call.id | Unique identifier for the tool call. | keyword |
-| gen_ai.tool.name | Name of the tool invoked by the model. | keyword |
-| gen_ai.usage.cache_creation.input_tokens | Number of input tokens used for cache creation. | long |
-| gen_ai.usage.cache_read.input_tokens | Number of input tokens served from cache. | long |
-| gen_ai.usage.input_tokens | Number of input tokens consumed. | long |
-| gen_ai.usage.output_tokens | Number of output tokens generated. | long |
+| gen_ai.conversation.id | The unique identifier for a conversation (session, thread), used to store and correlate messages within this conversation. | keyword |
+| gen_ai.input.messages | The chat history provided to the model as an input. | flattened |
+| gen_ai.operation.name | The name of the operation being performed. | keyword |
+| gen_ai.output.messages | Messages returned by the model where each message represents a specific model response (choice, candidate). | flattened |
+| gen_ai.output.type | Represents the content type requested by the client. | keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
+| gen_ai.request.max_tokens | The maximum number of tokens the model generates for a request. | long |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
+| gen_ai.request.stop_sequences | Sequences that stop generation. | keyword |
+| gen_ai.request.temperature | The temperature setting for the GenAI request. | double |
+| gen_ai.request.top_k | The top_k sampling setting for the GenAI request. | double |
+| gen_ai.request.top_p | The top_p sampling setting for the GenAI request. | double |
+| gen_ai.response.finish_reasons | Why the model stopped, using the raw Messages API stop_reason. | keyword |
+| gen_ai.response.id | The unique identifier for the completion. | keyword |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |
+| gen_ai.system_instructions | The system message or instructions provided to the GenAI model separately from the chat history. | flattened |
+| gen_ai.tool.call.arguments | Parameters passed to the tool call. | flattened |
+| gen_ai.tool.call.id | The tool call identifier. | keyword |
+| gen_ai.tool.definitions | The list of source system tool definitions available to the GenAI agent or model. | flattened |
+| gen_ai.tool.name | Name of the tool utilized by the agent. | keyword |
+| gen_ai.tool.source.name | The name of the source the tool came from, such as an MCP server name, a gateway target or a registry id. Identifies where a tool was offered from, as opposed to `gen_ai.tool.name`, which identifies the tool itself. Not set for `inline` tools, which have no external source. | keyword |
+| gen_ai.tool.source.type | The type of the source the tool came from. This describes where the tool was offered from, not how it executes (see `gen_ai.tool.type`). `mcp_server`: an MCP server. `gateway_target`: a target behind a tool gateway. `registry`: an entry in a tool registry. `inline`: the tool definition was sent in the request itself (for example a function tool declared in the request's tool list), so no external source offered it. `gen_ai.tool.source.type` and `gen_ai.tool.type` vary independently: for example, `fetch_order_details` is a `function` tool (`gen_ai.tool.type`) offered by a `gateway_target` (`gen_ai.tool.source.type`), and `Slack` is an `extension` tool offered by an `mcp_server`. | keyword |
+| gen_ai.usage.cache_creation.input_tokens | Deprecated: use gen_ai.usage.cache_write.input_tokens. | long |
+| gen_ai.usage.cache_read.input_tokens | The number of input tokens served from a provider-managed cache. This value SHOULD be included in `gen_ai.usage.input_tokens`. | long |
+| gen_ai.usage.cache_write.input_tokens | The number of input tokens written to a provider-managed cache. This value SHOULD be included in `gen_ai.usage.input_tokens`. | long |
+| gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |
+| gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |
 | organization.id | Unique identifier for the organization. | keyword |
 | process.command_line | Full command line that started the process, including the absolute path to the executable, and all arguments. Some arguments may be filtered to protect sensitive information. | wildcard |
 | process.command_line.text | Multi-field of `process.command_line`. | match_only_text |
@@ -523,7 +544,7 @@ An example event for `traces` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-11-27T12:34:59.146Z",
+    "@timestamp": "2026-12-15T10:37:51.691Z",
     "attributes": {
         "interaction": {
             "duration_ms": 12545,
@@ -555,12 +576,12 @@ An example event for `traces` looks as following:
     },
     "data_stream": {
         "dataset": "claude_code.otel",
-        "namespace": "61141",
+        "namespace": "83501",
         "type": "traces"
     },
     "duration": 12545000000,
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
     },
     "event": {
         "agent_id_status": "missing",
@@ -568,7 +589,7 @@ An example event for `traces` looks as following:
             "session"
         ],
         "dataset": "claude_code.otel",
-        "ingested": "2026-11-27T12:35:22Z",
+        "ingested": "2026-12-15T10:38:14Z",
         "kind": "event",
         "type": [
             "info"
@@ -632,18 +653,18 @@ An example event for `traces` looks as following:
         "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
     },
     "span": {
-        "id": "c6abe39f3eb844da",
+        "id": "6e8c297c464d19d8",
         "name": "claude_code.interaction",
         "type": "interaction"
     },
-    "span_id": "c6abe39f3eb844da",
+    "span_id": "6e8c297c464d19d8",
     "terminal": {
         "type": "xterm-256color"
     },
     "trace": {
-        "id": "a60ce72aff1e3da37b29d1f5f98aa4c9"
+        "id": "50279fb320313608cd0f6bdd5bd3ae46"
     },
-    "trace_id": "a60ce72aff1e3da37b29d1f5f98aa4c9",
+    "trace_id": "50279fb320313608cd0f6bdd5bd3ae46",
     "user": {
         "account_id": "user_01ExampleAccountId00000",
         "account_uuid": "00000000-1111-2222-3333-444444444444",

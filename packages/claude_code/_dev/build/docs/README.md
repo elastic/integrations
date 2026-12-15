@@ -68,7 +68,11 @@ Claude Code has four environment variables that control how much detail is inclu
 | `OTEL_LOG_TOOL_CONTENT` | Include `tool_result` content in tool events and spans. | Off |
 | `OTEL_LOG_RAW_API_BODIES` | Include raw API request and response bodies. | Off |
 
-Set `OTEL_LOG_RAW_API_BODIES=1` to collect input and output messages. Claude Code then emits `api_request_body` and `api_response_body` events, and the pipeline maps those bodies to `gen_ai.input.messages` and `gen_ai.output.messages`.
+Set `OTEL_LOG_RAW_API_BODIES=1` to collect input and output messages. Claude Code then emits `api_request_body` and `api_response_body` events. The pipeline maps those bodies to `gen_ai.input.messages` and `gen_ai.output.messages`, and copies the system prompt, tool definitions, and request settings onto the matching `gen_ai` fields. `gen_ai.operation.name` is `chat` on API events and `execute_tool` on `tool_result` events. The internal thread name stays in `claude_code.events.query_source`.
+
+### User identity
+
+`user.email` holds the signed-in user's email, and `claude_code.events.user.account_uuid` (or `claude_code.events.user.account_id`) holds the Anthropic account. `user.id` is a random id for one installation. It differs per machine and changes when `~/.claude.json` is deleted, so it does not name a person.
 
 Enabling these gates provides richer forensic data but indexes potentially sensitive content (commands, file contents, prompts). When a gate is disabled, the corresponding fields are absent from the document — the pipeline handles this gracefully.
 

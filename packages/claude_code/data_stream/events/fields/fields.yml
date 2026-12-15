@@ -1,52 +1,13 @@
-# ECS gen_ai.* fields (not yet in the external ECS schema used by elastic-package).
-- name: gen_ai.provider.name
-  type: constant_keyword
-  value: anthropic
-  description: Generative AI provider name.
-- name: gen_ai.request.model
-  type: keyword
-  description: Model used for the generative AI request.
-- name: gen_ai.response.model
-  type: keyword
-  description: Model that generated the response.
-- name: gen_ai.response.id
-  type: keyword
-  description: Identifier for the generative AI response.
-- name: gen_ai.usage.input_tokens
-  type: long
-  description: Number of input tokens consumed.
-- name: gen_ai.usage.output_tokens
-  type: long
-  description: Number of output tokens generated.
-- name: gen_ai.usage.cache_read.input_tokens
-  type: long
-  description: Number of input tokens served from cache.
+# Published name kept alongside the ECS 9.6 field. stop_sequences and finish_reasons stay keyword because ECS maps them as nested.
 - name: gen_ai.usage.cache_creation.input_tokens
   type: long
-  description: Number of input tokens used for cache creation.
-- name: gen_ai.operation.name
+  description: 'Deprecated: use gen_ai.usage.cache_write.input_tokens.'
+- name: gen_ai.request.stop_sequences
   type: keyword
-  description: Model operation. api_request events are chat.
-- name: gen_ai.conversation.id
+  description: Sequences that stop generation.
+- name: gen_ai.response.finish_reasons
   type: keyword
-  description: Conversation identifier. Copied from the Claude Code session id.
-- name: gen_ai.input.messages
-  type: flattened
-  ignore_above: 8191
-  description: Input messages from an api_request_body event.
-- name: gen_ai.output.messages
-  type: flattened
-  ignore_above: 8191
-  description: Output messages from an api_response_body event.
-- name: gen_ai.tool.name
-  type: keyword
-  description: Name of the tool invoked by the model.
-- name: gen_ai.tool.call.id
-  type: keyword
-  description: Unique identifier for the tool call.
-- name: gen_ai.tool.call.arguments
-  type: flattened
-  description: Arguments passed to the tool call.
+  description: Why the model stopped, using the raw Messages API stop_reason.
 # Claude Code namespaced fields
 - name: claude_code.events
   type: group
@@ -84,6 +45,7 @@
         JSON-encoded tool parameters. Only present when OTEL_LOG_TOOL_DETAILS is enabled.
     - name: tool_parameters_flattened
       type: flattened
+      ignore_above: 8191
       description: >-
         Parsed tool_parameters as a flattened object for structured queries. Populated by the ingest pipeline.
     - name: tool_input
@@ -132,6 +94,21 @@
     - name: body_length
       type: long
       description: Length of the raw Messages API body in bytes.
+    - name: body_truncated
+      type: keyword
+      description: Whether Claude Code truncated the raw API body ("true" or "false").
+    - name: query_source
+      type: keyword
+      description: Internal thread that issued the API call, such as repl_main_thread. This is not the model operation.
+    - name: request_body_id
+      type: keyword
+      description: Identifier of the raw API body event.
+    - name: message.id
+      type: keyword
+      description: Messages API message id sent with a raw body event.
+    - name: message.uuid
+      type: keyword
+      description: Messages API message UUID sent with a raw body event.
     # User prompt events
     - name: prompt_text
       type: text

@@ -24,7 +24,7 @@ processors:
   - set:
       tag: set_ecs_version
       field: ecs.version
-      value: "9.3.0"
+      value: "9.6.0"
 
   - json:
       tag: parse_tool_parameters
@@ -414,6 +414,11 @@ processors:
       target_field: gen_ai.usage.cache_creation.input_tokens
       ignore_missing: true
   - set:
+      tag: set_gen_ai_usage_cache_write_input_tokens
+      field: gen_ai.usage.cache_write.input_tokens
+      copy_from: gen_ai.usage.cache_creation.input_tokens
+      if: ctx.gen_ai?.usage?.cache_creation?.input_tokens != null
+  - set:
       tag: set_gen_ai_conversation_id
       field: gen_ai.conversation.id
       copy_from: claude_code.events.session.id
@@ -422,24 +427,28 @@ processors:
       tag: set_gen_ai_operation_name_chat
       field: gen_ai.operation.name
       value: chat
-      if: ctx.claude_code?.events?.event?.name == 'api_request'
-  - remove:
-      tag: remove_query_source_api_request
-      field: claude_code.events.query_source
-      ignore_missing: true
-      if: ctx.claude_code?.events?.event?.name == 'api_request'
-  - rename:
-      tag: rename_gen_ai_operation_name
-      field: claude_code.events.query_source
-      target_field: gen_ai.operation.name
-      ignore_missing: true
-      if: ctx.claude_code?.events?.event?.name != 'api_request'
+      if: "['api_request', 'api_error', 'api_refusal', 'api_request_body', 'api_response_body'].contains(ctx.claude_code?.events?.event?.name)"
+  - set:
+      tag: set_gen_ai_operation_name_execute_tool
+      field: gen_ai.operation.name
+      value: execute_tool
+      if: ctx.claude_code?.events?.event?.name == 'tool_result'
   - rename:
       tag: rename_gen_ai_tool_name_mcp
       field: claude_code.events.mcp_tool_name
       target_field: gen_ai.tool.name
       if: ctx.claude_code?.events?.mcp_tool_name != null
       ignore_missing: true
+  - set:
+      tag: set_gen_ai_tool_source_name
+      field: gen_ai.tool.source.name
+      copy_from: claude_code.events.mcp_server_name
+      if: ctx.claude_code?.events?.mcp_server_name instanceof String && ctx.claude_code.events.mcp_server_name != ''
+  - set:
+      tag: set_gen_ai_tool_source_type
+      field: gen_ai.tool.source.type
+      value: mcp_server
+      if: ctx.claude_code?.events?.mcp_server_name instanceof String && ctx.claude_code.events.mcp_server_name != ''
   - rename:
       tag: rename_gen_ai_tool_name
       field: claude_code.events.tool_name
@@ -592,7 +601,16 @@ processors:
             return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
             });
         }
+        def defs = null;
+        if (ctx.gen_ai?.tool instanceof Map) {
+          defs = ctx.gen_ai.tool.remove('definitions');
+        }
         handleMap(ctx);
+        if (defs != null) {
+          ctx.gen_ai = ctx.gen_ai ?: new HashMap();
+          ctx.gen_ai.tool = ctx.gen_ai.tool ?: new HashMap();
+          ctx.gen_ai.tool.definitions = defs;
+        }
 
   - set:
       tag: set_pipeline_error_to_event_kind
