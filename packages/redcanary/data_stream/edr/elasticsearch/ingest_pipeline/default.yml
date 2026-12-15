@@ -287,7 +287,7 @@ processors:
       if: ctx.json?.activity_at_ts != null && ctx.json.activity_at_ts != ''
   - date:
       field: json.ingest_ts
-      target_field: event.ingested
+      target_field: red_canary.ingest_ts
       formats:
         - ISO8601
       timezone: UTC
@@ -617,7 +617,7 @@ processors:
   - append:
       field: container.image.hash.all
       tag: append_container_image_digest
-      value: "{{json.container_image_id}}"
+      value: '{{{json.container_image_id}}}'
       allow_duplicates: false
       if: ctx.json?.container_image_id != null && ctx.json.container_image_id != ''
   - remove:
@@ -908,91 +908,91 @@ processors:
   - append:
       field: related.ip
       tag: related_append_source_ip
-      value: "{{source.ip}}"
+      value: '{{{source.ip}}}'
       allow_duplicates: false
       if: ctx.source?.ip != null
   - append:
       field: related.ip
       tag: related_append_destination_ip
-      value: "{{destination.ip}}"
+      value: '{{{destination.ip}}}'
       allow_duplicates: false
       if: ctx.destination?.ip != null
   - append:
       field: related.user
       tag: related_append_user_name
-      value: "{{user.name}}"
+      value: '{{{user.name}}}'
       allow_duplicates: false
       if: ctx.user?.name != null && ctx.user.name != ''
   - append:
       field: related.user
       tag: related_append_login_user_name
-      value: "{{red_canary.login_user.name}}"
+      value: '{{{red_canary.login_user.name}}}'
       allow_duplicates: false
       if: ctx.red_canary?.login_user?.name != null && ctx.red_canary.login_user.name != ''
   - append:
       field: related.hosts
       tag: related_append_host_name
-      value: "{{host.name}}"
+      value: '{{{host.name}}}'
       allow_duplicates: false
       if: ctx.host?.name != null && ctx.host.name != ''
   - append:
       field: related.hosts
       tag: related_append_container_hostname
-      value: "{{red_canary.container_hostname}}"
+      value: '{{{red_canary.container_hostname}}}'
       allow_duplicates: false
       if: ctx.red_canary?.container_hostname != null && ctx.red_canary.container_hostname != ''
   - append:
       field: related.hosts
       tag: related_append_pod_name
-      value: "{{orchestrator.resource.name}}"
+      value: '{{{orchestrator.resource.name}}}'
       allow_duplicates: false
       if: ctx.orchestrator?.resource?.name != null && ctx.orchestrator.resource.name != ''
   - append:
       field: related.hash
       tag: related_append_process_md5
-      value: "{{process.hash.md5}}"
+      value: '{{{process.hash.md5}}}'
       allow_duplicates: false
       if: ctx.process?.hash?.md5 != null && ctx.process.hash.md5 != ''
   - append:
       field: related.hash
       tag: related_append_process_sha256
-      value: "{{process.hash.sha256}}"
+      value: '{{{process.hash.sha256}}}'
       allow_duplicates: false
       if: ctx.process?.hash?.sha256 != null && ctx.process.hash.sha256 != ''
   - append:
       field: related.hash
       tag: related_append_process_sha1
-      value: "{{process.hash.sha1}}"
+      value: '{{{process.hash.sha1}}}'
       allow_duplicates: false
       if: ctx.process?.hash?.sha1 != null && ctx.process.hash.sha1 != ''
   - append:
       field: related.hash
       tag: related_append_parent_md5
-      value: "{{process.parent.hash.md5}}"
+      value: '{{{process.parent.hash.md5}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.hash?.md5 != null && ctx.process.parent.hash.md5 != ''
   - append:
       field: related.hash
       tag: related_append_parent_sha256
-      value: "{{process.parent.hash.sha256}}"
+      value: '{{{process.parent.hash.sha256}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.hash?.sha256 != null && ctx.process.parent.hash.sha256 != ''
   - append:
       field: related.hash
       tag: related_append_parent_sha1
-      value: "{{process.parent.hash.sha1}}"
+      value: '{{{process.parent.hash.sha1}}}'
       allow_duplicates: false
       if: ctx.process?.parent?.hash?.sha1 != null && ctx.process.parent.hash.sha1 != ''
   - append:
       field: related.hash
       tag: related_append_file_md5
-      value: "{{file.hash.md5}}"
+      value: '{{{file.hash.md5}}}'
       allow_duplicates: false
       if: ctx.file?.hash?.md5 != null && ctx.file.hash.md5 != ''
   - append:
       field: related.hash
       tag: related_append_file_sha256
-      value: "{{file.hash.sha256}}"
+      value: '{{{file.hash.sha256}}}'
       allow_duplicates: false
       if: ctx.file?.hash?.sha256 != null && ctx.file.hash.sha256 != ''
   # --- Drop remaining parsed vendor object ---
@@ -1001,12 +1001,6 @@ processors:
       tag: remove_json_object
       ignore_missing: true
       if: ctx.json != null
-  - remove:
-      field: event.original
-      tag: remove_event_original_when_not_preserved
-      ignore_failure: true
-      ignore_missing: true
-      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
   - append:
       field: tags
       tag: append_preserve_on_collector_error

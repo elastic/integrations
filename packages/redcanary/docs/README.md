@@ -73,7 +73,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 1. In Fleet, add the **Red Canary** integration.
 2. Enable **Collect Red Canary detections via REST API**.
-3. Set **URL** to your portal base URL (no `/openapi/v3` path), for example `https://aircbc.my.redcanary.co`.
+3. Set **URL** to your portal base URL (no `/openapi/v3` path), for example `https://example.my.redcanary.co`.
 4. Paste the API key.
 5. Keep **Interval** at `5m` unless you need a different poll rate.
 6. Save and apply to an agent policy.
