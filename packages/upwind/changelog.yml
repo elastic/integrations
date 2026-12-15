@@ -1,4 +1,25 @@
 # newer versions go on top
+- version: "0.2.0"
+  changes:
+    - description: >-
+        Map vulnerability finding `remediation` and `resource.internet_exposure` as typed fields
+        instead of flattened fields. `remediation.type` and `remediation.data.fixed_in_version` are
+        keywords, and `resource.internet_exposure.ingress.exposed` and `active_communication` are
+        Booleans. Other keys of these objects are no longer indexed. Queries, rules and dashboards
+        that read other keys of these objects, or that aggregate over data indexed before the
+        upgrade, must be updated. Indices created before the upgrade keep the flattened mapping
+        until the retention policy deletes them, so data views show these fields as a type conflict
+        until then.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23236
+    - description: >-
+        Add `upwind.vulnerability_findings.resource.environment` (from the `env` or `environment`
+        resource tag), `resource_tag_pairs` and `cloud_account_tag_pairs` (tags as `key:value`
+        keywords) and `package.fixed_version` to vulnerability findings. Add Environment,
+        Internet Exposed and Remediation Type controls and a Fixed Version column to the
+        Vulnerability Findings dashboard.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23236
 - version: "0.1.2"
   changes:
     - description: Omit threat detection MITRE ATT&CK mappings that have no technique from `upwind.threat_detections.mitre_attack`.

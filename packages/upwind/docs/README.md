@@ -298,6 +298,8 @@ An example event for `threat_detections` looks as following:
 
 The `vulnerability_findings` data stream collects CVE findings from `GET /v1/organizations/{organization-id}/vulnerability-findings`.
 
+Since version 0.2.0, `upwind.vulnerability_findings.remediation` and `upwind.vulnerability_findings.resource.internet_exposure` are typed fields instead of flattened fields. Indices created by earlier versions keep the flattened mapping until the retention policy deletes them, so Kibana data views show these two fields as a type conflict until then.
+
 ##### Vulnerability findings fields
 
 **Exported fields**
@@ -333,6 +335,7 @@ The `vulnerability_findings` data stream collects CVE findings from `GET /v1/org
 | orchestrator.cluster.name | Name of the cluster. | keyword |
 | orchestrator.namespace | Namespace in which the action is taking place. | keyword |
 | organization.id | Unique identifier for the organization. | keyword |
+| package.fixed_version | The package versions that fix the vulnerability, copied from `upwind.vulnerability_findings.remediation.data.fixed_in_version`. | keyword |
 | package.name | Package name | keyword |
 | package.type | Type of package. This should contain the package file type, rather than the package manager name. Examples: rpm, dpkg, brew, npm, gem, nupkg, jar. | keyword |
 | package.version | Package version | keyword |
@@ -349,12 +352,17 @@ The `vulnerability_findings` data stream collects CVE findings from `GET /v1/org
 | upwind.vulnerability_findings.package.framework | The framework of the affected package. | keyword |
 | upwind.vulnerability_findings.package.in_use | Whether the affected package is in use at runtime. | boolean |
 | upwind.vulnerability_findings.package.introduced_by_layers | The container image layers that introduced the affected package. | flattened |
-| upwind.vulnerability_findings.remediation | Remediation actions suggested for this finding. | flattened |
+| upwind.vulnerability_findings.remediation.data.fixed_in_version | The package version that fixes the vulnerability. | keyword |
+| upwind.vulnerability_findings.remediation.type | The type of the remediation, for example `OFFICIAL_FIX`. | keyword |
+| upwind.vulnerability_findings.resource.cloud_account_tag_pairs | The cloud account tags as `key:value` pairs, for example `Environment:prod`, so that they can be searched and aggregated. A tag key that contains `:` is written as is, for example `aws:cloudformation:stack-name:example`. | keyword |
 | upwind.vulnerability_findings.resource.cloud_account_tags | List of tags associated with the cloud account the resource belongs to. | flattened |
 | upwind.vulnerability_findings.resource.cloud_organization_id | The unique identifier for the cloud organization associated with this resource. | keyword |
 | upwind.vulnerability_findings.resource.cloud_organization_unit_id | The unique identifier for the cloud organization unit associated with this resource. | keyword |
+| upwind.vulnerability_findings.resource.environment | The environment of the resource, for example `prod` or `qa`. It is copied from the string value of the resource tag `env` or, if there is none, `environment`. Tag keys are matched without regard to case. | keyword |
 | upwind.vulnerability_findings.resource.external_id | The external unique identifier for this resource. | keyword |
-| upwind.vulnerability_findings.resource.internet_exposure | Information about internet-facing communication activities of the resource. | flattened |
+| upwind.vulnerability_findings.resource.internet_exposure.ingress.active_communication | Whether there is active incoming communication from the internet to the resource. | boolean |
+| upwind.vulnerability_findings.resource.internet_exposure.ingress.exposed | Whether the resource is exposed to incoming communication from the internet. | boolean |
+| upwind.vulnerability_findings.resource.resource_tag_pairs | The resource tags as `key:value` pairs, for example `Environment:prod`, so that they can be searched and aggregated. A tag key that contains `:` is written as is, for example `aws:cloudformation:stack-name:example`. | keyword |
 | upwind.vulnerability_findings.resource.resource_tags | List of tags associated with this resource. | flattened |
 | upwind.vulnerability_findings.resource.risk_categories | Risk categories associated with this resource. | keyword |
 | upwind.vulnerability_findings.resource.upwind_asset_id | The Upwind asset identifier for this resource. | keyword |
@@ -392,11 +400,11 @@ An example event for `vulnerability_findings` looks as following:
 {
     "@timestamp": "2026-03-01T08:30:00.000Z",
     "agent": {
-        "ephemeral_id": "aba0ea9e-471b-4e44-871e-eb95ebd0ce56",
-        "id": "b04cde78-f84c-4242-8fef-0d7e7cb02aee",
-        "name": "elastic-agent-61577",
+        "ephemeral_id": "19e73567-f694-441c-ac82-5fe8be824813",
+        "id": "1148d503-2c04-4594-953e-4eeb6ffe9772",
+        "name": "elastic-agent-42417",
         "type": "filebeat",
-        "version": "9.4.0"
+        "version": "9.4.1"
     },
     "cloud": {
         "account": {
@@ -420,16 +428,16 @@ An example event for `vulnerability_findings` looks as following:
     },
     "data_stream": {
         "dataset": "upwind.vulnerability_findings",
-        "namespace": "92680",
+        "namespace": "29766",
         "type": "logs"
     },
     "ecs": {
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "b04cde78-f84c-4242-8fef-0d7e7cb02aee",
+        "id": "1148d503-2c04-4594-953e-4eeb6ffe9772",
         "snapshot": false,
-        "version": "9.4.0"
+        "version": "9.4.1"
     },
     "event": {
         "agent_id_status": "verified",
@@ -438,10 +446,10 @@ An example event for `vulnerability_findings` looks as following:
         ],
         "dataset": "upwind.vulnerability_findings",
         "id": "uvf-11111111111111aa",
-        "ingested": "2026-11-17T15:09:06Z",
+        "ingested": "2026-12-15T19:15:09Z",
         "kind": "state",
         "module": "upwind",
-        "original": "{\"first_seen_time\":\"2026-02-01T10:00:00Z\",\"id\":\"uvf-11111111111111aa\",\"image\":{\"digest\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"name\":\"payments-api\",\"tag\":\"1.4.2\"},\"last_scan_time\":\"2026-03-01T08:30:00Z\",\"package\":{\"in_use\":true,\"name\":\"openssl\",\"type\":\"dpkg\",\"version\":\"1.1.1k\"},\"remediation\":[{\"description\":\"Upgrade openssl to 1.1.1w or later.\",\"type\":\"UPGRADE_PACKAGE\"}],\"resource\":{\"cloud_account_id\":\"111111111111\",\"cloud_provider\":\"AWS\",\"id\":\"i-00000000000000000\",\"name\":\"payments-api\",\"namespace\":\"production\",\"region\":\"us-east-1\",\"type\":\"AwsInstance\",\"upwind_asset_id\":\"asset-example-001\"},\"source\":\"RUNTIME_SCAN\",\"status\":\"OPEN\",\"vulnerability\":{\"description\":\"Example vulnerability description.\",\"epss_score\":\"0.42\",\"epss_severity\":\"high\",\"exploitable\":true,\"known_exploit_sources\":[\"cisa\"],\"name\":\"CVE-2024-0000\",\"nvd_cve_id\":\"CVE-2024-0000\",\"nvd_cvss_v3_score\":\"9.8\",\"nvd_cvss_v3_severity\":\"critical\"}}",
+        "original": "{\"first_seen_time\":\"2026-02-01T10:00:00Z\",\"id\":\"uvf-11111111111111aa\",\"image\":{\"digest\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"name\":\"payments-api\",\"tag\":\"1.4.2\"},\"last_scan_time\":\"2026-03-01T08:30:00Z\",\"package\":{\"in_use\":true,\"name\":\"openssl\",\"type\":\"dpkg\",\"version\":\"1.1.1k\"},\"remediation\":[{\"data\":{\"fixed_in_version\":\"1.1.1w\"},\"type\":\"OFFICIAL_FIX\"}],\"resource\":{\"cloud_account_id\":\"111111111111\",\"cloud_provider\":\"AWS\",\"id\":\"i-00000000000000000\",\"name\":\"payments-api\",\"namespace\":\"production\",\"region\":\"us-east-1\",\"type\":\"AwsInstance\",\"upwind_asset_id\":\"asset-example-001\"},\"source\":\"SENSOR\",\"status\":\"OPEN\",\"vulnerability\":{\"description\":\"Example vulnerability description.\",\"epss_score\":\"0.42\",\"epss_severity\":\"HIGH\",\"exploitable\":true,\"known_exploit_sources\":[\"cisa\"],\"name\":\"CVE-2024-0000\",\"nvd_cve_id\":\"CVE-2024-0000\",\"nvd_cvss_v3_score\":\"9.8\",\"nvd_cvss_v3_severity\":\"CRITICAL\"}}",
         "severity": 99,
         "start": "2026-02-01T10:00:00.000Z",
         "type": [
@@ -454,13 +462,14 @@ An example event for `vulnerability_findings` looks as following:
     "observer": {
         "vendor": "Upwind"
     },
-    "organization": {
-        "id": "org-example-0001"
-    },
     "orchestrator": {
         "namespace": "production"
     },
+    "organization": {
+        "id": "org-example-0001"
+    },
     "package": {
+        "fixed_version": "1.1.1w",
         "name": "openssl",
         "type": "dpkg",
         "version": "1.1.1k"
@@ -490,17 +499,19 @@ An example event for `vulnerability_findings` looks as following:
                 "in_use": true
             },
             "remediation": {
-                "description": "Upgrade openssl to 1.1.1w or later.",
-                "type": "UPGRADE_PACKAGE"
+                "data": {
+                    "fixed_in_version": "1.1.1w"
+                },
+                "type": "OFFICIAL_FIX"
             },
             "resource": {
                 "upwind_asset_id": "asset-example-001"
             },
-            "source": "RUNTIME_SCAN",
+            "source": "SENSOR",
             "status": "OPEN",
             "vulnerability": {
                 "epss_score": 0.42,
-                "epss_severity": "high",
+                "epss_severity": "HIGH",
                 "exploitable": true,
                 "known_exploit_sources": "cisa",
                 "name": "CVE-2024-0000"
