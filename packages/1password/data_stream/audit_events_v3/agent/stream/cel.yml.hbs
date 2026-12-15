@@ -108,33 +108,38 @@ program: |-
           :
             string(resp.Body).trim_space().as(resp_body,
               {
-                "events": {
-                  "error": {
-                    "code": string(resp.StatusCode),
-                    "id": string(resp.Status),
-                    "message": "GET /v3/accounts/-/audit-events: " + (
-                      (resp.StatusCode == 401) ?
-                        (string(resp.Status) + ": " + resp_body + "; check the client ID, client secret and API URL (region), and that the Events API v3 is turned on for the account")
-                      : (resp.StatusCode == 403 && resp_body in ["", "{}"]) ?
-                        (string(resp.Status) + ": access token rejected; check the client ID, client secret and API URL (region)")
-                      : (resp.StatusCode == 403) ?
-                        (string(resp.Status) + ": " + resp_body + "; check that the OAuth application has the View audit events permission")
-                      : (resp_body != "") ?
-                        resp_body
-                      :
-                        string(resp.Status)
-                    ),
-                  },
-                },
-                // A rejected page token restarts the query; other errors retry the same request.
-                "cursor": (resp.StatusCode == 400 && page_token != "") ?
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /v3/accounts/-/audit-events: " + (
+                  (resp.StatusCode == 401) ?
+                    (string(resp.Status) + ": " + resp_body + "; check the client ID, client secret and API URL (region), and that the Events API v3 is turned on for the account")
+                  : (resp.StatusCode == 403 && resp_body in ["", "{}"]) ?
+                    (string(resp.Status) + ": access token rejected; check the client ID, client secret and API URL (region)")
+                  : (resp.StatusCode == 403) ?
+                    (string(resp.Status) + ": " + resp_body + "; check that the OAuth application has the View audit events permission")
+                  : (resp_body != "") ?
+                    resp_body
+                  :
+                    string(resp.Status)
+                ),
+              }.as(err,
+                (resp.StatusCode == 400 && page_token != "") ?
+                  // A rejected page token restarts the query. The input only keeps
+                  // a returned cursor when the error is in an events list.
                   {
-                    "last_insert_time": since,
+                    "events": [{"error": err}],
+                    "cursor": {
+                      "last_insert_time": since,
+                    },
+                    "want_more": false,
                   }
                 :
-                  state.?cursor.orValue({}),
-                "want_more": false,
-              }
+                  // Other errors keep the last cursor and retry the same request.
+                  {
+                    "events": {"error": err},
+                    "want_more": false,
+                  }
+              )
             )
         )
       )

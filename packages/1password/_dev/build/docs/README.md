@@ -21,7 +21,7 @@ The integration has two ways to collect events:
 - **Collect events from 1Password Events API v3** (recommended). Collects every event type from the 1Password Events API v3 as one stream, using an OAuth application. Refer to [Events API v3](#events-api-v3).
 - **DEPRECATED - Collect events from 1Password Events API**. Collects sign-in attempts, item usages and audit events from the legacy Events API, using a bearer token. This option is deprecated and will be removed in a future release; it continues to be supported until June 30, 2027. Refer to [Legacy Events API](#legacy-events-api-deprecated).
 
-New integration policies have the v3 option turned on and the legacy option turned off. To move an existing policy from the legacy option to v3, turn on the v3 option alongside the legacy one, wait until events from v3 are arriving, and then turn the legacy option off. Upgrading the integration does not turn on v3 or change the legacy option, so the current collection is not interrupted. For a step-by-step guide, refer to the [1Password migration guide](https://www.1password.dev/events-api/v3/migrate-from-v2).
+New integration policies have the v3 option turned on and the legacy option turned off. To move an existing policy from the legacy option to v3, turn on the v3 option alongside the legacy one, wait until events from v3 are arriving, and then turn the legacy option off. When you upgrade an existing policy, Fleet asks you to either turn the v3 option off or enter its client ID and client secret before the upgrade can finish. The legacy option stays as it was, so the current collection is not interrupted. For a step-by-step guide, refer to the [1Password migration guide](https://www.1password.dev/events-api/v3/migrate-from-v2).
 
 ## Elastic Managed enabled integration
 
@@ -50,7 +50,7 @@ Enter the URL without a trailing slash; the API paths are added automatically. E
 
 ### Which events are collected
 
-The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. After that, it continues from the last event it collected, including after an Elastic Agent restart partway through collecting a batch of events. Each event is stored with its 1Password event ID as the document ID, so an event collected more than once is stored only once.
+The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. After that, it continues from the last event it collected, including after an Elastic Agent restart partway through collecting a batch of events. The document ID of each event is derived from its 1Password event ID (`event.id`), so an event collected more than once is stored only once.
 
 While both the v3 and the legacy options are turned on, events are collected twice, once by each option, and appear on both sets of dashboards. Turn the legacy option off once events from v3 are arriving.
 
