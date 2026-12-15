@@ -136,7 +136,7 @@ An example event for `incident` looks as following:
 | data_stream.type | Data stream type. | constant_keyword |
 | event.dataset | Event dataset. | constant_keyword |
 | event.module | Event module. | constant_keyword |
-| hoxhunt.incident._id |  id as reported by Hoxhunt. | keyword |
+| hoxhunt.incident._id | id as reported by Hoxhunt. | keyword |
 | hoxhunt.incident.created_at | Created at as reported by Hoxhunt. | date |
 | hoxhunt.incident.escalation.escalated_at | Escalated at as reported by Hoxhunt. | date |
 | hoxhunt.incident.escalation.reason | Reason as reported by Hoxhunt. | keyword |
