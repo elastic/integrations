@@ -273,4 +273,4 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace github.com/elastic/elastic-package => github.com/elastic/elastic-package v0.128.1-0.20261215021148-cd74b560eaea
+replace github.com/elastic/elastic-package => github.com/elastic/elastic-package v0.128.1-0.20261215092544-8ad82906ec97
