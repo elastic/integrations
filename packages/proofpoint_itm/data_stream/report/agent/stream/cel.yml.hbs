@@ -72,9 +72,10 @@ program: |-
         "max": timestamp(state.cursor.run.?max.orValue(state.cursor.since[id])),
         "max_seen": state.cursor.run.?seen.orValue(state.?cursor.seen[?id].orValue([])),
         "offset": int(state.cursor.run.offset),
-        // The documented maximum page size is 1000. Policies created before
-        // 1.4.0 may still have the old default of 10000.
-        "limit": [int(state.batch_size), 1000].min(),
+        // Page sizes above 5000 have not been tested against the API.
+        // Policies created before 1.4.0 may still have the old default of
+        // 10000.
+        "limit": [int(state.batch_size), 5000].min(),
         "next": (size(state.cursor.run.queue) > 1) ?
           optional.of(
             {
@@ -90,8 +91,10 @@ program: |-
         request(
           "GET",
           page.path + "?" + {
+            // Without a sort, the API fails a request with a non-zero offset
+            // with an SQL syntax error.
             "rql": [
-              "and(ge(risingValue,epoch:" + string(int(page.since) * 1000 + page.since.getMilliseconds()) + ")," + "limit(" + string(page.limit) + "," + string(page.offset) + "))",
+              "and(ge(risingValue,epoch:" + string(int(page.since) * 1000 + page.since.getMilliseconds()) + ")," + "sort(+risingValue)," + "limit(" + string(page.limit) + "," + string(page.offset) + "))",
             ],
           }.format_query()
         ).do_request(),
@@ -101,7 +104,7 @@ program: |-
           {
             "ok": false,
             "error": {
-              "message": "GET " + page.path + ": " + string(resp.error),
+              "message": "GET " + page.path + " (offset " + string(page.offset) + "): " + string(resp.error),
             },
           }
         : (resp.StatusCode != 200) ?
@@ -110,7 +113,7 @@ program: |-
             "error": {
               "code": string(resp.StatusCode),
               "id": string(resp.Status),
-              "message": "GET " + page.path + ": " + (
+              "message": "GET " + page.path + " (offset " + string(page.offset) + "): " + (
                 (size(resp.Body) != 0) ?
                   string(resp.Body)
                 :
@@ -124,7 +127,7 @@ program: |-
               {
                 "ok": false,
                 "error": {
-                  "message": "GET " + page.path + ": " + string(body.error),
+                  "message": "GET " + page.path + " (offset " + string(page.offset) + "): " + string(body.error),
                 },
               }
             :
