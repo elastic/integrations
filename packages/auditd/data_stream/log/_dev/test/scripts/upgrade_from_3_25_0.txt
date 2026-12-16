@@ -1,0 +1,48 @@
+# Test that a policy that never passed through 3.26.x upgrades to ${CURRENT_VERSION}.
+#
+# Such a policy has no stored input name, so Fleet does not match it to the
+# package input by name and adds the filestream input. Its variables are reset
+# to the defaults, as the changelog says. This guards against a manifest change
+# that would break this path while fixing the one in upgrade_via_3_26_1.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[breaking_change] skip 'Cannot upgrade across breaking change.'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+install_package_from_registry -profile ${CONFIG_PROFILES}/${PROFILE} ${PACKAGE_NAME} 3.25.0
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -version 3.25.0 test_config.yaml DATA_STREAM_NAME
+
+exec sh scripts/show.sh
+stdout '"type":"logfile"'
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+upgrade_package_latest -profile ${CONFIG_PROFILES}/${PROFILE}
+stdout 'upgraded package '${PACKAGE_NAME}' from version 3.25.0'
+
+exec sh scripts/show.sh
+stdout '"type":"filestream"'
+! stdout 'auditd-logfile'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+
+-- test_config.yaml --
+input: logfile
+data_stream:
+  vars:
+    paths:
+      - /var/log/audit/audit.log*
+    preserve_original_event: false
+-- scripts/show.sh --
+#!/bin/sh
+# Print the type, name, paths and tags of each input of the auditd package policy.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "https://localhost:5601/api/fleet/package_policies?perPage=100" |
+  jq -c '.items[] | select(.package.name == "auditd") | [.inputs[] | {type, name, paths: .streams[0].vars.paths.value, tags: .streams[0].vars.tags.value}]'
