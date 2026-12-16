@@ -129,7 +129,7 @@ for package_path in ${PACKAGE_LIST}; do
     - label: "Check integrations ${package_name}"
       key: "test-integrations-${package_name}"
       command: ".buildkite/scripts/test_one_package.sh ${package_path} ${from} ${to}"
-      timeout_in_minutes: 300
+      timeout_in_minutes: 360
       agents:
         provider: gcp
         image: ${IMAGE_UBUNTU_X86_64}
@@ -142,11 +142,11 @@ for package_path in ${PACKAGE_LIST}; do
         # See https://github.com/elastic/oblt-infra/blob/main/conf/resources/repos/integrations/01-aws-buildkite-oidc.tf
         # This plugin creates the environment variables required by the service deployer (AWS_SECRET_ACCESS_KEY and AWS_SECRET_KEY_ID)
         - elastic/oblt-aws-auth#v0.1.0:
-            duration: 18000 # seconds
+            duration: 21600 # seconds
         # See https://github.com/elastic/oblt-infra/blob/main/conf/resources/repos/integrations/01-gcp-buildkite-oidc.tf
         # This plugin authenticates to Google Cloud using the OIDC token.
         - elastic/oblt-google-auth#v1.3.0:
-            lifetime: 18000 # seconds
+            lifetime: 21600 # seconds
             project-id: "elastic-observability-ci"
             project-number: "911195782929"
       artifact_paths:
