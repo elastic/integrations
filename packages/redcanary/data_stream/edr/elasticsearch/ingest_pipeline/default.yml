@@ -933,9 +933,11 @@ processors:
       on_failure:
         - remove:
             field: source.port
+            tag: remove_invalid_source_port
             ignore_missing: true
         - append:
             field: error.message
+            tag: append_source_port_convert_failure
             value: >-
               Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message {{{_ingest.on_failure_message}}}
   - convert:
@@ -947,9 +949,11 @@ processors:
       on_failure:
         - remove:
             field: destination.port
+            tag: remove_invalid_destination_port
             ignore_missing: true
         - append:
             field: error.message
+            tag: append_destination_port_convert_failure
             value: >-
               Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message {{{_ingest.on_failure_message}}}
   # --- related.* enrichment ---
