@@ -34,11 +34,11 @@ program: |-
   (
     // Each configured report is collected in turn. cursor.since holds the
     // greatest risingValue seen for each report and is the inclusive lower bound
-    // of its next query. cursor.seen holds hashes of the events at that
-    // risingValue that were already published, so they are not published again
-    // when the next query returns them. cursor.run holds the pass in progress:
-    // the reports still to collect, and the same lower bound and hashes for the
-    // page being collected in the current report.
+    // of its next query. cursor.seen holds hashes of the events in the same
+    // millisecond as that risingValue that were already published, so they are
+    // not published again when the next query returns them. cursor.run holds
+    // the pass in progress: the reports still to collect, and the same lower
+    // bound and hashes for the page being collected in the current report.
     //
     // Pages are not read by offset. The order of rows with the same
     // risingValue can differ between requests, so an offset can skip a row.
@@ -171,9 +171,13 @@ program: |-
                   out.new.map(e, {"message": e.with({"reportId": page.id}).encode_json()})
                 :
                   [{"message": "retry"}],
-                "seen": ((out.max == page.since) ? page.seen : []) + out.new.map(e,
-                  has(e.risingValue) && timestamp(e.risingValue) == out.max,
-                  e.encode_json().sha256().hex()
+                // The query's lower bound has millisecond precision, so it
+                // returns every row in the millisecond of the bound again.
+                "seen": (int(out.max) * 1000 + out.max.getMilliseconds()).as(max_ms,
+                  ((max_ms == int(page.since) * 1000 + page.since.getMilliseconds()) ? page.seen : []) + out.new.map(e,
+                    has(e.risingValue) && timestamp(e.risingValue).as(t, int(t) * 1000 + t.getMilliseconds()) == max_ms,
+                    e.encode_json().sha256().hex()
+                  )
                 ),
               }.as(next,
                 // A full page with no new rows can only hold duplicate rows,
