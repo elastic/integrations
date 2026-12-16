@@ -104,7 +104,7 @@ processors:
         if (body.top_k instanceof Number) { req.top_k = ((Number) body.top_k).doubleValue(); }
         if (body.stop_sequences instanceof List && !body.stop_sequences.isEmpty()) { req.stop_sequences = body.stop_sequences; }
         if (!req.isEmpty()) { ctx.gen_ai.request = req; }
-        if (body.model instanceof String && !body.model.isEmpty()) {
+        if (body.model instanceof String && !body.model.isEmpty() && ctx.claude_cowork?.events?.event?.name == 'api_response_body') {
           Map respModel = ctx.gen_ai.response instanceof Map ? ctx.gen_ai.response : new HashMap();
           if (!(respModel.model instanceof String)) { respModel.model = body.model; }
           ctx.gen_ai.response = respModel;
