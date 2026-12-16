@@ -279,21 +279,9 @@
                                     "meta": {
                                         "alias": null,
                                         "disabled": false,
-                                        "field": "event.action",
                                         "index": "92347886-7ba3-4991-a1fb-336f02f3a957",
-                                        "key": "event.action",
                                         "negate": false,
-                                        "params": [
-                                            "execve",
-                                            "EXECVE",
-                                            "executed"
-                                        ],
-                                        "type": "phrases",
-                                        "value": [
-                                            "execve",
-                                            "EXECVE",
-                                            "executed"
-                                        ]
+                                        "type": "custom"
                                     },
                                     "query": {
                                         "bool": {
@@ -310,8 +298,19 @@
                                                     }
                                                 },
                                                 {
-                                                    "match_phrase": {
-                                                        "event.action": "executed"
+                                                    "bool": {
+                                                        "filter": [
+                                                            {
+                                                                "match_phrase": {
+                                                                    "event.action": "executed"
+                                                                }
+                                                            },
+                                                            {
+                                                                "exists": {
+                                                                    "field": "auditd.message_type"
+                                                                }
+                                                            }
+                                                        ]
                                                     }
                                                 }
                                             ]
