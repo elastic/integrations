@@ -5,6 +5,10 @@ processors:
     field: ecs.version
     value: 8.17.0
     tag: set_ecs_version_3aa302bd
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
 - rename:
     field: message
     target_field: event.original
@@ -213,11 +217,6 @@ processors:
     target_field: source.as.organization.name
     ignore_missing: true
     tag: rename_source_as_organization_name
-- remove:
-    field: event.original
-    ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
 - script:
     tag: drop_empty_values
     lang: painless
@@ -239,7 +238,10 @@ processors:
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_admin_audit_22fa0d5b
 - set:
     field: event.kind

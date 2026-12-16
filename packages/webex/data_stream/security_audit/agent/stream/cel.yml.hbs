@@ -64,7 +64,7 @@ program: |-
                 "next_page": more ? dyn(resp.Header.Link[0].split(",").filter(l, l.contains("rel=\"next\""))[0].split(";")[0].trim_space().trim_prefix("<").trim_suffix(">").split("?")[1]) : null,
                 "until": more ? until : null,
                 "pending_since": more ? newest : null,
-                "cursor": more ? state.?cursor.orValue({}) : (newest == "" ? state.?cursor.orValue({}) : {"since": newest}),
+                "cursor": more ? state.?cursor.orValue({}) : (newest == "" ? state.?cursor.orValue({"since": since}) : {"since": newest}),
               }))
             )
           )
@@ -79,6 +79,7 @@ program: |-
             "message": "GET /v1/admin/securityAudit/events: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
           },
         },
+        "token": (resp.StatusCode == 401) ? {} : token,
         "want_more": false,
         "next_page": null,
         "until": null,
