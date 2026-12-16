@@ -105,6 +105,11 @@ POST _reindex
 
 Replace `<previous_version>` and `<current_version>` with the actual index suffixes (e.g. `v1`, `v2`). Use `"op_type": "create"` to avoid overwriting records that the transform has already populated. The `"conflicts": "proceed"` setting ensures the reindex completes even if some documents already exist in the destination.
 
+> **⚠️ Important:** If the upgrade changes the transform's `group_by` keys (e.g. adding a new grouping field), the document `_id` format changes between versions. In this case, `op_type: create` will **not** deduplicate — old aggregates (with the old `_id` format) and new aggregates (with the new `_id` format) will coexist, potentially double-counting costs. When grouping keys change, instead of reindexing, either:
+>
+> 1. **Wait for the transform to rebuild** from the raw CUR data (ensure the source data covers the full billing history), or
+> 2. **Delete the old destination index** after verifying the transform has fully populated the new one.
+
 ## Metrics
 
 ### CUR Metrics
