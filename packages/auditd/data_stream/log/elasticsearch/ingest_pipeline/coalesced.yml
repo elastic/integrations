@@ -121,18 +121,24 @@ processors:
           user-login: authentication
           user-account: iam
           group-change: iam
-          audit-rule: configuration
           configuration: configuration
           mac-decision: intrusion_detection
           dac-decision: intrusion_detection
-          mac: intrusion_detection
           anomaly: intrusion_detection
           anomaly-response: intrusion_detection
           integrity: file
+        # The mac bucket covers USER_ROLE_CHANGE (a routine session event) and
+        # the SELinux policy records, so it is split on auditd.message_type.
+        mac_by_message_type:
+          user_role_change: session
+        mac_default: configuration
       source: |
         if (ctx.event == null) { return; }
         if (ctx.event.category instanceof String) {
           def mapped = params.remap.get(ctx.event.category);
+          if (ctx.event.category == 'mac') {
+            mapped = params.mac_by_message_type.getOrDefault(ctx.auditd?.message_type, params.mac_default);
+          }
           if (mapped != null) {
             ctx.event.category = [mapped];
           } else {
