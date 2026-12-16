@@ -413,6 +413,7 @@ The `log` data stream collects all log types from the FortiGate firewall, includ
 | fortinet.firewall.devtype | Device type | keyword |
 | fortinet.firewall.dhcp_msg | DHCP Message | keyword |
 | fortinet.firewall.dintf | Destination interface | keyword |
+| fortinet.firewall.direction | Attack direction reported by IPS events (not the traffic direction, see network.direction) | keyword |
 | fortinet.firewall.disk | Assosciated disk | keyword |
 | fortinet.firewall.disklograte | Disk logging rate | long |
 | fortinet.firewall.dlpextra | DLP extra information | keyword |
