@@ -1,13 +1,18 @@
-description: Aggregates daily allocatable data-tier and Serverless workload capacity (chargeable units) per deployment for realized-cost allocation.
+description: Aggregates daily allocatable data-tier capacity, AI/ML and Synthetics billing pools, and group first-seen timestamps per deployment across Elastic Cloud Hosted, Elastic Cloud Serverless workload pools, and On-Premises nodes.
 source:
   index:
     - metrics-chargeback.billing-*
     - metrics-ess_billing.billing-*
-    - -metrics-ess_billing.billing-chargeback
+    - monitoring-indices*
+    - -metrics-ess_billing.billing-chargeback*
+    - -monitoring-indices-chargeback*
+    - -partial-*
     - -chargeback_lookup.*
   query:
     bool:
-      must:
+      filter:
+        - exists:
+            field: ess.billing.sku
         - range:
             ess.billing.total_ecu:
               gte: 0
@@ -16,95 +21,6 @@ source:
             doc_type:
               - config_snapshot
               - credit_line_item
-      should:
-        - term:
-            ess.billing.sku: onprem_node
-        - bool:
-            must:
-              - term:
-                  ess.billing.type: capacity
-              - term:
-                  ess.billing.kind: elasticsearch
-              - bool:
-                  should:
-                    - wildcard:
-                        ess.billing.sku: "*.es.datahot.*"
-                    - wildcard:
-                        ess.billing.sku: "*.es.datawarm.*"
-                    - wildcard:
-                        ess.billing.sku: "*.es.datacold.*"
-                    - wildcard:
-                        ess.billing.sku: "*.es.datafrozen.*"
-                    - wildcard:
-                        ess.billing.sku: "*.es.datacontent.*"
-                  minimum_should_match: 1
-        # Serverless projects (elasticsearch, observability, security, vectordb) bill VCU,
-        # solution ingest, and retained storage rather than ECH *.es.data*.* node SKUs.
-        # Non-allocatable platform/support/transfer/snapshot SKUs (ML VCU, Synthetics,
-        # inference, support, egress, snapshots) are explicitly excluded.
-        - bool:
-            must:
-              - terms:
-                  ess.billing.deployment_type:
-                    - elasticsearch
-                    - observability
-                    - security
-                    - vectordb
-              - bool:
-                  should:
-                    - wildcard:
-                        ess.billing.sku: "*search-vcu*"
-                    - wildcard:
-                        ess.billing.sku: "*ingest-vcu*"
-                    - wildcard:
-                        ess.billing.sku: "*retained*"
-                    - wildcard:
-                        ess.billing.sku: "*retention*"
-                    - wildcard:
-                        ess.billing.sku: "observability.*"
-                    - wildcard:
-                        ess.billing.sku: "*.observability.*"
-                    - wildcard:
-                        ess.billing.sku: "security.*"
-                    - wildcard:
-                        ess.billing.sku: "*.security.*"
-                    - wildcard:
-                        ess.billing.sku: "vectordb.*"
-                    - wildcard:
-                        ess.billing.sku: "*.vectordb.*"
-                  minimum_should_match: 1
-            must_not:
-              - wildcard:
-                  ess.billing.sku: "*ml-vcu*"
-              - wildcard:
-                  ess.billing.sku: "*synthetic*"
-              - wildcard:
-                  ess.billing.sku: "*inference*"
-              - wildcard:
-                  ess.billing.sku: "*llm*"
-              - wildcard:
-                  ess.billing.sku: "*agent-builder*"
-              - wildcard:
-                  ess.billing.sku: "*.eis*"
-              - wildcard:
-                  ess.billing.sku: "*support*"
-              - wildcard:
-                  ess.billing.sku: "*data-transfer*"
-              - wildcard:
-                  ess.billing.sku: "*data-out*"
-              - wildcard:
-                  ess.billing.sku: "*data-in*"
-              - wildcard:
-                  ess.billing.sku: "*egress*"
-              - wildcard:
-                  ess.billing.sku: "*ingress*"
-              - wildcard:
-                  ess.billing.sku: "*snapshot*"
-              - wildcard:
-                  ess.billing.sku: "*workflow*"
-              - wildcard:
-                  ess.billing.sku: "*cross-project*"
-      minimum_should_match: 1
   runtime_mappings:
     cb_sync_ts:
       type: date
@@ -156,9 +72,9 @@ source:
                 for (def tv : doc[tf]) {
                   if (tv != null) {
                     String s = tv.toString();
-                    if (s.startsWith('chargeback_group:')) {
-                      emit(s.substring('chargeback_group:'.length()));
-                      return;
+                    if (s.toLowerCase(Locale.ROOT).startsWith('chargeback_group:')) {
+                      String gv = s.substring('chargeback_group:'.length()).trim();
+                      if (gv != '') { emit(gv); return; }
                     }
                   }
                 }
@@ -172,33 +88,73 @@ source:
                 for (def tag : tags) {
                   if (tag != null) {
                     String s = tag.toString();
-                    if (s.startsWith('chargeback_group:')) {
-                      emit(s.substring('chargeback_group:'.length()));
-                      return;
+                    if (s.toLowerCase(Locale.ROOT).startsWith('chargeback_group:')) {
+                      String gv = s.substring('chargeback_group:'.length()).trim();
+                      if (gv != '') { emit(gv); return; }
                     }
                   }
                 }
               } else {
                 String s = tags.toString();
-                if (s.startsWith('chargeback_group:')) {
-                  emit(s.substring('chargeback_group:'.length()));
-                  return;
+                if (s.toLowerCase(Locale.ROOT).startsWith('chargeback_group:')) {
+                  String gv = s.substring('chargeback_group:'.length()).trim();
+                  if (gv != '') { emit(gv); return; }
                 }
               }
             }
           } catch (Exception e) {}
           emit('');
+    cb_deployment_id:
+      type: keyword
+      script:
+        source: |
+          for (String df : ['ess.billing.deployment_id', 'ess.billing.deployment_id.keyword']) {
+            try {
+              if (doc.containsKey(df) && !doc[df].empty) {
+                String dv = doc[df].value.toString();
+                if (dv.trim() != '') { emit(dv); return; }
+              }
+            } catch (Exception e) {}
+          }
+          try {
+            if (params._source?.ess?.billing?.deployment_id != null) {
+              String sdv = params._source.ess.billing.deployment_id.toString();
+              if (sdv.trim() != '') { emit(sdv); return; }
+            }
+          } catch (Exception e) {}
+          emit('unassociated');
+    cb_sku:
+      type: keyword
+      script:
+        source: |
+          for (String sf : ['ess.billing.sku', 'ess.billing.sku.keyword']) {
+            try {
+              if (doc.containsKey(sf) && !doc[sf].empty) {
+                String sv = doc[sf].value.toString();
+                if (sv.trim() != '') { emit(sv); return; }
+              }
+            } catch (Exception e) {}
+          }
+          try {
+            if (params._source?.ess?.billing?.sku != null && params._source.ess.billing.sku.toString().trim() != '') {
+              emit(params._source.ess.billing.sku.toString());
+            }
+          } catch (Exception e) {}
 dest:
-  index: chargeback_lookup.dest_billing_realized_pool-1
+  index: chargeback_lookup.dest_billing_realized_pool-2
   aliases:
     - alias: chargeback_lookup.billing_realized_pool
       move_on_creation: true
-  pipeline: logs-chargeback.lookup-0.6.0-realized_pool
-frequency: 60m
+  pipeline: 'logs-chargeback.lookup-{{ ingestPipelineName "realized_pool" }}'
+frequency: 5m
 sync:
   time:
     field: cb_sync_ts
     delay: 60s
+retention_policy:
+  time:
+    field: "@timestamp"
+    max_age: 365d
 pivot:
   group_by:
     "@timestamp":
@@ -207,16 +163,16 @@ pivot:
         calendar_interval: 1d
     deployment_id:
       terms:
-        field: ess.billing.deployment_id
+        field: cb_deployment_id
   aggregations:
     by_sku:
       terms:
-        field: ess.billing.sku
+        field: cb_sku
         size: 1000
       aggs:
         native:
           scripted_metric:
-            init_script: "state.items = new HashMap();"
+            init_script: "state.items = new HashMap(); state.min_bucket_ing = 0L; state.grp_min_ing = new HashMap(); state.grp_min_gfs = new HashMap();"
             map_script: |
               boolean isNat = false;
               try {
@@ -238,27 +194,29 @@ pivot:
               String orgId = '';
               try {
                 if (doc.containsKey('ess.billing.organization_id') && !doc['ess.billing.organization_id'].empty) {
-                  orgId = doc['ess.billing.organization_id'].value.toString();
+                  orgId = doc['ess.billing.organization_id'].value.toString().trim();
                 } else if (params._source?.ess?.billing?.organization_id != null) {
-                  orgId = params._source.ess.billing.organization_id.toString();
+                  orgId = params._source.ess.billing.organization_id.toString().trim();
                 }
               } catch (Exception e) {}
 
               String depId = '';
               try {
-                if (doc.containsKey('ess.billing.deployment_id') && !doc['ess.billing.deployment_id'].empty) {
-                  depId = doc['ess.billing.deployment_id'].value.toString();
+                if (doc.containsKey('cb_deployment_id') && !doc['cb_deployment_id'].empty) {
+                  depId = doc['cb_deployment_id'].value.toString().trim();
+                } else if (doc.containsKey('ess.billing.deployment_id') && !doc['ess.billing.deployment_id'].empty) {
+                  depId = doc['ess.billing.deployment_id'].value.toString().trim();
                 } else if (params._source?.ess?.billing?.deployment_id != null) {
-                  depId = params._source.ess.billing.deployment_id.toString();
+                  depId = params._source.ess.billing.deployment_id.toString().trim();
                 }
               } catch (Exception e) {}
 
               String sku = '';
               try {
                 if (doc.containsKey('ess.billing.sku') && !doc['ess.billing.sku'].empty) {
-                  sku = doc['ess.billing.sku'].value.toString();
+                  sku = doc['ess.billing.sku'].value.toString().trim();
                 } else if (params._source?.ess?.billing?.sku != null) {
-                  sku = params._source.ess.billing.sku.toString();
+                  sku = params._source.ess.billing.sku.toString().trim();
                 }
               } catch (Exception e) {}
 
@@ -339,7 +297,16 @@ pivot:
                 }
               } catch (Exception e) {}
 
-              String dedupKey = orgId + '|' + depId + '|' + fromKey + '|' + toKey + '|' + sku + '|' + bType + '|' + bKind + (nodeStr != '' ? '|' + nodeStr : '');
+              String depType = '';
+              try {
+                if (doc.containsKey('ess.billing.deployment_type') && !doc['ess.billing.deployment_type'].empty) {
+                  depType = doc['ess.billing.deployment_type'].value.toString();
+                } else if (params._source?.ess?.billing?.deployment_type != null) {
+                  depType = params._source.ess.billing.deployment_type.toString();
+                }
+              } catch (Exception e) {}
+              String dedupDep = ('unassociated'.equals(depId) && depType != '') ? ('unassociated:' + depType) : depId;
+              String dedupKey = orgId + '|' + dedupDep + '|' + fromKey + '|' + toKey + '|' + sku + (nodeStr != '' ? '|' + nodeStr : '');
 
               double ecu = 0.0;
               try {
@@ -390,18 +357,87 @@ pivot:
                 }
               } catch (Exception e) {}
 
-              String depType = '';
+              boolean isOnprem = ('onprem_node'.equals(sku) || 'onprem'.equals(depType) || 'ece'.equals(depType) || 'eck'.equals(depType));
+              String skuLower = sku.toLowerCase(Locale.ROOT);
+              String bTypeLower = bType.toLowerCase(Locale.ROOT);
+              String bKindLower = bKind.toLowerCase(Locale.ROOT);
+              String depTypeLower = depType.toLowerCase(Locale.ROOT);
+              boolean isEchDataTier = 'capacity'.equals(bTypeLower) && 'elasticsearch'.equals(bKindLower) && (
+                skuLower.contains('.es.datahot.') || skuLower.contains('.es.datawarm.') ||
+                skuLower.contains('.es.datacold.') || skuLower.contains('.es.datafrozen.') ||
+                skuLower.contains('.es.datacontent.')
+              );
+              boolean isServerlessDep = (
+                'elasticsearch'.equals(depTypeLower) || 'observability'.equals(depTypeLower) ||
+                'security'.equals(depTypeLower) || 'vectordb'.equals(depTypeLower) ||
+                'search'.equals(depTypeLower) || 'serverless'.equals(depTypeLower) ||
+                'oblt'.equals(depTypeLower) || 'sec'.equals(depTypeLower) ||
+                'es'.equals(depTypeLower) || 'vector'.equals(depTypeLower) ||
+                'enterprise_search'.equals(depTypeLower)
+              );
+              boolean isServerlessInc = isServerlessDep && (
+                skuLower.contains('search-vcu') || skuLower.contains('ingest-vcu') ||
+                skuLower.contains('retained') || skuLower.contains('retention') ||
+                skuLower.startsWith('observability.') || skuLower.contains('.observability.') ||
+                skuLower.startsWith('oblt.') || skuLower.contains('.oblt.') ||
+                skuLower.startsWith('security.') || skuLower.contains('.security.') ||
+                skuLower.startsWith('sec.') || skuLower.contains('.sec.') ||
+                skuLower.startsWith('vectordb.') || skuLower.contains('.vectordb.') ||
+                skuLower.startsWith('serverless.search.') || skuLower.startsWith('search.') ||
+                skuLower.startsWith('serverless.elasticsearch.') || skuLower.startsWith('elasticsearch.') ||
+                skuLower.contains('.elasticsearch.') ||
+                skuLower.contains('ingest.ecu') || skuLower.contains('ingest_ecu') || skuLower.contains('ingest.vcu') ||
+                skuLower.contains('search.ecu') || skuLower.contains('search_ecu') || skuLower.contains('search.vcu')
+              );
+              boolean isServerlessExc = (
+                skuLower.contains('ml-vcu') || skuLower.contains('synthetic') ||
+                skuLower.contains('inference') || skuLower.contains('llm') ||
+                skuLower.contains('agent-builder') || skuLower.contains('.eis') ||
+                skuLower.contains('support') || skuLower.contains('data-transfer') ||
+                skuLower.contains('data-out') || skuLower.contains('data-in') ||
+                skuLower.contains('egress') || skuLower.contains('ingress') ||
+                skuLower.contains('snapshot') || skuLower.contains('workflow') ||
+                skuLower.contains('cross-project') || skuLower.contains('cps')
+              );
+              boolean isDataTier = 'onprem_node'.equals(sku) || isEchDataTier || (isServerlessInc && !isServerlessExc);
+              boolean isSyn = skuLower.contains('synthetic');
+              boolean isSynPing = isSyn && skuLower.contains('ping');
+              boolean isSynExec = isSyn && !isSynPing;
+              boolean isAi = !isSyn && (skuLower.contains('.es.ml.') || skuLower.contains('ml-vcu') || skuLower.contains('ml.ecu') || skuLower.contains('ml_ecu') || skuLower.contains('ml.vcu') || skuLower.contains('ml_inference') || skuLower.contains('inference') || skuLower.contains('llm') || skuLower.contains('agent-builder') || skuLower.contains('.eis'));
+
+              long docGfsMs = 0L;
               try {
-                if (doc.containsKey('ess.billing.deployment_type') && !doc['ess.billing.deployment_type'].empty) {
-                  depType = doc['ess.billing.deployment_type'].value.toString();
-                } else if (params._source?.ess?.billing?.deployment_type != null) {
-                  depType = params._source.ess.billing.deployment_type.toString();
+                if (doc.containsKey('group_first_seen') && !doc['group_first_seen'].empty) {
+                  docGfsMs = doc['group_first_seen'].value.toInstant().toEpochMilli();
+                } else if (params._source?.get('group_first_seen') != null) {
+                  def rgfs = params._source.get('group_first_seen');
+                  if (rgfs instanceof Number) { docGfsMs = ((Number)rgfs).longValue(); }
+                  else {
+                    String gstr = rgfs.toString().trim();
+                    if (gstr != '') { docGfsMs = ZonedDateTime.parse(gstr).toInstant().toEpochMilli(); }
+                  }
                 }
               } catch (Exception e) {}
-              boolean isOnprem = ('onprem_node'.equals(sku) || 'onprem'.equals(depType) || 'ece'.equals(depType) || 'eck'.equals(depType));
+
+              if (ingTs > 0L && (state.min_bucket_ing <= 0L || ingTs < state.min_bucket_ing)) {
+                state.min_bucket_ing = ingTs;
+              }
+              if (depGroup != '') {
+                if (ingTs > 0L) {
+                  long curGm = state.grp_min_ing.get(depGroup) instanceof Number ? ((Number)state.grp_min_ing.get(depGroup)).longValue() : 0L;
+                  if (curGm <= 0L || ingTs < curGm) { state.grp_min_ing.put(depGroup, ingTs); }
+                }
+                if (docGfsMs > 0L) {
+                  long curGf = state.grp_min_gfs.get(depGroup) instanceof Number ? ((Number)state.grp_min_gfs.get(depGroup)).longValue() : 0L;
+                  if (curGf <= 0L || docGfsMs < curGf) { state.grp_min_gfs.put(depGroup, docGfsMs); }
+                }
+              }
 
               Map rec = [
                 'ing_ts': ingTs,
+                'gfs': docGfsMs,
+                'min_any_ing': ingTs,
+                'min_grp_ing': ingTs,
                 'ecu': ecu,
                 'has_qty': hasQty,
                 'qty': qty,
@@ -409,7 +445,12 @@ pivot:
                 'ram': ram,
                 'dep_group': depGroup,
                 'dep_name': depName,
-                'is_onprem': isOnprem
+                'is_onprem': isOnprem,
+                'is_data_tier': isDataTier,
+                'is_ai': isAi,
+                'is_syn': isSyn,
+                'is_syn_ping': isSynPing,
+                'is_syn_exec': isSynExec
               ];
               Map ex = (Map)state.items.get(dedupKey);
               if (ex == null) {
@@ -418,15 +459,56 @@ pivot:
                 long exTs = ((Number)ex.get('ing_ts')).longValue();
                 int newMeta = (depGroup != '' ? 2 : 0) + (depName != '' ? 1 : 0);
                 int oldMeta = (ex.get('dep_group') != '' ? 2 : 0) + (ex.get('dep_name') != '' ? 1 : 0);
-                if (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ecu >= ((Number)ex.get('ecu')).doubleValue())))) {
-                  state.items.put(dedupKey, rec);
+                long rMinAny = ((Number)rec.get('min_any_ing')).longValue();
+                long eMinAny = ((Number)ex.get('min_any_ing')).longValue();
+                long mergedMinAny = (rMinAny > 0L && (eMinAny <= 0L || rMinAny < eMinAny)) ? rMinAny : eMinAny;
+                boolean recWins = (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ecu >= ((Number)ex.get('ecu')).doubleValue()))));
+                Map win = recWins ? rec : ex;
+                Map lose = recWins ? ex : rec;
+                win.put('min_any_ing', mergedMinAny);
+                String wGrp = win.get('dep_group') != null ? win.get('dep_group').toString() : '';
+                String lGrp = lose.get('dep_group') != null ? lose.get('dep_group').toString() : '';
+                if (wGrp != '' && wGrp.equals(lGrp)) {
+                  long wMinG = ((Number)win.get('min_grp_ing')).longValue();
+                  long lMinG = ((Number)lose.get('min_grp_ing')).longValue();
+                  if (lMinG > 0L && (wMinG <= 0L || lMinG < wMinG)) { win.put('min_grp_ing', lMinG); }
+                  long wGfs = ((Number)win.get('gfs')).longValue();
+                  long lGfs = ((Number)lose.get('gfs')).longValue();
+                  if (lGfs > 0L && (wGfs <= 0L || lGfs < wGfs)) { win.put('gfs', lGfs); }
+                }
+                if (recWins) {
+                  state.items.put(dedupKey, win);
                 }
               }
             combine_script: "return state;"
             reduce_script: |
               Map merged = new HashMap();
+              long mergedMinBucketIng = 0L;
+              Map mergedGrpMinIng = new HashMap();
+              Map mergedGrpMinGfs = new HashMap();
               for (def st : states) {
-                if (st == null || !(st.items instanceof Map)) { continue; }
+                if (st == null) { continue; }
+                long mbi = st.min_bucket_ing instanceof Number ? ((Number)st.min_bucket_ing).longValue() : 0L;
+                if (mbi > 0L && (mergedMinBucketIng <= 0L || mbi < mergedMinBucketIng)) {
+                  mergedMinBucketIng = mbi;
+                }
+                if (st.grp_min_ing instanceof Map) {
+                  for (def ge : ((Map)st.grp_min_ing).entrySet()) {
+                    String gk = ge.getKey().toString();
+                    long gv = ge.getValue() instanceof Number ? ((Number)ge.getValue()).longValue() : 0L;
+                    long cv = mergedGrpMinIng.get(gk) instanceof Number ? ((Number)mergedGrpMinIng.get(gk)).longValue() : 0L;
+                    if (gv > 0L && (cv <= 0L || gv < cv)) { mergedGrpMinIng.put(gk, gv); }
+                  }
+                }
+                if (st.grp_min_gfs instanceof Map) {
+                  for (def ge : ((Map)st.grp_min_gfs).entrySet()) {
+                    String gk = ge.getKey().toString();
+                    long gv = ge.getValue() instanceof Number ? ((Number)ge.getValue()).longValue() : 0L;
+                    long cv = mergedGrpMinGfs.get(gk) instanceof Number ? ((Number)mergedGrpMinGfs.get(gk)).longValue() : 0L;
+                    if (gv > 0L && (cv <= 0L || gv < cv)) { mergedGrpMinGfs.put(gk, gv); }
+                  }
+                }
+                if (!(st.items instanceof Map)) { continue; }
                 for (def e : ((Map)st.items).entrySet()) {
                   String k = e.getKey().toString();
                   Map rec = (Map)e.getValue();
@@ -438,8 +520,25 @@ pivot:
                     long exTs = ((Number)ex.get('ing_ts')).longValue();
                     int newMeta = (rec.get('dep_group') != '' ? 2 : 0) + (rec.get('dep_name') != '' ? 1 : 0);
                     int oldMeta = (ex.get('dep_group') != '' ? 2 : 0) + (ex.get('dep_name') != '' ? 1 : 0);
-                    if (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ((Number)rec.get('ecu')).doubleValue() >= ((Number)ex.get('ecu')).doubleValue())))) {
-                      merged.put(k, rec);
+                    long rMinAny = rec.get('min_any_ing') instanceof Number ? ((Number)rec.get('min_any_ing')).longValue() : ingTs;
+                    long eMinAny = ex.get('min_any_ing') instanceof Number ? ((Number)ex.get('min_any_ing')).longValue() : exTs;
+                    long mergedMinAny = (rMinAny > 0L && (eMinAny <= 0L || rMinAny < eMinAny)) ? rMinAny : eMinAny;
+                    boolean recWins = (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ((Number)rec.get('ecu')).doubleValue() >= ((Number)ex.get('ecu')).doubleValue()))));
+                    Map win = recWins ? rec : ex;
+                    Map lose = recWins ? ex : rec;
+                    win.put('min_any_ing', mergedMinAny);
+                    String wGrp = win.get('dep_group') != null ? win.get('dep_group').toString() : '';
+                    String lGrp = lose.get('dep_group') != null ? lose.get('dep_group').toString() : '';
+                    if (wGrp != '' && wGrp.equals(lGrp)) {
+                      long wMinG = win.get('min_grp_ing') instanceof Number ? ((Number)win.get('min_grp_ing')).longValue() : ((Number)win.get('ing_ts')).longValue();
+                      long lMinG = lose.get('min_grp_ing') instanceof Number ? ((Number)lose.get('min_grp_ing')).longValue() : ((Number)lose.get('ing_ts')).longValue();
+                      if (lMinG > 0L && (wMinG <= 0L || lMinG < wMinG)) { win.put('min_grp_ing', lMinG); }
+                      long wGfs = win.get('gfs') instanceof Number ? ((Number)win.get('gfs')).longValue() : 0L;
+                      long lGfs = lose.get('gfs') instanceof Number ? ((Number)lose.get('gfs')).longValue() : 0L;
+                      if (lGfs > 0L && (wGfs <= 0L || lGfs < wGfs)) { win.put('gfs', lGfs); }
+                    }
+                    if (recWins) {
+                      merged.put(k, win);
                     }
                   }
                 }
@@ -448,6 +547,10 @@ pivot:
                 return ['doc_cnt': 0L];
               }
               double sumEcu = 0.0;
+              double sumAi = 0.0;
+              double sumSyn = 0.0;
+              double sumSynPing = 0.0;
+              double sumSynExec = 0.0;
               boolean hasQty = false;
               double maxQty = 0.0;
               boolean hasRam = false;
@@ -459,16 +562,23 @@ pivot:
               boolean anyOnprem = false;
               for (def recObj : merged.values()) {
                 Map rec = (Map)recObj;
-                sumEcu += ((Number)rec.get('ecu')).doubleValue();
+                double recEcu = ((Number)rec.get('ecu')).doubleValue();
+                if (Boolean.TRUE.equals(rec.get('is_data_tier'))) {
+                  sumEcu += recEcu;
+                  if (Boolean.TRUE.equals(rec.get('has_qty'))) {
+                    double q = ((Number)rec.get('qty')).doubleValue();
+                    if (!hasQty || q > maxQty) { maxQty = q; hasQty = true; }
+                  }
+                  if (Boolean.TRUE.equals(rec.get('has_ram'))) {
+                    long r = ((Number)rec.get('ram')).longValue();
+                    if (!hasRam || r > maxRam) { maxRam = r; hasRam = true; }
+                  }
+                }
+                if (Boolean.TRUE.equals(rec.get('is_ai'))) { sumAi += recEcu; }
+                if (Boolean.TRUE.equals(rec.get('is_syn'))) { sumSyn += recEcu; }
+                if (Boolean.TRUE.equals(rec.get('is_syn_ping'))) { sumSynPing += recEcu; }
+                if (Boolean.TRUE.equals(rec.get('is_syn_exec'))) { sumSynExec += recEcu; }
                 if (Boolean.TRUE.equals(rec.get('is_onprem'))) { anyOnprem = true; }
-                if (Boolean.TRUE.equals(rec.get('has_qty'))) {
-                  double q = ((Number)rec.get('qty')).doubleValue();
-                  if (!hasQty || q > maxQty) { maxQty = q; hasQty = true; }
-                }
-                if (Boolean.TRUE.equals(rec.get('has_ram'))) {
-                  long r = ((Number)rec.get('ram')).longValue();
-                  if (!hasRam || r > maxRam) { maxRam = r; hasRam = true; }
-                }
                 long rTs = ((Number)rec.get('ing_ts')).longValue();
                 String rGroup = rec.get('dep_group') != null ? rec.get('dep_group').toString() : '';
                 if (rTs > bestGroupTs || (rTs == bestGroupTs && rGroup != '')) {
@@ -479,11 +589,26 @@ pivot:
                 if (isNewer) { bestTs = rTs; }
                 if (rec.get('dep_name') != '' && (depName == '' || isNewer)) { depName = rec.get('dep_name').toString(); }
               }
+              long resolvedGfs = 0L;
+              if (depGroup != '') {
+                long bestExplicitGfs = mergedGrpMinGfs.get(depGroup) instanceof Number ? ((Number)mergedGrpMinGfs.get(depGroup)).longValue() : 0L;
+                long grpMinIng = mergedGrpMinIng.get(depGroup) instanceof Number ? ((Number)mergedGrpMinIng.get(depGroup)).longValue() : 0L;
+                long bestReplayIng = (mergedMinBucketIng > 0L && grpMinIng > mergedMinBucketIng) ? grpMinIng : 0L;
+                resolvedGfs = bestReplayIng > bestExplicitGfs ? bestReplayIng : bestExplicitGfs;
+              }
               Map res = [
                 'doc_cnt': (long)merged.size(),
                 'ing_ts': bestTs,
+                'min_bucket_ing': mergedMinBucketIng,
+                'grp_min_ing': mergedGrpMinIng,
+                'grp_min_gfs': mergedGrpMinGfs,
                 'data_tier_capacity_ecu': sumEcu,
+                'ai_chargeable_units': sumAi,
+                'synthetics_chargeable_units': sumSyn,
+                'synthetics_pings_units': sumSynPing,
+                'synthetics_executions_units': sumSynExec,
                 'deployment_group': depGroup,
+                'group_first_seen': resolvedGfs > 0L ? resolvedGfs : null,
                 'deployment_name': depName,
                 'is_onprem': anyOnprem
               ];
@@ -492,7 +617,7 @@ pivot:
               return res;
         legacy:
           scripted_metric:
-            init_script: "state.items = new HashMap();"
+            init_script: "state.items = new HashMap(); state.min_bucket_ing = 0L; state.grp_min_ing = new HashMap(); state.grp_min_gfs = new HashMap();"
             map_script: |
               boolean isNat = false;
               try {
@@ -514,27 +639,29 @@ pivot:
               String orgId = '';
               try {
                 if (doc.containsKey('ess.billing.organization_id') && !doc['ess.billing.organization_id'].empty) {
-                  orgId = doc['ess.billing.organization_id'].value.toString();
+                  orgId = doc['ess.billing.organization_id'].value.toString().trim();
                 } else if (params._source?.ess?.billing?.organization_id != null) {
-                  orgId = params._source.ess.billing.organization_id.toString();
+                  orgId = params._source.ess.billing.organization_id.toString().trim();
                 }
               } catch (Exception e) {}
 
               String depId = '';
               try {
-                if (doc.containsKey('ess.billing.deployment_id') && !doc['ess.billing.deployment_id'].empty) {
-                  depId = doc['ess.billing.deployment_id'].value.toString();
+                if (doc.containsKey('cb_deployment_id') && !doc['cb_deployment_id'].empty) {
+                  depId = doc['cb_deployment_id'].value.toString().trim();
+                } else if (doc.containsKey('ess.billing.deployment_id') && !doc['ess.billing.deployment_id'].empty) {
+                  depId = doc['ess.billing.deployment_id'].value.toString().trim();
                 } else if (params._source?.ess?.billing?.deployment_id != null) {
-                  depId = params._source.ess.billing.deployment_id.toString();
+                  depId = params._source.ess.billing.deployment_id.toString().trim();
                 }
               } catch (Exception e) {}
 
               String sku = '';
               try {
                 if (doc.containsKey('ess.billing.sku') && !doc['ess.billing.sku'].empty) {
-                  sku = doc['ess.billing.sku'].value.toString();
+                  sku = doc['ess.billing.sku'].value.toString().trim();
                 } else if (params._source?.ess?.billing?.sku != null) {
-                  sku = params._source.ess.billing.sku.toString();
+                  sku = params._source.ess.billing.sku.toString().trim();
                 }
               } catch (Exception e) {}
 
@@ -615,7 +742,16 @@ pivot:
                 }
               } catch (Exception e) {}
 
-              String dedupKey = orgId + '|' + depId + '|' + fromKey + '|' + toKey + '|' + sku + '|' + bType + '|' + bKind + (nodeStr != '' ? '|' + nodeStr : '');
+              String depType = '';
+              try {
+                if (doc.containsKey('ess.billing.deployment_type') && !doc['ess.billing.deployment_type'].empty) {
+                  depType = doc['ess.billing.deployment_type'].value.toString();
+                } else if (params._source?.ess?.billing?.deployment_type != null) {
+                  depType = params._source.ess.billing.deployment_type.toString();
+                }
+              } catch (Exception e) {}
+              String dedupDep = ('unassociated'.equals(depId) && depType != '') ? ('unassociated:' + depType) : depId;
+              String dedupKey = orgId + '|' + dedupDep + '|' + fromKey + '|' + toKey + '|' + sku + (nodeStr != '' ? '|' + nodeStr : '');
 
               double ecu = 0.0;
               try {
@@ -666,18 +802,87 @@ pivot:
                 }
               } catch (Exception e) {}
 
-              String depType = '';
+              boolean isOnprem = ('onprem_node'.equals(sku) || 'onprem'.equals(depType) || 'ece'.equals(depType) || 'eck'.equals(depType));
+              String skuLower = sku.toLowerCase(Locale.ROOT);
+              String bTypeLower = bType.toLowerCase(Locale.ROOT);
+              String bKindLower = bKind.toLowerCase(Locale.ROOT);
+              String depTypeLower = depType.toLowerCase(Locale.ROOT);
+              boolean isEchDataTier = 'capacity'.equals(bTypeLower) && 'elasticsearch'.equals(bKindLower) && (
+                skuLower.contains('.es.datahot.') || skuLower.contains('.es.datawarm.') ||
+                skuLower.contains('.es.datacold.') || skuLower.contains('.es.datafrozen.') ||
+                skuLower.contains('.es.datacontent.')
+              );
+              boolean isServerlessDep = (
+                'elasticsearch'.equals(depTypeLower) || 'observability'.equals(depTypeLower) ||
+                'security'.equals(depTypeLower) || 'vectordb'.equals(depTypeLower) ||
+                'search'.equals(depTypeLower) || 'serverless'.equals(depTypeLower) ||
+                'oblt'.equals(depTypeLower) || 'sec'.equals(depTypeLower) ||
+                'es'.equals(depTypeLower) || 'vector'.equals(depTypeLower) ||
+                'enterprise_search'.equals(depTypeLower)
+              );
+              boolean isServerlessInc = isServerlessDep && (
+                skuLower.contains('search-vcu') || skuLower.contains('ingest-vcu') ||
+                skuLower.contains('retained') || skuLower.contains('retention') ||
+                skuLower.startsWith('observability.') || skuLower.contains('.observability.') ||
+                skuLower.startsWith('oblt.') || skuLower.contains('.oblt.') ||
+                skuLower.startsWith('security.') || skuLower.contains('.security.') ||
+                skuLower.startsWith('sec.') || skuLower.contains('.sec.') ||
+                skuLower.startsWith('vectordb.') || skuLower.contains('.vectordb.') ||
+                skuLower.startsWith('serverless.search.') || skuLower.startsWith('search.') ||
+                skuLower.startsWith('serverless.elasticsearch.') || skuLower.startsWith('elasticsearch.') ||
+                skuLower.contains('.elasticsearch.') ||
+                skuLower.contains('ingest.ecu') || skuLower.contains('ingest_ecu') || skuLower.contains('ingest.vcu') ||
+                skuLower.contains('search.ecu') || skuLower.contains('search_ecu') || skuLower.contains('search.vcu')
+              );
+              boolean isServerlessExc = (
+                skuLower.contains('ml-vcu') || skuLower.contains('synthetic') ||
+                skuLower.contains('inference') || skuLower.contains('llm') ||
+                skuLower.contains('agent-builder') || skuLower.contains('.eis') ||
+                skuLower.contains('support') || skuLower.contains('data-transfer') ||
+                skuLower.contains('data-out') || skuLower.contains('data-in') ||
+                skuLower.contains('egress') || skuLower.contains('ingress') ||
+                skuLower.contains('snapshot') || skuLower.contains('workflow') ||
+                skuLower.contains('cross-project') || skuLower.contains('cps')
+              );
+              boolean isDataTier = 'onprem_node'.equals(sku) || isEchDataTier || (isServerlessInc && !isServerlessExc);
+              boolean isSyn = skuLower.contains('synthetic');
+              boolean isSynPing = isSyn && skuLower.contains('ping');
+              boolean isSynExec = isSyn && !isSynPing;
+              boolean isAi = !isSyn && (skuLower.contains('.es.ml.') || skuLower.contains('ml-vcu') || skuLower.contains('ml.ecu') || skuLower.contains('ml_ecu') || skuLower.contains('ml.vcu') || skuLower.contains('ml_inference') || skuLower.contains('inference') || skuLower.contains('llm') || skuLower.contains('agent-builder') || skuLower.contains('.eis'));
+
+              long docGfsMs = 0L;
               try {
-                if (doc.containsKey('ess.billing.deployment_type') && !doc['ess.billing.deployment_type'].empty) {
-                  depType = doc['ess.billing.deployment_type'].value.toString();
-                } else if (params._source?.ess?.billing?.deployment_type != null) {
-                  depType = params._source.ess.billing.deployment_type.toString();
+                if (doc.containsKey('group_first_seen') && !doc['group_first_seen'].empty) {
+                  docGfsMs = doc['group_first_seen'].value.toInstant().toEpochMilli();
+                } else if (params._source?.get('group_first_seen') != null) {
+                  def rgfs = params._source.get('group_first_seen');
+                  if (rgfs instanceof Number) { docGfsMs = ((Number)rgfs).longValue(); }
+                  else {
+                    String gstr = rgfs.toString().trim();
+                    if (gstr != '') { docGfsMs = ZonedDateTime.parse(gstr).toInstant().toEpochMilli(); }
+                  }
                 }
               } catch (Exception e) {}
-              boolean isOnprem = ('onprem_node'.equals(sku) || 'onprem'.equals(depType) || 'ece'.equals(depType) || 'eck'.equals(depType));
+
+              if (ingTs > 0L && (state.min_bucket_ing <= 0L || ingTs < state.min_bucket_ing)) {
+                state.min_bucket_ing = ingTs;
+              }
+              if (depGroup != '') {
+                if (ingTs > 0L) {
+                  long curGm = state.grp_min_ing.get(depGroup) instanceof Number ? ((Number)state.grp_min_ing.get(depGroup)).longValue() : 0L;
+                  if (curGm <= 0L || ingTs < curGm) { state.grp_min_ing.put(depGroup, ingTs); }
+                }
+                if (docGfsMs > 0L) {
+                  long curGf = state.grp_min_gfs.get(depGroup) instanceof Number ? ((Number)state.grp_min_gfs.get(depGroup)).longValue() : 0L;
+                  if (curGf <= 0L || docGfsMs < curGf) { state.grp_min_gfs.put(depGroup, docGfsMs); }
+                }
+              }
 
               Map rec = [
                 'ing_ts': ingTs,
+                'gfs': docGfsMs,
+                'min_any_ing': ingTs,
+                'min_grp_ing': ingTs,
                 'ecu': ecu,
                 'has_qty': hasQty,
                 'qty': qty,
@@ -685,7 +890,12 @@ pivot:
                 'ram': ram,
                 'dep_group': depGroup,
                 'dep_name': depName,
-                'is_onprem': isOnprem
+                'is_onprem': isOnprem,
+                'is_data_tier': isDataTier,
+                'is_ai': isAi,
+                'is_syn': isSyn,
+                'is_syn_ping': isSynPing,
+                'is_syn_exec': isSynExec
               ];
               Map ex = (Map)state.items.get(dedupKey);
               if (ex == null) {
@@ -694,15 +904,56 @@ pivot:
                 long exTs = ((Number)ex.get('ing_ts')).longValue();
                 int newMeta = (depGroup != '' ? 2 : 0) + (depName != '' ? 1 : 0);
                 int oldMeta = (ex.get('dep_group') != '' ? 2 : 0) + (ex.get('dep_name') != '' ? 1 : 0);
-                if (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ecu >= ((Number)ex.get('ecu')).doubleValue())))) {
-                  state.items.put(dedupKey, rec);
+                long rMinAny = ((Number)rec.get('min_any_ing')).longValue();
+                long eMinAny = ((Number)ex.get('min_any_ing')).longValue();
+                long mergedMinAny = (rMinAny > 0L && (eMinAny <= 0L || rMinAny < eMinAny)) ? rMinAny : eMinAny;
+                boolean recWins = (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ecu >= ((Number)ex.get('ecu')).doubleValue()))));
+                Map win = recWins ? rec : ex;
+                Map lose = recWins ? ex : rec;
+                win.put('min_any_ing', mergedMinAny);
+                String wGrp = win.get('dep_group') != null ? win.get('dep_group').toString() : '';
+                String lGrp = lose.get('dep_group') != null ? lose.get('dep_group').toString() : '';
+                if (wGrp != '' && wGrp.equals(lGrp)) {
+                  long wMinG = ((Number)win.get('min_grp_ing')).longValue();
+                  long lMinG = ((Number)lose.get('min_grp_ing')).longValue();
+                  if (lMinG > 0L && (wMinG <= 0L || lMinG < wMinG)) { win.put('min_grp_ing', lMinG); }
+                  long wGfs = ((Number)win.get('gfs')).longValue();
+                  long lGfs = ((Number)lose.get('gfs')).longValue();
+                  if (lGfs > 0L && (wGfs <= 0L || lGfs < wGfs)) { win.put('gfs', lGfs); }
+                }
+                if (recWins) {
+                  state.items.put(dedupKey, win);
                 }
               }
             combine_script: "return state;"
             reduce_script: |
               Map merged = new HashMap();
+              long mergedMinBucketIng = 0L;
+              Map mergedGrpMinIng = new HashMap();
+              Map mergedGrpMinGfs = new HashMap();
               for (def st : states) {
-                if (st == null || !(st.items instanceof Map)) { continue; }
+                if (st == null) { continue; }
+                long mbi = st.min_bucket_ing instanceof Number ? ((Number)st.min_bucket_ing).longValue() : 0L;
+                if (mbi > 0L && (mergedMinBucketIng <= 0L || mbi < mergedMinBucketIng)) {
+                  mergedMinBucketIng = mbi;
+                }
+                if (st.grp_min_ing instanceof Map) {
+                  for (def ge : ((Map)st.grp_min_ing).entrySet()) {
+                    String gk = ge.getKey().toString();
+                    long gv = ge.getValue() instanceof Number ? ((Number)ge.getValue()).longValue() : 0L;
+                    long cv = mergedGrpMinIng.get(gk) instanceof Number ? ((Number)mergedGrpMinIng.get(gk)).longValue() : 0L;
+                    if (gv > 0L && (cv <= 0L || gv < cv)) { mergedGrpMinIng.put(gk, gv); }
+                  }
+                }
+                if (st.grp_min_gfs instanceof Map) {
+                  for (def ge : ((Map)st.grp_min_gfs).entrySet()) {
+                    String gk = ge.getKey().toString();
+                    long gv = ge.getValue() instanceof Number ? ((Number)ge.getValue()).longValue() : 0L;
+                    long cv = mergedGrpMinGfs.get(gk) instanceof Number ? ((Number)mergedGrpMinGfs.get(gk)).longValue() : 0L;
+                    if (gv > 0L && (cv <= 0L || gv < cv)) { mergedGrpMinGfs.put(gk, gv); }
+                  }
+                }
+                if (!(st.items instanceof Map)) { continue; }
                 for (def e : ((Map)st.items).entrySet()) {
                   String k = e.getKey().toString();
                   Map rec = (Map)e.getValue();
@@ -714,8 +965,25 @@ pivot:
                     long exTs = ((Number)ex.get('ing_ts')).longValue();
                     int newMeta = (rec.get('dep_group') != '' ? 2 : 0) + (rec.get('dep_name') != '' ? 1 : 0);
                     int oldMeta = (ex.get('dep_group') != '' ? 2 : 0) + (ex.get('dep_name') != '' ? 1 : 0);
-                    if (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ((Number)rec.get('ecu')).doubleValue() >= ((Number)ex.get('ecu')).doubleValue())))) {
-                      merged.put(k, rec);
+                    long rMinAny = rec.get('min_any_ing') instanceof Number ? ((Number)rec.get('min_any_ing')).longValue() : ingTs;
+                    long eMinAny = ex.get('min_any_ing') instanceof Number ? ((Number)ex.get('min_any_ing')).longValue() : exTs;
+                    long mergedMinAny = (rMinAny > 0L && (eMinAny <= 0L || rMinAny < eMinAny)) ? rMinAny : eMinAny;
+                    boolean recWins = (ingTs > exTs || (ingTs == exTs && (newMeta > oldMeta || (newMeta == oldMeta && ((Number)rec.get('ecu')).doubleValue() >= ((Number)ex.get('ecu')).doubleValue()))));
+                    Map win = recWins ? rec : ex;
+                    Map lose = recWins ? ex : rec;
+                    win.put('min_any_ing', mergedMinAny);
+                    String wGrp = win.get('dep_group') != null ? win.get('dep_group').toString() : '';
+                    String lGrp = lose.get('dep_group') != null ? lose.get('dep_group').toString() : '';
+                    if (wGrp != '' && wGrp.equals(lGrp)) {
+                      long wMinG = win.get('min_grp_ing') instanceof Number ? ((Number)win.get('min_grp_ing')).longValue() : ((Number)win.get('ing_ts')).longValue();
+                      long lMinG = lose.get('min_grp_ing') instanceof Number ? ((Number)lose.get('min_grp_ing')).longValue() : ((Number)lose.get('ing_ts')).longValue();
+                      if (lMinG > 0L && (wMinG <= 0L || lMinG < wMinG)) { win.put('min_grp_ing', lMinG); }
+                      long wGfs = win.get('gfs') instanceof Number ? ((Number)win.get('gfs')).longValue() : 0L;
+                      long lGfs = lose.get('gfs') instanceof Number ? ((Number)lose.get('gfs')).longValue() : 0L;
+                      if (lGfs > 0L && (wGfs <= 0L || lGfs < wGfs)) { win.put('gfs', lGfs); }
+                    }
+                    if (recWins) {
+                      merged.put(k, win);
                     }
                   }
                 }
@@ -724,6 +992,10 @@ pivot:
                 return ['doc_cnt': 0L];
               }
               double sumEcu = 0.0;
+              double sumAi = 0.0;
+              double sumSyn = 0.0;
+              double sumSynPing = 0.0;
+              double sumSynExec = 0.0;
               boolean hasQty = false;
               double maxQty = 0.0;
               boolean hasRam = false;
@@ -735,16 +1007,23 @@ pivot:
               boolean anyOnprem = false;
               for (def recObj : merged.values()) {
                 Map rec = (Map)recObj;
-                sumEcu += ((Number)rec.get('ecu')).doubleValue();
+                double recEcu = ((Number)rec.get('ecu')).doubleValue();
+                if (Boolean.TRUE.equals(rec.get('is_data_tier'))) {
+                  sumEcu += recEcu;
+                  if (Boolean.TRUE.equals(rec.get('has_qty'))) {
+                    double q = ((Number)rec.get('qty')).doubleValue();
+                    if (!hasQty || q > maxQty) { maxQty = q; hasQty = true; }
+                  }
+                  if (Boolean.TRUE.equals(rec.get('has_ram'))) {
+                    long r = ((Number)rec.get('ram')).longValue();
+                    if (!hasRam || r > maxRam) { maxRam = r; hasRam = true; }
+                  }
+                }
+                if (Boolean.TRUE.equals(rec.get('is_ai'))) { sumAi += recEcu; }
+                if (Boolean.TRUE.equals(rec.get('is_syn'))) { sumSyn += recEcu; }
+                if (Boolean.TRUE.equals(rec.get('is_syn_ping'))) { sumSynPing += recEcu; }
+                if (Boolean.TRUE.equals(rec.get('is_syn_exec'))) { sumSynExec += recEcu; }
                 if (Boolean.TRUE.equals(rec.get('is_onprem'))) { anyOnprem = true; }
-                if (Boolean.TRUE.equals(rec.get('has_qty'))) {
-                  double q = ((Number)rec.get('qty')).doubleValue();
-                  if (!hasQty || q > maxQty) { maxQty = q; hasQty = true; }
-                }
-                if (Boolean.TRUE.equals(rec.get('has_ram'))) {
-                  long r = ((Number)rec.get('ram')).longValue();
-                  if (!hasRam || r > maxRam) { maxRam = r; hasRam = true; }
-                }
                 long rTs = ((Number)rec.get('ing_ts')).longValue();
                 String rGroup = rec.get('dep_group') != null ? rec.get('dep_group').toString() : '';
                 if (rTs > bestGroupTs || (rTs == bestGroupTs && rGroup != '')) {
@@ -755,11 +1034,26 @@ pivot:
                 if (isNewer) { bestTs = rTs; }
                 if (rec.get('dep_name') != '' && (depName == '' || isNewer)) { depName = rec.get('dep_name').toString(); }
               }
+              long resolvedGfs = 0L;
+              if (depGroup != '') {
+                long bestExplicitGfs = mergedGrpMinGfs.get(depGroup) instanceof Number ? ((Number)mergedGrpMinGfs.get(depGroup)).longValue() : 0L;
+                long grpMinIng = mergedGrpMinIng.get(depGroup) instanceof Number ? ((Number)mergedGrpMinIng.get(depGroup)).longValue() : 0L;
+                long bestReplayIng = (mergedMinBucketIng > 0L && grpMinIng > mergedMinBucketIng) ? grpMinIng : 0L;
+                resolvedGfs = bestReplayIng > bestExplicitGfs ? bestReplayIng : bestExplicitGfs;
+              }
               Map res = [
                 'doc_cnt': (long)merged.size(),
                 'ing_ts': bestTs,
+                'min_bucket_ing': mergedMinBucketIng,
+                'grp_min_ing': mergedGrpMinIng,
+                'grp_min_gfs': mergedGrpMinGfs,
                 'data_tier_capacity_ecu': sumEcu,
+                'ai_chargeable_units': sumAi,
+                'synthetics_chargeable_units': sumSyn,
+                'synthetics_pings_units': sumSynPing,
+                'synthetics_executions_units': sumSynExec,
                 'deployment_group': depGroup,
+                'group_first_seen': resolvedGfs > 0L ? resolvedGfs : null,
                 'deployment_name': depName,
                 'is_onprem': anyOnprem
               ];
@@ -771,5 +1065,6 @@ settings:
   unattended: true
 _meta:
   managed: true
+  order: 3
   run_as_kibana_system: false
-  fleet_transform_version: 0.6.0
+  fleet_transform_version: 0.8.0

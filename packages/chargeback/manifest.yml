@@ -1,12 +1,13 @@
 format_version: 3.5.0
 name: chargeback
 title: "Chargeback"
-version: 0.6.0
+version: 0.9.1
+source:
+  license: "Elastic-2.0"
 description: "Allocate Elastic Cloud Hosted (ECH), On-Premises, and mixed-estate Serverless project billing to deployments, data tiers, and data streams from an ECH or self-managed monitoring cluster (if deploying Chargeback on a Serverless project, use Chargeback Serverless). Native Fleet integration with self-contained Elastic Agent CEL collection, Elasticsearch Transforms, lookup indices, and opt-in compatibility aliases for stock ESS Billing and Elasticsearch Consumption dashboards."
 type: integration
 categories:
   - cloud
-  - custom
 conditions:
   kibana:
     version: "^9.2.0"
@@ -15,15 +16,27 @@ conditions:
 screenshots:
   - src: /img/chargeback-billing-overview.png
     title: Billing Components Overview dashboard
-    size: 959x1024
+    size: 1600x1930
     type: image/png
   - src: /img/chargeback-usage-allocation.png
     title: Usage and Cost Allocation dashboard
-    size: 431x1024
+    size: 1600x4138
+    type: image/png
+  - src: /img/chargeback-ai-ml.png
+    title: AI and Machine Learning FinOps dashboard
+    size: 1600x1602
+    type: image/png
+  - src: /img/chargeback-synthetics.png
+    title: Synthetics FinOps dashboard
+    size: 1600x1630
+    type: image/png
+  - src: /img/chargeback-tenant-attribution.png
+    title: Tenant and Service Attribution dashboard
+    size: 1600x1925
     type: image/png
   - src: /img/chargeback-configuration.png
     title: Configuration dashboard
-    size: 1024x452
+    size: 1600x1310
     type: image/png
 icons:
   - src: /img/elastic-logo.svg
@@ -39,7 +52,12 @@ policy_templates:
       default:
         enabled: true
       agentless:
-        enabled: false
+        enabled: true
+        is_default: true
+        release: beta
+        organization: elastic
+        division: field
+        team: csg
     inputs:
       - type: cel
         title: Elastic Cloud & Cluster Access
@@ -69,7 +87,7 @@ policy_templates:
             type: text
             title: Local / Hub Elasticsearch URL
             description: >-
-              Optional Elasticsearch URL of the local or self-managed Hub cluster for direct index and node stats harvesting. Cross-Cluster Search (CCS) remote monitoring indices (*:monitoring-indices*) are read directly by the Chargeback usage transforms.
+              Optional Elasticsearch URL of the local or self-managed Hub cluster for direct index and node stats harvesting (Elastic Cloud Agentless collectors require publicly reachable endpoints; use Fleet-managed Elastic Agent mode for private or on-premises clusters). Cross-Cluster Search (CCS) remote monitoring indices (*:monitoring-indices*) are read directly by the Chargeback usage transforms.
             multi: false
             required: false
             show_user: true
@@ -96,7 +114,7 @@ policy_templates:
             type: bool
             title: Sync Fleet Rate & Weight Settings to Configuration Lookup
             description: >-
-              Continuously sync Fleet currency rates, workload weights, and utilization settings into chargeback_lookup.chargeback_conf. Disable when preserving manual rate updates or custom multi-period rows managed directly via the chargeback_lookup.chargeback_conf API.
+              Continuously sync Fleet currency rates, workload weights, and utilization settings into chargeback_lookup.chargeback_conf. Turn off when preserving manual rate updates or custom multi-period rows managed directly via the chargeback_lookup.chargeback_conf API.
             multi: false
             required: false
             show_user: true
@@ -128,11 +146,13 @@ policy_templates:
             type: password
             title: Proxy URL
             description: >-
-              URL to proxy connections in the form of http[s]://<user>:<password>@<server name/ip>:<port>.
+              URL to proxy connections in the form of http[s]://<user>:<password>@<server name/ip>:<port>. Ensure your username and password are in URL encoded format.
             multi: false
             required: false
             show_user: false
             secret: true
+            hide_in_deployment_modes:
+              - agentless
           - name: ssl
             type: yaml
             title: SSL Configuration
@@ -141,6 +161,8 @@ policy_templates:
             multi: false
             required: false
             show_user: false
+            hide_in_deployment_modes:
+              - agentless
             default: |
               #certificate_authorities: []
           - name: http_client_timeout
@@ -160,6 +182,8 @@ policy_templates:
             multi: false
             required: false
             show_user: false
+            hide_in_deployment_modes:
+              - agentless
             default: false
 owner:
   github: elastic/customer-architects

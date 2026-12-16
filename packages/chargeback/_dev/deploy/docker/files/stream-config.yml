@@ -129,6 +129,20 @@ rules:
             - "application/json"
         body: |-
           {"items":[],"next_page":""}
+  - path: /api/v1/serverless/projects/vectordb
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    query_params:
+      size: "100"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"items":[],"next_page":""}
   - path: /api/v1/billing/organization/1111/line_items
     methods: ["GET"]
     request_headers:
@@ -211,6 +225,51 @@ rules:
                       "quantity": {
                         "value": 50.0
                       }
+                    }
+                  ]
+                }
+              ]
+            }
+          `}}
+  - path: /api/v2/billing/organizations/1111/costs/items
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    query_params:
+      from: "{from:.+}"
+      to: "{to:.+}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "products": [
+                {
+                  "type": "deployment",
+                  "product_line_items": [
+                    {
+                      "sku": "aws.es.datahot.c6gd_us-east-1_4096_2",
+                      "total_ecu": 7.3728,
+                      "quantity": { "value": 24.0 }
+                    },
+                    {
+                      "sku": "aws.data-transfer-in",
+                      "total_ecu": 0.0,
+                      "quantity": { "value": 8.5 }
+                    }
+                  ]
+                },
+                {
+                  "type": "elasticsearch",
+                  "product_line_items": [
+                    {
+                      "sku": "elasticsearch.gcp-search-vcu_gcp-us-central1",
+                      "total_ecu": 12.5,
+                      "quantity": { "value": 50.0 }
                     }
                   ]
                 }
@@ -632,6 +691,722 @@ rules:
                       "available_in_bytes": 268435456000
                     }
                   }
+                }
+              }
+            }
+          `}}
+  - path: /ech1/_ml/trained_models/_stats
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey ech-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "trained_model_stats": [
+                {
+                  "model_id": ".elser_model_2_linux-x86_64",
+                  "pipeline_count": 1,
+                  "deployment_stats": {
+                    "deployment_id": ".elser_model_2_linux-x86_64",
+                    "state": "started",
+                    "nodes": [
+                      {
+                        "node": {
+                          "id": "ml-node-1",
+                          "ephemeral_id": "eph-1"
+                        },
+                        "inference_count": 250,
+                        "average_inference_time_ms": 12.5
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          `}}
+  - path: /ech1/_inference
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey ech-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"endpoints":[]}'
+  - path: /ech1/.ds-synthetics-*-*,synthetics-*/_search
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey ech-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "aggregations": {
+                "by_type": {
+                  "buckets": [
+                    {
+                      "key": "http",
+                      "doc_count": 1440,
+                      "monitors": {
+                        "sum_other_doc_count": 0,
+                        "buckets": [
+                          {
+                            "key": "mon-api-health",
+                            "doc_count": 1440,
+                            "monitor_name": {
+                              "buckets": [
+                                { "key": "API Health Check", "doc_count": 1440 }
+                              ]
+                            },
+                            "monitor_namespace": {
+                              "buckets": [
+                                { "key": "prod", "doc_count": 1440 }
+                              ]
+                            },
+                            "up_checks": { "doc_count": 1438 },
+                            "down_checks": { "doc_count": 2 },
+                            "locations": { "value": 3 },
+                            "location_names": { "buckets": [{ "key": "us-east", "doc_count": 480 }, { "key": "eu-west", "doc_count": 480 }, { "key": "ap-southeast", "doc_count": 480 }] },
+                            "avg_duration_us": { "value": 125000.0 }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /hub/_ml/trained_models/_stats
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey hub-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"trained_model_stats":[]}'
+  - path: /hub/_inference
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey hub-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"endpoints":[]}'
+  - path: /hub/.ds-synthetics-*-*,synthetics-*/_search
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey hub-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"aggregations":{"by_type":{"buckets":[]}}}'
+  - path: /sls1/_ml/trained_models/_stats
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"trained_model_stats":[]}'
+  - path: /sls1/_inference
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"endpoints":[]}'
+  - path: /sls1/.ds-synthetics-*-*,synthetics-*/_search
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"aggregations":{"by_type":{"buckets":[]}}}'
+  - path: /sls2/_ml/trained_models/_stats
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"trained_model_stats":[]}'
+  - path: /sls2/_inference
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"endpoints":[]}'
+  - path: /sls2/.ds-synthetics-*-*,synthetics-*/_search
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"aggregations":{"by_type":{"buckets":[]}}}'
+  - path: /hub/{indices}/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey hub-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"service.name":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}},"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /ech1/{indices}/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey ech-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /sls1/{indices}/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /sls2/{indices}/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"tenant.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /hub/chargeback_lookup.cluster_sub_attribution/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey hub-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"hits":{"total":{"value":0,"relation":"eq"}},"aggregations":{"prior_docs":{"value":0.0},"prior_bytes":{"value":0.0}}}'
+  - path: /hub/{indices}/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey hub-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "hits": { "total": { "value": 1000, "relation": "eq" } },
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "checkout-service" }, "doc_count": 600 },
+                    { "key": { "tenant": "payment-service" }, "doc_count": 300 },
+                    { "key": { "tenant": null }, "doc_count": 100 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /sls2/{indices}/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "hits": { "total": { "value": 2500, "relation": "eq" } },
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "tenant-alpha" }, "doc_count": 2500 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /ech1/{indices}/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey ech-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"hits":{"total":{"value":0,"relation":"eq"}},"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"aggregations":{"by_tenant":{"buckets":[]}}}'
+  - path: /sls1/{indices}/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey cloud-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"hits":{"total":{"value":0,"relation":"eq"}},"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"aggregations":{"by_tenant":{"buckets":[]}}}'
+
+  # Edge-case suite for test-pagination-errors-config.yml (multi-page composite + __overflow__, numeric field rejection, timed_out retry recovery)
+  - path: /edge/api/v1/deployments/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"match_count":0,"deployments":[]}'
+  - path: /edge/api/v1/serverless/projects/elasticsearch
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "items": [
+                {
+                  "id": "proj-edge-1",
+                  "name": "Edge Cases Project",
+                  "endpoints": {
+                    "elasticsearch": "http://chargeback:8080/es-edge"
+                  }
+                }
+              ],
+              "next_page": ""
+            }
+          `}}
+  - path: /edge/api/v1/serverless/projects/observability
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"items":[],"next_page":""}'
+  - path: /edge/api/v1/serverless/projects/security
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"items":[],"next_page":""}'
+  - path: /edge/api/v1/serverless/projects/vectordb
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"items":[],"next_page":""}'
+  - path: /es-edge/_cat/indices/{indices}
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            [
+              {
+                "index": ".ds-logs-paginated-default-2026.11.27-000001",
+                "docs.count": "10"
+              },
+              {
+                "index": ".ds-logs-numeric-default-2026.11.27-000001",
+                "docs.count": "100"
+              },
+              {
+                "index": ".ds-logs-retry-default-2026.11.27-000001",
+                "docs.count": "50"
+              },
+              {
+                "index": "customer-events",
+                "docs.count": "40"
+              }
+            ]
+          `}}
+  - path: /es-edge/.ds-logs-paginated-default-2026.11.27-000001/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /es-edge/.ds-logs-paginated-default-2026.11.27-000001/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    request_body: /"after"/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 10, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "t3" }, "doc_count": 2 },
+                    { "key": { "tenant": "t4" }, "doc_count": 1 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/.ds-logs-paginated-default-2026.11.27-000001/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 10, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "after_key": { "tenant": "t2" },
+                  "buckets": [
+                    { "key": { "tenant": null }, "doc_count": 3 },
+                    { "key": { "tenant": "t1" }, "doc_count": 2 },
+                    { "key": { "tenant": "t2" }, "doc_count": 2 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/.ds-logs-numeric-default-2026.11.27-000001/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"long":{"type":"long","searchable":true,"aggregatable":true}}}}'
+  - path: /es-edge/.ds-logs-retry-default-2026.11.27-000001/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /es-edge/.ds-logs-retry-default-2026.11.27-000001/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": true,
+              "_shards": { "total": 1, "successful": 0, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 0, "relation": "eq" } },
+              "aggregations": {}
+            }
+          `}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 50, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "recovered-tenant" }, "doc_count": 50 }
+                  ]
+                }
+              }
+            }
+          `}}
+  - path: /es-edge/customer-events/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /es-edge/customer-events/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-edge-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 40, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "org-acme" }, "doc_count": 25 },
+                    { "key": { "tenant": "org-beta" }, "doc_count": 15 }
+                  ]
+                }
+              }
+            }
+          `}}
+
+  # Discovery-stall regression suite for test-discovery-stall-config.yml (permanently 403 target must not starve subsequent healthy target)
+  - path: /stall/api/v1/deployments/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"match_count":0,"deployments":[]}'
+  - path: /stall/api/v1/serverless/projects/elasticsearch
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "items": [
+                {
+                  "id": "proj-stall-a",
+                  "name": "Forbidden Project",
+                  "endpoints": {
+                    "elasticsearch": "http://chargeback:8080/es-stall-a"
+                  }
+                },
+                {
+                  "id": "proj-stall-b",
+                  "name": "Healthy Project",
+                  "endpoints": {
+                    "elasticsearch": "http://chargeback:8080/es-stall-b"
+                  }
+                }
+              ],
+              "next_page": ""
+            }
+          `}}
+  - path: /stall/api/v1/serverless/projects/observability
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"items":[],"next_page":""}'
+  - path: /stall/api/v1/serverless/projects/security
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"items":[],"next_page":""}'
+  - path: /stall/api/v1/serverless/projects/vectordb
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"items":[],"next_page":""}'
+  - path: /es-stall-a/_cat/indices/*,.ds-*
+    methods: ["GET"]
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"error":{"type":"security_exception","reason":"action [indices:monitor/stats] is unauthorized"},"status":403}'
+  - path: /es-stall-b/_cat/indices/*,.ds-*
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '[{"index":".ds-logs-ok-default-2026.11.27-000001","docs.count":"10"}]'
+  - path: /es-stall-b/.ds-logs-ok-default-2026.11.27-000001/_field_caps
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: '{"fields":{"organization.id":{"keyword":{"type":"keyword","searchable":true,"aggregatable":true}}}}'
+  - path: /es-stall-b/.ds-logs-ok-default-2026.11.27-000001/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "ApiKey test-stall-cloud-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+            {
+              "timed_out": false,
+              "_shards": { "total": 1, "successful": 1, "skipped": 0, "failed": 0 },
+              "hits": { "total": { "value": 10, "relation": "eq" } },
+              "aggregations": {
+                "by_tenant": {
+                  "buckets": [
+                    { "key": { "tenant": "tenant-healthy" }, "doc_count": 10 }
+                  ]
                 }
               }
             }
