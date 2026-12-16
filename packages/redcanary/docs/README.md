@@ -95,8 +95,6 @@ Repeat with a second integration policy (different URL + API key) for additional
 3. Configure the aws-s3 input with SQS queue URL (recommended) or S3 bucket ARN.
 4. Provide AWS credentials or a role ARN as appropriate.
 
-
-
 ## Troubleshooting
 
 - **No detection documents:** Confirm the API key role can read detections, and test `GET /openapi/v3/detections` with the `X-Api-Key` header manually. The integration stops following `links.next` as soon as a page is empty and follows at most **Max Pages Per Interval** pages per poll.
