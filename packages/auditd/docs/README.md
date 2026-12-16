@@ -15,7 +15,7 @@ Requires Elastic Agent 9.6.0 or later.
 
 | Mode | Field schema | Use when |
 |---|---|---|
-| `none` | Raw lines in `message`; no parsing | You pre-process logs elsewhere |
+| `none` (default) | `auditd.log.*` fields per record, parsed by the ingest pipeline from the raw line | You want the existing behaviour (this is also what agents older than 9.6.0 do) |
 | `parse` | `auditd.log.*` fields per record type | You use existing dashboards or rules on `auditd.log.*` |
 | `coalesce` | `auditd.data.*` / ECS fields, one document per syscall group | You want parity with the `auditd_manager` integration |
 
@@ -31,10 +31,15 @@ different host, the resolved names will be wrong. There is currently no package-
 option to disable resolution; set `resolve_ids: false` directly in an advanced policy
 override if needed.
 
-**`log_format=ENRICHED` in `auditd.conf`.** Without this setting the kernel does not
-embed resolved names in the log records, so `auditd.user.audit.name` and similar fields
-will be absent. Detection rules that filter on resolved usernames will silently miss
-events on hosts without `ENRICHED` logging enabled.
+**Resolved names in `coalesce` mode.** The names in `auditd.user.*` and `user.*` come
+from the agent host's user database (`resolve_ids`). They are absent when resolution is
+off or the ID is unknown on that host, and `log_format=ENRICHED` in `auditd.conf` does
+not change them. Detection rules that filter on resolved usernames will miss events in
+those cases.
+
+**`log_format=ENRICHED` in `auditd.conf`.** In `none` and `parse` modes the ingest
+pipeline reads the names the kernel embeds in enriched records (for example
+`user.audit.name`). Without this setting those fields are absent.
 
 ## Auditd Logs
 
@@ -626,6 +631,7 @@ An example event for `log` looks as following:
 | process.title.text | Multi-field of `process.title`. | match_only_text |
 | process.working_directory | The working directory of the process. | keyword |
 | process.working_directory.text | Multi-field of `process.working_directory`. | match_only_text |
+| related.ip | All of the IPs seen on your event. | ip |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
 | source.address | Some event source addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
 | source.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
@@ -674,6 +680,6 @@ An example event for `log` looks as following:
 | user.target.name | Short name or login of the user. | keyword |
 | user.target.name.text | Multi-field of `user.target.name`. | match_only_text |
 | user.terminal | Terminal or tty device on which the user is performing the observed activity. | keyword |
-| user.uuid.id | One or multiple unique identifiers of the user. | keyword |
-| user.uuid.name | Short name or login of the user. | keyword |
+| user.uuid.id | UUID of the virtual machine from a VIRT_MACHINE_ID record, which go-libaudit reports as an identity. | keyword |
+| user.uuid.name | Name resolved for the UUID identity, if any (normally absent, because a UUID is not a local user ID). | keyword |
 

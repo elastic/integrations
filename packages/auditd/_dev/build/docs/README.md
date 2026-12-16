@@ -15,7 +15,7 @@ Requires Elastic Agent 9.6.0 or later.
 
 | Mode | Field schema | Use when |
 |---|---|---|
-| `none` | Raw lines in `message`; no parsing | You pre-process logs elsewhere |
+| `none` (default) | `auditd.log.*` fields per record, parsed by the ingest pipeline from the raw line | You want the existing behaviour (this is also what agents older than 9.6.0 do) |
 | `parse` | `auditd.log.*` fields per record type | You use existing dashboards or rules on `auditd.log.*` |
 | `coalesce` | `auditd.data.*` / ECS fields, one document per syscall group | You want parity with the `auditd_manager` integration |
 
@@ -31,10 +31,15 @@ different host, the resolved names will be wrong. There is currently no package-
 option to disable resolution; set `resolve_ids: false` directly in an advanced policy
 override if needed.
 
-**`log_format=ENRICHED` in `auditd.conf`.** Without this setting the kernel does not
-embed resolved names in the log records, so `auditd.user.audit.name` and similar fields
-will be absent. Detection rules that filter on resolved usernames will silently miss
-events on hosts without `ENRICHED` logging enabled.
+**Resolved names in `coalesce` mode.** The names in `auditd.user.*` and `user.*` come
+from the agent host's user database (`resolve_ids`). They are absent when resolution is
+off or the ID is unknown on that host, and `log_format=ENRICHED` in `auditd.conf` does
+not change them. Detection rules that filter on resolved usernames will miss events in
+those cases.
+
+**`log_format=ENRICHED` in `auditd.conf`.** In `none` and `parse` modes the ingest
+pipeline reads the names the kernel embeds in enriched records (for example
+`user.audit.name`). Without this setting those fields are absent.
 
 ## Auditd Logs
 

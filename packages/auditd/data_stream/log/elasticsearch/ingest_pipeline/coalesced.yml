@@ -115,6 +115,7 @@ processors:
         auditEventTypeNames (the scalar fallback when no aucoalesce normalization
         matched) to ECS-valid values, and dedup event.category and event.type
         lists produced when both record-type and syscall normalizations ran.
+        Also replace the ECS-invalid event.type value stop with end.
       params:
         remap:
           user-login: authentication
@@ -145,7 +146,16 @@ processors:
           }
           ctx.event.category = deduped;
         }
-        if (ctx.event.type instanceof List) {
+        if (ctx.event.type instanceof String) {
+          if (ctx.event.type == 'stop') {
+            ctx.event.type = ['end'];
+          }
+        } else if (ctx.event.type instanceof List) {
+          for (int i = 0; i < ctx.event.type.size(); i++) {
+            if (ctx.event.type.get(i) == 'stop') {
+              ctx.event.type.set(i, 'end');
+            }
+          }
           def seen = new HashSet();
           def deduped = new ArrayList();
           for (def v : ctx.event.type) {
@@ -291,13 +301,26 @@ processors:
       type: long
       ignore_missing: true
   # process.pid and process.exit_code are already converted by default.yml
-  # (lines 2351 and 2394) before this sub-pipeline is invoked.
+  # (tags convert_process_pid_to_long_de06d5e4 and
+  # convert_process_exit_code_to_long_a411f969) before this sub-pipeline is invoked.
   - remove:
       tag: remove_auditd_messages_unless_preserve_original_65be8ae4
       field: auditd.messages
       if: "ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))"
       ignore_failure: true
       ignore_missing: true
+  - append:
+      tag: append_source_ip_to_related_ip_5a1e7c32
+      field: related.ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      tag: append_destination_ip_to_related_ip_b94d20e6
+      field: related.ip
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
   - script:
       tag: script_remove_null_fields_a62eb695
       lang: painless
@@ -325,10 +348,6 @@ processors:
         }
         handleMap(ctx);
 on_failure:
-  - set:
-      tag: set_event_kind_pipeline_error_coalesced_1f4a8b2c
-      field: event.kind
-      value: pipeline_error
   - append:
       tag: append_error_message_coalesced_9e3d5f71
       field: error.message
@@ -336,6 +355,10 @@ on_failure:
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_event_kind_pipeline_error_coalesced_1f4a8b2c
+      field: event.kind
+      value: pipeline_error
   - append:
       tag: append_tags_preserve_original_event_coalesced_3c7a19f0
       field: tags
