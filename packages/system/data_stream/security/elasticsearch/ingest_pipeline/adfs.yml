@@ -69,6 +69,7 @@ processors:
           copy(audit, 'userid', adfs, 'user_id');
           copy(audit, 'ipaddress', adfs, 'ip_address');
           copy(audit, 'currentbadpasswordcount', adfs, 'current_bad_password_count_raw');
+          copy(audit, 'configbadpasswordcount', adfs, 'config_bad_password_count_raw');
 
           Map components = asMap(audit.get('contextcomponents'));
           def children = components == null ? null : components.get('component');
@@ -96,6 +97,41 @@ processors:
             copy(component, 'useragentstring', adfs, 'user_agent');
             copy(component, 'ipaddress', adfs, 'ip_address');
             copy(component, 'currentbadpasswordcount', adfs, 'current_bad_password_count_raw');
+            // RequestAuditComponent proxy context (populated for requests through a WAP/AD FS proxy).
+            copy(component, 'forwardedipaddress', adfs, 'forwarded_ip_address');
+            copy(component, 'proxyipaddress', adfs, 'proxy_ip_address');
+            copy(component, 'networkipaddress', adfs, 'network_ip_address');
+            copy(component, 'proxyserver', adfs, 'proxy_server');
+            copy(component, 'server', adfs, 'server');
+            // LockoutConfigAuditComponent (event 1210). LastBadAttempt is formatted with the
+            // AD FS server culture, so it is kept as text rather than parsed as a date.
+            copy(component, 'configbadpasswordcount', adfs, 'config_bad_password_count_raw');
+            copy(component, 'lastbadattempt', adfs, 'last_bad_attempt');
+            copy(component, 'lockoutwindowconfig', adfs, 'lockout_window');
+            // SignOutAuditComponent (event 1206): <SignedInRPs><SignedInRPs>name</SignedInRPs>...</SignedInRPs>
+            if (!adfs.containsKey('signed_in_relying_parties')) {
+              def rps = component.get('signedinrps');
+              if (rps instanceof Map) {
+                rps = rps.get('signedinrps');
+              }
+              ArrayList names = new ArrayList();
+              if (rps instanceof List) {
+                for (def rp : rps) {
+                  String name = text(rp);
+                  if (name != null && !names.contains(name)) {
+                    names.add(name);
+                  }
+                }
+              } else {
+                String name = text(rps);
+                if (name != null) {
+                  names.add(name);
+                }
+              }
+              if (!names.isEmpty()) {
+                adfs.put('signed_in_relying_parties', names);
+              }
+            }
             if (!adfs.containsKey('mfa_performed')) {
               String performed = text(component.get('mfaperformed'));
               if (performed != null && (performed.equalsIgnoreCase('true') || performed.equals('1'))) {
@@ -167,16 +203,21 @@ processors:
         // kept in related.ip. See:
         // https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/configure-ad-fs-extranet-smart-lockout-protection
         // https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/ad-fs-claims-types
-        String ipAddress = text(adfs.get('ip_address'));
-        if (ipAddress != null) {
-          boolean setSource = ctx.source?.ip == null;
-          ArrayList relatedIps = new ArrayList();
+        // ForwardedIpAddress, ProxyIpAddress and NetworkIpAddress (proxy context) only
+        // contribute to related.ip; source.ip is always taken from IpAddress.
+        boolean setSource = ctx.source?.ip == null;
+        ArrayList relatedIps = new ArrayList();
+        for (String ipField : ['ip_address', 'forwarded_ip_address', 'proxy_ip_address', 'network_ip_address']) {
+          String ipAddress = text(adfs.get(ipField));
+          if (ipAddress == null) {
+            continue;
+          }
           for (String candidate : ipAddress.splitOnToken(',')) {
             String ip = text(candidate);
             if (ip == null) {
               continue;
             }
-            if (setSource) {
+            if (setSource && ipField.equals('ip_address')) {
               Map source = asMap(ctx.source);
               if (source == null) {
                 source = new HashMap();
@@ -186,7 +227,7 @@ processors:
               setSource = false;
             }
             // Only addresses that parse as a single IP are added to related.ip;
-            // invalid entries remain available in winlog.adfs.ip_address.
+            // invalid entries remain available in the winlog.adfs.*ip_address fields.
             if (ip.contains('/')) {
               continue;
             }
@@ -199,32 +240,34 @@ processors:
               relatedIps.add(ip);
             }
           }
-          if (!relatedIps.isEmpty()) {
-            Map related = asMap(ctx.related);
-            if (related == null) {
-              related = new HashMap();
-              ctx.put('related', related);
-            }
-            def existing = related.get('ip');
-            ArrayList ips = existing instanceof List ? new ArrayList(existing) : new ArrayList();
-            if (existing instanceof String) {
-              ips.add(existing);
-            }
-            for (String ip : relatedIps) {
-              if (!ips.contains(ip)) {
-                ips.add(ip);
-              }
-            }
-            related.put('ip', ips);
+        }
+        if (!relatedIps.isEmpty()) {
+          Map related = asMap(ctx.related);
+          if (related == null) {
+            related = new HashMap();
+            ctx.put('related', related);
           }
+          def existing = related.get('ip');
+          ArrayList ips = existing instanceof List ? new ArrayList(existing) : new ArrayList();
+          if (existing instanceof String) {
+            ips.add(existing);
+          }
+          for (String ip : relatedIps) {
+            if (!ips.contains(ip)) {
+              ips.add(ip);
+            }
+          }
+          related.put('ip', ips);
         }
 
-        String badCount = text(adfs.remove('current_bad_password_count_raw'));
-        if (badCount != null) {
-          try {
-            adfs.put('current_bad_password_count', Long.parseLong(badCount));
-          } catch (NumberFormatException e) {
-            // Non-numeric lockout counters are not mapped as long; raw XML remains available.
+        for (String counter : ['current_bad_password_count', 'config_bad_password_count']) {
+          String count = text(adfs.remove(counter + '_raw'));
+          if (count != null) {
+            try {
+              adfs.put(counter, Long.parseLong(count));
+            } catch (NumberFormatException e) {
+              // Non-numeric lockout counters are not mapped as long; raw XML remains available.
+            }
           }
         }
         String action = params.actions.get(code);

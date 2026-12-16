@@ -51,9 +51,28 @@ first candidate is AD FS's best attempt at the client address and is used as
 `related.ip`, and the unmodified value is stored in `winlog.adfs.ip_address`. Proxies can affect the reported IP. Use
 `winlog.adfs.activity_id` to investigate related events, but do not count
 different event IDs (for example 1201 and 1203) as separate sign-in attempts.
+For requests relayed by an AD FS proxy (Web Application Proxy), the request
+component also provides `winlog.adfs.forwarded_ip_address`,
+`winlog.adfs.proxy_server` (the proxy that relayed the request),
+`winlog.adfs.proxy_ip_address` and `winlog.adfs.network_ip_address`. Valid
+addresses from these fields are added to `related.ip`, but `source.ip` is always
+taken from `IpAddress`. `winlog.adfs.server` holds the request component's
+`Server` value: the AD FS issuer for token and credential audits, and the domain
+controller that processed the request for password changes.
+
 AD FS event 1210 requires extranet smart lockout and traffic through an AD FS
-proxy; an intranet password failure alone does not produce it. `event.type`
+proxy; an intranet password failure alone does not produce it. AD FS writes
+1210 for each request rejected while the account is locked out, not once per
+lockout. Its lockout component is mapped to
+`winlog.adfs.current_bad_password_count`, `winlog.adfs.config_bad_password_count`
+(the configured threshold), `winlog.adfs.lockout_window` and
+`winlog.adfs.last_bad_attempt`. `last_bad_attempt` is kept as written by AD FS
+because its format follows the AD FS server culture. `event.type`
 for 1210 is `info`, as AD FS log-only mode does not necessarily block the user.
+
+AD FS does not record the user in password change (1204/1205) and sign-out (1206)
+audits, so `user.name` is not set for these events. For 1206,
+`winlog.adfs.signed_in_relying_parties` lists the relying parties of the session.
 
 For application-local MFA, `winlog.adfs.mfa_performed` remains `false` even if
 the application validates a second factor after AD FS has issued a token.

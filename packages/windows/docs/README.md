@@ -18,7 +18,9 @@ If you're collecting Windows event logs, note that there are three related integ
 
 The `windows.forwarded` data stream also extracts forwarded `AD FS Auditing`
 events 1200-1210 when their original channel is `Security`. It uses
-the same `winlog.adfs.*`, `user.name`, `source.ip`, and `related.ip` fields as `system.security`.
+the same `winlog.adfs.*`, `user.name`, `source.ip`, and `related.ip` fields as `system.security`,
+including the AD FS proxy context (`winlog.adfs.proxy_server`, `winlog.adfs.forwarded_ip_address`)
+and the extranet lockout details of event 1210.
 The AD FS service account remains available under `winlog.user`; decoded
 request identities come from the Security audit XML. Event 1210 is specific
 to AD FS extranet smart lockout; it is not an intranet account lockout event.
