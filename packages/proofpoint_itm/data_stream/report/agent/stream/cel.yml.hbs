@@ -46,7 +46,15 @@ program: |-
     // the rows at that value come first in any order, and skips the rows that
     // were already published.
     (size(state.?cursor.run.queue.orValue([])) != 0) ?
-      state
+      (
+        // A pass saved by 1.4.0 paged by offset without a sort, so its greatest
+        // risingValue can be above rows it has not read. Keep its queue and
+        // restart the current report from that report's cursor.
+        has(state.cursor.run.offset) ?
+          state.with({"cursor": state.cursor.with({"run": {"queue": state.cursor.run.queue}})})
+        :
+          state
+      )
     :
       state.with(
         {
@@ -77,8 +85,10 @@ program: |-
           // Page sizes above 5000 have not been tested against the API.
           // Policies created before 1.4.0 may still have the old default of
           // 10000. The page also holds the rows at the lower bound that were
-          // already published, so that each full page has new rows.
-          "limit": [int(state.batch_size), 5000].min() + size(seen),
+          // already published, so that each full page has new rows. It is
+          // only larger than 5000 when at least 5000 published rows share
+          // the lower bound.
+          "limit": [[int(state.batch_size), 5000].min() + size(seen), [5000, size(seen) + 1].max()].min(),
           "next": (size(state.cursor.run.queue) > 1) ?
             optional.of(
               {
