@@ -112,50 +112,47 @@ processors:
       lang: painless
       tag: normalize_event_category
       description: >-
-        Keep only ECS allowed values in event.category. The auditd input falls
-        back to the go-libaudit audit event type name (for example unknown,
-        mac, mac-decision, audit-rule) when no ECS category is known for a
-        record type. Map the one case with a clear ECS equivalent, drop the
-        rest, and remove the field when nothing valid remains.
+        Remap non-ECS event.category strings emitted by go-libaudit's
+        auditEventTypeNames (the scalar fallback when no aucoalesce
+        normalization supplies an ECS category) to ECS-valid values, and
+        dedup event.category lists. Unmapped strings such as unknown and
+        audit-rule are removed. The table matches the auditd package so both
+        integrations emit the same event.category for the same record type.
       if: ctx.event?.category != null
       params:
-        allowed:
-          - api
-          - authentication
-          - configuration
-          - database
-          - driver
-          - email
-          - file
-          - host
-          - iam
-          - intrusion_detection
-          - library
-          - malware
-          - network
-          - package
-          - process
-          - registry
-          - session
-          - threat
-          - vulnerability
-          - web
+        remap:
+          user-login: authentication
+          user-account: iam
+          group-change: iam
+          configuration: configuration
+          mac-decision: intrusion_detection
+          dac-decision: intrusion_detection
+          anomaly: intrusion_detection
+          anomaly-response: intrusion_detection
+          integrity: file
+        # The mac bucket covers USER_ROLE_CHANGE (a routine session event) and
+        # the SELinux policy records, so it is split on auditd.message_type.
+        mac_by_message_type:
+          user_role_change: session
+        mac_default: configuration
       source: |
-        def values = ctx.event.category instanceof List ? ctx.event.category : [ctx.event.category];
-        def result = new ArrayList();
-        for (def v : values) {
-          def category = v;
-          if (category == 'mac' && ctx.auditd?.message_type == 'user_role_change') {
-            category = 'session';
+        if (ctx.event.category instanceof String) {
+          def mapped = params.remap.get(ctx.event.category);
+          if (ctx.event.category == 'mac') {
+            mapped = params.mac_by_message_type.getOrDefault(ctx.auditd?.message_type, params.mac_default);
           }
-          if (params.allowed.contains(category) && !result.contains(category)) {
-            result.add(category);
+          if (mapped != null) {
+            ctx.event.category = [mapped];
+          } else {
+            ctx.event.remove('category');
           }
-        }
-        if (result.isEmpty()) {
-          ctx.event.remove('category');
-        } else {
-          ctx.event.category = result;
+        } else if (ctx.event.category instanceof List) {
+          def seen = new HashSet();
+          def deduped = new ArrayList();
+          for (def v : ctx.event.category) {
+            if (seen.add(v)) { deduped.add(v); }
+          }
+          ctx.event.category = deduped;
         }
   - rename:
       field: auditd.sequence
