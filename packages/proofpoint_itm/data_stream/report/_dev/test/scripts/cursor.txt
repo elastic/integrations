@@ -21,6 +21,20 @@
 # Paging by offset would see the reordered tie as [ 2  4 ] on the second page,
 # publish alert-2 twice and never collect alert-3.
 #
+# dba-1 and dba-2 are in the same millisecond but have different
+# risingValues. The query's lower bound only has millisecond precision, so
+# the next query returns both again.
+#
+# Poll 1 (batch_size 2)
+#
+#   ge(initial)      limit(2,0)  [ 1  2 ]     -> publish 1 2, cursor 13:00:00.0009 {1 2}
+#   ge(13:00:00.000) limit(4,0)  [ 1  2  3 ]  -> skip 1 2, publish 3, cursor 13:00:05 {3}
+#
+# Later polls get [ 3 ] and publish nothing.
+#
+# Comparing risingValues at full precision would store only dba-2 and request
+# limit(3,0), which gets [ 1  2  3 ] and publishes dba-1 again.
+#
 # The ingest pipeline builds _id from a fingerprint of event.original, so an
 # event published again is rejected as a version conflict and does not change
 # the document count. The test asserts on the version conflict counter.
@@ -35,12 +49,13 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} itm-mo
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# Six alerts. The confirmation period covers several more polls.
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 6 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+# Six alerts and three DBA events. The confirmation period covers several
+# more polls.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 9 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
 exec jq -r '[.hits.hits[]._source.event.id] | sort | join(",")' got_docs.json
-stdout '^alert-1,alert-2,alert-3,alert-4,alert-5,alert-6$'
+stdout '^alert-1,alert-2,alert-3,alert-4,alert-5,alert-6,dba-1,dba-2,dba-3$'
 
 exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem -X GET 'https://localhost:9200/'${DATA_STREAM_NAME}'/_stats/indexing'
 cp stdout got_stats.json
@@ -61,6 +76,7 @@ data_stream:
     token_url: http://itm-mock:8090/v2/apis/auth/oauth/token
     report_ids:
       - alert_v0
+      - user_dba_activity_v0
     batch_size: 2
     interval: 10s
     initial_interval: 24h
@@ -195,3 +211,50 @@ rules:
             - 'application/json'
         body: |-
           {"data":[{"id":"alert-5","risingValue":"2125-03-01T12:00:03.500Z","ruleName":"Rule 5","loginName":"user5"}]}
+  # user_dba_activity_v0: later polls from the stored cursor.
+  - path: /v2/apis/report;realm=observeit/reports/user_dba_activity_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896507605000),sort(+risingValue),limit(3,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"dba-3","risingValue":"2125-03-01T13:00:05Z","sqlCommand":"SELECT 3;","sqlUserName":"db_user"}]}
+  # user_dba_activity_v0: second page of the first poll, from the millisecond
+  # of dba-1 and dba-2. limit(3,0) is only requested if the two rows are not
+  # both recorded as published.
+  - path: /v2/apis/report;realm=observeit/reports/user_dba_activity_v0/data
+    methods: ['GET']
+    query_params:
+      rql: 'and(ge(risingValue,epoch:4896507600000),sort(+risingValue),limit({limit:[34]},0))'
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"dba-1","risingValue":"2125-03-01T13:00:00.000100Z","sqlCommand":"SELECT 1;","sqlUserName":"db_user"},{"id":"dba-2","risingValue":"2125-03-01T13:00:00.000900Z","sqlCommand":"SELECT 2;","sqlUserName":"db_user"},{"id":"dba-3","risingValue":"2125-03-01T13:00:05Z","sqlCommand":"SELECT 3;","sqlUserName":"db_user"}]}
+  # user_dba_activity_v0: first page of the first poll.
+  - path: /v2/apis/report;realm=observeit/reports/user_dba_activity_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:{since:[0-9]+}),sort(+risingValue),limit(2,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"dba-1","risingValue":"2125-03-01T13:00:00.000100Z","sqlCommand":"SELECT 1;","sqlUserName":"db_user"},{"id":"dba-2","risingValue":"2125-03-01T13:00:00.000900Z","sqlCommand":"SELECT 2;","sqlUserName":"db_user"}]}
