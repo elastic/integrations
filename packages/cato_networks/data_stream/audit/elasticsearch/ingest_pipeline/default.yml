@@ -4077,7 +4077,9 @@ processors:
             def mapped = types.get(childPath);
             if (mapped == 'object') {
               if (value instanceof Map) {
-                if (isNumericKeyMap(value) && !listIsHomogeneousObjectList(new ArrayList(value.values()))) {
+                // convert_object_to_array has already run; any leftover numeric-key map
+                // at a group path is outside the declared mapping (e.g. role.0.name).
+                if (isNumericKeyMap(value)) {
                   putOmitted(sink, childPath, value);
                   node.remove(key);
                 } else {
