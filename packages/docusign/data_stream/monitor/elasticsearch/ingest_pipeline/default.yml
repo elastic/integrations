@@ -319,11 +319,15 @@ processors:
       source: |-
         Map loc = ctx.json.ipAddressLocation instanceof Map ? ctx.json.ipAddressLocation : new HashMap();
         Map vals = new HashMap();
+        Map fallback = new HashMap();
         for (String k : params.keys) {
           def v = loc.get(k);
           def top = ctx.json.remove(k);
           if (v == null) {
             v = top;
+            if (top != null) {
+              fallback[k] = top;
+            }
           } else if (top != null && top != v) {
             if (ctx.docusign == null) {
               ctx.docusign = new HashMap();
@@ -362,6 +366,16 @@ processors:
           }
         } catch (NumberFormatException e) {
           // Leave location unset when coordinates are not numbers.
+        }
+        // Top-level coordinates that were used as the fallback are kept in
+        // json, and so reach docusign.monitor.unmapped, when no location
+        // could be built from them.
+        if (geo.location == null) {
+          for (String k : ['latitude', 'longitude']) {
+            if (fallback[k] != null) {
+              ctx.json[k] = fallback[k];
+            }
+          }
         }
         for (String k : params.names.keySet()) {
           loc.remove(k);

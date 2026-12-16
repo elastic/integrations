@@ -2127,6 +2127,11 @@
                                         "isMetric": false
                                     },
                                     {
+                                        "columnId": "60e7c282-c276-be19-2b09-5d2fe1dbba50",
+                                        "isTransposed": false,
+                                        "isMetric": false
+                                    },
+                                    {
                                         "columnId": "68730128-04fe-0e87-af0f-908f8c17b074",
                                         "isTransposed": false,
                                         "isMetric": false
@@ -2147,7 +2152,7 @@
                                         "isMetric": false
                                     }
                                 ],
-                                "layerId": "e400660d-3e41-4268-cbf6-aba5d2c5151a",
+                                "layerId": "bf549249-aa67-81b8-9577-b786276940ca",
                                 "layerType": "data",
                                 "paging": {
                                     "size": 10,
@@ -2155,15 +2160,15 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM logs-docusign.monitor-*\n| EVAL key = CASE(event.kind == \"alert\", docusign.monitor.alert.associated_event_ids, event.id)\n| MV_EXPAND key\n| WHERE key IS NOT NULL\n| STATS alerts = VALUES(CASE(event.kind == \"alert\", rule.name)), event_time = MAX(CASE(event.kind == \"event\", @timestamp)), action = MAX(CASE(event.kind == \"event\", event.action)), outcome = MAX(CASE(event.kind == \"event\", event.outcome)), user = MAX(CASE(event.kind == \"event\", user.id)), ip = MAX(CASE(event.kind == \"event\", source.ip)) BY key\n| WHERE alerts IS NOT NULL AND event_time IS NOT NULL\n| EVAL alerts = MV_CONCAT(alerts, \", \")\n| SORT event_time DESC\n| LIMIT 100\n"
+                                "esql": "FROM logs-docusign.monitor-*\n| EVAL key = CASE(event.kind == \"alert\", docusign.monitor.alert.associated_event_ids, event.id)\n| MV_EXPAND key\n| WHERE key IS NOT NULL\n| STATS alerts = VALUES(CASE(event.kind == \"alert\", rule.name)), event_time = MAX(CASE(event.kind == \"event\", @timestamp)), action = MAX(CASE(event.kind == \"event\", event.action)), outcome = MAX(CASE(event.kind == \"event\", event.outcome)), user = MAX(CASE(event.kind == \"event\", user.id)), ip = MAX(CASE(event.kind == \"event\", source.ip)) BY key, data_stream.namespace\n| WHERE alerts IS NOT NULL AND event_time IS NOT NULL\n| EVAL alerts = MV_CONCAT(alerts, \", \")\n| SORT event_time DESC\n| LIMIT 100\n"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "e400660d-3e41-4268-cbf6-aba5d2c5151a": {
+                                        "bf549249-aa67-81b8-9577-b786276940ca": {
                                             "query": {
-                                                "esql": "FROM logs-docusign.monitor-*\n| EVAL key = CASE(event.kind == \"alert\", docusign.monitor.alert.associated_event_ids, event.id)\n| MV_EXPAND key\n| WHERE key IS NOT NULL\n| STATS alerts = VALUES(CASE(event.kind == \"alert\", rule.name)), event_time = MAX(CASE(event.kind == \"event\", @timestamp)), action = MAX(CASE(event.kind == \"event\", event.action)), outcome = MAX(CASE(event.kind == \"event\", event.outcome)), user = MAX(CASE(event.kind == \"event\", user.id)), ip = MAX(CASE(event.kind == \"event\", source.ip)) BY key\n| WHERE alerts IS NOT NULL AND event_time IS NOT NULL\n| EVAL alerts = MV_CONCAT(alerts, \", \")\n| SORT event_time DESC\n| LIMIT 100\n"
+                                                "esql": "FROM logs-docusign.monitor-*\n| EVAL key = CASE(event.kind == \"alert\", docusign.monitor.alert.associated_event_ids, event.id)\n| MV_EXPAND key\n| WHERE key IS NOT NULL\n| STATS alerts = VALUES(CASE(event.kind == \"alert\", rule.name)), event_time = MAX(CASE(event.kind == \"event\", @timestamp)), action = MAX(CASE(event.kind == \"event\", event.action)), outcome = MAX(CASE(event.kind == \"event\", event.outcome)), user = MAX(CASE(event.kind == \"event\", user.id)), ip = MAX(CASE(event.kind == \"event\", source.ip)) BY key, data_stream.namespace\n| WHERE alerts IS NOT NULL AND event_time IS NOT NULL\n| EVAL alerts = MV_CONCAT(alerts, \", \")\n| SORT event_time DESC\n| LIMIT 100\n"
                                             },
                                             "columns": [
                                                 {
@@ -2182,6 +2187,12 @@
                                                     "fieldName": "key",
                                                     "columnId": "1845724e-4ae1-035a-fb7b-96019013bf60",
                                                     "label": "Event ID",
+                                                    "customLabel": true
+                                                },
+                                                {
+                                                    "fieldName": "data_stream.namespace",
+                                                    "columnId": "60e7c282-c276-be19-2b09-5d2fe1dbba50",
+                                                    "label": "Namespace",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -2226,6 +2237,12 @@
                                                     "fieldName": "key",
                                                     "columnId": "1845724e-4ae1-035a-fb7b-96019013bf60",
                                                     "label": "Event ID",
+                                                    "customLabel": true
+                                                },
+                                                {
+                                                    "fieldName": "data_stream.namespace",
+                                                    "columnId": "60e7c282-c276-be19-2b09-5d2fe1dbba50",
+                                                    "label": "Namespace",
                                                     "customLabel": true
                                                 },
                                                 {

@@ -231,7 +231,8 @@ rules:
             ]
           }
           `}}
-  # Page 5: no new data; endCursor equals the cursor sent.
+  # Page 5: no new data. Both fields are null, which the program reads as an
+  # empty page and as an endCursor equal to the cursor sent, so the round ends.
   - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream
     methods: [GET]
     query_params:
@@ -245,7 +246,7 @@ rules:
         headers:
           Content-Type:
             - application/json
-        body: '{"endCursor":"aa_638691873001112223_5","resultData":[]}'
+        body: '{"endCursor":null,"resultData":null}'
   # Page 1: the first request of round 1 carries an ISO date-time cursor
   # (now minus initial_interval).
   - path: /monitor/v1/organizations/dbdfcf7b-64e7-463c-9126-6c6e078923db/stream

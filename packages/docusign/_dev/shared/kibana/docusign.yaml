@@ -733,7 +733,7 @@ dashboards:
                   | EVAL key = CASE(event.kind == "alert", docusign.monitor.alert.associated_event_ids, event.id)
                   | MV_EXPAND key
                   | WHERE key IS NOT NULL
-                  | STATS alerts = VALUES(CASE(event.kind == "alert", rule.name)), event_time = MAX(CASE(event.kind == "event", @timestamp)), action = MAX(CASE(event.kind == "event", event.action)), outcome = MAX(CASE(event.kind == "event", event.outcome)), user = MAX(CASE(event.kind == "event", user.id)), ip = MAX(CASE(event.kind == "event", source.ip)) BY key
+                  | STATS alerts = VALUES(CASE(event.kind == "alert", rule.name)), event_time = MAX(CASE(event.kind == "event", @timestamp)), action = MAX(CASE(event.kind == "event", event.action)), outcome = MAX(CASE(event.kind == "event", event.outcome)), user = MAX(CASE(event.kind == "event", user.id)), ip = MAX(CASE(event.kind == "event", source.ip)) BY key, data_stream.namespace
                   | WHERE alerts IS NOT NULL AND event_time IS NOT NULL
                   | EVAL alerts = MV_CONCAT(alerts, ", ")
                   | SORT event_time DESC
@@ -745,6 +745,8 @@ dashboards:
                     label: Alerts
                   - field: key
                     label: Event ID
+                  - field: data_stream.namespace
+                    label: Namespace
                   - field: action
                     label: Action
                   - field: outcome
