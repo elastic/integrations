@@ -30,15 +30,14 @@ program: |-
   ((state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
     state.token
   :
-    request("POST", state.url.trim_right("/") + "/v1/access_token").with({
-      "Header": {"Content-Type": ["application/x-www-form-urlencoded"]},
-      "Body": bytes({
+    post_request(state.url.trim_right("/") + "/v1/access_token", "application/x-www-form-urlencoded",
+      {
         "grant_type": ["refresh_token"],
         "client_id": [state.client_id],
         "client_secret": [state.client_secret],
         "refresh_token": [state.refresh_token],
-      }.format_query()),
-    }).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+      }.format_query()
+    ).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
       tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration(string(int(t.?expires_in.orValue(3000))) + "s"))})
     :
       {"error": "POST /v1/access_token: " + string(tr.StatusCode) + " " + string(tr.Body)}

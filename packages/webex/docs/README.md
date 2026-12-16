@@ -60,33 +60,35 @@ An example event for `admin_audit` looks as following:
 {
     "@timestamp": "2026-12-01T10:00:00.000Z",
     "agent": {
-        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
-        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
-        "name": "docker-fleet-agent",
+        "ephemeral_id": "b7495d58-e136-40d1-a546-a36a0e266d59",
+        "id": "570986a4-4ea6-4412-afd7-1611724d12f5",
+        "name": "elastic-agent-45503",
         "type": "filebeat",
-        "version": "9.1.0"
+        "version": "9.4.0"
     },
     "data_stream": {
         "dataset": "webex.admin_audit",
-        "namespace": "default",
+        "namespace": "60653",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "id": "570986a4-4ea6-4412-afd7-1611724d12f5",
         "snapshot": false,
-        "version": "9.1.0"
+        "version": "9.4.0"
     },
     "event": {
         "action": "users",
+        "agent_id_status": "verified",
         "category": [
             "configuration",
             "iam"
         ],
         "dataset": "webex.admin_audit",
         "id": "MjAyNi0xMi0wMVQxMDowMDowMC4wMDBa",
+        "ingested": "2026-12-16T16:19:34Z",
         "kind": "event",
         "module": "webex",
         "type": [
@@ -111,6 +113,27 @@ An example event for `admin_audit` looks as following:
         ]
     },
     "source": {
+        "as": {
+            "number": 64502,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
+            "location": {
+                "coordinates": [
+                    -3.702500034123659,
+                    40.416389987803996
+                ],
+                "type": "Point"
+            },
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
+        },
         "ip": "203.0.113.10"
     },
     "tags": [
@@ -137,9 +160,7 @@ An example event for `admin_audit` looks as following:
                 "actor_name": "Jane Doe",
                 "actor_org_name": "Example Corp",
                 "actor_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-                "admin_roles": [
-                    "Full_Admin"
-                ],
+                "admin_roles": "Full_Admin",
                 "event_category": "USERS",
                 "event_description": "An admin role was assigned to a user.",
                 "target_id": "Y2lzY29zcGFyazovL3VzL1BFT1BMRS9qc21pdGg",
@@ -197,32 +218,34 @@ An example event for `security_audit` looks as following:
 {
     "@timestamp": "2026-12-01T09:58:00.000Z",
     "agent": {
-        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
-        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
-        "name": "docker-fleet-agent",
+        "ephemeral_id": "b230be13-cc80-4a0a-8923-9180405971c9",
+        "id": "d9026602-3207-4abd-a91c-4beeec723602",
+        "name": "elastic-agent-85172",
         "type": "filebeat",
-        "version": "9.1.0"
+        "version": "9.4.0"
     },
     "data_stream": {
         "dataset": "webex.security_audit",
-        "namespace": "default",
+        "namespace": "79071",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "id": "d9026602-3207-4abd-a91c-4beeec723602",
         "snapshot": false,
-        "version": "9.1.0"
+        "version": "9.4.0"
     },
     "event": {
         "action": "logged-in",
+        "agent_id_status": "verified",
         "category": [
             "authentication"
         ],
         "dataset": "webex.security_audit",
         "id": "c2VjLTIwMjYtMTItMDEtMTA6MDA6MDA",
+        "ingested": "2026-12-16T16:20:41Z",
         "kind": "event",
         "module": "webex",
         "outcome": "success",
@@ -249,6 +272,27 @@ An example event for `security_audit` looks as following:
         ]
     },
     "source": {
+        "as": {
+            "number": 64501,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Amsterdam",
+            "continent_name": "Europe",
+            "country_iso_code": "NL",
+            "country_name": "Netherlands",
+            "location": {
+                "coordinates": [
+                    4.889689916744828,
+                    52.37403995823115
+                ],
+                "type": "Point"
+            },
+            "region_iso_code": "NL-NH",
+            "region_name": "North Holland"
+        },
         "ip": "198.51.100.30"
     },
     "tags": [
