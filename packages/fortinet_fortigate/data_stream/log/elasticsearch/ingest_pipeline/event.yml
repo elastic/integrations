@@ -168,7 +168,7 @@ processors:
       field: fortinet.firewall.user
       target_field: source.user.name
       ignore_missing: true
-  # Configuration changes (subtype=system with a cfgpath), for example logid 0100044546 and 0100044547.
+  # Configuration changes (subtype=system with a cfgpath), for example logid 0100044544 to 0100044547.
   - set:
       tag: set_user_name_from_source_user_name_5c1e9a73
       field: user.name
@@ -226,12 +226,12 @@ processors:
       field: group.name
       copy_from: fortinet.firewall.cfgobj
       if: ctx.fortinet?.firewall?.subtype == 'system' && ctx.fortinet?.firewall?.cfgpath == 'user.group' && ctx.fortinet?.firewall?.cfgobj != null
-  # 0100044546 and 0100044547 record applied changes; denied changes have their own log IDs (for example 0100044557, 0100044561).
+  # 0100044544 to 0100044547 record applied changes; denied changes have their own log IDs (for example 0100044557, 0100044561).
   - set:
       tag: set_event_outcome_config_change_6e1b4a92
       field: event.outcome
       value: success
-      if: "['0100044546', '0100044547'].contains(ctx.fortinet?.firewall?.logid) && ctx.event?.outcome == null"
+      if: "['0100044544', '0100044545', '0100044546', '0100044547'].contains(ctx.fortinet?.firewall?.logid) && ctx.event?.outcome == null"
   - rename:
       tag: rename_fortinet_firewall_saddr_to_source_address_036ff596
       field: fortinet.firewall.saddr
