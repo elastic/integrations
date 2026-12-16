@@ -65,9 +65,17 @@ Analyst-confirmed detections from Red Canary MDR, including headline, severity, 
 
 ## How do I deploy this integration?
 
-### Agent-based deployment
+This integration supports both Elastic Managed and Agent-based installations. Elastic Managed collection is available for the `detection` (REST API) data stream only; the `edr` (AWS S3/SQS) data stream requires Agent-based installation.
 
-Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md).
+### Elastic Managed enabled integration
+
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
+
+### Agent-based installation
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md). You can install only one Elastic Agent per host.
 
 ### Onboard / configure — detections
 
@@ -91,7 +99,7 @@ Repeat with a second integration policy (different URL + API key) for additional
 
 ## Troubleshooting
 
-- **No detection documents:** Confirm the API key role can read detections; test `GET /openapi/v3/detections` with `X-Api-Key` manually. Also compare a request **without** `since` vs **with** `since` — if `data` is always `[]` but `links.next` keeps advancing, pause the input, clear the stream cursor, and redeploy this package (empty pages no longer keep paging).
+- **No detection documents:** Confirm the API key role can read detections, and test `GET /openapi/v3/detections` with the `X-Api-Key` header manually. The integration stops following `links.next` as soon as a page is empty and follows at most **Max Pages Per Interval** pages per poll.
 - **HTTP 403:** Token missing, wrong tenant URL, or insufficient role permissions. Each Red Canary subdomain (`*.my.redcanary.co`) needs a key issued for **that** portal.
 - **HTTP 429:** Reduce poll frequency or `batch_size`; the input rate-limits near Red Canary's published API limits.
 - Enable **Request Tracer** on the detection stream only for short debugging windows.

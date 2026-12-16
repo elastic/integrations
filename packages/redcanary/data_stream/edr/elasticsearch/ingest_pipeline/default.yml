@@ -25,11 +25,6 @@ processors:
       target_field: json
       tag: parse_json_from_event_original
       if: ctx.event?.original != null
-      on_failure:
-        - append:
-            field: error.message
-            tag: append_json_parse_failure
-            value: "{{{_ingest.on_failure_message}}}"
   - set:
       field: event.kind
       tag: set_event_kind
@@ -287,7 +282,7 @@ processors:
       if: ctx.json?.activity_at_ts != null && ctx.json.activity_at_ts != ''
   - date:
       field: json.ingest_ts
-      target_field: red_canary.ingest_ts
+      target_field: redcanary.edr.ingest_ts
       formats:
         - ISO8601
       timezone: UTC
@@ -371,28 +366,65 @@ processors:
       target_field: network.transport
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'network_connection'
-  - rename:
+  - set:
+      field: network.direction
+      tag: set_network_direction_egress
+      value: egress
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'outbound'
+  - set:
+      field: network.direction
+      tag: set_network_direction_ingress
+      value: ingress
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.direction_cd == 'inbound'
+  - remove:
       field: json.direction_cd
-      tag: rename_direction_to_network_direction
-      target_field: network.direction
+      tag: remove_json_direction_cd
       ignore_missing: true
-      if: ctx.json?.event_type_cd == 'network_connection'
+  - rename:
+      field: json.local_ip
+      tag: net_unknown_local_ip_to_source
+      target_field: source.ip
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_ip != null && ctx.source?.ip == null && ctx.destination?.ip == null
+  - rename:
+      field: json.local_port
+      tag: net_unknown_local_port_to_source
+      target_field: source.port
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_port != null && ctx.source?.port == null && ctx.destination?.port == null
+  - rename:
+      field: json.remote_ip
+      tag: net_unknown_remote_ip_to_dest
+      target_field: destination.ip
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_ip != null && ctx.destination?.ip == null && ctx.source?.ip != null
+  - rename:
+      field: json.remote_port
+      tag: net_unknown_remote_port_to_dest
+      target_field: destination.port
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_port != null && ctx.destination?.port == null && ctx.source?.port != null
+  - lowercase:
+      field: network.transport
+      tag: lowercase_network_transport
+      ignore_missing: true
+      if: ctx.network?.transport != null
   - rename:
       field: json.local_ip_type_cd
       tag: rename_local_ip_type
-      target_field: red_canary.network.local_ip_type
+      target_field: redcanary.edr.network.local_ip_type
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_ip_type_cd != null && ctx.json.local_ip_type_cd != ''
   - rename:
       field: json.remote_ip_type_cd
       tag: rename_remote_ip_type
-      target_field: red_canary.network.remote_ip_type
+      target_field: redcanary.edr.network.remote_ip_type
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_ip_type_cd != null && ctx.json.remote_ip_type_cd != ''
   - rename:
       field: json.remote_locataion_cd
       tag: rename_remote_location_typo_field
-      target_field: red_canary.network.remote_location
+      target_field: redcanary.edr.network.remote_location
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_locataion_cd != null && ctx.json.remote_locataion_cd != ''
   # --- File operations ---
@@ -452,14 +484,14 @@ processors:
   - rename:
       field: json.destination_file_name
       tag: rename_destination_file_name
-      target_field: red_canary.file.destination_name
+      target_field: redcanary.edr.file.destination_name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'file_rename' && ctx.json?.destination_file_name != null && ctx.json.destination_file_name != ''
   # --- Script load ---
   - rename:
       field: json.script_content
       tag: rename_script_content
-      target_field: red_canary.script.content
+      target_field: redcanary.edr.script.content
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'script_load' && ctx.json?.script_content != null && ctx.json.script_content != ''
   # --- process_start-specific user and PE fields ---
@@ -490,85 +522,85 @@ processors:
   - rename:
       field: json.login_user_uid
       tag: rename_login_user_uid
-      target_field: red_canary.login_user.id
+      target_field: redcanary.edr.login_user.id
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_uid != null && ctx.json.login_user_uid != ''
   - rename:
       field: json.login_user_username
       tag: rename_login_user_username
-      target_field: red_canary.login_user.name
+      target_field: redcanary.edr.login_user.name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_username != null && ctx.json.login_user_username != ''
   - rename:
       field: json.login_user_name
       tag: rename_login_user_full_name
-      target_field: red_canary.login_user.full_name
+      target_field: redcanary.edr.login_user.full_name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_name != null && ctx.json.login_user_name != ''
   - rename:
       field: json.login_user_domain
       tag: rename_login_user_domain
-      target_field: red_canary.login_user.domain
+      target_field: redcanary.edr.login_user.domain
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.login_user_domain != null && ctx.json.login_user_domain != ''
   - rename:
       field: json.user_identity_provider_guid
       tag: rename_user_identity_provider_guid
-      target_field: red_canary.user_identity_provider_guid
+      target_field: redcanary.edr.user_identity_provider_guid
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.user_identity_provider_guid != null && ctx.json.user_identity_provider_guid != ''
   - rename:
       field: json.is_shell_activity
       tag: rename_is_shell_activity
-      target_field: red_canary.is_shell_activity
+      target_field: redcanary.edr.is_shell_activity
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.is_shell_activity != null
   - rename:
       field: json.process_standard_input
       tag: rename_process_stdin
-      target_field: red_canary.process.stdio.stdin
+      target_field: redcanary.edr.process.stdio.stdin
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_standard_input != null && ctx.json.process_standard_input != ''
   - rename:
       field: json.process_standard_output
       tag: rename_process_stdout
-      target_field: red_canary.process.stdio.stdout
+      target_field: redcanary.edr.process.stdio.stdout
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_standard_output != null && ctx.json.process_standard_output != ''
   - rename:
       field: json.process_standard_error
       tag: rename_process_stderr
-      target_field: red_canary.process.stdio.stderr
+      target_field: redcanary.edr.process.stdio.stderr
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_standard_error != null && ctx.json.process_standard_error != ''
   - rename:
       field: json.process_internal_name
       tag: rename_process_pe_internal_name
-      target_field: red_canary.process.pe.internal_name
+      target_field: redcanary.edr.process.pe.internal_name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_internal_name != null && ctx.json.process_internal_name != ''
   - rename:
       field: json.process_file_description
       tag: rename_process_pe_file_description
-      target_field: red_canary.process.pe.file_description
+      target_field: redcanary.edr.process.pe.file_description
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_file_description != null && ctx.json.process_file_description != ''
   - rename:
       field: json.process_product_name
       tag: rename_process_pe_product_name
-      target_field: red_canary.process.pe.product_name
+      target_field: redcanary.edr.process.pe.product_name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_product_name != null && ctx.json.process_product_name != ''
   - rename:
       field: json.process_integrity_level
       tag: rename_process_integrity_level
-      target_field: red_canary.process.integrity_level
+      target_field: redcanary.edr.process.integrity_level
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.process_integrity_level != null
   - rename:
       field: json.parent_process_integrity_level
       tag: rename_parent_process_integrity_level
-      target_field: red_canary.process.parent.integrity_level
+      target_field: redcanary.edr.process.parent.integrity_level
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'process_start' && ctx.json?.parent_process_integrity_level != null
   # --- Kubernetes / container context ---
@@ -634,7 +666,7 @@ processors:
   - rename:
       field: json.container_hostname
       tag: rename_container_hostname_custom
-      target_field: red_canary.container_hostname
+      target_field: redcanary.edr.container_hostname
       ignore_missing: true
       if: ctx.json?.container_hostname != null && ctx.json.container_hostname != ''
   # --- Common ECS renames from json ---
@@ -807,42 +839,42 @@ processors:
   - rename:
       field: json.process_native_id
       tag: rename_process_native_id
-      target_field: red_canary.process.native_id
+      target_field: redcanary.edr.process.native_id
       ignore_missing: true
       if: ctx.json?.process_native_id != null && ctx.json.process_native_id != ''
   - rename:
       field: json.globally_unique_process_image_id
       tag: rename_process_image_id
-      target_field: red_canary.process.image_id
+      target_field: redcanary.edr.process.image_id
       ignore_missing: true
       if: ctx.json?.globally_unique_process_image_id != null && ctx.json.globally_unique_process_image_id != ''
   - rename:
       field: json.globally_unique_parent_process_image_id
       tag: rename_parent_process_image_id
-      target_field: red_canary.process.parent.image_id
+      target_field: redcanary.edr.process.parent.image_id
       ignore_missing: true
       if: ctx.json?.globally_unique_parent_process_image_id != null && ctx.json.globally_unique_parent_process_image_id != ''
   - rename:
       field: json.parent_process_native_id
       tag: rename_parent_process_native_id
-      target_field: red_canary.process.parent.native_id
+      target_field: redcanary.edr.process.parent.native_id
       ignore_missing: true
       if: ctx.json?.parent_process_native_id != null && ctx.json.parent_process_native_id != ''
   - rename:
       field: json.engine_type
       tag: rename_engine_type
-      target_field: red_canary.engine_type
+      target_field: redcanary.edr.engine_type
       ignore_missing: true
       if: ctx.json?.engine_type != null && ctx.json.engine_type != ''
   - rename:
       field: json.schema_ver
       tag: rename_schema_ver
-      target_field: red_canary.schema_version
+      target_field: redcanary.edr.schema_version
       ignore_missing: true
       if: ctx.json?.schema_ver != null && ctx.json.schema_ver != ''
   - date:
       field: json.sensor_backend_ts
-      target_field: red_canary.sensor_backend_ts
+      target_field: redcanary.edr.sensor_backend_ts
       formats:
         - ISO8601
       timezone: UTC
@@ -851,31 +883,31 @@ processors:
   - rename:
       field: json.enrichments
       tag: rename_enrichments
-      target_field: red_canary.enrichments
+      target_field: redcanary.edr.enrichments
       ignore_missing: true
       if: ctx.json?.enrichments != null
   - rename:
       field: json.customer_metadata
       tag: rename_customer_metadata
-      target_field: red_canary.customer_metadata
+      target_field: redcanary.edr.customer_metadata
       ignore_missing: true
       if: ctx.json?.customer_metadata != null
   - rename:
       field: json.cgroups
       tag: rename_cgroups
-      target_field: red_canary.cgroups
+      target_field: redcanary.edr.cgroups
       ignore_missing: true
       if: ctx.json?.cgroups != null
   - rename:
       field: json.exe_file_identity.device_id
       tag: rename_exe_file_identity_device_id
-      target_field: red_canary.exe_file_identity.device_id
+      target_field: redcanary.edr.exe_file_identity.device_id
       ignore_missing: true
       if: ctx.json?.exe_file_identity != null && ctx.json.exe_file_identity?.device_id != null
   - rename:
       field: json.exe_file_identity.inode
       tag: rename_exe_file_identity_inode
-      target_field: red_canary.exe_file_identity.inode
+      target_field: redcanary.edr.exe_file_identity.inode
       ignore_missing: true
       if: >-
         ctx.json?.exe_file_identity != null && ctx.json.exe_file_identity?.inode != null
@@ -883,7 +915,7 @@ processors:
   - rename:
       field: json.exe_file_identity.path
       tag: rename_exe_file_identity_path
-      target_field: red_canary.exe_file_identity.path
+      target_field: redcanary.edr.exe_file_identity.path
       ignore_missing: true
       if: ctx.json?.exe_file_identity != null && ctx.json.exe_file_identity?.path != null && ctx.json.exe_file_identity.path != ''
   - remove:
@@ -926,9 +958,9 @@ processors:
   - append:
       field: related.user
       tag: related_append_login_user_name
-      value: '{{{red_canary.login_user.name}}}'
+      value: '{{{redcanary.edr.login_user.name}}}'
       allow_duplicates: false
-      if: ctx.red_canary?.login_user?.name != null && ctx.red_canary.login_user.name != ''
+      if: ctx.redcanary?.edr?.login_user?.name != null && ctx.redcanary.edr.login_user.name != ''
   - append:
       field: related.hosts
       tag: related_append_host_name
@@ -938,9 +970,9 @@ processors:
   - append:
       field: related.hosts
       tag: related_append_container_hostname
-      value: '{{{red_canary.container_hostname}}}'
+      value: '{{{redcanary.edr.container_hostname}}}'
       allow_duplicates: false
-      if: ctx.red_canary?.container_hostname != null && ctx.red_canary.container_hostname != ''
+      if: ctx.redcanary?.edr?.container_hostname != null && ctx.redcanary.edr.container_hostname != ''
   - append:
       field: related.hosts
       tag: related_append_pod_name
@@ -996,6 +1028,13 @@ processors:
       allow_duplicates: false
       if: ctx.file?.hash?.sha256 != null && ctx.file.hash.sha256 != ''
   # --- Drop remaining parsed vendor object ---
+  - rename:
+      field: json
+      target_field: redcanary.edr.unmapped
+      tag: rename_json_to_unmapped
+      ignore_missing: true
+      if: ctx.json instanceof Map && ctx.json.size() > 0
+      description: Keeps source fields that have no ECS or dedicated mapping.
   - remove:
       field: json
       tag: remove_json_object
@@ -1014,7 +1053,8 @@ on_failure:
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       field: event.kind
       tag: set_pipeline_error_to_event_kind
