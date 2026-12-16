@@ -1344,13 +1344,20 @@ processors:
         ctx.quadminers_network_blackbox?.log?.hash != null &&
         ctx.source?.ip != null && ctx.destination?.ip != null
       source: |
+        // Returns -1 for anything that is not a plain dotted IPv4 address
+        // (IPv6, including IPv4-mapped forms such as ::ffff:192.0.2.1); no link is built then.
         long ipToLe(String ip) {
           String[] p = ip.splitOnToken('.');
           if (p.length != 4) { return -1L; }
           long v = 0L;
           for (int i = 3; i >= 0; i--) {
-            long o = Long.parseLong(p[i]);
-            if (o < 0 || o > 255) { return -1L; }
+            String s = p[i];
+            if (s.length() == 0 || s.length() > 3) { return -1L; }
+            for (int c = 0; c < s.length(); c++) {
+              if (!Character.isDigit(s.charAt(c))) { return -1L; }
+            }
+            long o = Long.parseLong(s);
+            if (o > 255) { return -1L; }
             v = v * 256L + o;
           }
           return v;
