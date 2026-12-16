@@ -757,6 +757,104 @@ processors:
       field: related.ip
       value: '{{{destination.ip}}}'
       allow_duplicates: false
+  - set:
+      tag: set_tmp_xff
+      description: Copy the X-Forwarded-For header so that it can be split without changing the original field.
+      field: _tmp_.xff
+      copy_from: suricata.eve.http.xff
+      if: ctx.suricata?.eve?.http?.xff instanceof String
+  - split:
+      tag: split_suricata_eve_http_xff
+      field: _tmp_.xff
+      separator: ','
+      ignore_missing: true
+  - foreach:
+      tag: foreach_xff_trim
+      description: Remove the whitespace around each X-Forwarded-For entry.
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        trim:
+          tag: trim_xff_entry
+          field: _ingest._value
+  - foreach:
+      tag: foreach_xff_strip_leading_plus
+      description: Remove the plus sign some proxies add in front of an entry. Plus signs or spaces inside an entry are kept, so the entry fails the IP validation below.
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        gsub:
+          tag: gsub_xff_leading_plus
+          field: _ingest._value
+          pattern: '^\+\s*'
+          replacement: ''
+  - foreach:
+      tag: foreach_xff_strip_brackets_port
+      description: Reduce each X-Forwarded-For entry of the form `[ipv6]` or `[ipv6]:port` to the bare address.
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        gsub:
+          tag: gsub_xff_ipv6_brackets_port
+          field: _ingest._value
+          pattern: '^\[([^\]]+)\](?::\d+)?$'
+          replacement: '$1'
+  - foreach:
+      tag: foreach_xff_strip_ipv4_port
+      description: Reduce each X-Forwarded-For entry of the form `ipv4:port` to the bare address.
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        gsub:
+          tag: gsub_xff_ipv4_port
+          field: _ingest._value
+          pattern: '^(\d{1,3}(?:\.\d{1,3}){3}):\d+$'
+          replacement: '$1'
+  - foreach:
+      tag: foreach_xff_validate_ip
+      description: Blank out entries that are not valid IP addresses (for example `unknown`).
+      field: _tmp_.xff
+      ignore_missing: true
+      processor:
+        convert:
+          tag: convert_xff_ip
+          field: _ingest._value
+          type: ip
+          on_failure:
+            - set:
+                tag: set_xff_invalid_to_empty
+                field: _ingest._value
+                value: ''
+  - script:
+      tag: script_xff_append_related_ip
+      description: >-
+        Append the valid X-Forwarded-For addresses (entries not blanked by the
+        validation above) to related.ip. A foreach cannot skip entries
+        conditionally, because `if` conditions cannot read `_ingest._value`.
+      lang: painless
+      if: ctx._tmp_?.xff instanceof List
+      source: |-
+        if (ctx.related == null) {
+          ctx.related = new HashMap();
+        }
+        if (ctx.related.ip == null) {
+          ctx.related.ip = new ArrayList();
+        } else if (!(ctx.related.ip instanceof List)) {
+          def first = ctx.related.ip;
+          ctx.related.ip = new ArrayList();
+          ctx.related.ip.add(first);
+        }
+        for (def ip : ctx._tmp_.xff) {
+          if (ip instanceof String && !ip.isEmpty() && !ctx.related.ip.contains(ip)) {
+            ctx.related.ip.add(ip);
+          }
+        }
+  - append:
+      tag: append_xff_eve_related_ip
+      field: related.ip
+      value: '{{{suricata.eve.xff}}}'
+      allow_duplicates: false
+      if: ctx.suricata?.eve?.xff instanceof String
   - append:
       tag: append_related_hash_3cb6ef23
       field: related.hash
