@@ -303,8 +303,9 @@ processors:
       description: >-
         Builds source.geo from ipAddressLocation, falling back to the top-level
         location fields. Top-level values that differ from the location used are
-        kept under docusign.monitor. Keys of ipAddressLocation that are not used
-        are left in place.
+        kept under docusign.monitor, where the coordinates are numbers. A
+        top-level coordinate that is not a number is left in json. Keys of
+        ipAddressLocation that are not used are left in place.
       if: ctx.json instanceof Map
       params:
         keys:
@@ -316,7 +317,24 @@ processors:
         names:
           state: region_name
           city: city_name
+        coordinates:
+          - latitude
+          - longitude
       source: |-
+        // Returns a finite number, or null when x is not one.
+        Double num(def x) {
+          Double d = null;
+          if (x instanceof Number) {
+            d = ((Number) x).doubleValue();
+          } else {
+            try {
+              d = Double.parseDouble(x.toString());
+            } catch (NumberFormatException e) {
+              return null;
+            }
+          }
+          return (d.isNaN() || d.isInfinite()) ? null : d;
+        }
         Map loc = ctx.json.ipAddressLocation instanceof Map ? ctx.json.ipAddressLocation : new HashMap();
         Map vals = new HashMap();
         Map fallback = new HashMap();
@@ -328,14 +346,30 @@ processors:
             if (top != null) {
               fallback[k] = top;
             }
-          } else if (top != null && top != v) {
-            if (ctx.docusign == null) {
-              ctx.docusign = new HashMap();
+          } else if (top != null) {
+            def kept = top;
+            boolean differs = top != v;
+            if (params.coordinates.contains(k)) {
+              // The fields are mapped as double, so only a number can be kept.
+              Double t = num(top);
+              Double u = num(v);
+              if (t == null) {
+                ctx.json[k] = top;
+                differs = false;
+              } else {
+                kept = t;
+                differs = u == null || t != u;
+              }
             }
-            if (ctx.docusign.monitor == null) {
-              ctx.docusign.monitor = new HashMap();
+            if (differs) {
+              if (ctx.docusign == null) {
+                ctx.docusign = new HashMap();
+              }
+              if (ctx.docusign.monitor == null) {
+                ctx.docusign.monitor = new HashMap();
+              }
+              ctx.docusign.monitor[k] = kept;
             }
-            ctx.docusign.monitor[k] = top;
           }
           if (v != null) {
             vals[k] = v;
@@ -356,16 +390,11 @@ processors:
             geo.country_name = c;
           }
         }
-        def lat = vals.latitude;
-        def lon = vals.longitude;
-        try {
-          if (lat != null && lon != null) {
-            double la = lat instanceof Number ? ((Number) lat).doubleValue() : Double.parseDouble(lat.toString());
-            double lo = lon instanceof Number ? ((Number) lon).doubleValue() : Double.parseDouble(lon.toString());
-            geo.location = ['lat': la, 'lon': lo];
-          }
-        } catch (NumberFormatException e) {
-          // Leave location unset when coordinates are not numbers.
+        // Leave location unset when a coordinate is missing or not a number.
+        Double la = vals.latitude == null ? null : num(vals.latitude);
+        Double lo = vals.longitude == null ? null : num(vals.longitude);
+        if (la != null && lo != null) {
+          geo.location = ['lat': la, 'lon': lo];
         }
         // Top-level coordinates that were used as the fallback are kept in
         // json, and so reach docusign.monitor.unmapped, when no location

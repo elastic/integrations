@@ -29,9 +29,11 @@ rules:
     # ends the round. Later rounds only see page 5 with no data.
     # A program that lost its cursor and started again from an ISO date-time
     # would request page 1 a second time. The page 1 rule answers that request
-    # with a different event, which raises the hit count to 8. (Page 1 again,
-    # with the same event IDs, would add nothing, because the pipeline gives
-    # the same event the same document ID.)
+    # with a different event and an endCursor of page 4, so the program also
+    # collects page 4's new event, which raises the hit count to 8. (Page 1
+    # again, with the same event IDs, would add nothing, because the pipeline
+    # gives the same event the same document ID. An endCursor of page 5 would
+    # skip page 4 and leave the count at 7.)
 
     methods: [GET]
     query_params:
@@ -374,7 +376,8 @@ rules:
           `}}
       # A second request for a start cursor never happens when the program keeps
       # its cursor. A program that lost its cursor would get this event, and
-      # the hit count would go to 8.
+      # then follow endCursor to page 4 and its new event, so the hit count
+      # would go to 8.
       - status_code: 200
         headers:
           Content-Type:
@@ -382,7 +385,7 @@ rules:
         body: |-
           {{ minify_json `
           {
-            "endCursor": "aa_638691873001112223_5",
+            "endCursor": "aa_638691872409876543_4",
             "resultData": [
               {
                 "timestamp": "2026-12-06T08:20:00.000Z",
