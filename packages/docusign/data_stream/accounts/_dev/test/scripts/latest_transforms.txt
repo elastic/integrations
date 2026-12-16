@@ -1,0 +1,112 @@
+# Install the package through Fleet, collect accounts from the mock, and
+# check that the latest transform writes its destination index. System tests
+# only preview transforms, so they cannot catch a transform that cannot
+# write.
+#
+# Elasticsearch is reached with curl and the credentials and CA of the
+# elastic-package stack, as in the tenable_sc script tests.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# Reuse the system test mock. The link name must be the compose service name.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker docusign
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} docusign
+
+# Remove the destination index left by an earlier run on this stack. When
+# Fleet uninstalls an uploaded package, as elastic-package installs it, it
+# keeps the destination indices but sets index.default_pipeline to "", and a
+# reinstalled transform cannot write to them.
+exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem -X DELETE 'https://localhost:9200/logs-docusign_latest.dest_accounts-1?ignore_unavailable=true'
+stdout '"acknowledged":true'
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} accounts.yaml ACCOUNTS_DS
+
+# The destination index Fleet creates is a lookup index with no default
+# pipeline. A filtered settings request lists only the indices that have one
+# of the settings, so index.mode is asked for too, to show that it exists.
+exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem 'https://localhost:9200/logs-docusign_latest.dest_accounts-1/_settings/index.mode,index.default_pipeline'
+cp stdout settings.json
+exec jq -r 'keys[]' settings.json
+stdout '^logs-docusign_latest.dest_accounts-1$'
+exec jq -r '[.[].settings.index.mode] | unique[]' settings.json
+stdout '^lookup$'
+exec jq -r '[.[].settings.index.default_pipeline // "unset"] | unique[]' settings.json
+stdout '^unset$'
+
+exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem 'https://localhost:9200/_transform/logs-docusign.latest_accounts-*'
+cp stdout accounts_transform.json
+exec jq -r '.transforms[0].id' accounts_transform.json
+cp stdout accounts_transform_id
+
+# The source data stream: 3 accounts.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -timeout 5m ${ACCOUNTS_DS}
+
+# A transform reads only documents ingested more than 120s before its check.
+# Wait for that, then run the check now rather than at the next scheduled
+# one, up to 5m away.
+sleep 2m10s
+exec sh -c 'curl -s -u elastic:changeme --cacert "$CONFIG_PROFILES/$PROFILE/certs/ca-cert.pem" -X POST "https://localhost:9200/_transform/$(cat accounts_transform_id)/_schedule_now"'
+stdout '"acknowledged":true'
+
+# The destination is shared by all namespaces and the source data stream
+# may hold documents from earlier runs, so count only this run's namespace.
+exec sh -c 'ns=${ACCOUNTS_DS##*-}; for i in $(seq 36); do n=$(curl -s -u elastic:changeme --cacert "$CONFIG_PROFILES/$PROFILE/certs/ca-cert.pem" -H "Content-Type: application/json" -d "{\"query\":{\"term\":{\"data_stream.namespace\":\"$ns\"}}}" "https://localhost:9200/logs-docusign_latest.accounts/_count" | jq .count); [ "$n" = 3 ] && exit 0; sleep 5; done; echo "expected 3 accounts in logs-docusign_latest.accounts, found $n" >&2; curl -s -u elastic:changeme --cacert "$CONFIG_PROFILES/$PROFILE/certs/ca-cert.pem" "https://localhost:9200/_transform/$(cat accounts_transform_id)/_stats" >&2; exit 1'
+
+# No document failed to index.
+exec sh -c 'curl -s -u elastic:changeme --cacert "$CONFIG_PROFILES/$PROFILE/certs/ca-cert.pem" "https://localhost:9200/_transform/$(cat accounts_transform_id)/_stats"'
+cp stdout accounts_stats.json
+exec jq '.transforms[0].stats.index_failures' accounts_stats.json
+stdout '^0$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${ACCOUNTS_DS}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down docusign
+
+-- accounts.yaml --
+input: cel
+vars:
+  environment: production
+  oauth_url: http://svc-docusign:8080
+  admin_url: http://svc-docusign:8080/admin
+  integration_key: 378c78f9-551e-438b-bfb9-b3ddd1a0bd72
+  user_id: 03343a6d-1821-4f46-afad-b7a440c74917
+  # This RSA key was generated only for this test and is not used anywhere
+  # else. The mock token endpoint does not verify the JWT signature.
+  private_key: |
+    -----BEGIN PRIVATE KEY-----
+    MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQDBJ7NKhSgFTYxL
+    HoPBimlWeNXgYfLJ2AHd3M3xBNN29ig0KFmg03r8e2S48vmriSQJzYnsisSKVeM2
+    HpOcB5cR3Vh3D8vkqahAHhlMUt3VnlfMFJ9lyX9DH9NAbWD3VP2uzjGFcHxhbAhR
+    e8M49zTAMUk8GHsMg9t/GVN+nRnf8qQ5AeFl5Djr0wSt8/YonUH0ep3+nNqGrITM
+    NnE52zSdkB3GC8p+So8t2FHFkPPzefgngZ1LnXhMtU/tc5ydi24KTOKbsnZ8hkk3
+    aPCejWj6vqiBAscI93puymNNeABYHmgsfHOk93CXsk8B/QGw5kFcZCDx+wmVybWE
+    yXry1OUxAgMBAAECggEACS3wY0zuVsitf3sr9K5l1MtFsk4DXGByr8Mc6iyyGknm
+    5ZoqjsYoJtA8LF43O3XHN7xL9wjt/9tGstlrh090yG+AExn2BRgjP+dSSVZZlqup
+    lWBARkWIAdYVC397O4vfab+gurxKm/Rm9YzjvW0BpbXd6rBI5kKMs5bN+RMhIft0
+    QFQlFgk3RtE7OYKDI+mUAi0gU1Mpd4judz6bmR0LdqkZwkjj7PgqskUtY3uKSgma
+    OtK99LcTG0Lo1QrKk8AJKj7J4VE7VttcelLv9cOQDwF7I9GH/wedc9Lx8kPIjl8T
+    o+Z8HgdLHKv/ViADKNWYIK4rBhZmsfrnzkFtrLL8YQKBgQD19k+UwiC51onpS8Gz
+    /zjsN/inBd8ytMrsIGOM2ZrSRmbvP6qgeo90Eq2geGgEz4gncOcLGCMHq7Hw/B32
+    bO8H/xZSjr0dwRIa3zZoyX+7g0TR4GvBC3e0io9dj3dtGugf+qSAl3mgl55qyclz
+    BUh6LszWLEmn9MgmAHkyOVpDUQKBgQDJCbANGUbqSaskG3F9WmM6BWHx1qgl4Tqo
+    wv8hfW8pczrr/NMztvwCscM+K3C4EE3KH5A6REjYV1MPoQPlnB4CzTdyPcMwn9Hq
+    vAzXc7Ev+Hd6jhpHEWA7ec6tl4QtnQeYNTQIEqa/zkJCQBLckUMsBgvoym9+n16M
+    7g2UJJdL4QKBgF1nxKEBd9wbFRR7qHvqmHtcZhlHqZNgBQ/W3PdIS/s+sSh6TRnU
+    cVXrIfSmxRnOli4kOhmEeQkYsuKJW/eRNtUakieX/UmnYHDEA62Xl+Jl32S0jTcq
+    W7M8S2WEbh4I8c3zKTWMUKwj6A01xELh5rw/uZo8B1y5IKkN1Pi1vwmBAoGAMyLR
+    syNA1ItUiuSoI3iAUNvZpAgz0R7PKuoet0gOpH54+Fng5wCebZkFzqSCEW+kOct5
+    hjikRtM/f3Q3Z4okYBYPCnIHWjDs1kZrBcqZwVf0HCpVKMqUrcw39BPcPTX6Ho85
+    4uvLmnI+jFd79LrGWUZYdSg43/5tsG9E6O+9xEECgYBNfizOjuLLg497lV3HW6jv
+    u0fraUQhWlzklpuoOaVRoHtJE8oosMWBB50Uv9/IU+hiY08jTp+OgqbDT8Gzlzoj
+    qbip1MzyvmljIKEKlosGb8MERi+PziezjP5hizlxaMBcAWGbf/ovE93XsnOUHROw
+    FH8YJwv2RtdkRl2LeXbGRA==
+    -----END PRIVATE KEY-----
+data_stream:
+  vars: {}
