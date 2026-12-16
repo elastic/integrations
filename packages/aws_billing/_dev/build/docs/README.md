@@ -86,6 +86,25 @@ Learn more:
 4. Set the S3 polling interval to **24h** (minimum).
 5. Monitor the `billing` data stream in Kibana for insights and visualizations.
 
+## Upgrading
+
+The integration uses a continuous transform to aggregate raw CUR line items into a deduplicated destination index. When the transform schema changes between versions, a new destination index is created and the `aws_billing.cur_latest` alias is moved to it. Because the transform only processes data ingested in the last 24 hours, **historical billing months will not appear in the new index automatically**.
+
+To preserve historical data after an upgrade, run a reindex from the previous destination index into the new one.
+
+To identify the previous and current destination indices, check the transform's source and destination settings before and after the upgrade. Then run a reindex:
+
+```
+POST _reindex
+{
+  "conflicts": "proceed",
+  "source": { "index": "aws_billing.cur-<previous_version>" },
+  "dest": { "index": "aws_billing.cur-<current_version>", "op_type": "create" }
+}
+```
+
+Replace `<previous_version>` and `<current_version>` with the actual index suffixes (e.g. `v1`, `v2`). Use `"op_type": "create"` to avoid overwriting records that the transform has already populated. The `"conflicts": "proceed"` setting ensures the reindex completes even if some documents already exist in the destination.
+
 ## Metrics
 
 ### CUR Metrics
