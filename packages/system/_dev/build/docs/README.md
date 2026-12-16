@@ -44,9 +44,11 @@ change requests use `event.category: iam`, sign-outs use `event.type: end`. A UP
 (`user@domain`) or down-level logon name (`DOMAIN\user`) is split into
 `user.name` and `user.domain`. `winlog.adfs.user_id` retains the original value.
 
-The `IpAddress` audit field can contain multiple IPs. The first candidate is
-used as `source.ip` when it is a valid address, while the unmodified value is
-stored in `winlog.adfs.ip_address`. Proxies can affect the reported IP. Use
+The `IpAddress` audit field can contain multiple comma-separated IPs, listed in
+the order x-ms-forwarded-client-ip, x-forwarded-for, x-ms-proxy-client-ip. The
+first candidate is AD FS's best attempt at the client address and is used as
+`source.ip` when it is a valid address. Every valid address is added to
+`related.ip`, and the unmodified value is stored in `winlog.adfs.ip_address`. Proxies can affect the reported IP. Use
 `winlog.adfs.activity_id` to investigate related events, but do not count
 different event IDs (for example 1201 and 1203) as separate sign-in attempts.
 AD FS event 1210 requires extranet smart lockout and traffic through an AD FS

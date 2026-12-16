@@ -159,19 +159,63 @@ processors:
           related.put('user', users);
         }
 
+        // AD FS lists the presented IPs in <IpAddress> as a comma-separated list
+        // in the order x-ms-forwarded-client-ip, x-forwarded-for,
+        // x-ms-proxy-client-ip. x-ms-forwarded-client-ip is AD FS's best attempt
+        // at the client address followed by each forwarding proxy, so the first
+        // entry is the client candidate for source.ip and every valid entry is
+        // kept in related.ip. See:
+        // https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/configure-ad-fs-extranet-smart-lockout-protection
+        // https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/ad-fs-claims-types
         String ipAddress = text(adfs.get('ip_address'));
-        if (ipAddress != null && ctx.source?.ip == null) {
+        if (ipAddress != null) {
+          boolean setSource = ctx.source?.ip == null;
+          ArrayList relatedIps = new ArrayList();
           for (String candidate : ipAddress.splitOnToken(',')) {
             String ip = text(candidate);
-            if (ip != null) {
+            if (ip == null) {
+              continue;
+            }
+            if (setSource) {
               Map source = asMap(ctx.source);
               if (source == null) {
                 source = new HashMap();
                 ctx.put('source', source);
               }
               source.put('ip', ip);
-              break;
+              setSource = false;
             }
+            // Only addresses that parse as a single IP are added to related.ip;
+            // invalid entries remain available in winlog.adfs.ip_address.
+            if (ip.contains('/')) {
+              continue;
+            }
+            try {
+              new CIDR(ip);
+            } catch (IllegalArgumentException e) {
+              continue;
+            }
+            if (!relatedIps.contains(ip)) {
+              relatedIps.add(ip);
+            }
+          }
+          if (!relatedIps.isEmpty()) {
+            Map related = asMap(ctx.related);
+            if (related == null) {
+              related = new HashMap();
+              ctx.put('related', related);
+            }
+            def existing = related.get('ip');
+            ArrayList ips = existing instanceof List ? new ArrayList(existing) : new ArrayList();
+            if (existing instanceof String) {
+              ips.add(existing);
+            }
+            for (String ip : relatedIps) {
+              if (!ips.contains(ip)) {
+                ips.add(ip);
+              }
+            }
+            related.put('ip', ips);
           }
         }
 
