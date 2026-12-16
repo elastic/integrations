@@ -518,6 +518,87 @@ rules:
             - application/json
         body: |
           {"paging":{"pit_id":"pit-group","search_after":null,"size":"2","next_search_after":"sa-group-1"},"hits":2,"results":[{"request":{"id":"grp1ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T12:00:00.000Z"},{"request":{"id":"grp2ID","type":"email_settings#create_organization_email"},"performer":{"meta":{"name":"Allison Jamie","username":"allison.j@omniva-corp.com"},"id":12345,"ip_address":"192.168.0.1","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Global Email Added","type":"action"},"event_time":"2023-06-03T11:00:00.000Z"}]}
+  # Token expiry (scripts/token_expiry.txt, url, token_url and harvest_url under .../token-expiry).
+  # Every token expires 30 minutes after it is handed out and the tokens are numbered (tok1, tok2,
+  # ...), which needs the stream templates (v0.22.0 or later). The rejection action is on page 1 and
+  # its RejectionDetails sibling on page 2, so the Harvest lookups run in the second evaluation.
+  # Harvest rejects tok1, standing in for a token that expires during the lookups. With rejection
+  # enrichment the integration renews a token that expires within the hour, so the lookups must
+  # use a new token and succeed.
+  # Token: numbered, expiring in 30 minutes.
+  - path: /token-expiry/token
+    methods: ["POST"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"token_type":"Bearer","access_token":"tok{{ .req_num }}","expires_at":"{{ (now "30m").Format "2006-01-02T15:04:05Z07:00" }}"}
+  # Page 2: the RejectionDetails sibling. Last page.
+  - path: /token-expiry/events
+    methods: ["GET"]
+    request_headers:
+      Pit-Id:
+        - "pit-expiry"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-expiry","search_after":null,"size":"500","next_search_after":null},"hits":1,"results":[{"request":{"id":"expID","type":"people#change_application_state"},"performer":{"meta":{"name":"Recruiter Five","username":"recruiter.five@omniva-corp.com"},"id":66666,"ip_address":"198.51.100.9","type":"user"},"organization_id":123,"event":{"meta":{"application_id":400000000001,"id":444000000001},"target_type":"RejectionDetails","type":"data_change_create","target_id":444000000001},"event_time":"2023-06-03T10:00:00.050Z"}]}
+  # Page 1: the rejection action.
+  - path: /token-expiry/events
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-expiry","search_after":null,"size":"500","next_search_after":"1685786400000,expID,1"},"hits":1,"results":[{"request":{"id":"expID","type":"people#change_application_state"},"performer":{"meta":{"name":"Recruiter Five","username":"recruiter.five@omniva-corp.com"},"id":66666,"ip_address":"198.51.100.9","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Candidate or Prospect rejected","type":"action"},"event_time":"2023-06-03T10:00:00.000Z"}]}
+  # Harvest rejects the first token.
+  - path: /token-expiry/v3/rejection_details
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Bearer tok1"
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"message":"Access token expired"}
+  # Harvest, any later token.
+  - path: /token-expiry/v3/rejection_details
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          [{"id":444000000001,"application_id":400000000001,"created_at":"2023-06-03T10:00:00.000Z","updated_at":"2023-06-03T10:00:00.000Z","rejected_at":"2023-06-03T10:00:00.000Z","rejected_by_id":66666,"rejection_reason_id":777,"rejection_note_id":7777,"question_custom_fields":null}]
+  - path: /token-expiry/v3/rejection_reasons/777
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"id":777,"name":"Withdrew","type":{"id":2,"key":"they_rejected_us","name":"They rejected us"}}
+  - path: /token-expiry/v3/notes
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          [{"id":7777,"subject":null,"body":"Accepted another offer.","created_at":"2023-06-03T10:00:00.000Z","updated_at":"2023-06-03T10:00:00.000Z"}]
   # Audit log, page 2. Matched first on the Search-After header that page 1 hands out.
   # Holds the RejectionDetails siblings for the actions on page 1, so correlation must span pages.
   - path: /events

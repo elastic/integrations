@@ -124,6 +124,11 @@ Rejection enrichment (optional, enrich_rejections):
 State:
   auth_token — shallow-replaced object holding token and expires.
     Cleared to {} on 401 so the fields are absent, not sentinel-valued.
+    Renewed when it expires within 30 seconds, or within an hour when
+    rejection enrichment is on: the Harvest lookups at the end of a long
+    window run in the same evaluation and can outlast a token that was
+    only checked for 30 seconds. Tokens last 24 hours, so this costs at
+    most one extra token request a day.
 
 Cursor:
   window_start_time — frozen after_time used for every request in the
@@ -174,10 +179,14 @@ Cursor:
 --}}
 program: |-
   // 1. Resolve auth token (sequential state pipeline — avoids nesting the event fetch inside the auth block).
+  //    With rejection enrichment the token must also last through the Harvest lookups at the end of a
+  //    window, which run in this evaluation and can take minutes, so it is renewed an hour early.
   (
     (
       state.?auth_token.token.hasValue() &&
-      state.?auth_token.expires.optMap(expires, timestamp(expires) >= now + duration("30s")).orValue(false)
+      state.?auth_token.expires.optMap(expires,
+        timestamp(expires) >= now + duration(state.enrich_rejections ? "1h" : "30s")
+      ).orValue(false)
     ) ?
       state
     :
@@ -365,7 +374,10 @@ program: |-
                 //    pages remain. At window end an action is resolved unless it is being seen for the
                 //    first time and either has no sibling yet or is recent enough that its request may
                 //    still be writing audit events; such actions are held for exactly one more window.
-                (state.?cursor.rd_carry.orValue([]) + state.?cursor.rd_win.orValue([]) + pg.rd_now).as(rd_all,
+                //    While pages remain every action is held and the result is discarded, so the scan is
+                //    skipped: it compares every held action with every pair, and over a long window, such as
+                //    a backfill, that work grows with every page.
+                (pg.has_more ? [] : (state.?cursor.rd_carry.orValue([]) + state.?cursor.rd_win.orValue([]) + pg.rd_now)).as(rd_all,
                   (pg.held + pg.acts_now.map(e, {"e": e, "w": 0})).map(p,
                     // RejectionDetails sharing this action's request.id, and their unique application IDs.
                     rd_all.filter(rd,
@@ -394,8 +406,9 @@ program: |-
                       "hold": corr.filter(c, c.hold).map(c, {"e": c.e, "w": pg.has_more ? c.w : 1}),
                       // This window's pairs not consumed by a resolved action: their action may be in the
                       // next window, or is held above and must still see them next time. Pairs carried in
-                      // from the previous window are not carried again, which bounds the cursor size.
-                      "rd_carry": corr.filter(c, !c.hold).map(c, c.e.?request.id.orValue("")).as(rids,
+                      // from the previous window are not carried again, which bounds the cursor size. Only used
+                      // when the window completes; while pages remain the cursor keeps its rd_carry.
+                      "rd_carry": pg.has_more ? [] : corr.filter(c, !c.hold).map(c, c.e.?request.id.orValue("")).as(rids,
                         (state.?cursor.rd_win.orValue([]) + pg.rd_now).filter(rd, !(rd.r in rids))
                       ),
                     }.as(cx,
