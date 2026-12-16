@@ -1,0 +1,73 @@
+- name: docusign.accounts
+  type: group
+  fields:
+    - name: account
+      type: group
+      fields:
+        - name: external_account_id
+          type: keyword
+          description: Numeric external ID of the account.
+        - name: id
+          type: keyword
+          description: ID (GUID) of the DocuSign eSignature account.
+        - name: name
+          type: keyword
+          description: Name of the account.
+        - name: site_id
+          type: keyword
+          description: ID of the DocuSign site that hosts the account.
+    - name: organization
+      type: group
+      fields:
+        - name: created_by
+          type: keyword
+          description: ID of the user who created the organization.
+        - name: created_on
+          type: date
+          description: When the organization was created.
+        - name: default_account_id
+          type: keyword
+          description: ID of the default account of the organization.
+        - name: default_permission_profile_id
+          type: keyword
+          description: ID of the default permission profile of the organization.
+        - name: description
+          type: keyword
+          description: Description of the organization.
+        - name: identity_providers
+          type: group
+          fields:
+            - name: friendly_name
+              type: keyword
+              description: Names of the identity providers of the organization.
+            - name: id
+              type: keyword
+              description: IDs of the identity providers of the organization.
+            - name: type
+              type: keyword
+              description: Types of the identity providers of the organization, for example `saml_20`.
+        - name: last_modified_by
+          type: keyword
+          description: ID of the user who last modified the organization.
+        - name: last_modified_on
+          type: date
+          description: When the organization was last modified.
+        - name: reserved_domains
+          type: group
+          fields:
+            - name: host_name
+              type: keyword
+              description: Host names of the reserved (claimed) domains of the organization.
+            - name: id
+              type: keyword
+              description: IDs of the reserved domains of the organization.
+            - name: identity_provider_id
+              type: keyword
+              description: IDs of the identity providers that users of the reserved domains of the organization sign in with.
+            - name: status
+              type: keyword
+              description: Statuses of the reserved domains of the organization, for example `active` or `pending`.
+    - name: unmapped
+      type: flattened
+      description: >-
+        Fields of the account object that have no dedicated field, and dates that could not be parsed, under their original names. This includes the whole object of each reserved domain and identity provider of the organization, which shows which host name, status and identity provider belong together. The arrays under `docusign.accounts.organization` hold distinct values for searching and cannot be matched back to each object.

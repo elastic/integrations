@@ -339,6 +339,7 @@ The `eve` data stream collects all event types from Suricata's EVE JSON log outp
 | suricata.eve.http.http_port |  | long |
 | suricata.eve.http.protocol |  | keyword |
 | suricata.eve.http.redirect |  | keyword |
+| suricata.eve.http.xff | Original X-Forwarded-For HTTP header value as logged by Suricata. | keyword |
 | suricata.eve.icmp_code |  | long |
 | suricata.eve.icmp_type |  | long |
 | suricata.eve.in_iface |  | keyword |
@@ -489,6 +490,7 @@ The `eve` data stream collects all event types from Suricata's EVE JSON log outp
 | suricata.eve.tls.subject |  | keyword |
 | suricata.eve.tls.version |  | keyword |
 | suricata.eve.tx_id |  | long |
+| suricata.eve.xff | Client IP address extracted from the X-Forwarded-For header by Suricata when xff parsing is enabled. | keyword |
 | tags | List of keywords used to tag each event. | keyword |
 | threat.framework | Name of the threat framework used to further categorize and classify the tactic and technique of the reported threat. Framework classification can be provided by detecting systems, evaluated at ingest time, or retrospectively tagged to events. | keyword |
 | threat.tactic.id | The id of tactic used by this threat. You can use a MITRE ATT&CK® tactic, for example. (ex. https://attack.mitre.org/tactics/TA0002/ ) | keyword |
