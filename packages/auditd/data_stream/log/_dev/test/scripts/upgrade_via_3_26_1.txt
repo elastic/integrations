@@ -22,6 +22,7 @@
 [breaking_change] skip 'Cannot upgrade across breaking change.'
 
 use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+exec sh scripts/cleanup.sh
 install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
 
 # Create the policy on 3.25.0, with no input name.
@@ -93,3 +94,18 @@ jq '{
 curl -fsS -u elastic:changeme --cacert "$CA" -X PUT \
   -H 'kbn-xsrf: true' -H 'Content-Type: application/json' -H 'elastic-api-version: 2023-10-31' \
   -d @body.json "$KBN/api/fleet/package_policies/$id" > /dev/null
+-- scripts/cleanup.sh --
+#!/bin/sh
+# Remove auditd package policies left by an earlier failed run. Without this,
+# upgrade_package_latest upgrades them as well and can fail on them.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
+ids=$(curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "$KBN/api/fleet/package_policies?perPage=100" |
+  jq -c '[.items[] | select(.package.name == "auditd") | .id]')
+if [ "$ids" != "[]" ]; then
+  curl -fsS -u elastic:changeme --cacert "$CA" -X POST \
+    -H 'kbn-xsrf: true' -H 'Content-Type: application/json' -H 'elastic-api-version: 2023-10-31' \
+    -d "{\"packagePolicyIds\":$ids,\"force\":true}" "$KBN/api/fleet/package_policies/delete" > /dev/null
+fi

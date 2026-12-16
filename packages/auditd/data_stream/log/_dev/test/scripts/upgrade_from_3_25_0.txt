@@ -1,9 +1,11 @@
-# Test that a policy that never passed through 3.26.x upgrades to ${CURRENT_VERSION}.
+# Test that a policy that never passed through 3.26.x upgrades to ${CURRENT_VERSION}
+# and keeps the user's paths and tags.
 #
-# Such a policy has no stored input name, so Fleet does not match it to the
-# package input by name and adds the filestream input. Its variables are reset
-# to the defaults, as the changelog says. This guards against a manifest change
-# that would break this path while fixing the one in upgrade_via_3_26_1.
+# Such a policy has no stored input name, so the input-level migrate_from, which
+# names auditd-logfile, does not match it. The migrate_from: logfile on the
+# stream does, as the stored input's name defaults to its type. This guards
+# against a manifest change that would break this path while fixing the one in
+# upgrade_via_3_26_1.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:curl] skip 'Skipping test requiring absent curl command'
@@ -12,6 +14,7 @@
 [breaking_change] skip 'Cannot upgrade across breaking change.'
 
 use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+exec sh scripts/cleanup.sh
 install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
 
 install_package_from_registry -profile ${CONFIG_PROFILES}/${PROFILE} ${PACKAGE_NAME} 3.25.0
@@ -20,6 +23,10 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -version 3.25.0 test_c
 exec sh scripts/show.sh
 stdout '"type":"logfile"'
 
+exec sh scripts/customize.sh
+exec sh scripts/show.sh
+stdout '"paths":\["/var/log/audit/custom.log\*"\]'
+
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 upgrade_package_latest -profile ${CONFIG_PROFILES}/${PROFILE}
 stdout 'upgraded package '${PACKAGE_NAME}' from version 3.25.0'
@@ -27,6 +34,8 @@ stdout 'upgraded package '${PACKAGE_NAME}' from version 3.25.0'
 exec sh scripts/show.sh
 stdout '"type":"filestream"'
 ! stdout 'auditd-logfile'
+stdout '"paths":\["/var/log/audit/custom.log\*"\]'
+stdout '"tags":\["my-tag"\]'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
@@ -46,3 +55,43 @@ CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
 curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
   "https://localhost:5601/api/fleet/package_policies?perPage=100" |
   jq -c '.items[] | select(.package.name == "auditd") | [.inputs[] | {type, name, paths: .streams[0].vars.paths.value, tags: .streams[0].vars.tags.value}]'
+-- scripts/customize.sh --
+#!/bin/sh
+# Give the auditd package policy custom paths and tags, as a user would.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
+curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "$KBN/api/fleet/package_policies?perPage=100" |
+  jq '.items[] | select(.package.name == "auditd")' > policy.json
+id=$(jq -r .id policy.json)
+jq '{
+  name, namespace, description: (.description // ""), policy_ids,
+  package: {name: .package.name, version: .package.version},
+  inputs: (.inputs | map(
+    {type, policy_template, enabled,
+     streams: (.streams | map({enabled, data_stream,
+       vars: (.vars | with_entries(
+         if .key == "paths" then .value.value = ["/var/log/audit/custom.log*"]
+         elif .key == "tags" then .value.value = ["my-tag"]
+         else . end))}))}
+    + (if .name != null then {name} else {} end)))
+}' policy.json > body.json
+curl -fsS -u elastic:changeme --cacert "$CA" -X PUT \
+  -H 'kbn-xsrf: true' -H 'Content-Type: application/json' -H 'elastic-api-version: 2023-10-31' \
+  -d @body.json "$KBN/api/fleet/package_policies/$id" > /dev/null
+-- scripts/cleanup.sh --
+#!/bin/sh
+# Remove auditd package policies left by an earlier failed run. Without this,
+# upgrade_package_latest upgrades them as well and can fail on them.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
+ids=$(curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "$KBN/api/fleet/package_policies?perPage=100" |
+  jq -c '[.items[] | select(.package.name == "auditd") | .id]')
+if [ "$ids" != "[]" ]; then
+  curl -fsS -u elastic:changeme --cacert "$CA" -X POST \
+    -H 'kbn-xsrf: true' -H 'Content-Type: application/json' -H 'elastic-api-version: 2023-10-31' \
+    -d "{\"packagePolicyIds\":$ids,\"force\":true}" "$KBN/api/fleet/package_policies/delete" > /dev/null
+fi
