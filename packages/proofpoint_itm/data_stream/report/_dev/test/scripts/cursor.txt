@@ -1,0 +1,197 @@
+# Test that rows tied across a page boundary are all collected, that later
+# polls start from the stored cursor, and that no event is published twice.
+#
+# alert-2 and alert-3 share a risingValue at the end of the first page. The
+# mock returns them in a different order on the next request, as SQL Server
+# may for rows with the same sort value. alert-6 is only returned to a poll
+# that starts from the stored cursor (2125-03-01T12:00:03.500Z).
+#
+# Poll 1 (batch_size 2)
+#
+#   ge(initial)  limit(2,0)  [ 1  2 ]      -> publish 1 2, cursor 12:00:01 {2}
+#   ge(12:00:01) limit(3,0)  [ 3  2  4 ]   -> skip 2, publish 3 4, cursor 12:00:02 {4}
+#   ge(12:00:02) limit(3,0)  [ 4  5 ]      -> skip 4, publish 5, cursor 12:00:03.5 {5}
+#
+# Poll 2
+#
+#   ge(12:00:03.5) limit(3,0)  [ 5  6 ]    -> skip 5, publish 6
+#
+# Later polls get [ 6 ] and publish nothing.
+#
+# Paging by offset would see the reordered tie as [ 2  4 ] on the second page,
+# publish alert-2 twice and never collect alert-3.
+#
+# The ingest pipeline builds _id from a fingerprint of event.original, so an
+# event published again is rejected as a version conflict and does not change
+# the document count. The test asserts on the version conflict counter.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} itm-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Six alerts. The confirmation period covers several more polls.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 6 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.event.id] | sort | join(",")' got_docs.json
+stdout '^alert-1,alert-2,alert-3,alert-4,alert-5,alert-6$'
+
+exec curl -s -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem -X GET 'https://localhost:9200/'${DATA_STREAM_NAME}'/_stats/indexing'
+cp stdout got_stats.json
+exec jq '._all.primaries.indexing.index_failed_due_to_version_conflict' got_stats.json
+stdout '^0$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down itm-mock
+
+-- test_config.yaml --
+input: cel
+data_stream:
+  vars:
+    url: http://itm-mock:8090
+    client_id: xxxx
+    client_secret: xxxx
+    token_url: http://itm-mock:8090/v2/apis/auth/oauth/token
+    report_ids:
+      - alert_v0
+    batch_size: 2
+    interval: 10s
+    initial_interval: 24h
+    preserve_original_event: true
+
+-- itm-mock/docker-compose.yml --
+version: '2.3'
+services:
+  itm-mock:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: itm-mock
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+
+-- itm-mock/config.yml --
+rules:
+  - path: /v2/apis/auth/oauth/token
+    methods: ['POST']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"access_token":"xxxx","expires_in":3600,"token_type":"Bearer"}
+  # Later polls from the stored cursor.
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504003500),sort(+risingValue),limit(3,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-5","risingValue":"2125-03-01T12:00:03.500Z","ruleName":"Rule 5","loginName":"user5"},{"id":"alert-6","risingValue":"2125-03-01T12:00:04Z","ruleName":"Rule 6","loginName":"user6"}]}
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504004000),sort(+risingValue),limit(3,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-6","risingValue":"2125-03-01T12:00:04Z","ruleName":"Rule 6","loginName":"user6"}]}
+  # Pages of the first poll.
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(3,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-4","risingValue":"2125-03-01T12:00:02Z","ruleName":"Rule 4","loginName":"user4"},{"id":"alert-5","risingValue":"2125-03-01T12:00:03.500Z","ruleName":"Rule 5","loginName":"user5"}]}
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(3,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-3","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 3","loginName":"user3"},{"id":"alert-2","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 2","loginName":"user2"},{"id":"alert-4","risingValue":"2125-03-01T12:00:02Z","ruleName":"Rule 4","loginName":"user4"}]}
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:{since:[0-9]+}),sort(+risingValue),limit(2,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-1","risingValue":"2125-03-01T12:00:00Z","ruleName":"Rule 1","loginName":"user1"},{"id":"alert-2","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 2","loginName":"user2"}]}
+  # Pages read by offset see the tied rows reordered.
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:{since:[0-9]+}),sort(+risingValue),limit(2,2))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-2","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 2","loginName":"user2"},{"id":"alert-4","risingValue":"2125-03-01T12:00:02Z","ruleName":"Rule 4","loginName":"user4"}]}
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:{since:[0-9]+}),sort(+risingValue),limit(2,4))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-5","risingValue":"2125-03-01T12:00:03.500Z","ruleName":"Rule 5","loginName":"user5"}]}
