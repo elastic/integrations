@@ -63,9 +63,12 @@ sync:
 # UTC day it was collected, so every user that still exists is indexed again
 # on each day with a successful run. The retention policy is applied only when
 # the transform completes a checkpoint, and that needs new user documents.
-# While collection works, users that are deleted in DocuSign drop out up to
-# 3 days after they were last collected. If collection stops, no checkpoint
-# completes and the destination keeps its users.
+# While collection works, users that are deleted in DocuSign drop out about
+# 3 days after they were last collected, at the first checkpoint after that.
+# If collection stops, no checkpoint completes and the destination keeps its
+# users, unless another DocuSign policy is still collecting: the transform
+# reads every namespace, so its checkpoints remove them once they are 3 days
+# old.
 retention_policy:
   time:
     field: "@timestamp"
