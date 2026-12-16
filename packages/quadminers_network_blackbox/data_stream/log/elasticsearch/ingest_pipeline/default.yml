@@ -407,6 +407,10 @@ processors:
             tag: remove_rt_on_failure
             field: quadminers_network_blackbox.log.rt
             ignore_missing: true
+  # Fallback when the CEF payload has no `rt`. NBB writes the header timestamp in the
+  # appliance's local time (KST) but appends a `Z` anyway, for example
+  # `2026-12-16T14:22:49.000000Z` for an event at 14:22:49 KST. The `Z` is therefore
+  # dropped and the value is parsed as Asia/Seoul, the same way `rt` is parsed above.
   - gsub:
       tag: gsub_nbb_time_strip_z
       field: _tmp.nbb_time
