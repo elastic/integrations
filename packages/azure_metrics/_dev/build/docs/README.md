@@ -140,7 +140,7 @@ An Azure Resource Manager (ARM) template creates these Azure resources:
 * A user-assigned managed identity with a federated identity credential. The credential trusts your Elastic deployment or project.
 * A role assignment that gives the **Monitoring Reader** role to the identity on the subscription.
 
-The template creates a managed identity and assigns a role on the subscription. Thus, to deploy the template, you must have one of these role sets on the subscription:
+The template creates a managed identity and assigns a role on the subscription. To deploy the template, you must have one of these role sets on the subscription:
 
 * **Owner**
 * **Contributor** and **User Access Administrator**
