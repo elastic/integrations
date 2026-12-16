@@ -321,9 +321,9 @@ processors:
           - latitude
           - longitude
       source: |-
-        // Returns a finite number, or null when x is not one.
-        Double num(def x) {
-          Double d = null;
+        // Returns x as a number, or null when x is not a finite number.
+        def num(def x) {
+          double d = 0;
           if (x instanceof Number) {
             d = ((Number) x).doubleValue();
           } else {
@@ -333,7 +333,10 @@ processors:
               return null;
             }
           }
-          return (d.isNaN() || d.isInfinite()) ? null : d;
+          if (Double.isNaN(d) || Double.isInfinite(d)) {
+            return null;
+          }
+          return d;
         }
         Map loc = ctx.json.ipAddressLocation instanceof Map ? ctx.json.ipAddressLocation : new HashMap();
         Map vals = new HashMap();
@@ -351,8 +354,8 @@ processors:
             boolean differs = top != v;
             if (params.coordinates.contains(k)) {
               // The fields are mapped as double, so only a number can be kept.
-              Double t = num(top);
-              Double u = num(v);
+              def t = num(top);
+              def u = num(v);
               if (t == null) {
                 ctx.json[k] = top;
                 differs = false;
@@ -391,8 +394,8 @@ processors:
           }
         }
         // Leave location unset when a coordinate is missing or not a number.
-        Double la = vals.latitude == null ? null : num(vals.latitude);
-        Double lo = vals.longitude == null ? null : num(vals.longitude);
+        def la = vals.latitude == null ? null : num(vals.latitude);
+        def lo = vals.longitude == null ? null : num(vals.longitude);
         if (la != null && lo != null) {
           geo.location = ['lat': la, 'lon': lo];
         }
