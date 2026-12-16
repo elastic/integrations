@@ -1,7 +1,6 @@
 ---
-# Keep this pipeline byte-identical in:
-# - packages/system/data_stream/security/elasticsearch/ingest_pipeline/adfs.yml
-# - packages/windows/data_stream/forwarded/elasticsearch/ingest_pipeline/security_adfs.yml
+# Shared with the Windows package through
+# packages/windows/data_stream/forwarded/elasticsearch/ingest_pipeline/security_adfs.yml.link
 description: Normalize AD FS Security audit events after agent-side XML decoding.
 processors:
   - script:
@@ -48,10 +47,9 @@ processors:
         }
 
         String code = ctx.event.code.toString();
+        // Without event_data there is nothing to extract, but the event is still
+        // categorized by its code below.
         Map eventData = asMap(ctx.winlog.event_data);
-        if (eventData == null) {
-          return;
-        }
         Map adfs = asMap(ctx.winlog.adfs);
         if (adfs == null) {
           adfs = new HashMap();
@@ -145,6 +143,18 @@ processors:
           // Keep the Windows event's outcome when it is already populated.
           if (ctx.event.outcome == null && result != null && (result.equalsIgnoreCase('success') || result.equalsIgnoreCase('failure'))) {
             ctx.event.put('outcome', result.toLowerCase());
+          }
+        }
+
+        String userAgent = text(adfs.get('user_agent'));
+        if (userAgent != null) {
+          Map ua = asMap(ctx.user_agent);
+          if (ua == null) {
+            ua = new HashMap();
+            ctx.put('user_agent', ua);
+          }
+          if (ua.get('original') == null) {
+            ua.put('original', userAgent);
           }
         }
 
