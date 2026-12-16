@@ -54,7 +54,7 @@ rules:
   # Terminal — the next-interval search once the cursor has advanced to the round 2 max
   # (window [1739016000 TO now]) returns an empty envelope with NO _scroll_id. The program
   # emits 0 events and want_more=false, so polling settles deterministically. Must stay
-  # above the round 1 rule, which matches any other search body.
+  # above the round 1 rule, which matches any other lower bound.
   - path: /sources/v1/noncommunities/search
     methods: ['POST']
     request_body: '/.*1739016000.*/'
@@ -73,10 +73,12 @@ rules:
             "took": 1
           }
   # Round 1 — initial search (first run). The lower bound is now - initial_interval in
-  # epoch seconds, so it is not known ahead of time; this rule matches any search not
-  # matched above. Returns page 1 (two sightings) and a scroll id.
+  # epoch seconds, so it is not known ahead of time; this rule matches any lower bound not
+  # matched above. Both clauses must be marked with `+`, because the API treats `AND` as a
+  # required search term. Returns page 1 (two sightings) and a scroll id.
   - path: /sources/v1/noncommunities/search
     methods: ['POST']
+    request_body: '/.*\+basetypes:\(credential-sighting\) \+header_\.indexed_at:\[.*/'
     request_headers:
       Authorization:
         - "Bearer xxxx"
