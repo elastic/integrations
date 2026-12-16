@@ -28,7 +28,7 @@ cp stdout got_docs.json
 exec jq -r '[.hits.hits[]._source | select(.error.message != null)] | length' got_docs.json
 stdout '^1$'
 exec jq -r '.hits.hits[]._source | select(.error.message != null) | .error.message' got_docs.json
-stdout '^GET /events: Greenhouse rejected the access token: \{"code":"unauthorized","error":"Access token rejected\."\}\. A new token is requested on the next poll\. If this repeats, check that the URL uses HTTPS, and if it does, contact Greenhouse support with this message\.$'
+stdout '^GET /events: Greenhouse rejected the access token: \{"code":"unauthorized","error":"Access token rejected\."\}\. A new token is requested on the next poll\.$'
 
 # The next poll requested a new token and collected the event.
 exec jq -r '[.hits.hits[]._source | select(.error.message == null) | .event.id] | join(",")' got_docs.json
