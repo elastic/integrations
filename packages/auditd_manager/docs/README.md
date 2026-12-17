@@ -526,10 +526,11 @@ An example event for `auditd` looks as following:
 | auditd.data.vm_ctx | the vm's context string | keyword |
 | auditd.data.vm_pid | vm's process ID | long |
 | auditd.data.watch | file name in a watch record | keyword |
-| auditd.file.selinux.domain | The actor's SELinux domain or type. | keyword |
-| auditd.file.selinux.level | The actor's SELinux level. | keyword |
-| auditd.file.selinux.role | User's SELinux role | keyword |
-| auditd.file.selinux.user | Account submitted for authentication | keyword |
+| auditd.file.selinux.category | The object's SELinux category or compartments. | keyword |
+| auditd.file.selinux.domain | The object's SELinux domain or type. | keyword |
+| auditd.file.selinux.level | The object's SELinux level. | keyword |
+| auditd.file.selinux.role | The object's SELinux role. | keyword |
+| auditd.file.selinux.user | The owner of the object. | keyword |
 | auditd.message_type | The audit message type (e.g. syscall or apparmor_denied). | keyword |
 | auditd.messages | An ordered list of the raw messages received from the kernel that were used to construct this document. This field is present if an error occurred processing the data or if include_raw_message is set in the config. | keyword |
 | auditd.paths |  | flattened |
