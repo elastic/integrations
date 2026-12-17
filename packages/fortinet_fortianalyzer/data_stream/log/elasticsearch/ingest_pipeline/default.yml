@@ -681,6 +681,11 @@ processors:
     if: ctx.fortinet_fortianalyzer?.log?.action == 'login' || ctx.fortinet_fortianalyzer?.log?.action == 'logout'
     tag: append_event_category_ff9b5dbd
 - append:
+    field: event.category
+    value: network
+    if: "(ctx.event?.action == 'blocked' || ctx.event?.action == 'deny' || ctx.event?.action == 'block' || ctx.event?.action == 'dropped' || ctx.event?.action == 'accept' || ctx.event?.action == 'passthrough' || ctx.event?.action == 'pass' || ctx.event?.action == 'allowed') && (ctx.event?.category == null || !(ctx.event.category.contains('network') || ctx.event.category.contains('intrusion_detection')))"
+    tag: append_event_category_network_for_verdict
+- append:
     field: event.type
     value: denied
     if: ctx.event?.action == 'blocked' || ctx.event?.action == 'deny' || ctx.event?.action == 'block' || ctx.event?.action == 'dropped'
