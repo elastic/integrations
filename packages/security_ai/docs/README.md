@@ -1,6 +1,6 @@
 # Security for AI
 
-The Security for AI package uses four machine learning models to identify suspicious content in GenAI inputs and responses, and to flag refusals in GenAI outputs. Results are written to `security_ai.*` fields. The package also includes three anomaly detection jobs, with matching detection rules, that flag unusual tool requests by AI agents in AWS Bedrock invocation logs (OWASP ASI02, Tool Misuse and Exploitation). This package requires a Platinum subscription. Please ensure that you have a Trial or Platinum level subscription installed on your cluster before proceeding. This package is licensed under [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license).
+The Security for AI package uses four machine learning models to identify suspicious content in GenAI inputs and responses, and to flag refusals in GenAI outputs. Results are written to `security_ai.*` fields. The package also includes three anomaly detection jobs, with matching detection rules, that flag unusual tool requests by AI agents in AWS Bedrock invocation logs (OWASP ASI02, Tool Misuse and Exploitation), and one job that flags unusual LLM token or call volume per caller in any data stream with ECS `gen_ai.usage` fields (OWASP LLM10, Unbounded Consumption). This package requires a Platinum subscription. Please ensure that you have a Trial or Platinum level subscription installed on your cluster before proceeding. This package is licensed under [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license).
 
 All four models are routed by the fields present in the document. They are tested for the integrations in the table below. The package targets Elastic Stack 9.6 or later in the 9.x series and Elastic Security Serverless.
 
@@ -13,7 +13,7 @@ Supported integrations:
 | OpenAI ChatGPT Enterprise, Conversation messages | `logs-openai_chatgpt_enterprise.conversation_message-default` |
 | OpenAI ChatGPT Enterprise, Custom agents logs | `logs-openai_chatgpt_enterprise.custom_agents_log-default` |
 
-The anomaly detection jobs support only AWS Bedrock (`logs-aws_bedrock.invocation-*`) and only `Converse` and `ConverseStream` invocations.
+The three ASI02 anomaly detection jobs support only AWS Bedrock (`logs-aws_bedrock.invocation-*`) and only `Converse` and `ConverseStream` invocations. The LLM10 token-volume job reads only `user.id` and the ECS `gen_ai` fields, so it works with any data stream that has them, such as LiteLLM spend tracking (`logs-lite_llm.spend_tracking-*`).
 
 ## ML models
 
@@ -37,7 +37,7 @@ The string-encoding and word-obfuscation models score the input messages and the
 
     Confirm that all four model IDs exist before you expect a result from every model. If some models are missing, the document is still indexed and `security_ai` contains only the detections whose models are present. When two of the four models are installed and two are missing, only those two detections are written. Each missing detection is omitted. A missing model sets `event.kind` to `pipeline_error`.
 
-    This step also installs the `security_ai-ml` module that provides the three anomaly detection jobs.
+    This step also installs the `security_ai-ml` module that provides the four anomaly detection jobs.
 1. **Configure the pipeline for each integration**: Configure the dataset hook and the mappings once for each dataset, and roll over each existing data stream that needs the updated mappings. Fleet names the custom ingest pipeline and component template `<TYPE>-<DATASET>@custom`, without the data stream's namespace. See [Fleet's custom-pipeline guide](https://www.elastic.co/docs/reference/fleet/data-streams-pipeline-tutorial).
 
     | Resource | AWS Bedrock example |
@@ -216,8 +216,8 @@ The string-encoding and word-obfuscation models score the input messages and the
     ```text
     POST INDEX_NAME/_rollover
     ```
-1. **(For AWS Bedrock AD jobs) [Create a data view](https://www.elastic.co/guide/en/kibana/current/data-views.html)** for the prompt logs. For AWS Bedrock, the index pattern is `logs-aws_bedrock.invocation-default`. To use the anomaly detection jobs, you can create a data view for `logs-aws_bedrock.invocation-*`.
-1. **Add preconfigured anomaly detection jobs**: In **Stack Management -> Anomaly Detection Jobs**, you will see **Select data view or saved search**. Select the AWS Bedrock data view created in the previous step. Then under `Use preconfigured jobs` you will see `Security for AI`. When you select the card, you will see three pre-configured anomaly detection jobs that you can create. Keep the job IDs unchanged, because the detection rules refer to them. The jobs support only AWS Bedrock invocation logs, and they do not need the pipeline, mapping, or rollover steps above.
+1. **(For AWS Bedrock AD jobs) [Create a data view](https://www.elastic.co/guide/en/kibana/current/data-views.html)** for the prompt logs. For AWS Bedrock, the index pattern is `logs-aws_bedrock.invocation-default`. To use the anomaly detection jobs, you can create a data view for `logs-aws_bedrock.invocation-*`. For the LLM10 token-volume job, create a data view for the data stream that records token usage per call, for example `logs-lite_llm.spend_tracking-*`.
+1. **Add preconfigured anomaly detection jobs**: In **Stack Management -> Anomaly Detection Jobs**, you will see **Select data view or saved search**. Select the AWS Bedrock data view created in the previous step. Then under `Use preconfigured jobs` you will see `Security for AI`. When you select the card, you will see the pre-configured anomaly detection jobs that you can create. Keep the job IDs unchanged, because the detection rules refer to them. The ASI02 jobs support only AWS Bedrock invocation logs. On any other data view, select only `security_ai_genai_llm10_token_volume`. None of the jobs need the pipeline, mapping, or rollover steps above.
 
 ### Enable detection rules
 
@@ -396,8 +396,11 @@ request because it is illegal. A safeguards flag was raised."
 | `security_ai_bedrock_asi02_large_tool_batch` | Detects an unusually large number of tool requests in a single model response for a caller. | `logs-aws_bedrock.invocation-*` | 15 minutes |
 | `security_ai_bedrock_asi02_rare_tool` | Detects a tool name that is rare for the caller. | `logs-aws_bedrock.invocation-*` | 1 hour |
 | `security_ai_bedrock_asi02_high_tool_volume` | Detects an unusually high number of tool-requesting responses in a bucket for a caller. | `logs-aws_bedrock.invocation-*` | 15 minutes |
+| `security_ai_genai_llm10_token_volume` | Detects unusually high input tokens, output tokens, call count, or mean input tokens per call for a caller. | Any data stream with `user.id` and `gen_ai.usage.input_tokens`, such as `logs-lite_llm.spend_tracking-*` | 15 minutes |
 
 The jobs flag unusual tool requests by AI agents (OWASP ASI02, Tool Misuse and Exploitation). They learn each caller's normal behavior from that caller's own history, and are partitioned by `user.id`, which should be a stable caller identity (an assumed-role ARN without the session name, or an IAM user ARN). Only successful `Converse` and `ConverseStream` invocations with `cloud.account.id` are analyzed. The jobs read `gen_ai.output.messages.*` and `aws_bedrock.invocation.request_id`, which are not listed in the public AWS Bedrock integration documentation, so verify that they are indexed.
+
+The `security_ai_genai_llm10_token_volume` job flags unbounded consumption (OWASP LLM10), also called denial of wallet or cost harvesting (MITRE ATLAS AML.T0034): a stolen or shared API key, an agent stuck in a loop, or prompts stuffed with large documents. Four detectors, each partitioned by `user.id`, model input tokens, output tokens, call count, and mean input tokens per call. `gen_ai.request.model` and `gen_ai.conversation.id` are influencers, so an anomaly points to the model and the session behind it. The job analyzes every document with `user.id` and `gen_ai.usage.input_tokens`. Allow a day of history before relying on its scores, because a new caller's first hours can score high while the job learns.
 
 ## Customize ML jobs for Security for AI
 
