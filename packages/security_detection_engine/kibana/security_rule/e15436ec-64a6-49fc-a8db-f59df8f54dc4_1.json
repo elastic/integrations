@@ -1,0 +1,204 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 10
+            },
+            "group_by": [
+                "host.id",
+                "Esql.database_cli",
+                "Esql.parent_process_key"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects three or more distinct command lines executed with the same database client from the same parent process within five minutes. Attackers may use database utilities to enumerate schemas, search for credentials or other sensitive data, and collect database contents for exfiltration.",
+        "false_positives": [
+            "Database administrators, developers, deployment tooling, migrations, health checks, and scheduled jobs may execute several database commands in a short period. Validate the user, parent process, command lines, database target, execution schedule, and output location before creating narrowly scoped exceptions."
+        ],
+        "from": "now-5m",
+        "interval": "1m",
+        "investigation_fields": {
+            "field_names": [
+                "host.name",
+                "user.name",
+                "Esql.database_cli",
+                "Esql.process_command_line_values",
+                "Esql.process_parent_pid_values",
+                "Esql.process_parent_executable_values",
+                "Esql.process_parent_command_line_values",
+                "Esql.command_count",
+                "Esql.command_line_count_distinct",
+                "Esql.burst_duration_seconds",
+                "Esql.first_seen",
+                "Esql.last_seen"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Potential Database Collection via Command Line Burst",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Potential Database Collection via Command Line Burst\n\nThis rule groups database client process starts by host, user, client, and parent process in five-minute windows. It\nrequires at least three distinct command lines using the same client. Grouping by the initiating parent process reduces\nthe chance that unrelated administrative or application activity on the same host is combined into one alert.\n\nBecause the rule correlates separate process starts, it does not detect queries entered within one long-lived interactive\nclient or multiple queries read by a single client process from a script or redirected input. Wrappers that create a new\nimmediate parent for each client launch can also split related activity across groups.\n\nThe query covers canonical database clients, portable multi-database clients, and distinctive clients for common\nrelational, document, key-value, time-series, graph, and cloud databases. This includes `psql`, `mysql`, `mariadb`,\n`mysqlsh`, `sqlcmd`, `sqlplus`, `mongosh`, `mongo`, `redis-cli`, `valkey-cli`, `cqlsh`, `sqlite3`, `duckdb`,\n`usql`, `etcdctl`, `influx`, `snowsql`, `cypher-shell`, `db2`, and `hdbsql`. The parent grouping key uses\n`process.parent.entity_id` when available and falls back to `process.parent.pid`.\n\n### Possible investigation steps\n\n- Review `Esql.database_cli` and `Esql.process_command_line_values` for connection targets, database and table names,\n  inline queries, input scripts, output paths, and references to credential, token, user, authentication, or\n  configuration tables.\n- Examine `Esql.process_parent_executable_values`, `Esql.process_parent_command_line_values`, and\n  `Esql.process_parent_entity_id_values` to determine whether a shell, web application, script, remote-management\n  process, or approved backup platform initiated the activity.\n- Validate the user and host against expected DBA, application, deployment, migration, monitoring, and backup roles.\n- Look for preceding access to database configuration files or environment variables that may contain credentials.\n- Search for follow-on archive creation, large file writes, cloud-storage clients, file-transfer utilities, or unusual\n  outbound network connections that could indicate staging or exfiltration.\n- Correlate with database audit logs to identify the authenticated principal, source address, queries, affected objects,\n  row counts, and whether the commands succeeded.\n\n### False positive analysis\n\n- Interactive DBA or developer workflows can launch clients with several distinct command lines in five minutes.\n- Application deployment, migration, health-check, and troubleshooting scripts may repeatedly invoke a database client.\n- Scheduled reports, health checks, migrations, and data-processing jobs may run one client against several databases.\n  Scope exceptions to known users, parent executables, hosts, targets, and schedules rather than excluding a database\n  client globally.\n\n### Response and remediation\n\n- If unauthorized, isolate the host and terminate the initiating process tree while preserving process, file, and\n  database audit evidence.\n- Disable or rotate exposed database credentials and tokens, revoke suspicious sessions, and review the account for\n  unexpected privileges or access from other systems.\n- Quarantine dump, export, archive, or staging files and determine whether any were transferred outside the environment.\n- Hunt for the same command lines, parent process, user, database target, and output artifacts across other hosts.\n",
+        "query": "FROM logs-endpoint.events.process-*\n| WHERE KQL(\"\"\"event.type:start and ((host.os.type:windows and event.action:start) or (host.os.type:(linux or macos) and event.action:exec))\"\"\")\n    AND host.id IS NOT NULL\n    AND process.name IS NOT NULL\n    AND process.command_line IS NOT NULL\n    AND (process.parent.entity_id IS NOT NULL OR process.parent.pid IS NOT NULL)\n    AND NOT (\n      process.executable IS NOT NULL\n      AND process.parent.executable IS NOT NULL\n      AND process.executable LIKE \"/opt/gitlab/embedded/bin/*\"\n      AND process.parent.executable LIKE \"/opt/gitlab/embedded/*\"\n    )\n\n// Normalize Windows executable names and correlate children using the stable parent entity ID when available.\n| EVAL\n    Esql.database_cli = REPLACE(TO_LOWER(process.name), \"\"\"\\.exe$\"\"\", \"\"),\n    Esql.parent_process_key = COALESCE(\n      process.parent.entity_id,\n      CONCAT(\"pid:\", TO_STRING(process.parent.pid))\n    )\n\n| WHERE Esql.database_cli IN (\n  \"psql\", \"mysql\", \"mariadb\", \"mysqlsh\", \"sqlcmd\", \"sqlplus\", \"mongosh\", \"mongo\", \"redis-cli\",\n  \"valkey-cli\", \"cqlsh\", \"sqlite3\", \"duckdb\", \"usql\", \"etcdctl\", \"influx\", \"snowsql\",\n  \"cypher-shell\", \"db2\", \"hdbsql\"\n)\n| STATS\n    Esql.command_count = COUNT(*),\n    Esql.command_line_count_distinct = COUNT_DISTINCT(process.command_line),\n    Esql.process_command_line_values = VALUES(process.command_line),\n    Esql.process_executable_values = VALUES(process.executable),\n    Esql.process_parent_name_values = VALUES(process.parent.name),\n    Esql.process_parent_pid_values = VALUES(process.parent.pid),\n    Esql.process_parent_executable_values = VALUES(process.parent.executable),\n    Esql.process_parent_command_line_values = VALUES(process.parent.command_line),\n    Esql.process_parent_entity_id_values = VALUES(process.parent.entity_id),\n    Esql.host_name_values = VALUES(host.name),\n    Esql.user_name_values = VALUES(user.name),\n    Esql.first_seen = MIN(@timestamp),\n    Esql.last_seen = MAX(@timestamp)\n  BY host.id, user.id, Esql.database_cli, Esql.parent_process_key\n\n| EVAL Esql.burst_duration_seconds = DATE_DIFF(\"second\", Esql.first_seen, Esql.last_seen)\n\n| WHERE Esql.command_count >= 3\n    AND Esql.command_line_count_distinct >= 3\n    AND Esql.burst_duration_seconds <= 300\n\n// Populate ECS fields used for alert triage and exceptions.\n| EVAL\n    host.name = MV_MIN(Esql.host_name_values),\n    user.name = MV_MIN(Esql.user_name_values)\n\n| KEEP host.id, host.name, user.id, user.name, Esql.*\n",
+        "references": [
+            "https://www.divd.nl/documents/DIVD-2026-00014-forensics-report.pdf",
+            "https://attack.mitre.org/techniques/T1213/006/",
+            "https://www.postgresql.org/docs/current/app-psql.html",
+            "https://dev.mysql.com/doc/refman/8.4/en/mysql-command-options.html",
+            "https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility",
+            "https://www.mongodb.com/docs/mongodb-shell/",
+            "https://redis.io/docs/latest/develop/tools/cli/",
+            "https://cassandra.apache.org/doc/latest/cassandra/managing/tools/cqlsh.html",
+            "https://sqlite.org/cli.html",
+            "https://github.com/xo/usql",
+            "https://duckdb.org/docs/stable/clients/cli/overview.html",
+            "https://dev.mysql.com/doc/mysql-shell/8.4/en/",
+            "https://etcd.io/docs/latest/dev-guide/interacting_v3/",
+            "https://docs.influxdata.com/influxdb/cloud/reference/cli/influx/",
+            "https://docs.snowflake.com/en/user-guide/snowsql",
+            "https://neo4j.com/docs/operations-manual/current/cypher-shell/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.pid",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "user.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "e15436ec-64a6-49fc-a8db-f59df8f54dc4",
+        "setup": "## Setup\n\nThis rule is designed for data generated by [Elastic Defend](https://www.elastic.co/security/endpoint-security), which\nprovides native endpoint detection and response telemetry.\n\nSetup instructions: https://ela.st/install-elastic-defend\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "OS: macOS",
+            "OS: Windows",
+            "Use Case: Threat Detection",
+            "Tactic: Collection",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: Linux",
+            "Platform: macOS",
+            "Platform: Windows"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0009",
+                    "name": "Collection",
+                    "reference": "https://attack.mitre.org/tactics/TA0009/"
+                },
+                "technique": [
+                    {
+                        "id": "T1119",
+                        "name": "Automated Collection",
+                        "reference": "https://attack.mitre.org/techniques/T1119/"
+                    },
+                    {
+                        "id": "T1213",
+                        "name": "Data from Information Repositories",
+                        "reference": "https://attack.mitre.org/techniques/T1213/",
+                        "subtechnique": [
+                            {
+                                "id": "T1213.006",
+                                "name": "Databases",
+                                "reference": "https://attack.mitre.org/techniques/T1213/006/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "e15436ec-64a6-49fc-a8db-f59df8f54dc4_1",
+    "type": "security-rule"
+}

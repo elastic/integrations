@@ -1,0 +1,158 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects a caller denied permission to generate access tokens for at least five distinct Google Cloud service accounts in ten minutes. This pattern can indicate an attempt to identify service accounts the caller can impersonate to gain additional privileges. Repeated retries against one account do not meet the threshold.",
+        "false_positives": [
+            "A deployment orchestrator may lose access to multiple service accounts after an IAM policy change.",
+            "Approved identity governance tools may check impersonation permissions across multiple service accounts."
+        ],
+        "from": "now-10m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "Esql.principal",
+                "Esql.denied_target_count_distinct",
+                "Esql.denied_target_values",
+                "Esql.successful_target_values",
+                "Esql.failure_count",
+                "Esql.success_count",
+                "Esql.cloud_project_id_values",
+                "Esql.source_ip_values",
+                "Esql.source_as_organization_name_values",
+                "Esql.user_agent_original_values",
+                "Esql.first_seen",
+                "Esql.last_seen"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "GCP IAM Service Account Impersonation Attempts Against Multiple Identities",
+        "note": "## Triage and analysis\n\n### Investigating GCP IAM Service Account Impersonation Attempts Against Multiple Identities\n\nThe IAM Credentials API records the requesting principal separately from the target service account. This rule groups\nrequests by caller email, falling back to the principal subject. Only RPC status 7 (`PERMISSION_DENIED`) contributes\nto the distinct target threshold. Successful requests from the same caller provide context, not proof of compromise.\n\n### Possible investigation steps\n\n- Identify the owner of `Esql.principal`. Compare the source IPs, networks and user agents with the caller's usual\n  deployment jobs and interactive sessions. Check whether the target projects share an administrator or pipeline.\n- Review `Esql.denied_target_values` and `Esql.successful_target_values`. Resource names may contain numeric service\n  account IDs. Resolve them in IAM and check the privileges of any account for which a token was issued.\n- Use the alert time range and replace `CALLER` below to reconstruct the order of requests. Aggregated values do not\n  preserve the relationship between an IP, a project and an individual target.\n\n```esql\nFROM logs-gcp.audit-*\n| WHERE event.action == \"GenerateAccessToken\" AND (client.user.email == \"CALLER\" OR client.user.id == \"CALLER\")\n| KEEP @timestamp, client.user.email, client.user.id, gcp.audit.resource_name, cloud.project.id, source.ip,\n    user_agent.original, event.outcome, gcp.audit.status.code\n| SORT @timestamp ASC\n```\n\n- Check for recent IAM binding changes and subsequent activity by successful targets. Where available, use service\n  account delegation information to link downstream actions to the original caller.\n\n### False positive analysis\n\n- Compare the exact caller, target set and schedule with approved access reviews or deployments. Confirm policy\n  changes with the workload owner before creating a narrowly scoped exception.\n\n### Response and remediation\n\n- If unauthorized, contain the requesting identity, preserve the audit events and review its effective IAM grants.\n  Remove unintended impersonation permissions and investigate any actions taken by the affected service accounts.\n",
+        "query": "from logs-gcp.audit-* metadata _id, _index, _version\n| where data_stream.dataset == \"gcp.audit\"\n    and service.name == \"iamcredentials.googleapis.com\"\n    and event.action == \"GenerateAccessToken\"\n    and gcp.audit.resource_name like \"projects/*/serviceAccounts/*\"\n    and (gcp.audit.status.code == 7 or event.outcome == \"success\")\n| eval Esql.principal = coalesce(client.user.email, client.user.id)\n| where Esql.principal is not null and Esql.principal != \"\"\n| stats\n    Esql.denied_target_count_distinct = count_distinct(gcp.audit.resource_name) where gcp.audit.status.code == 7,\n    Esql.denied_target_values = values(gcp.audit.resource_name) where gcp.audit.status.code == 7,\n    Esql.successful_target_values = values(gcp.audit.resource_name) where event.outcome == \"success\",\n    Esql.failure_count = count(*) where gcp.audit.status.code == 7,\n    Esql.success_count = count(*) where event.outcome == \"success\",\n    Esql.cloud_project_id_values = values(cloud.project.id),\n    Esql.source_ip_values = values(source.ip),\n    Esql.source_as_organization_name_values = values(source.`as`.organization.name),\n    Esql.user_agent_original_values = values(user_agent.original),\n    Esql.first_seen = min(@timestamp),\n    Esql.last_seen = max(@timestamp)\n  by Esql.principal\n| where Esql.denied_target_count_distinct >= 5\n| keep Esql.*\n",
+        "references": [
+            "https://cloud.google.com/iam/docs/audit-logging/audit-logging-iamcreds",
+            "https://cloud.google.com/iam/docs/audit-logging/examples-service-accounts",
+            "https://cloud.google.com/iam/docs/service-account-impersonation"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit",
+                "package": "gcp",
+                "version": "^2.41.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "client.user.email",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "client.user.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "cloud.project.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.resource_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.status.code",
+                "type": "integer"
+            },
+            {
+                "ecs": true,
+                "name": "service.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user_agent.original",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "126b077b-35a4-4d98-8a29-19cf7bfcfbbb",
+        "setup": "Enable DATA_READ audit logging for the IAM API (`iam.googleapis.com`) or all services. The IAM Credentials\nAPI inherits this setting. Route Data Access audit logs to the Elastic Google Cloud Platform integration's audit\ndata stream. Verify that denied GenerateAccessToken events include a caller email or principal subject, the target\nresource name and RPC status code. Events without an attributable caller or target cannot contribute to this rule.\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: GCP",
+            "Data Source: Google Cloud Platform",
+            "Data Source: GCP Audit Logs",
+            "Use Case: Threat Detection",
+            "Tactic: Privilege Escalation",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: GCP"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1548",
+                        "name": "Abuse Elevation Control Mechanism",
+                        "reference": "https://attack.mitre.org/techniques/T1548/",
+                        "subtechnique": [
+                            {
+                                "id": "T1548.005",
+                                "name": "Temporary Elevated Cloud Access",
+                                "reference": "https://attack.mitre.org/techniques/T1548/005/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "126b077b-35a4-4d98-8a29-19cf7bfcfbbb_1",
+    "type": "security-rule"
+}

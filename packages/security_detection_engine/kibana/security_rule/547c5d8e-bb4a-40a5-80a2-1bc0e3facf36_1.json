@@ -1,0 +1,149 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Identifies the first time a Python interpreter spawns osascript to run a JavaScript for Automation (JXA) payload on a macOS host. Adversaries and Python-based implants use JXA to interact with applications, the Objective-C bridge and the shell while blending in with native scripting. Developer tooling and AI coding agents also drive applications through JXA from Python, so each new parent interpreter per host produces a building block signal for correlation.",
+        "from": "now-7d",
+        "interval": "60m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "JavaScript for Automation Execution via Python",
+        "query": "FROM logs-endpoint.events.process-*\n| WHERE host.os.type == \"macos\"\n    AND process.name == \"osascript\"\n    AND TO_LOWER(process.parent.name) LIKE \"python*\"\n    AND host.id IS NOT NULL\n    AND process.parent.executable IS NOT NULL\n    AND KQL(\"\"\"event.category:process and event.type:start and event.action:exec and process.args:(\"-l\" and (\"JavaScript\" or \"javascript\"))\"\"\")\n| STATS\n    Esql.first_time_seen = MIN(@timestamp),\n    Esql.event_count = COUNT(*),\n    Esql.process_command_line_values = VALUES(process.command_line),\n    Esql.process_parent_name_values = VALUES(process.parent.name),\n    Esql.process_parent_command_line_values = VALUES(process.parent.command_line),\n    Esql.user_name_values = VALUES(user.name),\n    Esql.host_name_values = VALUES(host.name),\n    Esql.data_stream_namespace_values = VALUES(data_stream.namespace)\n  BY host.id, process.parent.executable\n// New terms emulation: alert when this host and parent interpreter were first\n// seen inside the current 119-minute window and were absent from the rest of the 7-day history.\n| EVAL Esql.recent_minutes = DATE_DIFF(\"minute\", Esql.first_time_seen, NOW())\n| WHERE Esql.recent_minutes <= 119\n| KEEP host.id, process.parent.executable, Esql.*\n",
+        "references": [
+            "https://github.com/MythicAgents/medusa",
+            "https://developer.apple.com/library/archive/releasenotes/InterapplicationCommunication/RN-JavaScriptForAutomation/Articles/Introduction.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.namespace",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "547c5d8e-bb4a-40a5-80a2-1bc0e3facf36",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Execution",
+            "Rule Type: BBR",
+            "Data Source: Elastic Defend",
+            "Rule Type: ES|QL",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1059",
+                        "name": "Command and Scripting Interpreter",
+                        "reference": "https://attack.mitre.org/techniques/T1059/",
+                        "subtechnique": [
+                            {
+                                "id": "T1059.006",
+                                "name": "Python",
+                                "reference": "https://attack.mitre.org/techniques/T1059/006/"
+                            },
+                            {
+                                "id": "T1059.007",
+                                "name": "JavaScript",
+                                "reference": "https://attack.mitre.org/techniques/T1059/007/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "547c5d8e-bb4a-40a5-80a2-1bc0e3facf36_1",
+    "type": "security-rule"
+}

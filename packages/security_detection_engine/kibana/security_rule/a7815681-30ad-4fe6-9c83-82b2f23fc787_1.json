@@ -1,0 +1,111 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects file creation and rename activity involving Linux graphical login and session initialization hooks used by X11 and common display managers. These files can execute commands as root or as the authenticating user when a graphical display or desktop session starts. Adversaries may modify them to establish persistence or event-triggered execution.",
+        "false_positives": [
+            "Legitimate display-manager installation, desktop administration, user customization, and configuration-management activity."
+        ],
+        "from": "now-9m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux Graphical Session Hook File Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux Graphical Session Hook File Activity\n\nLinux graphical logins are assembled by session wrappers, display managers, desktop components, and sometimes a\nper-user systemd manager. X11 session scripts and display-manager hooks may execute automatically when a display starts,\nafter authentication, before a user session opens, or when the session closes. Depending on the hook, commands can run\nas root or as the authenticating user. Unexpected changes to these paths can therefore provide durable execution without\nusing a conventional system service or scheduled task.\n\n### Possible investigation steps\n\n- Review the affected path, operation, responsible process, parent process, user, timestamp, and process command line.\n- Identify the active display manager and session type. Xsession, GDM, LightDM, SDDM, and xdm hooks have different\n  loaders, execution contexts, and trigger points, and X11-specific files may not execute during a Wayland session.\n- Retrieve the changed file and inspect it for shell commands, interpreters, detached execution, network connections,\n  credential access, referenced scripts, and non-standard executable paths.\n- For LightDM and SDDM configuration, review command-bearing directives such as session, display, greeter, and setup\n  scripts. Resolve each configured path and examine the referenced file.\n- For GDM hooks, determine whether the affected script runs during display initialization, after authentication, before\n  session startup, or after session termination, and establish whether it executes as root or as the session user.\n- For graphical-session target links, inspect the linked user service, its `ExecStart` directive, enablement state, and\n  whether the desktop environment activates `graphical-session.target`.\n- Correlate the file activity with subsequent graphical logins, display-manager restarts, and unusual shells,\n  interpreters, detached processes, or network connections beneath the display manager, session wrapper, or user\n  systemd instance.\n- Compare the file with package manifests, configuration-management records, trusted user dotfiles, and equivalent\n  systems to establish provenance.\n\n### False positive analysis\n\n- Display-manager and desktop-package installation or upgrades may replace system session scripts.\n- Administrators may legitimately configure login-time setup scripts, while users may maintain `.xprofile`,\n  `.xsession`, `.xsessionrc`, or `.xinitrc`. Validate the writer, content, and expected change context before creating a\n  narrowly scoped exception.\n\n### Response and remediation\n\n- Preserve the changed file and any referenced scripts or executables before remediation.\n- Remove unauthorized commands, restore trusted configuration, and verify ownership and permissions.\n- Terminate malicious processes and review sessions, credentials, and network activity exposed while the hook was\n  active.\n- Scope matching files, directives, writers, payloads, and resulting process ancestry across graphical Linux systems.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like~ (\n    \"/etc/X11/Xsession\",\n    \"/etc/X11/Xsession.d/*\",\n    \"/etc/X11/xdm/Xsetup*\",\n    \"/etc/X11/xdm/Xstartup*\",\n    \"/etc/X11/xdm/Xsession*\",\n    \"/etc/X11/xdm/Xreset*\",\n    \"/etc/gdm/Xsession\",\n    \"/etc/gdm/Init/*\",\n    \"/etc/gdm/PostLogin/*\",\n    \"/etc/gdm/PreSession/*\",\n    \"/etc/gdm/PostSession/*\",\n    \"/etc/gdm3/Xsession\",\n    \"/etc/gdm3/Init/*\",\n    \"/etc/gdm3/PostLogin/*\",\n    \"/etc/gdm3/PreSession/*\",\n    \"/etc/gdm3/PostSession/*\",\n    \"/etc/lightdm/lightdm.conf\",\n    \"/etc/lightdm/lightdm.conf.d/*.conf\",\n    \"/etc/sddm.conf\",\n    \"/etc/sddm.conf.d/*.conf\",\n    \"/etc/sddm/scripts/*\",\n    \"/usr/share/sddm/scripts/*\",\n    \"/home/*/.xinitrc\",\n    \"/home/*/.xprofile\",\n    \"/home/*/.xsession\",\n    \"/home/*/.xsessionrc\",\n    \"/root/.xinitrc\",\n    \"/root/.xprofile\",\n    \"/root/.xsession\",\n    \"/root/.xsessionrc\",\n    \"/home/*/.config/systemd/user/graphical-session.target.wants/*\",\n    \"/root/.config/systemd/user/graphical-session.target.wants/*\"\n  ) and not (\n    file.path like (\n      \"/etc/X11/*\", \"/etc/gdm/*\", \"/etc/gdm3/*\", \"/etc/lightdm/*\", \"/etc/sddm*\", \"/usr/share/sddm/*\"\n    ) and process.executable in (\n      \"/usr/bin/dpkg\", \"/usr/bin/apt\", \"/usr/bin/apt-get\", \"/usr/bin/rpm\", \"/usr/bin/yum\", \"/usr/bin/dnf\",\n      \"/usr/bin/dnf5\", \"/usr/bin/microdnf\", \"/sbin/apk\", \"/usr/sbin/apk\", \"/usr/bin/pacman\",\n      \"/usr/lib/snapd/snapd\", \"/usr/libexec/packagekitd\", \"/usr/bin/puppet\",\n      \"/opt/puppetlabs/puppet/bin/puppet\", \"/usr/bin/chef-client\", \"/usr/bin/cf-agent\",\n      \"/var/cfengine/bin/cf-agent\", \"/usr/bin/salt\", \"/usr/bin/salt-call\", \"/usr/bin/ansible\",\n      \"/usr/bin/ansible-playbook\"\n    )\n  )\n",
+        "references": [
+            "https://manpages.debian.org/bookworm/x11-common/Xsession.5.en.html",
+            "https://docs.oracle.com/cd/E88353_01/html/E72487/gdm-8.html",
+            "https://github.com/canonical/lightdm/blob/main/data/lightdm.conf",
+            "https://manpages.debian.org/stable/sddm/sddm.conf.5.en.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.9.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.18.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "a7815681-30ad-4fe6-9c83-82b2f23fc787",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1037",
+                        "name": "Boot or Logon Initialization Scripts",
+                        "reference": "https://attack.mitre.org/techniques/T1037/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "a7815681-30ad-4fe6-9c83-82b2f23fc787_1",
+    "type": "security-rule"
+}
