@@ -1,12 +1,10 @@
 # Falcon Case Management mock.
 #
-# batch_size is 1. A full page moves the lower bound to that case's
-# updated_timestamp and the next request uses offset 0. A repeated timestamp
-# keeps walking by offset. The first request returns cs-case-0001. The next
-# offset 0 request is filtered at that timestamp and returns cs-case-0002,
-# because cs-case-0001 was updated and moved later in the sort. The scan then
-# reads cs-case-0002, cs-case-0003, cs-case-0004, and the updated cs-case-0001.
-# After the scan commits 000000005Z, further polls are empty.
+# batch_size is 1. Case timestamps are a fixed offset from the test clock, so
+# they stay inside the 24-hour lookback. The first entity read is ahead of the
+# query clock, so the next page stays on the original filter at offset 1 and
+# returns cs-case-0002. The scan then reads cs-case-0003, cs-case-0004, and the
+# updated cs-case-0001. After the scan commits 000000005Z, further polls are empty.
 # A later offset-0 request that still uses the initial cursor is the
 # regression guard and returns extra cases.
 rules:
@@ -24,6 +22,37 @@ rules:
             "expires_in": 3600,
             "token_type": "Bearer",
             "refresh_token": "yyyy"
+          }
+          `}}
+  # The first entity read returns a timestamp ahead of the query clock. A scan
+  # that advances to that timestamp asks for 000000009Z and must not continue.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "{offset:.*}"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000009Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 0
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0009"
+            },
+            "resources": [],
+            "errors": []
           }
           `}}
   # Scan finished. Cursor is the updated cs-case-0001 timestamp.
@@ -287,6 +316,39 @@ rules:
             "errors": []
           }
           `}}
+  # The first case was updated after the ID query, so the next page stays on
+  # the original filter and walks to offset 1.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "1"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 1,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002c"
+            },
+            "resources": [
+              "cs-case-0002"
+            ],
+            "errors": []
+          }
+          `}}
   # First page, or a later offset-0 request that lost the stored cursor.
   - path: /cases/queries/cases/v1
     methods: ['GET']
@@ -510,7 +572,7 @@ rules:
           Content-Type:
             - application/json
         body: |-
-          {{ minify_json `
+          {{ minify_json (print `
           {
             "meta": {
               "query_time": 0.01,
@@ -679,12 +741,12 @@ rules:
                     "full_name": "Alex Example"
                   }
                 },
-                "updated_timestamp": "2026-03-01T12:00:03.000000004Z",
+                "updated_timestamp": "` ((now "-2h").Format "2006-01-02T15:04:05") `.000000004Z",
                 "version": 1
               }
             ]
           }
-          `}}
+          `) }}
   - path: /cases/entities/cases/v2
     methods: ['POST']
     request_body: /cs-case-0003/
@@ -694,7 +756,7 @@ rules:
           Content-Type:
             - application/json
         body: |-
-          {{ minify_json `
+          {{ minify_json (print `
           {
             "meta": {
               "query_time": 0.01,
@@ -720,12 +782,12 @@ rules:
                 "tags": [
                   "synthetic-page-3"
                 ],
-                "updated_timestamp": "2026-03-01T12:00:02.000000003Z",
+                "updated_timestamp": "` ((now "-3h").Format "2006-01-02T15:04:05") `.000000003Z",
                 "version": 2
               }
             ]
           }
-          `}}
+          `) }}
   - path: /cases/entities/cases/v2
     methods: ['POST']
     request_body: /cs-case-0002/
@@ -735,7 +797,7 @@ rules:
           Content-Type:
             - application/json
         body: |-
-          {{ minify_json `
+          {{ minify_json (print `
           {
             "meta": {
               "query_time": 0.01,
@@ -799,12 +861,12 @@ rules:
                 "update_actor": {
                   "type": ""
                 },
-                "updated_timestamp": "2026-03-01T12:00:01.000000002Z",
+                "updated_timestamp": "` ((now "-4h").Format "2006-01-02T15:04:05") `.000000002Z",
                 "version": 5
               }
             ]
           }
-          `}}
+          `) }}
   - path: /cases/entities/cases/v2
     methods: ['POST']
     request_body: /cs-case-0001/
@@ -815,7 +877,7 @@ rules:
             - application/json
         body: |-
           {{ if eq .req_num 1 }}
-          {{ minify_json `
+          {{ minify_json (print `
           {
             "meta": {
               "query_time": 0.01,
@@ -985,14 +1047,14 @@ rules:
                     "full_name": "Alex Example"
                   }
                 },
-                "updated_timestamp": "2026-03-01T12:00:00.000000001Z",
+                "updated_timestamp": "` ((now "+2h").Format "2006-01-02T15:04:05") `.000000009Z",
                 "version": 3
               }
             ]
           }
-          `}}
+          `) }}
           {{ else }}
-          {{ minify_json `
+          {{ minify_json (print `
           {
             "meta": {
               "query_time": 0.01,
@@ -1019,10 +1081,10 @@ rules:
                 },
                 "start_timestamp": "2026-03-01T10:00:00.000000001Z",
                 "status": "in_progress",
-                "updated_timestamp": "2026-03-01T12:00:04.000000005Z",
+                "updated_timestamp": "` ((now "-30m").Format "2006-01-02T15:04:05") `.000000005Z",
                 "version": 4
               }
             ]
           }
-          `}}
+          `) }}
           {{ end }}
