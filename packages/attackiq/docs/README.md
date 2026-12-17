@@ -126,7 +126,9 @@ An example event for `result` looks as following:
     "host": {
         "hostname": "WS-FIN-012",
         "id": "5c4b3a29-0000-4000-8000-000000000020",
-        "ip": "10.20.1.12",
+        "ip": [
+            "10.20.1.12"
+        ],
         "name": "WS-FIN-012",
         "os": {
             "full": "Windows 11 Enterprise"

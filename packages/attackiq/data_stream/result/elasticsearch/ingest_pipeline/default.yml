@@ -181,11 +181,11 @@ processors:
         field: error.message
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
         tag: append_error_convert_host_name_e6bf0b58_b9988b4d
-- set:
+- append:
     field: host.ip
-    copy_from: attackiq.result.asset.ipv4_address
-    ignore_empty_value: true
-    if: ctx.attackiq?.result?.asset?.ipv4_address != null
+    value: '{{{attackiq.result.asset.ipv4_address}}}'
+    allow_duplicates: false
+    if: ctx.attackiq?.result?.asset?.ipv4_address != null && ctx.attackiq.result.asset.ipv4_address != ''
     tag: set_host_ip_22c2885b
 - convert:
     field: host.ip
@@ -335,7 +335,7 @@ processors:
     tag: append_related_hosts_57312413
 - append:
     field: related.ip
-    value: '{{{host.ip}}}'
+    value: '{{{attackiq.result.asset.ipv4_address}}}'
     allow_duplicates: false
     if: ctx.host?.ip != null
     tag: append_related_ip_42682844
