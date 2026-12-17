@@ -603,6 +603,102 @@ rules:
             - application/json
         body: |
           [{"id":7777,"subject":null,"body":"Accepted another offer.","created_at":"2023-06-03T10:00:00.000Z","updated_at":"2023-06-03T10:00:00.000Z"}]
+  # Failed token renewal (scripts/token_renewal_failure.txt, url, token_url and harvest_url under
+  # .../renewal-failure). The token endpoint answers 200 and 400 in turn, and every token expires 30
+  # minutes after it is handed out. With rejection enrichment the second evaluation tries an early
+  # renewal, which fails. The audit log and Harvest accept only the first token (tok1), so the
+  # integration must keep using it. It must also wait before trying the renewal again: a third token
+  # request would get tok3, which the audit log refuses with an error document. The failure is not a
+  # 5xx, because the input's HTTP client retries those at once and the retry would get the next token.
+  - path: /renewal-failure/token
+    methods: ["POST"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"token_type":"Bearer","access_token":"tok{{ .req_num }}","expires_at":"{{ (now "30m").Format "2006-01-02T15:04:05Z07:00" }}"}
+      - status_code: 400
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"error":"invalid_request","error_description":"Token renewal refused by the mock."}
+  # Page 2: the RejectionDetails sibling. Last page.
+  - path: /renewal-failure/events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^Bearer tok1$"
+      Pit-Id:
+        - "pit-renewal"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-renewal","search_after":null,"size":"500","next_search_after":null},"hits":1,"results":[{"request":{"id":"renID","type":"people#change_application_state"},"performer":{"meta":{"name":"Recruiter Six","username":"recruiter.six@omniva-corp.com"},"id":77777,"ip_address":"198.51.100.10","type":"user"},"organization_id":123,"event":{"meta":{"application_id":400000000002,"id":444000000002},"target_type":"RejectionDetails","type":"data_change_create","target_id":444000000002},"event_time":"2023-06-03T10:00:00.050Z"}]}
+  # Page 1: the rejection action.
+  - path: /renewal-failure/events
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^Bearer tok1$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"paging":{"pit_id":"pit-renewal","search_after":null,"size":"500","next_search_after":"1685786400000,renID,1"},"hits":1,"results":[{"request":{"id":"renID","type":"people#change_application_state"},"performer":{"meta":{"name":"Recruiter Six","username":"recruiter.six@omniva-corp.com"},"id":77777,"ip_address":"198.51.100.10","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Candidate or Prospect rejected","type":"action"},"event_time":"2023-06-03T10:00:00.000Z"}]}
+  # Any other token is refused.
+  - path: /renewal-failure/events
+    methods: ["GET"]
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"code":"forbidden","error":"Unknown access token"}
+  - path: /renewal-failure/v3/rejection_details
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^Bearer tok1$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          [{"id":444000000002,"application_id":400000000002,"created_at":"2023-06-03T10:00:00.000Z","updated_at":"2023-06-03T10:00:00.000Z","rejected_at":"2023-06-03T10:00:00.000Z","rejected_by_id":77777,"rejection_reason_id":777,"rejection_note_id":7777,"question_custom_fields":null}]
+  - path: /renewal-failure/v3/rejection_reasons/777
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^Bearer tok1$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"id":777,"name":"Withdrew","type":{"id":2,"key":"they_rejected_us","name":"They rejected us"}}
+  - path: /renewal-failure/v3/notes
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^Bearer tok1$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          [{"id":7777,"subject":null,"body":"Accepted another offer.","created_at":"2023-06-03T10:00:00.000Z","updated_at":"2023-06-03T10:00:00.000Z"}]
   # Audit log, page 2. Matched first on the Search-After header that page 1 hands out.
   # Holds the RejectionDetails siblings for the actions on page 1, so correlation must span pages.
   - path: /events

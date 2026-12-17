@@ -122,14 +122,18 @@ Rejection enrichment (optional, enrich_rejections):
     harvest:notes:list
 
 State:
-  auth_token — shallow-replaced object holding token and expires.
+  auth_token — shallow-replaced object holding token, expires and, after
+    a failed early renewal, retry_at.
     Cleared to {} on 401 so the fields are absent, not sentinel-valued.
     Renewed when it expires within 30 seconds, or within an hour when
     rejection enrichment is on: the Harvest lookups at the end of a long
     window run in the same evaluation and can outlast a token that was
     only checked for 30 seconds. Tokens last 24 hours, so this costs at
-    most one extra token request a day. If an early renewal fails, the
-    current token is kept until it is within 30 seconds of expiring.
+    most one extra token request a day. If an early renewal fails (an
+    error response or a transport error), the current token is kept
+    until it is within 30 seconds of expiring, and retry_at is set to
+    when the renewal may be tried again: after the Retry-After seconds
+    of the response, or 5 minutes.
 
 Cursor:
   window_start_time — frozen after_time used for every request in the
@@ -181,17 +185,28 @@ Cursor:
 program: |-
   // 1. Resolve auth token (sequential state pipeline — avoids nesting the event fetch inside the auth block).
   //    With rejection enrichment the token must also last through the Harvest lookups at the end of a
-  //    window, which run in this evaluation and can take minutes, so it is renewed an hour early.
+  //    window, which run in this evaluation and can take minutes, so it is renewed an hour early. After
+  //    an early renewal fails, it is not tried again before auth_token.retry_at.
   (
     (
       state.?auth_token.token.hasValue() &&
       state.?auth_token.expires.optMap(expires,
-        timestamp(expires) >= now + duration(state.enrich_rejections ? "1h" : "30s")
+        timestamp(expires) >= now + duration(
+          (
+            state.enrich_rejections &&
+            !state.?auth_token.retry_at.optMap(r, timestamp(r) > now).orValue(false)
+          ) ?
+            "1h"
+          :
+            "30s"
+        )
       ).orValue(false)
     ) ?
       state
     :
-      request("POST", state.token_url).with(
+      // try() turns a transport error (timeout, refused connection) into a string, so that an early
+      // renewal can fall back to the current token below instead of failing the evaluation.
+      try(request("POST", state.token_url).with(
         {
           "Header": {
             "Content-Type": ["application/x-www-form-urlencoded"],
@@ -206,8 +221,8 @@ program: |-
             }.format_query()
           ),
         }
-      ).do_request().as(resp,
-        (resp.StatusCode == 200) ?
+      ).do_request()).as(resp,
+        (type(resp) != string && resp.StatusCode == 200) ?
           state.with(
             resp.Body.decode_json().as(tok,
               {
@@ -221,24 +236,52 @@ program: |-
         : (
           // An early renewal (enrichment on, token valid for under an hour) that fails is only an attempt:
           // keep using the current token while it has more than 30 seconds left, as without enrichment.
+          // now() rather than now, because the failed request may have taken until its timeout.
           state.?auth_token.token.hasValue() &&
-          state.?auth_token.expires.optMap(expires, timestamp(expires) >= now + duration("30s")).orValue(false)
+          state.?auth_token.expires.optMap(expires, timestamp(expires) >= now() + duration("30s")).orValue(false)
         ) ?
-          state
+          // Try again after Retry-After seconds when the response gives them, otherwise after 5 minutes.
+          // A token with 30 seconds or less left is renewed regardless (see the check above).
+          state.with(
+            {
+              "auth_token": state.auth_token.with(
+                {
+                  "retry_at": (
+                    now() + (
+                      (
+                        type(resp) != string &&
+                        "Retry-After" in resp.Header &&
+                        resp.Header["Retry-After"].size() > 0 &&
+                        resp.Header["Retry-After"][0].matches("^[0-9]+$")
+                      ) ?
+                        duration(resp.Header["Retry-After"][0] + "s")
+                      :
+                        duration("5m")
+                    )
+                  ).format(time_layout.RFC3339),
+                }
+              ),
+            }
+          )
         :
           state.with(
             {
               "events": {
-                "error": {
-                  "code": string(resp.StatusCode),
-                  "id": string(resp.Status),
-                  "message": "POST " + state.token_url + ": " + (
-                    (size(resp.Body) != 0) ?
-                      string(resp.Body)
-                    :
-                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
-                  ),
-                },
+                "error": (type(resp) == string) ?
+                  {
+                    "message": "POST " + state.token_url + ": " + resp,
+                  }
+                :
+                  {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "POST " + state.token_url + ": " + (
+                      (size(resp.Body) != 0) ?
+                        string(resp.Body)
+                      :
+                        string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                    ),
+                  },
               },
               "want_more": false,
             }
