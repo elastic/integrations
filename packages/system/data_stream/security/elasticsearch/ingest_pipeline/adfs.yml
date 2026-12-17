@@ -222,19 +222,24 @@ processors:
           if (ipAddress == null) {
             continue;
           }
+          // Only the first IpAddress position is a source.ip candidate; a placeholder
+          // (N/A, -) or empty first entry leaves source.ip unset.
+          boolean firstPosition = ipField.equals('ip_address');
           for (String candidate : ipAddress.splitOnToken(',')) {
             String ip = text(candidate);
+            if (firstPosition) {
+              firstPosition = false;
+              if (setSource && ip != null) {
+                Map source = asMap(ctx.source);
+                if (source == null) {
+                  source = new HashMap();
+                  ctx.put('source', source);
+                }
+                source.put('ip', ip);
+              }
+            }
             if (ip == null) {
               continue;
-            }
-            if (setSource && ipField.equals('ip_address')) {
-              Map source = asMap(ctx.source);
-              if (source == null) {
-                source = new HashMap();
-                ctx.put('source', source);
-              }
-              source.put('ip', ip);
-              setSource = false;
             }
             // Only addresses that parse as a single IP are added to related.ip;
             // invalid entries remain available in the winlog.adfs.*ip_address fields.
