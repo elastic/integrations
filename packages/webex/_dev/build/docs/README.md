@@ -29,7 +29,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 1. Create a **Service App** (or an Integration) on [developer.webex.com](https://developer.webex.com) with the scope `audit:events_read`.
 2. Have a **Full Administrator** authorize it in Control Hub, then copy the client ID, client secret and refresh token.
 3. Copy your organization ID (Control Hub > Account, or `GET /v1/organizations`).
-4. The integration refreshes the access token automatically; refresh tokens are valid for 90 days after their last use.
+4. The integration refreshes the access token automatically; refresh tokens are valid for 90 days after their last use. When Webex returns a new refresh token, the integration keeps it in its cursor and uses it from then on, across Agent restarts. If that token is rejected, the integration falls back to the refresh token configured in the policy.
 
 ### Enable the integration in Elastic
 
