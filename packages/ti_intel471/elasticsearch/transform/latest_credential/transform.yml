@@ -17,7 +17,10 @@ dest:
       move_on_creation: true
 latest:
   unique_key:
-    # Namespace deliberately excluded: credentials are global.
+    # Per namespace: a credential's affiliations and detection domain are
+    # specific to the Intel 471 account that collected it, so accounts that
+    # ingest into different namespaces each keep their own copy.
+    - data_stream.namespace
     - event.id
   # Most recently received version wins; the stream delivers updates in order.
   sort: "event.ingested"
@@ -29,6 +32,6 @@ sync:
     delay: 120s
 _meta:
   managed: true
-  fleet_transform_version: 0.1.0
+  fleet_transform_version: 0.1.1
 settings:
   num_failure_retries: -1

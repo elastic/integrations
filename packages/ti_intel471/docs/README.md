@@ -135,7 +135,9 @@ report; reports don't expire. The source data stream
 Each document is one unique credential: a login, its password and the domain it
 was used on. The same credential is sent again when it is seen in a new
 credential set, and the latest version replaces the old one in
-`logs-ti_intel471_latest.credential`.
+`logs-ti_intel471_latest.credential`. That index keeps one copy per namespace,
+because affiliations and the detection domain depend on the Intel 471 account
+that collected the credential.
 
 - **The plaintext password is never stored.** The agent removes it before the
   event is built, so it is not in `event.original` either. Password strength,
