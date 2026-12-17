@@ -103,7 +103,7 @@ POST _reindex
 }
 ```
 
-Replace `<previous_version>` and `<current_version>` with the actual index suffixes (e.g. `v1`, `v2`). Use `"op_type": "create"` to avoid overwriting records that the transform has already populated. The `"conflicts": "proceed"` setting ensures the reindex completes even if some documents already exist in the destination.
+Replace `<previous_version>` and `<current_version>` with the actual index suffixes. For 0.2.1 → 0.2.2 use `v1` and `v2`. For 0.2.2 → 0.2.3 use `v2` and `v3`. Use `"op_type": "create"` to avoid overwriting records that the transform has already populated. The `"conflicts": "proceed"` setting ensures the reindex completes even if some documents already exist in the destination.
 
 > **⚠️ Important:** If the upgrade changes the transform's `group_by` keys (e.g. adding a new grouping field), the document `_id` format changes between versions. In this case, `op_type: create` will **not** deduplicate — old aggregates (with the old `_id` format) and new aggregates (with the new `_id` format) will coexist, potentially double-counting costs. When grouping keys change, instead of reindexing, either:
 >
