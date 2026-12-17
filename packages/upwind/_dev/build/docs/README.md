@@ -148,8 +148,6 @@ The `threat_detections` data stream collects runtime threat detections from `GET
 
 The `vulnerability_findings` data stream collects CVE findings from `GET /v1/organizations/{organization-id}/vulnerability-findings`.
 
-Since version 0.2.0, `upwind.vulnerability_findings.remediation` and `upwind.vulnerability_findings.resource.internet_exposure` are typed fields instead of flattened fields. Indices created by earlier versions keep the flattened mapping until the retention policy deletes them, so Kibana data views show these two fields as a type conflict until then.
-
 ##### Vulnerability findings fields
 
 {{ fields "vulnerability_findings" }}
