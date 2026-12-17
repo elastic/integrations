@@ -558,12 +558,13 @@ rules:
             - application/json
         body: |
           {"paging":{"pit_id":"pit-expiry","search_after":null,"size":"500","next_search_after":"1685786400000,expID,1"},"hits":1,"results":[{"request":{"id":"expID","type":"people#change_application_state"},"performer":{"meta":{"name":"Recruiter Five","username":"recruiter.five@omniva-corp.com"},"id":66666,"ip_address":"198.51.100.9","type":"user"},"organization_id":123,"event":{"meta":null,"target_type":"Candidate or Prospect rejected","type":"action"},"event_time":"2023-06-03T10:00:00.000Z"}]}
-  # Harvest rejects the first token.
+  # Harvest rejects the first token. Header values are unanchored regular expressions, so anchor
+  # them: "Bearer tok1" alone would also match tok10 to tok19.
   - path: /token-expiry/v3/rejection_details
     methods: ["GET"]
     request_headers:
       Authorization:
-        - "Bearer tok1"
+        - "^Bearer tok1$"
     responses:
       - status_code: 401
         headers:
@@ -571,9 +572,12 @@ rules:
             - application/json
         body: |
           {"message":"Access token expired"}
-  # Harvest, any later token.
+  # Harvest accepts only a later token, so a request without one gets no answer from this rule.
   - path: /token-expiry/v3/rejection_details
     methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^Bearer tok([2-9]|[1-9][0-9]+)$"
     responses:
       - status_code: 200
         headers:

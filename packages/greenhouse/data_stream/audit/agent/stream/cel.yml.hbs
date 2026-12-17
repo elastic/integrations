@@ -128,7 +128,8 @@ State:
     rejection enrichment is on: the Harvest lookups at the end of a long
     window run in the same evaluation and can outlast a token that was
     only checked for 30 seconds. Tokens last 24 hours, so this costs at
-    most one extra token request a day.
+    most one extra token request a day. If an early renewal fails, the
+    current token is kept until it is within 30 seconds of expiring.
 
 Cursor:
   window_start_time — frozen after_time used for every request in the
@@ -217,6 +218,13 @@ program: |-
               }
             )
           )
+        : (
+          // An early renewal (enrichment on, token valid for under an hour) that fails is only an attempt:
+          // keep using the current token while it has more than 30 seconds left, as without enrichment.
+          state.?auth_token.token.hasValue() &&
+          state.?auth_token.expires.optMap(expires, timestamp(expires) >= now + duration("30s")).orValue(false)
+        ) ?
+          state
         :
           state.with(
             {
