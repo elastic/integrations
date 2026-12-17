@@ -58,15 +58,21 @@ def ingest(indicator: dict) -> int:
     return code
 
 
+def count(index: str, indicator_id: str) -> int:
+    # A failed count must not read as "0 documents": the absence checks would pass.
+    code, body = es("POST", f"/{index}/_count", {"query": {"term": {"event.id": indicator_id}}})
+    if code != 200:
+        sys.exit(f"unexpected {code} counting in {index}: {body}")
+    return body["count"]
+
+
 def in_latest(indicator_id: str) -> int:
-    code, body = es("POST", f"/{LATEST}/_count", {"query": {"term": {"event.id": indicator_id}}})
-    return body.get("count", 0) if code == 200 else 0
+    return count(LATEST, indicator_id)
 
 
 def in_source(indicator_id: str) -> int:
     es("POST", f"/{SOURCE}/_refresh")
-    _, body = es("POST", f"/{SOURCE}/_count", {"query": {"term": {"event.id": indicator_id}}})
-    return body.get("count", 0)
+    return count(SOURCE, indicator_id)
 
 
 def wait_for(desc: str, cond, timeout=420) -> bool:
@@ -127,7 +133,9 @@ def main() -> None:
     code = ingest(revoked)
     print(f"  {'ok  ' if code == 201 else 'FAIL'} revoked version accepted (HTTP {code})")
     ok &= code == 201
-    print(f"  {'ok  ' if in_source(live['id']) == 2 else 'FAIL'} source data stream holds both versions")
+    both = in_source(live["id"]) == 2
+    print(f"  {'ok  ' if both else 'FAIL'} source data stream holds both versions")
+    ok &= both
     ok &= wait_for("revoked indicator removed from latest index", lambda: in_latest(live["id"]) == 0)
 
     sys.exit(0 if ok else 1)
