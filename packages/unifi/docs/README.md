@@ -88,7 +88,7 @@ An example event for `log` looks as following:
         "module": "unifi",
         "severity": 1,
         "type": [
-            "access"
+            "admin"
         ]
     },
     "input": {
