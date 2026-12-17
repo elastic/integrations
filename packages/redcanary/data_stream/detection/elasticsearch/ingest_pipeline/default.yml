@@ -202,11 +202,11 @@ processors:
       tag: set_event_kind
       value: alert
       if: ctx.json != null
-  - set:
+  - append:
       field: event.category
-      tag: set_event_category
-      value:
-        - intrusion_detection
+      tag: append_event_category_intrusion_detection
+      value: intrusion_detection
+      allow_duplicates: false
       if: ctx.json != null
   - append:
       field: event.category
@@ -214,11 +214,11 @@ processors:
       value: malware
       allow_duplicates: false
       if: ctx.redcanary?.detection?.classification?.superclassification == 'Malware'
-  - set:
+  - append:
       field: event.type
-      tag: set_event_type
-      value:
-        - info
+      tag: append_event_type_info
+      value: info
+      allow_duplicates: false
       if: ctx.json != null
 
   # --- Severity (vendor text -> numeric event.severity; Elastic Security risk-score bands) ---
@@ -285,6 +285,7 @@ processors:
 on_failure:
   - append:
       field: error.message
+      tag: append_pipeline_failure_message
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
@@ -296,5 +297,6 @@ on_failure:
       value: pipeline_error
   - append:
       field: tags
+      tag: append_preserve_original_on_pipeline_failure
       value: preserve_original_event
       allow_duplicates: false

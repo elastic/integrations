@@ -7,12 +7,14 @@ vars:
 data_stream:
   vars:
     interval: 2s
-    initial_interval: 24h
+    # Include the fixed June 2024 detections in the initial lookback.
+    initial_interval: 87600h
     batch_size: 2
     max_pages: 2
     preserve_original_event: true
 assert:
-  # Round 1: page 1 (1001, 1002) + page 2 (1003) + terminal page 3 (1004) = 4
-  # Round 2: cursor resume since=2024-06-01T14:00:00.000Z (1005)          = 1
-  # Later rounds: empty page -> placeholder event dropped by the agent.
-  hit_count: 5
+  # Interval 1: publish 1001, 1002, then only 1003 at the shared 11:00 boundary.
+  # Interval 2: resume page 3 (1004, 1005); empty page 4 must discard its next link.
+  # Interval 3: skip 1004 and 1005 at 14:00, then follow the link to 1006.
+  # Later polls at 15:00 are empty. The agent drops retry placeholders.
+  hit_count: 6

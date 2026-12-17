@@ -102,6 +102,14 @@ Repeat with a second integration policy (different URL + API key) for additional
 - **HTTP 429:** Increase **Interval** or lower **Max Pages Per Interval**. The input already rate-limits near Red Canary's published API limits; a smaller **Batch Size** means more requests per poll, not fewer.
 - Enable **Request Tracer** on the detection stream only for short debugging windows.
 
+## Field reference
+
+### EDR telemetry (`edr`)
+
+{{fields "edr"}}
+### Confirmed detections (`detection`)
+
+{{fields "detection"}}
 ## Reference
 
 - [Red Canary REST API](https://docs.redcanary.com/docs/red-canary-rest-api)

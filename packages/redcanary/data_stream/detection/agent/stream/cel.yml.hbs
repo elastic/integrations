@@ -46,12 +46,14 @@ program: |-
               "direction": ["asc"],
             }.format_query()
         )
-      ).with({
-        "Header": {
-          "X-Api-Key": [state.api_key],
-          "Accept": ["application/json"],
-        },
-      }).do_request().as(resp,
+      ).with(
+        {
+          "Header": {
+            "X-Api-Key": [state.api_key],
+            "Accept": ["application/json"],
+          },
+        }
+      ).do_request().as(resp,
         (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
             // Only confirmed records can advance the since checkpoint.
@@ -66,16 +68,17 @@ program: |-
             ).as(data,
               {
                 "confirmed_at": (["", saved.?last_confirmed_at.orValue("")] + data.map(e, e.confirmed_at)).max(),
-                "events": data.filter(e,
+                "events": data.map(e,
                   (e.confirmed_at == "") ?
                     !(e.id in saved.?unconfirmed_ids.orValue([]))
                   :
-                    e.confirmed_at != saved.?last_confirmed_at.orValue("") ||
-                    !(e.id in saved.?last_confirmed_ids.orValue([]))
-                ).map(e, {"message": e.raw.encode_json()}),
-                "unconfirmed_ids": saved.?unconfirmed_ids.orValue([]) + data.filter(e,
-                  e.confirmed_at == "" && !(e.id in saved.?unconfirmed_ids.orValue([]))
-                ).map(e, e.id),
+                    e.confirmed_at != saved.?last_confirmed_at.orValue("") || !(e.id in saved.?last_confirmed_ids.orValue([])),
+                  {"message": e.raw.encode_json()}
+                ),
+                "unconfirmed_ids": saved.?unconfirmed_ids.orValue([]) + data.map(e,
+                  e.confirmed_at == "" && !(e.id in saved.?unconfirmed_ids.orValue([])),
+                  e.id
+                ),
                 // Use the source page, since a page with only duplicates may lead
                 // to new detections. Empty source pages end the walk.
                 "next": (size(data) > 0 && body.?links.next.orValue(null) != null) ?
@@ -99,12 +102,14 @@ program: |-
                         saved.?last_confirmed_ids.orValue([])
                       :
                         []
-                    ) + data.filter(e,
-                      page.confirmed_at != "" && e.confirmed_at == page.confirmed_at && (
+                    ) + data.map(e,
+                      page.confirmed_at != "" && e.confirmed_at == page.confirmed_at &&
+                      (
                         page.confirmed_at != saved.?last_confirmed_at.orValue("") ||
                         !(e.id in saved.?last_confirmed_ids.orValue([]))
-                      )
-                    ).map(e, e.id),
+                      ),
+                      e.id
+                    ),
                     // Bound the cache for records without a confirmation timestamp.
                     // Confirmed records use their own boundary and can still publish.
                     // Keep the last 1000 IDs: two-arg tail returns elements after the given index.

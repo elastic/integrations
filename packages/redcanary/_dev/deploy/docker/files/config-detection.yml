@@ -1,34 +1,16 @@
-# Mock of GET /openapi/v3/detections for the redcanary.detection system test.
-#
-# Request flow (CEL program sends `since` = RFC3339 cursor, `page`, `per_page`, `direction=asc`):
-#
-#   Round 1 (no cursor, `since` = now - initial_interval, dynamic):
-#     page=1 -> events 1001, 1002 + links.next (page=2)
-#     page=2 -> event  1003       + links.next (page=3)
-#     page=3 -> event  1004       + links.next = null   (terminal page)
-#     bookmark persisted by the program: confirmed_at = 2024-06-01T14:00:00.000Z
-#
-#   Round 2 (cursor resume, `since` = 2024-06-01T14:00:00.000Z):
-#     page=1 -> event  1005       + links.next = null   (cursor resume must produce this)
-#     bookmark persisted: confirmed_at = 2024-06-01T15:00:00.000Z
-#
-#   Round 3+ (`since` = 2024-06-01T15:00:00.000Z): empty page, links.next = null.
-#
-# Regression guard: if the cursor is lost/cleared, the program re-requests with
-# `since` = now - initial_interval, which falls through to the page=1 catch-all and
-# returns events 1001/1002 (+ pages 2/3) again, pushing hit_count above the expected total.
-#
-# Expected hit_count = 2 + 1 + 1 (round 1) + 1 (round 2) = 5.
+# GET /openapi/v3/detections. Match exact inclusive bookmarks before the
+# dynamic initial lookback. Each interval can fetch at most two pages.
 rules:
-  # Round 3+: nothing newer than the round-2 bookmark.
+  # Interval 4+: no new detections. Keep the 15:00 bookmark.
   - path: /openapi/v3/detections
     methods: ['GET']
     query_params:
       since: "2024-06-01T15:00:00.000Z"
       page: '1'
-      per_page: "{per_page:.*}"
+      per_page: '2'
       direction: asc
     request_headers:
+      Accept: ['application/json']
       X-Api-Key:
         - 'test-api-key'
     responses:
@@ -40,22 +22,24 @@ rules:
           {
             "meta": {"api_version": "v3.0", "total_items": 0},
             "links": {
-              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&since=2024-06-01T15:00:00.000Z",
-              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&since=2024-06-01T15:00:00.000Z",
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since=2024-06-01T15:00:00.000Z",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since=2024-06-01T15:00:00.000Z",
               "prev": null,
               "next": null
             },
             "data": []
           }
-  # Round 2: cursor resume from the round-1 bookmark. One additional event, no next page.
+  # Interval 3: both 14:00 IDs were published on page 3. The source page
+  # is nonempty, so follow its next link even though no events are emitted.
   - path: /openapi/v3/detections
     methods: ['GET']
     query_params:
       since: "2024-06-01T14:00:00.000Z"
       page: '1'
-      per_page: "{per_page:.*}"
+      per_page: '2'
       direction: asc
     request_headers:
+      Accept: ['application/json']
       X-Api-Key:
         - 'test-api-key'
     responses:
@@ -65,12 +49,12 @@ rules:
             - 'application/json'
         body: |-
           {
-            "meta": {"api_version": "v3.0", "total_items": 1},
+            "meta": {"api_version": "v3.0", "total_items": 3},
             "links": {
-              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&since=2024-06-01T14:00:00.000Z",
-              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&since=2024-06-01T14:00:00.000Z",
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since=2024-06-01T14:00:00.000Z",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since=2024-06-01T14:00:00.000Z",
               "prev": null,
-              "next": null
+              "next": "https://api.example.com/openapi/v3/detections?direction=asc&page=2&per_page=2&since=2024-06-01T14:00:00.000Z"
             },
             "data": [
               {
@@ -88,13 +72,50 @@ rules:
                 "id": 1005,
                 "attributes": {
                   "headline": "1005: Scheduled Task Persistence",
+                  "confirmed_at": "2024-06-01T14:00:00.000Z",
+                  "severity": "high"
+                },
+                "hostname": "server-04.example.com"
+              }
+            ]
+          }
+  # Only following the duplicate-only page reaches 1006.
+  - path: /openapi/v3/detections
+    methods: ['GET']
+    query_params:
+      since: "2024-06-01T14:00:00.000Z"
+      page: '2'
+      per_page: '2'
+      direction: asc
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: ['application/json']
+        body: |-
+          {
+            "meta": {"api_version": "v3.0", "total_items": 3},
+            "links": {
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=2&per_page=2&since=2024-06-01T14:00:00.000Z",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since=2024-06-01T14:00:00.000Z",
+              "prev": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since=2024-06-01T14:00:00.000Z",
+              "next": null
+            },
+            "data": [
+              {
+                "type": "Detection",
+                "id": 1006,
+                "attributes": {
+                  "headline": "1006: Unexpected Local Group Membership Change",
                   "confirmed_at": "2024-06-01T15:00:00.000Z",
-                  "summary": "Scheduled task created for persistence on host server-04.",
+                  "summary": "An unexpected account was added to the local administrators group on server-04.",
                   "severity": "high",
                   "last_activity_seen_at": "2024-06-01T14:59:00.000Z",
                   "classification": {
                     "superclassification": "Persistence",
-                    "subclassification": ["Scheduled Task/Job"]
+                    "subclassification": ["Account Manipulation"]
                   },
                   "time_of_occurrence": "2024-06-01T14:58:00.000Z",
                   "last_acknowledged_at": null,
@@ -110,36 +131,109 @@ rules:
                   }
                 },
                 "links": {
-                  "self": {"href": "https://api.example.com/openapi/v3/detections/1005"},
-                  "detectors": {"href": "https://api.example.com/openapi/v3/detections/1005/detectors"}
+                  "self": {"href": "https://api.example.com/openapi/v3/detections/1006"},
+                  "detectors": {"href": "https://api.example.com/openapi/v3/detections/1006/detectors"}
                 }
               }
             ]
           }
-  # Round 1, page 3: terminal page (links.next = null).
+  # Following the stale link from empty page 4 would publish two extra
+  # detections, overshooting the expected count even before the next poll.
+  - path: /openapi/v3/detections
+    methods: ['GET']
+    query_params:
+      since: "{since:.*}"
+      page: '5'
+      per_page: '2'
+      direction: asc
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: ['application/json']
+        body: |-
+          {
+            "meta": {"api_version": "v3.0", "total_items": 10},
+            "links": {
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=5&per_page=2&since={{ .request.vars.since }}",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
+              "prev": "https://api.example.com/openapi/v3/detections?direction=asc&page=4&per_page=2&since={{ .request.vars.since }}",
+              "next": null
+            },
+            "data": [
+              {
+                "type": "Detection",
+                "id": 1007,
+                "attributes": {
+                  "headline": "1007: Unexpected Account Creation",
+                  "confirmed_at": "2024-06-01T15:10:00.000Z",
+                  "severity": "medium"
+                },
+                "hostname": "server-03.example.com"
+              },
+              {
+                "type": "Detection",
+                "id": 1008,
+                "attributes": {
+                  "headline": "1008: Unexpected Account Modification",
+                  "confirmed_at": "2024-06-01T15:20:00.000Z",
+                  "severity": "medium"
+                },
+                "hostname": "server-04.example.com"
+              }
+            ]
+          }
+  # Empty source data must clear the stale next link, not save it at the cap.
+  - path: /openapi/v3/detections
+    methods: ['GET']
+    query_params:
+      since: "{since:.*}"
+      page: '4'
+      per_page: '2'
+      direction: asc
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: ['application/json']
+        body: |-
+          {
+            "meta": {"api_version": "v3.0", "total_items": 6},
+            "links": {
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=4&per_page=2&since={{ .request.vars.since }}",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
+              "prev": "https://api.example.com/openapi/v3/detections?direction=asc&page=3&per_page=2&since={{ .request.vars.since }}",
+              "next": "https://api.example.com/openapi/v3/detections?direction=asc&page=5&per_page=2&since={{ .request.vars.since }}"
+            },
+            "data": []
+          }
+  # Interval 2 resumes the original lookback at page 3, not since=11:00.
   - path: /openapi/v3/detections
     methods: ['GET']
     query_params:
       since: "{since:.*}"
       page: '3'
-      per_page: "{per_page:.*}"
+      per_page: '2'
       direction: asc
     request_headers:
-      X-Api-Key:
-        - 'test-api-key'
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
     responses:
       - status_code: 200
         headers:
-          Content-Type:
-            - 'application/json'
+          Content-Type: ['application/json']
         body: |-
           {
-            "meta": {"api_version": "v3.0", "total_items": 4},
+            "meta": {"api_version": "v3.0", "total_items": 6},
             "links": {
-              "self": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=3&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "first": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=1&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "prev": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=2&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "next": null
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=3&per_page=2&since={{ .request.vars.since }}",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
+              "prev": "https://api.example.com/openapi/v3/detections?direction=asc&page=2&per_page=2&since={{ .request.vars.since }}",
+              "next": "https://api.example.com/openapi/v3/detections?direction=asc&page=4&per_page=2&since={{ .request.vars.since }}"
             },
             "data": [
               {
@@ -172,18 +266,51 @@ rules:
                   "self": {"href": "https://api.example.com/openapi/v3/detections/1004"},
                   "detectors": {"href": "https://api.example.com/openapi/v3/detections/1004/detectors"}
                 }
+              },
+              {
+                "type": "Detection",
+                "id": 1005,
+                "attributes": {
+                  "headline": "1005: Scheduled Task Persistence",
+                  "confirmed_at": "2024-06-01T14:00:00.000Z",
+                  "summary": "Scheduled task created for persistence on host server-04.",
+                  "severity": "high",
+                  "last_activity_seen_at": "2024-06-01T13:59:00.000Z",
+                  "classification": {
+                    "superclassification": "Persistence",
+                    "subclassification": ["Scheduled Task/Job"]
+                  },
+                  "time_of_occurrence": "2024-06-01T13:58:00.000Z",
+                  "last_acknowledged_at": null,
+                  "last_acknowledged_by": null,
+                  "last_remediated_status": null
+                },
+                "hostname": "server-04.example.com",
+                "username": "svc_backup",
+                "relationships": {
+                  "affected_endpoint": {
+                    "links": {"related": "https://api.example.com/openapi/v3/endpoints/504"},
+                    "data": {"type": "Endpoint", "id": 504}
+                  }
+                },
+                "links": {
+                  "self": {"href": "https://api.example.com/openapi/v3/detections/1005"},
+                  "detectors": {"href": "https://api.example.com/openapi/v3/detections/1005/detectors"}
+                }
               }
             ]
           }
-  # Round 1, page 2: non-terminal (links.next -> page 3).
+  # A late insertion before page 1 shifts the offset: 1002 repeats, but
+  # 1003 at the same timestamp is new. Save page 3 at the interval cap.
   - path: /openapi/v3/detections
     methods: ['GET']
     query_params:
       since: "{since:.*}"
       page: '2'
-      per_page: "{per_page:.*}"
+      per_page: '2'
       direction: asc
     request_headers:
+      Accept: ['application/json']
       X-Api-Key:
         - 'test-api-key'
     responses:
@@ -193,28 +320,38 @@ rules:
             - 'application/json'
         body: |-
           {
-            "meta": {"api_version": "v3.0", "total_items": 4},
+            "meta": {"api_version": "v3.0", "total_items": 6},
             "links": {
-              "self": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=2&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "first": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=1&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "prev": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=1&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "next": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=3&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}"
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=2&per_page=2&since={{ .request.vars.since }}",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
+              "prev": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
+              "next": "https://api.example.com/openapi/v3/detections?direction=asc&page=3&per_page=2&since={{ .request.vars.since }}"
             },
             "data": [
+              {
+                "type": "Detection",
+                "id": 1002,
+                "attributes": {
+                  "headline": "1002: Credential Dumping Attempt",
+                  "confirmed_at": "2024-06-01T11:00:00.000Z",
+                  "severity": "critical"
+                },
+                "hostname": "workstation-02.example.com"
+              },
               {
                 "type": "Detection",
                 "id": 1003,
                 "attributes": {
                   "headline": "1003: Lateral Movement via Remote Service",
-                  "confirmed_at": "2024-06-01T13:30:00.000Z",
+                  "confirmed_at": "2024-06-01T11:00:00.000Z",
                   "summary": "Remote service creation consistent with lateral movement.",
                   "severity": "medium",
-                  "last_activity_seen_at": "2024-06-01T13:29:00.000Z",
+                  "last_activity_seen_at": "2024-06-01T10:59:00.000Z",
                   "classification": {
                     "superclassification": "Lateral Movement",
                     "subclassification": ["Remote Services"]
                   },
-                  "time_of_occurrence": "2024-06-01T13:28:00.000Z",
+                  "time_of_occurrence": "2024-06-01T10:58:00.000Z",
                   "last_acknowledged_at": null,
                   "last_acknowledged_by": null,
                   "last_remediated_status": null
@@ -234,16 +371,16 @@ rules:
               }
             ]
           }
-  # Round 1, page 1 / catch-all for any other `since` (including a regressed cursor).
-  # Non-terminal (links.next -> page 2).
+  # Interval 1: initial lookback. Losing the cursor replays this page.
   - path: /openapi/v3/detections
     methods: ['GET']
     query_params:
       since: "{since:.*}"
       page: '1'
-      per_page: "{per_page:.*}"
+      per_page: '2'
       direction: asc
     request_headers:
+      Accept: ['application/json']
       X-Api-Key:
         - 'test-api-key'
     responses:
@@ -253,12 +390,12 @@ rules:
             - 'application/json'
         body: |-
           {
-            "meta": {"api_version": "v3.0", "total_items": 4},
+            "meta": {"api_version": "v3.0", "total_items": 5},
             "links": {
-              "self": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=1&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
-              "first": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=1&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}",
+              "self": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
+              "first": "https://api.example.com/openapi/v3/detections?direction=asc&page=1&per_page=2&since={{ .request.vars.since }}",
               "prev": null,
-              "next": "http://{{ hostname }}:{{ env "PORT" }}/openapi/v3/detections?direction=asc&page=2&per_page={{ .request.vars.per_page }}&since={{ .request.vars.since }}"
+              "next": "https://api.example.com/openapi/v3/detections?direction=asc&page=2&per_page=2&since={{ .request.vars.since }}"
             },
             "data": [
               {

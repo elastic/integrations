@@ -385,25 +385,31 @@ processors:
       tag: net_unknown_local_ip_to_source
       target_field: source.ip
       ignore_missing: true
-      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_ip != null && ctx.source?.ip == null && ctx.destination?.ip == null
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_ip != null && ctx.json.local_ip != '' && ctx.source?.ip == null && ctx.destination?.ip == null
   - rename:
       field: json.local_port
       tag: net_unknown_local_port_to_source
       target_field: source.port
       ignore_missing: true
-      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_port != null && ctx.source?.port == null && ctx.destination?.port == null
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.local_port != null && ctx.json.local_port != '' && ctx.source?.port == null && ctx.destination?.port == null
   - rename:
       field: json.remote_ip
       tag: net_unknown_remote_ip_to_dest
       target_field: destination.ip
       ignore_missing: true
-      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_ip != null && ctx.destination?.ip == null && ctx.source?.ip != null
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_ip != null && ctx.json.remote_ip != '' && ctx.destination?.ip == null
   - rename:
       field: json.remote_port
       tag: net_unknown_remote_port_to_dest
       target_field: destination.port
       ignore_missing: true
-      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_port != null && ctx.destination?.port == null && ctx.source?.port != null
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.remote_port != null && ctx.json.remote_port != '' && ctx.destination?.port == null
+  - rename:
+      field: json.domain
+      tag: net_unknown_domain_to_dest
+      target_field: destination.domain
+      ignore_missing: true
+      if: ctx.json?.event_type_cd == 'network_connection' && ctx.json?.domain != null && ctx.json.domain != '' && ctx.destination?.domain == null
   - lowercase:
       field: network.transport
       tag: lowercase_network_transport
@@ -466,25 +472,25 @@ processors:
   - rename:
       field: json.source_file_path
       tag: rename_source_file_path
-      target_field: file.path
+      target_field: redcanary.edr.file.source_path
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'file_rename'
   - rename:
       field: json.source_file_name
       tag: rename_source_file_name
-      target_field: file.name
+      target_field: redcanary.edr.file.source_name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'file_rename'
   - rename:
       field: json.destination_file_path
       tag: rename_destination_file_path
-      target_field: file.target_path
+      target_field: file.path
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'file_rename'
   - rename:
       field: json.destination_file_name
       tag: rename_destination_file_name
-      target_field: redcanary.edr.file.destination_name
+      target_field: file.name
       ignore_missing: true
       if: ctx.json?.event_type_cd == 'file_rename' && ctx.json?.destination_file_name != null && ctx.json.destination_file_name != ''
   # --- Script load ---
