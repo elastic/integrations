@@ -64,20 +64,19 @@ program: |-
         (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
             (size(body.?errors.orValue([])) > 0) ?
-              {
-                "ok": false,
-                "events": body.errors.map(error,
-                  {
+              body.errors[0].as(error,
+                {
+                  "ok": false,
+                  "events": {
                     "error": {
                       "code": string(error.code),
-                      "id": string(error.id),
                       "message": string(error.message),
                     },
-                  }
-                ),
-                "offset": 0,
-                "want_more": false,
-              }
+                  },
+                  "offset": 0,
+                  "want_more": false,
+                }
+              )
             :
               {
                 "ok": true,
@@ -140,34 +139,64 @@ program: |-
             (post_resp.StatusCode == 200) ?
               post_resp.Body.decode_json().as(body,
                 (size(body.?errors.orValue([])) > 0) ?
-                  {
-                    "events": body.errors.map(error,
-                      {
+                  body.errors[0].as(error,
+                    {
+                      "events": {
                         "error": {
                           "code": string(error.code),
-                          "id": string(error.id),
                           "message": string(error.message),
                         },
-                      }
-                    ),
-                    "offset": 0,
-                    "want_more": false,
-                  }
+                      },
+                      "offset": 0,
+                      "want_more": false,
+                    }
+                  )
                 :
-                  {
-                    "events": body.?resources.orValue([]).map(e, {"message": e.encode_json()}),
-                    "start_time": start_time,
-                    "offset": listed.next_offset,
-                    "want_more": listed.more,
-                    "cursor": {
-                      // Records are sorted ascending by updated_timestamp. Keep the newest
-                      // value in this page so the next interval does not skip it.
-                      ?"last_timestamp": (size(body.?resources.orValue([])) > 0) ?
-                        optional.of(body.?resources.orValue([]).map(e, timestamp(e.updated_timestamp)).max().format(time_layout.RFC3339Nano))
-                      :
-                        state.?cursor.last_timestamp,
-                    },
-                  }
+                  body.?resources.orValue([]).as(resources,
+                    (size(resources) == 0) ?
+                      {
+                        "events": [],
+                        "start_time": start_time,
+                        "offset": 0,
+                        "want_more": false,
+                        "cursor": {
+                          ?"last_timestamp": state.?cursor.last_timestamp,
+                        },
+                      }
+                    :
+                      resources.map(e, timestamp(e.updated_timestamp)).max().as(page_max,
+                        page_max.format(time_layout.RFC3339Nano).as(page_max_text,
+                          {
+                            "events": resources.map(e, {"message": e.encode_json()}),
+                            // A full page moves the lower bound to its newest timestamp and
+                            // resets offset, so a case updated behind the cursor is read again.
+                            // A full page of equal timestamps keeps the offset walk. The
+                            // inclusive filter repeats the boundary case, and the fingerprint
+                            // keeps one document. cursor.last_timestamp stays unchanged until
+                            // the short page that finishes the scan.
+                            "start_time": (listed.more && !(page_max > timestamp(start_time))) ?
+                              start_time
+                            :
+                              page_max_text,
+                            "offset": (listed.more && page_max > timestamp(start_time)) ?
+                              0
+                            : listed.more ?
+                              listed.next_offset
+                            :
+                              0,
+                            "want_more": listed.more,
+                            "cursor": listed.more ?
+                              {
+                                ?"last_timestamp": state.?cursor.last_timestamp,
+                              }
+                            :
+                              {
+                                "last_timestamp": page_max_text,
+                              },
+                          }
+                        )
+                      )
+                  )
               )
             :
               {

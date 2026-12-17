@@ -21,7 +21,7 @@ source:
 # fleet_transform_version for any change to this transform configuration to
 # take effect. The old destination index is not automatically removed.
 dest:
-  index: "logs-crowdstrike_latest.dest_case-1"
+  index: "logs-crowdstrike_latest.dest_case-2"
   aliases:
     - alias: "logs-crowdstrike_latest.case"
       move_on_creation: true
@@ -30,9 +30,9 @@ latest:
     - event.dataset
     - data_stream.namespace
     - event.id
-  # @timestamp is the parsed case updated_timestamp. The custom field is
-  # removed after it is copied, so the sort key has to be @timestamp.
-  sort: "@timestamp"
+  # updated_timestamp keeps nanoseconds. @timestamp is millisecond precision,
+  # so two revisions in the same millisecond would sort as equals.
+  sort: "crowdstrike.case.updated_timestamp"
 description: >-
   Latest Falcon case per case id. A later update replaces the current status,
   assignee, and severity. The case data stream keeps every snapshot.
@@ -51,5 +51,5 @@ _meta:
   managed: true
   # Bump this version to delete, reinstall, and restart the transform during
   # package installation.
-  fleet_transform_version: 0.1.0
+  fleet_transform_version: 0.2.0
   run_as_kibana_system: false

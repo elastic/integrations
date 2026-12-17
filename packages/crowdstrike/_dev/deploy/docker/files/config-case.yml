@@ -1,15 +1,14 @@
 # Falcon Case Management mock.
 #
-# Round 1 uses the initial updated_timestamp cursor (now - initial_interval) and
-# pages with offset. batch_size is 1 in the system test:
-#   offset 0 -> cs-case-0001 (full page, total 3, non-terminal)
-#   offset 1 -> cs-case-0002 (full page, total 3, non-terminal)
-#   offset 2 -> cs-case-0003 (terminal: offset + count == total)
-# Round 2 resumes at cs-case-0003's updated_timestamp (inclusive) and returns
-# that case again plus the newer cs-case-0004.
-# Later polls use cs-case-0004's timestamp and are empty.
-# A second offset-0 request that does not carry a stored case timestamp is the
-# cursor-regression guard and returns extra cases.
+# batch_size is 1. A full page moves the lower bound to that case's
+# updated_timestamp and the next request uses offset 0. A repeated timestamp
+# keeps walking by offset. The first request returns cs-case-0001. The next
+# offset 0 request is filtered at that timestamp and returns cs-case-0002,
+# because cs-case-0001 was updated and moved later in the sort. The scan then
+# reads cs-case-0002, cs-case-0003, cs-case-0004, and the updated cs-case-0001.
+# After the scan commits 000000005Z, further polls are empty.
+# A later offset-0 request that still uses the initial cursor is the
+# regression guard and returns extra cases.
 rules:
   - path: /oauth2/token
     methods: ['POST']
@@ -27,14 +26,14 @@ rules:
             "refresh_token": "yyyy"
           }
           `}}
-  # Later intervals: cursor is cs-case-0004's updated_timestamp. Nothing newer.
+  # Scan finished. Cursor is the updated cs-case-0001 timestamp.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
       limit: "1"
       offset: "{offset:.*}"
       sort: "updated_timestamp|asc"
-      filter: "{filter:.*000000004Z.*}"
+      filter: "{filter:.*000000005Z.*}"
     responses:
       - status_code: 200
         headers:
@@ -57,7 +56,107 @@ rules:
             "errors": []
           }
           `}}
-  # Round 2 page 1: inclusive resume at cs-case-0003.
+
+  # Updated cs-case-0001, terminal page.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "1"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000004Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 1,
+                "total": 2
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0007"
+            },
+            "resources": [
+              "cs-case-0001"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Boundary read of cs-case-0004.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000004Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 2
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0006"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Page after cs-case-0003 returns cs-case-0004.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "1"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000003Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 1,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Boundary read of cs-case-0003.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
@@ -78,100 +177,6 @@ rules:
               "pagination": {
                 "limit": 1,
                 "offset": 0,
-                "total": 2
-              },
-              "powered_by": "cases-api",
-              "trace_id": "trace-example-0008"
-            },
-            "resources": [
-              "cs-case-0003"
-            ],
-            "errors": []
-          }
-          `}}
-  # Round 2 page 2: newer case, terminal because offset + count == total.
-  - path: /cases/queries/cases/v1
-    methods: ['GET']
-    query_params:
-      limit: "1"
-      offset: "1"
-      sort: "updated_timestamp|asc"
-      filter: "{filter:.*000000003Z.*}"
-    responses:
-      - status_code: 200
-        headers:
-          Content-Type:
-            - application/json
-        body: |-
-          {{ minify_json `
-          {
-            "meta": {
-              "query_time": 0.01,
-              "pagination": {
-                "limit": 1,
-                "offset": 1,
-                "total": 2
-              },
-              "powered_by": "cases-api",
-              "trace_id": "trace-example-0009"
-            },
-            "resources": [
-              "cs-case-0004"
-            ],
-            "errors": []
-          }
-          `}}
-  # Round 2 exhausted.
-  - path: /cases/queries/cases/v1
-    methods: ['GET']
-    query_params:
-      limit: "1"
-      offset: "{offset:.*}"
-      sort: "updated_timestamp|asc"
-      filter: "{filter:.*000000003Z.*}"
-    responses:
-      - status_code: 200
-        headers:
-          Content-Type:
-            - application/json
-        body: |-
-          {{ minify_json `
-          {
-            "meta": {
-              "query_time": 0.01,
-              "pagination": {
-                "limit": 1,
-                "offset": 2,
-                "total": 2
-              },
-              "powered_by": "cases-api",
-              "trace_id": "trace-example-0010"
-            },
-            "resources": [],
-            "errors": []
-          }
-          `}}
-  # Round 1 terminal page.
-  - path: /cases/queries/cases/v1
-    methods: ['GET']
-    query_params:
-      limit: "1"
-      offset: "2"
-      sort: "updated_timestamp|asc"
-      filter: "{filter:.*}"
-    responses:
-      - status_code: 200
-        headers:
-          Content-Type:
-            - application/json
-        body: |-
-          {{ minify_json `
-          {
-            "meta": {
-              "query_time": 0.01,
-              "pagination": {
-                "limit": 1,
-                "offset": 2,
                 "total": 3
               },
               "powered_by": "cases-api",
@@ -183,14 +188,15 @@ rules:
             "errors": []
           }
           `}}
-  # Round 1 page 2.
+
+  # Page after the cs-case-0002 boundary returns cs-case-0003.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
       limit: "1"
       offset: "1"
       sort: "updated_timestamp|asc"
-      filter: "{filter:.*}"
+      filter: "{filter:.*000000002Z.*}"
     responses:
       - status_code: 200
         headers:
@@ -204,10 +210,43 @@ rules:
               "pagination": {
                 "limit": 1,
                 "offset": 1,
-                "total": 3
+                "total": 4
               },
               "powered_by": "cases-api",
               "trace_id": "trace-example-0003"
+            },
+            "resources": [
+              "cs-case-0003"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Boundary read of cs-case-0002.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000002Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002b"
             },
             "resources": [
               "cs-case-0002"
@@ -215,8 +254,40 @@ rules:
             "errors": []
           }
           `}}
-  # Round 1 page 1, or the cursor-regression guard on a later offset-0 request
-  # that is still using now - initial_interval instead of the stored timestamp.
+
+  # cs-case-0001 moved later, so the next offset 0 page is cs-case-0002.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000001Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002a"
+            },
+            "resources": [
+              "cs-case-0002"
+            ],
+            "errors": []
+          }
+          `}}
+  # First page, or a later offset-0 request that lost the stored cursor.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
@@ -743,6 +814,7 @@ rules:
           Content-Type:
             - application/json
         body: |-
+          {{ if eq .req_num 1 }}
           {{ minify_json `
           {
             "meta": {
@@ -919,3 +991,38 @@ rules:
             ]
           }
           `}}
+          {{ else }}
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0012"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "assigned_to": null,
+                "cid": "11111111111111111111111111111111",
+                "created_timestamp": "2026-03-01T10:00:00.000000001Z",
+                "creation_actor": {
+                  "type": ""
+                },
+                "description": "Synthetic open case updated during the poll.",
+                "description_format": "markdown",
+                "id": "cs-case-0001",
+                "name": "Synthetic open case",
+                "reference_id": "CASE-1001",
+                "severity": 80,
+                "severity_info": {
+                  "level": "Critical"
+                },
+                "start_timestamp": "2026-03-01T10:00:00.000000001Z",
+                "status": "in_progress",
+                "updated_timestamp": "2026-03-01T12:00:04.000000005Z",
+                "version": 4
+              }
+            ]
+          }
+          `}}
+          {{ end }}

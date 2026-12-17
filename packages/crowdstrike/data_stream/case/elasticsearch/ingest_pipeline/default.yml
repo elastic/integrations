@@ -93,7 +93,7 @@ processors:
   - date:
       field: crowdstrike.case.updated_timestamp
       tag: date_updated_timestamp_2db0612d
-      target_field: crowdstrike.case.updated_timestamp
+      target_field: '@timestamp'
       formats:
         - ISO8601
       if: ctx.crowdstrike?.case?.updated_timestamp != null && ctx.crowdstrike.case.updated_timestamp != ''
@@ -102,11 +102,6 @@ processors:
             tag: append_error_message_d375f9f0
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - set:
-      field: '@timestamp'
-      tag: set_@timestamp_from_updated_timestamp_e2b5a13f
-      copy_from: crowdstrike.case.updated_timestamp
-      ignore_empty_value: true
   - set:
       field: event.start
       tag: set_event_start_from_start_timestamp_91ab4402
@@ -505,7 +500,6 @@ processors:
         - crowdstrike.case.severity
         - crowdstrike.case.start_timestamp
         - crowdstrike.case.tags
-        - crowdstrike.case.updated_timestamp
       tag: remove_custom_duplicate_fields_b52de211
       ignore_missing: true
       if: ctx.tags == null || !(ctx.tags.contains('preserve_duplicate_custom_fields'))

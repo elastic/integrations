@@ -14,9 +14,7 @@ data_stream:
     preserve_original_event: true
     preserve_duplicate_custom_fields: true
 assert:
-  # batch_size 1 returns one case id per query page. Each page is then read
-  # with POST /cases/entities/cases/v2, which is what gets indexed. The first
-  # poll indexes cs-case-0001, cs-case-0002, and cs-case-0003. The next poll
-  # reads cs-case-0003 again and cs-case-0004. The repeated case keeps the
-  # same document. cs-case-0004 is the fourth document.
-  hit_count: 4
+  # One scan indexes cs-case-0001, cs-case-0002, cs-case-0003, and
+  # cs-case-0004. cs-case-0001 is updated during the scan and indexed again
+  # at its new timestamp. Repeated boundary reads keep the same document.
+  hit_count: 5
