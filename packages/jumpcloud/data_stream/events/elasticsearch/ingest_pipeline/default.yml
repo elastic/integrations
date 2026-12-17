@@ -74,6 +74,30 @@ processors:
       tag: trim_jumpcloud_event_ip_fe74276e
       field: jumpcloud.event.ip
       ignore_missing: true
+  - foreach:
+      tag: foreach_jumpcloud_event_ip_1ac20356
+      field: jumpcloud.event.ip
+      ignore_missing: true
+      processor:
+        convert:
+          tag: convert_jumpcloud_event_ip_to_ip_8e152da1
+          field: _ingest._value
+          type: ip
+          on_failure:
+            - set:
+                tag: set_invalid_jumpcloud_event_ip_empty_446264fd
+                field: _ingest._value
+                value: ""
+  - script:
+      tag: script_remove_invalid_jumpcloud_event_ip_0b1d185e
+      description: Remove the elements of `jumpcloud.event.ip` that are not valid addresses.
+      lang: painless
+      if: ctx.jumpcloud?.event?.ip instanceof List
+      source: |
+        ctx.jumpcloud.event.ip.removeIf(ip -> ip == '');
+        if (ctx.jumpcloud.event.ip.isEmpty()) {
+          ctx.jumpcloud.event.remove('ip');
+        }
   - fingerprint:
       tag: fingerprint_to_id_3fc41178
       description: "Generate a unique document ID using the unique JumpCloud event ID and timestamp"
@@ -334,50 +358,16 @@ processors:
       value: "{{{client.ip}}}"
       if: "ctx.client?.ip != null"
       allow_duplicates: false
-  - set:
-      tag: set_tmp_related_ip_d60d81de
-      field: _tmp.related_ip
-      copy_from: jumpcloud.event.ip
-      ignore_empty_value: true
   - foreach:
-      tag: foreach_tmp_related_ip_0b1d185e
-      field: _tmp.related_ip
+      tag: foreach_jumpcloud_event_ip_to_related_ip_4a505579
+      field: jumpcloud.event.ip
       ignore_missing: true
       processor:
-        convert:
-          tag: convert_tmp_related_ip_to_ip_518c98fe
-          field: _ingest._value
-          type: ip
-          on_failure:
-            - set:
-                tag: set_invalid_tmp_related_ip_empty_40ec2b17
-                field: _ingest._value
-                value: ""
-  - script:
-      tag: script_append_jumpcloud_event_ip_to_related_ip_682869b3
-      description: Add the valid addresses of `jumpcloud.event.ip` to `related.ip`.
-      lang: painless
-      if: ctx._tmp?.related_ip instanceof List
-      source: |
-        List ips = new ArrayList();
-        def existing = ctx.related?.ip;
-        if (existing instanceof List) {
-          ips.addAll(existing);
-        } else if (existing != null) {
-          ips.add(existing);
-        }
-        int before = ips.size();
-        for (def ip : ctx._tmp.related_ip) {
-          if (ip != '' && !ips.contains(ip)) {
-            ips.add(ip);
-          }
-        }
-        if (ips.size() > before) {
-          if (ctx.related == null) {
-            ctx.related = new HashMap();
-          }
-          ctx.related.ip = ips;
-        }
+        append:
+          tag: append_related_ip_16f363e0
+          field: related.ip
+          value: "{{{_ingest._value}}}"
+          allow_duplicates: false
   - append:
       tag: append_related_ip_c1a6356b
       field: related.ip
