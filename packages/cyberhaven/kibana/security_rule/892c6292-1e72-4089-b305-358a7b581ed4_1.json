@@ -13,7 +13,7 @@
         "author": [
             "Elastic"
         ],
-        "description": "Generates a detection alert for each Cyberhaven incident written to the configured indices. Cyberhaven emits multiple update events for the same incident over its lifecycle, all sharing a stable incident identifier. This rule suppresses those update events so that a single, continuous Elastic alert is maintained per Cyberhaven incident rather than a new alert per update. Incidents that are already closed in Cyberhaven do not create alerts. Enabling this rule allows you to immediately begin investigating Cyberhaven incidents in the app.",
+        "description": "Generates a detection alert for each Cyberhaven incident written to the configured indices. Cyberhaven emits multiple update events for the same incident over its lifecycle, all sharing a stable incident identifier. This rule suppresses those update events so that a single, continuous Elastic alert is maintained per Cyberhaven incident rather than a new alert per update. Incidents that are already closed in Cyberhaven do not create alerts. Enabling this rule allows you to immediately begin investigating Cyberhaven incidents in the app. The generic External Alerts rule also matches Cyberhaven incidents; if both rules are enabled, add an exception to the External Alerts rule for data_stream.dataset: cyberhaven.incident to avoid duplicate alerts.",
         "from": "now-2m",
         "index": [
             "logs-cyberhaven.incident-*"
@@ -67,7 +67,7 @@
         "risk_score": 47,
         "risk_score_mapping": [
             {
-                "field": "event.severity",
+                "field": "event.risk_score",
                 "operator": "equals",
                 "value": ""
             }
@@ -104,12 +104,12 @@
         ],
         "tags": [
             "Data Source: Cyberhaven",
-            "Use Case: Threat Detection",
+            "Use Case: Data Exfiltration Detection",
             "Resources: Investigation Guide",
             "Promotion: External Alerts",
             "Rule Type: Custom Query (KQL)",
             "Rule Type: Higher-Order",
-            "Domain: Endpoint"
+            "Domain: Data Security"
         ],
         "timestamp_override": "event.ingested",
         "type": "query",

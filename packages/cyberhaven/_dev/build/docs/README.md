@@ -94,9 +94,10 @@ Repeat these steps in the Cyberhaven console for each data type you want to coll
 The package includes the prebuilt detection rule **Cyberhaven External Alerts**, which promotes Cyberhaven incidents to Elastic Security alerts. Installing the integration makes it available under **Security > Rules > Detection rules (SIEM) > Add Elastic rules**; install it there and enable it.
 
 - It creates one alert per Cyberhaven incident that is not closed in Cyberhaven. Later updates of the same incident (same `event.id`) are suppressed into that alert for 30 days.
-- Alert severity and risk score come from `event.severity`, and the alert is named after the Cyberhaven policy.
+- Alert severity comes from `event.severity` and the alert risk score from `event.risk_score`, the Cyberhaven risk score of the incident. When the incident has no risk score, or one outside 0 to 100, the alert gets the rule's default risk score of 47. The alert is named after the Cyberhaven policy.
 - The alert's highlighted fields start with `cyberhaven.incident.ai_summary`, the Linea AI summary of the incident when Cyberhaven sends one, followed by the links into the Cyberhaven console (`event.url`, `cyberhaven.incident.user.insider_risk_url` and `cyberhaven.incident.lineage_url`) when the **Cyberhaven Console URL** setting is filled in.
-- If the generic **External Alerts** rule (rule ID `eb079c62-4481-4d6e-9643-3ca499df7aaa`) is also enabled, add an exception to it for `data_stream.dataset: cyberhaven.incident` so incidents do not create duplicate alerts.
+
+**Note:** Elastic's generic **External Alerts** rule (rule ID `eb079c62-4481-4d6e-9643-3ca499df7aaa`) also matches Cyberhaven incidents, because they have `event.kind: alert`. If both rules are enabled, Cyberhaven incidents create duplicate alerts: the generic rule does not suppress updates, so it creates a new alert for every update of an incident, including the update that closes it, in addition to the alert from **Cyberhaven External Alerts**. To avoid this, add an exception to the **External Alerts** rule for `data_stream.dataset: cyberhaven.incident`. The rule's description and setup guide give the same advice.
 
 ### Validation
 

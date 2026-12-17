@@ -248,11 +248,16 @@ processors:
       value: Data Security Platform
 
   # user.*
-  - rename:
-      field: cyberhaven.audit.actor
-      tag: rename_actor_to_user_name
-      target_field: user.name
-      ignore_missing: true
+  - set:
+      field: user.name
+      tag: set_user_name_from_actor
+      copy_from: cyberhaven.audit.actor
+      ignore_empty_value: true
+      if: ctx.cyberhaven?.audit?.actor_type == 'user'
+      description: >-
+        Only a user actor is a user account; an API key actor carries the key's name, which is not copied, so a
+        credential is not reported as a user in user.* or related.user. The actor is always kept in
+        cyberhaven.audit.actor.
   - grok:
       field: user.name
       tag: grok_user_name_to_user_domain
@@ -263,19 +268,21 @@ processors:
         ctx.user?.name instanceof String && ctx.user.name.contains('@')
       ignore_failure: true
       description: >-
-        For a user actor, `actor` is the user's email address; API key actors carry the key name instead.
-        A value that is not an email address is left in `user.name` only.
+        For a user actor, `actor` is the user's email address. A value that is not an email address is left
+        in `user.name` only.
   - set:
       field: user.email
       tag: set_user_email
       copy_from: user.name
       if: ctx.user?.domain != null
       description: The actor is an email address when the previous grok extracted its domain.
-  - rename:
-      field: cyberhaven.audit.actor_id
-      tag: rename_actor_id_to_user_id
-      target_field: user.id
-      ignore_missing: true
+  - set:
+      field: user.id
+      tag: set_user_id_from_actor_id
+      copy_from: cyberhaven.audit.actor_id
+      ignore_empty_value: true
+      if: ctx.cyberhaven?.audit?.actor_type == 'user'
+      description: Only a user actor's ID is a user ID. The actor ID is always kept in cyberhaven.audit.actor_id.
 
   # user.target.*
   - set:
