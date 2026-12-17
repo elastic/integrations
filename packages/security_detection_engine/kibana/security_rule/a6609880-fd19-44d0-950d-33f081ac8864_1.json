@@ -1,0 +1,120 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Identifies sudo -l or a file viewing or copy utility reading the sudoers configuration on macOS. Adversaries list the commands the current user may run as root, or read the sudoers rules directly, to find a path to privilege escalation. Administrators review the same configuration, so each match produces a building block signal for correlation.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Sudo Privileges or Sudoers File Enumeration",
+        "query": "process where host.os.type == \"macos\" and event.type == \"start\" and event.action == \"exec\" and\n  (\n    /* a command after -l only checks whether that command is allowed, which installers such as Homebrew do */\n    (process.name == \"sudo\" and process.args in (\"-l\", \"-ll\", \"--list\", \"-nl\", \"-ln\") and\n     (process.args_count == 2 or\n      (process.args_count == 3 and process.args in (\"-n\", \"--non-interactive\")) or\n      (process.args_count == 4 and process.args in (\"-U\", \"--other-user\")) or\n      (process.args_count == 5 and process.args in (\"-U\", \"--other-user\") and process.args in (\"-n\", \"--non-interactive\")))) or\n    (process.name in (\"cat\", \"less\", \"more\", \"head\", \"tail\", \"strings\", \"cp\", \"ditto\") and\n     process.args like (\"/etc/sudoers\", \"/private/etc/sudoers\", \"/usr/local/etc/sudoers\",\n                        \"/etc/sudoers.d/*\", \"/private/etc/sudoers.d/*\"))\n  )\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args_count",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "a6609880-fd19-44d0-950d-33f081ac8864",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Discovery",
+            "Tactic: Privilege Escalation",
+            "Data Source: Elastic Defend",
+            "Rule Type: BBR",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0007",
+                    "name": "Discovery",
+                    "reference": "https://attack.mitre.org/tactics/TA0007/"
+                },
+                "technique": [
+                    {
+                        "id": "T1087",
+                        "name": "Account Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1087/",
+                        "subtechnique": [
+                            {
+                                "id": "T1087.001",
+                                "name": "Local Account",
+                                "reference": "https://attack.mitre.org/techniques/T1087/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1548",
+                        "name": "Abuse Elevation Control Mechanism",
+                        "reference": "https://attack.mitre.org/techniques/T1548/",
+                        "subtechnique": [
+                            {
+                                "id": "T1548.003",
+                                "name": "Sudo and Sudo Caching",
+                                "reference": "https://attack.mitre.org/techniques/T1548/003/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "a6609880-fd19-44d0-950d-33f081ac8864_1",
+    "type": "security-rule"
+}
