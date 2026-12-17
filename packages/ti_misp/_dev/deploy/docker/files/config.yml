@@ -229,7 +229,7 @@ rules:
               ]
             }
           }
-  - path: /attributes/restSearch # PUBLISH MODE step 2: first incremental poll, cursor=1750000200 (max Event.publish_timestamp of step 1) -> event 7936 again (>= filter) plus newly published event 7938
+  - path: /attributes/restSearch # PUBLISH MODE step 2, page 1: first incremental poll, cursor=1750000200 (max Event.publish_timestamp of step 1) -> event 7936 again (>= filter, repeats dropped on _id); the newly published event 7938 is only on page 2
     methods: ["POST"]
     request_headers:
       Authorization: "test"
@@ -310,7 +310,32 @@ rules:
                     "publish_timestamp": "1750000200",
                     "threat_level_id": "1"
                   }
-                },
+                }
+              ]
+            }
+          }
+  - path: /attributes/restSearch # PUBLISH MODE step 2, page 2: the lower bound must be carried unchanged through pagination (url.params.window_start) -> event 7938; the cursor only reaches 1750000300 (step 3) if this page was fetched
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"2","publish_timestamp":"1750000200"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: |-
+          {
+            "response": {
+              "Attribute": [
                 {
                   "id": "16",
                   "event_id": "7938",
@@ -340,32 +365,7 @@ rules:
                     "publish_timestamp": "1750000300",
                     "threat_level_id": "1"
                   }
-                }
-              ]
-            }
-          }
-  - path: /attributes/restSearch # PUBLISH MODE step 2, page 2: the lower bound must be carried unchanged through pagination (url.params.window_start) -> one more attribute of event 7938
-    methods: ["POST"]
-    request_headers:
-      Authorization: "test"
-      Content-Type: application/json
-    query_params:
-      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
-      timestamp: []
-    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"2","publish_timestamp":"1750000200"/
-    responses:
-      - status_code: 200
-        headers:
-          X-Rate-Limit-Limit:
-            - "10"
-          X-Rate-Limit-Remaining:
-            - "100"
-          X-Rate-Limit-Reset:
-            - "60"
-        body: |-
-          {
-            "response": {
-              "Attribute": [
+                },
                 {
                   "id": "17",
                   "event_id": "7938",
