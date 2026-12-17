@@ -170,7 +170,7 @@ An example event for `breach` looks as following:
         "module": "haveibeenpwned",
         "start": "2026-10-04T00:00:00.000Z",
         "type": [
-            "info"
+            "indicator"
         ]
     },
     "haveibeenpwned": {
