@@ -136,11 +136,6 @@ processors:
     value: failure
     if: ctx.event?.action == 'authCheck' && ctx.aws_documentdb?.audit?.param?.result != null && ctx.aws_documentdb.audit.param.result != 0
     tag: set_event_outcome_7177cc70
-- append:
-    field: event.type
-    value: denied
-    if: ctx.event?.action == 'authCheck' && ctx.event?.outcome == 'failure'
-    tag: append_event_type_8d1b8960
 - convert:
     field: aws_documentdb.audit.param.error
     target_field: error.code
@@ -163,6 +158,11 @@ processors:
     value: iam
     if: ctx.event?.action == 'createUser' || ctx.event?.action == 'dropUser' || ctx.event?.action == 'updateUser' || ctx.event?.action == 'grantRolesToUser' || ctx.event?.action == 'revokeRolesFromUser' || ctx.event?.action == 'createRole' || ctx.event?.action == 'dropRole' || ctx.event?.action == 'updateRole'
     tag: append_event_category_5007b60c
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.action != null && (ctx.event.action.startsWith('create') || ctx.event.action.startsWith('drop')) && !ctx.event.category.contains('iam')
+    tag: append_event_category_ddl_configuration
 - append:
     field: event.type
     value: creation
