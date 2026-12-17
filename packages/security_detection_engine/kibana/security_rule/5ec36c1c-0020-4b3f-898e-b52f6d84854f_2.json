@@ -1,0 +1,175 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects interpreter processes that invoke memfd_create while running inline code or scripts from suspicious paths. Attackers can use memory-backed execution to run payloads without a conventional file on disk and evade file-based defenses.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Potential Fileless Execution via Memory File Descriptor from Interpreter",
+        "note": "## Triage and analysis\n\n### Investigating Potential Fileless Execution via Memory File Descriptor from Interpreter\n\nLinux processes can use `memfd_create` to create anonymous files in memory. This rule identifies interpreters using that\nfunctionality while executing inline code or content from suspicious paths, which can indicate a fileless payload.\n\n### Possible investigation steps\n\n- Review the interpreter command line, arguments, parent process, user, working directory, and memory file descriptor name.\n- Reconstruct the process ancestry and identify the source of any inline script or content referenced from a temporary or unusual path.\n- Inspect `/proc/<pid>/fd`, `/proc/<pid>/exe`, process memory, and loaded mappings before terminating the process when feasible.\n- Correlate the event with recent network connections, DNS activity, file writes, authentication events, and child processes on the host.\n- Determine whether the interpreter belongs to an approved application, observability agent, container runtime, or developer workflow.\n\n### False positive analysis\n\n- Language runtimes, observability libraries, desktop applications, and container tooling may legitimately create memory-backed files.\n- Confirm that the executable path, process lineage, memfd name, package ownership, and surrounding activity match approved behavior.\n\n### Response and remediation\n\n- Isolate the host and terminate the suspicious process tree if malicious activity is confirmed.\n- Preserve volatile evidence and recover the in-memory payload for analysis before remediation when possible.\n- Block related indicators, rotate exposed credentials, and investigate the initial-access and persistence mechanisms used by the attacker.\n- Hunt for matching interpreter arguments, memfd names, process ancestry, hashes, and network indicators across Linux endpoints.\n",
+        "query": "process where host.os.type == \"linux\" and event.type == \"start\" and event.action == \"memfd_create\" and (\n  (process.name like \"python*\" and (process.args in (\"-c\", \"-\") or process.args_count == 1)) or\n  (process.name like (\"perl*\", \"ruby*\", \"lua*\", \"node\", \"nodejs\") and process.args like \"-e*\") or\n  (process.name like \"php*\" and process.args like \"-r*\") or\n  process.name like (\"*.py\", \"*.pyc\", \"*.lua\", \"*.pl\", \"*.rb\", \"*.bin\", \"*.php\", \"*.js\", \"*.mjs\") or\n  (\n    process.name like (\"python*\", \"perl*\", \"php*\", \"ruby*\", \"lua*\", \"node\", \"nodejs\", \"java\", \"javaw\") and\n    process.args like (\n      \"/tmp/*\", \"/var/tmp/*\", \"/dev/shm/*\", \"/run/user/*\", \"/var/run/user/*\", \"/root/*\",\n      \"/boot/*\", \"/sys/*\", \"/lost+found/*\", \"/proc/*\", \"/var/mail/*\", \"/var/www/*\"\n    ) and\n    process.args_count <= 2\n  )\n) and process.Ext.memfd.name != null and\nnot (\n  process.executable like (\n    \"/usr/lib/libreoffice/program/soffice.bin\", \"/app/bin/evolution.bin\", \"/opt/cpanel/ea-php83/root/usr/bin/php-cgi\",\n    \"/snap/libreoffice/*/lib/libreoffice/program/soffice.bin\", \"/usr/NX/bin/nxrunner.bin\",\n    \"/usr/lib64/libreoffice/program/soffice.bin\", \"/opt/libreoffice*/program/soffice.bin\",\n    \"/usr/NX/bin/nxplayer.bin\", \"/usr/bin/qgis.bin\", \"/opt/gitlab/embedded/bin/ruby\",\n    \"/app/libreoffice/program/soffice.bin\", \"/opt/micromamba/bin/python*\",\n    \"/opt/balenaEtcher/balena-etcher.bin\", \"/snap/rocketchat-desktop/*/rocketchat-desktop.bin\"\n  ) or\n  process.parent.command_line == \"/bin/sh -e /usr/lib/php/sessionclean\" or\n  (\n    process.name like \"php*\" and (\n      process.Ext.memfd.name in (\n        \"memfd:opcache_lock\", \"anon_hugepage\", \"opcache_lock\", \"memfd:anon-handle\",\n        \"memfd:anon-shm-handle\", \"memfd:trampoline_dependencies.so\", \"memfd:spawn_worker_trampoline\"\n      ) or\n      process.command_line == \"php public/index.php\"\n    )\n  ) or\n  (\n    process.name like \"python*\" and\n    process.Ext.memfd.name like (\n      \"wayland-shm\", \"memfd:pulseaudio\", \"memfd:dd_inject_info\", \"memfd:dd_language_detected\", \"wayland-cursor\",\n      \"memfd:wayland-cursor\", \"pulseaudio\", \"datadog-tracer-info*\", \"memfd:datadog-tracer-info-*\", \"memfd:libffi\",\n      \"libffi\", \"memfd:xshmfence\", \"xshmfence\", \"JITCode*\", \"unknown-usage*\", \"JSVMStack*\", \"JSGCHeap*\",\n      \"OTEL_CTX\", \"memfd:OTEL_CTX\"\n    )\n  ) or\n  (\n    process.name like (\"ruby*\", \"node\", \"nodejs\") and\n    process.Ext.memfd.name like (\"OTEL_CTX\", \"memfd:OTEL_CTX\")\n  ) or\n  (\n    process.name like \"ruby*\" and\n    process.Ext.memfd.name like (\"memfd:libffi\", \"libffi\")\n  ) or\n  (\n    process.name like (\"node\", \"nodejs\") and\n    process.Ext.memfd.name like (\"datadog-tracer-info*\", \"memfd:datadog-tracer-info-*\")\n  ) or\n  process.parent.executable like (\n    \"/opt/saltstack/salt/bin/python3*\", \"/usr/lib/systemd/systemd\", \"/usr/bin/gnome-shell\", \"/usr/NX/bin/nxexec\",\n    \"/usr/bin/sddm\", \"/usr/bin/bwrap\", \"/usr/bin/rofi\", \"/usr/bin/dbus-daemon\", \"/tmp/.mount_*/lm-studio\",\n    \"/usr/libexec/gnome-session-binary\", \"/usr/local/aegis/AliSecCheckTmp/AliSecCheck\", \"./runc\", \"/usr/bin/runc\",\n    \"/snap/claude-ai-desktop/*/app/claude-desktop.bin\", \"/opt/LM-Studio/lm-studio\",\n    \"/var/lib/rancher/rke2/data/*/bin/runc\", \"/var/lib/rancher/rke2/data/*/bin/containerd-shim-runc-v2\"\n  ) or\n  process.parent.args like (\"/opt/plesk/php/*/bin/php\", \"/usr/lib/plesk-*/maxlifetime\") or\n  process.parent.command_line in (\n    \"/bin/sh /usr/local/bin/docker-php-ext-enable xdebug\",\n    \"/usr/bin/python3 /usr/bin/nobara-updater --all\"\n  ) or\n  process.parent.command_line like \"*/home/*/.claude/shell-snapshots/snapshot-*\" or\n  (\n    process.command_line == \"buildah-chroot-runtime\" and\n    process.Ext.memfd.name == \"memfd:buildah-chroot-runtime\"\n  ) or\n  (\n    process.name like \"ruby*\" and\n    process.args == \"-e\" and\n    process.args == \"sandbox\"\n  ) or\n  (\n    process.name like \"ruby*\" and\n    process.Ext.memfd.name like \"memfd:datadog-tracer-info-*\"\n  ) or\n  (\n    process.executable == \"/usr/bin/perl\" and\n    process.Ext.memfd.name in (\"memfd:dd_inject_info\", \"memfd:dd_language_detected\")\n  ) or\n  (process.name like \"python3*\" and process.args == \"/usr/bin/supervisord\") or\n  process.parent.executable like \"*/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex\" or\n  (process.name like \"python*\" and process.args == \"/etc/supervisor/supervisord.conf\") or\n  (process.executable == \"/usr/local/bin/php\" and process.Ext.memfd.name == \"memfd:OTEL_CTX\") or\n  (\n    process.executable like \"/opt/beyondtrust/*\" and\n    process.Ext.memfd.name in (\"memfd:xshmfence\", \"memfd:pulseaudio\")\n  )\n)\n",
+        "references": [
+            "https://man7.org/linux/man-pages/man2/memfd_create.2.html",
+            "https://www.elastic.co/security-labs/threat-command/memfd-create-linux-fileless-execution"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "process.Ext.memfd.name",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args_count",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "5ec36c1c-0020-4b3f-898e-b52f6d84854f",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic Agent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- In the query bar, search for \"Elastic Defend\" and select the integration to see more details about it.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select the type of environment you want to protect, either \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select \"Complete EDR (Endpoint Detection and Response)\" to collect all events and preventions.\n- Save the integration and add Elastic Agent to the Linux hosts that should be monitored.\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Platform: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Execution",
+            "Data Source: Elastic Defend",
+            "Rule Type: Event Correlation (EQL)",
+            "Resources: Investigation Guide",
+            "Tactic: Stealth"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Stealth",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1055",
+                        "name": "Process Injection",
+                        "reference": "https://attack.mitre.org/techniques/T1055/",
+                        "subtechnique": [
+                            {
+                                "id": "T1055.009",
+                                "name": "Proc Memory",
+                                "reference": "https://attack.mitre.org/techniques/T1055/009/"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "T1620",
+                        "name": "Reflective Code Loading",
+                        "reference": "https://attack.mitre.org/techniques/T1620/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1059",
+                        "name": "Command and Scripting Interpreter",
+                        "reference": "https://attack.mitre.org/techniques/T1059/",
+                        "subtechnique": [
+                            {
+                                "id": "T1059.006",
+                                "name": "Python",
+                                "reference": "https://attack.mitre.org/techniques/T1059/006/"
+                            },
+                            {
+                                "id": "T1059.007",
+                                "name": "JavaScript",
+                                "reference": "https://attack.mitre.org/techniques/T1059/007/"
+                            },
+                            {
+                                "id": "T1059.011",
+                                "name": "Lua",
+                                "reference": "https://attack.mitre.org/techniques/T1059/011/"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "T1106",
+                        "name": "Native API",
+                        "reference": "https://attack.mitre.org/techniques/T1106/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 2
+    },
+    "id": "5ec36c1c-0020-4b3f-898e-b52f6d84854f_2",
+    "type": "security-rule"
+}
