@@ -82,13 +82,15 @@ program: |-
           "path": state.url.trim_right("/") + "/v2/apis/report;realm=observeit/reports/" + id + "/data",
           "since": timestamp(state.cursor.run.?max.orValue(state.cursor.since[id])),
           "seen": seen,
-          // Page sizes above 5000 have not been tested against the API.
-          // Policies created before 1.4.0 may still have the old default of
-          // 10000. The page also holds the rows at the lower bound that were
-          // already published, so that each full page has new rows. It is
-          // only larger than 5000 when at least 5000 published rows share
+          // The page also holds the rows at the lower bound that were already
+          // published. It is the batch size unless those rows would fill
+          // more than half of it; then it is twice their number, so that at
+          // least half of a full page is new rows. Page sizes above 5000
+          // have not been tested against the API, and policies created
+          // before 1.4.0 may still have the old default of 10000. The page
+          // is only larger than 5000 when at least 5000 published rows share
           // the lower bound.
-          "limit": [[int(state.batch_size), 5000].min() + size(seen), [5000, size(seen) + 1].max()].min(),
+          "limit": [[int(state.batch_size), 2 * size(seen)].max(), [5000, size(seen) + 1].max()].min(),
           "next": (size(state.cursor.run.queue) > 1) ?
             optional.of(
               {

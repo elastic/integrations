@@ -3,18 +3,24 @@
 #
 # alert-2 and alert-3 share a risingValue at the end of the first page. The
 # mock returns them in a different order on the next request, as SQL Server
-# may for rows with the same sort value. alert-6 is only returned to a poll
-# that starts from the stored cursor (2125-03-01T12:00:03.500Z).
+# may for rows with the same sort value. alert-5 and alert-6 are only returned
+# to a poll that starts from the stored cursor (2125-03-01T12:00:02Z).
+#
+# The page size is the batch size unless the rows already published at the
+# lower bound would fill more than half of the page; then it is twice their
+# number.
 #
 # Poll 1 (batch_size 2)
 #
 #   ge(initial)  limit(2,0)  [ 1  2 ]      -> publish 1 2, cursor 12:00:01 {2}
-#   ge(12:00:01) limit(3,0)  [ 3  2  4 ]   -> skip 2, publish 3 4, cursor 12:00:02 {4}
-#   ge(12:00:02) limit(3,0)  [ 4  5 ]      -> skip 4, publish 5, cursor 12:00:03.5 {5}
+#   ge(12:00:01) limit(2,0)  [ 3  2 ]      -> skip 2, publish 3, cursor 12:00:01 {2 3}
+#   ge(12:00:01) limit(4,0)  [ 3  2  4 ]   -> skip 3 2, publish 4, cursor 12:00:02 {4}
 #
 # Poll 2
 #
-#   ge(12:00:03.5) limit(3,0)  [ 5  6 ]    -> skip 5, publish 6
+#   ge(12:00:02)   limit(2,0)  [ 4  5 ]    -> skip 4, publish 5, cursor 12:00:03.5 {5}
+#   ge(12:00:03.5) limit(2,0)  [ 5  6 ]    -> skip 5, publish 6, cursor 12:00:04 {6}
+#   ge(12:00:04)   limit(2,0)  [ 6 ]       -> skip 6
 #
 # Later polls get [ 6 ] and publish nothing.
 #
@@ -33,7 +39,7 @@
 # Later polls get [ 3 ] and publish nothing.
 #
 # Comparing risingValues at full precision would store only dba-2 and request
-# limit(3,0), which gets [ 1  2  3 ] and publishes dba-1 again.
+# limit(2,0), which gets [ 1  2 ] and publishes dba-1 again.
 #
 # The ingest pipeline builds _id from a fingerprint of event.original, so an
 # event published again is rejected as a version conflict and does not change
@@ -110,11 +116,25 @@ rules:
             - 'application/json'
         body: |-
           {"access_token":"xxxx","expires_in":3600,"token_type":"Bearer"}
-  # Later polls from the stored cursor.
+  # The poll from the stored cursor, and the polls after it.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504003500),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504004000),sort(+risingValue),limit(2,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-6","risingValue":"2125-03-01T12:00:04Z","ruleName":"Rule 6","loginName":"user6"}]}
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504003500),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -128,22 +148,7 @@ rules:
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504004000),sort(+risingValue),limit(3,0))
-    request_headers:
-      Authorization:
-        - 'Bearer xxxx'
-    responses:
-      - status_code: 200
-        headers:
-          Content-Type:
-            - 'application/json'
-        body: |-
-          {"data":[{"id":"alert-6","risingValue":"2125-03-01T12:00:04Z","ruleName":"Rule 6","loginName":"user6"}]}
-  # Pages of the first poll.
-  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
-    methods: ['GET']
-    query_params:
-      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -154,10 +159,12 @@ rules:
             - 'application/json'
         body: |-
           {"data":[{"id":"alert-4","risingValue":"2125-03-01T12:00:02Z","ruleName":"Rule 4","loginName":"user4"},{"id":"alert-5","risingValue":"2125-03-01T12:00:03.500Z","ruleName":"Rule 5","loginName":"user5"}]}
+  # Pages of the first poll. The last one is twice the size, because the two
+  # tied rows already published would fill a page of two.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(4,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -168,6 +175,20 @@ rules:
             - 'application/json'
         body: |-
           {"data":[{"id":"alert-3","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 3","loginName":"user3"},{"id":"alert-2","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 2","loginName":"user2"},{"id":"alert-4","risingValue":"2125-03-01T12:00:02Z","ruleName":"Rule 4","loginName":"user4"}]}
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(2,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-3","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 3","loginName":"user3"},{"id":"alert-2","risingValue":"2125-03-01T12:00:01Z","ruleName":"Rule 2","loginName":"user2"}]}
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
@@ -210,12 +231,12 @@ rules:
           Content-Type:
             - 'application/json'
         body: |-
-          {"data":[{"id":"alert-5","risingValue":"2125-03-01T12:00:03.500Z","ruleName":"Rule 5","loginName":"user5"}]}
+          {"data":[]}
   # user_dba_activity_v0: later polls from the stored cursor.
   - path: /v2/apis/report;realm=observeit/reports/user_dba_activity_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896507605000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896507605000),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -227,12 +248,13 @@ rules:
         body: |-
           {"data":[{"id":"dba-3","risingValue":"2125-03-01T13:00:05Z","sqlCommand":"SELECT 3;","sqlUserName":"db_user"}]}
   # user_dba_activity_v0: second page of the first poll, from the millisecond
-  # of dba-1 and dba-2. limit(3,0) is only requested if the two rows are not
-  # both recorded as published.
+  # of dba-1 and dba-2. It is only requested if both rows are recorded as
+  # published. If not, the request is limit(2,0), which the rule below
+  # answers with dba-1 and dba-2 again.
   - path: /v2/apis/report;realm=observeit/reports/user_dba_activity_v0/data
     methods: ['GET']
     query_params:
-      rql: 'and(ge(risingValue,epoch:4896507600000),sort(+risingValue),limit({limit:[34]},0))'
+      rql: and(ge(risingValue,epoch:4896507600000),sort(+risingValue),limit(4,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'

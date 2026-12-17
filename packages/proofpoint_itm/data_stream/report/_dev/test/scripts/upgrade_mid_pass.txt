@@ -18,7 +18,7 @@
 #
 # After the upgrade:
 #
-#   alert_v0  [ 1  2 ] [ 2  3 ]
+#   alert_v0  [ 1  2 ] [ 2  3 ] [ 3 ]
 #
 # alert-2 is only collected if the pass is restarted from the report's cursor
 # instead of from the greatest risingValue saved by 1.4.0.
@@ -103,11 +103,26 @@ rules:
             - 'application/json'
         body: |-
           {"access_token":"xxxx","expires_in":3600,"token_type":"Bearer"}
+  # Last page requested by the package under test, from alert-3.
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504005000),sort(+risingValue),limit(2,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"id":"alert-3","risingValue":"2125-03-01T12:00:05Z","ruleName":"Rule 3","loginName":"user3"}]}
   # Second page requested by the package under test, from alert-2.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'

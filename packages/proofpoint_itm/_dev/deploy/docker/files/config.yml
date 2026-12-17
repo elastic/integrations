@@ -50,12 +50,11 @@ rules:
             ]
           }
           `}}
-  # alert_v0: a later poll from the stored cursor (2125-03-01T12:00:03.500Z) gets
-  # the event at that risingValue again and a new event.
+  # alert_v0: second page of the later poll, from 2125-03-01T12:00:03.500Z.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504003500),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504003500),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -137,11 +136,12 @@ rules:
             ]
           }
           `}}
-  # alert_v0: the poll after that finds no new events.
+  # alert_v0: last page of the later poll, and every poll after it. No new
+  # events.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504004000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504004000),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -190,11 +190,13 @@ rules:
             ]
           }
           `}}
-  # alert_v0: third page of the first poll, from 2125-03-01T12:00:02Z.
+  # alert_v0: a later poll from the stored cursor (2125-03-01T12:00:02Z) gets
+  # the event at that risingValue again and a new event. Only a poll that
+  # starts from the stored cursor sends this query.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504002000),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -279,13 +281,14 @@ rules:
             ]
           }
           `}}
-  # alert_v0: second page of the first poll, from 2125-03-01T12:00:01Z. The rows
-  # tied at that risingValue come back in a different order than on the first
-  # page.
+  # alert_v0: third page of the first poll, from 2125-03-01T12:00:01Z again.
+  # Both tied rows are now recorded as published and would fill the page, so
+  # the page size is twice their number. The page is not full, so it is the
+  # last one.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(4,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
@@ -403,6 +406,98 @@ rules:
                 "originFileName": "plan.docx",
                 "targetFileName": "plan.docx",
                 "targetSiteName": "Removable Disk"
+              }
+            ]
+          }
+          `}}
+  # alert_v0: second page of the first poll, from 2125-03-01T12:00:01Z. The rows
+  # tied at that risingValue come back in a different order than on the first
+  # page.
+  - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
+    methods: ['GET']
+    query_params:
+      rql: and(ge(risingValue,epoch:4896504001000),sort(+risingValue),limit(2,0))
+    request_headers:
+      Authorization:
+        - 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+          {
+            "data": [
+              {
+                "_time": "2125-03-01T12:00:01Z",
+                "applicationName": "Google Chrome",
+                "collectorId": "C2C1C429-C002-4FB8-99F4-7F1005ED9889",
+                "collectorUrl": "https://itm.example.com/",
+                "createdAt": "2125-03-01T12:00:01Z",
+                "details": "User uploaded a file to a cloud storage site.",
+                "detailsUrl": "https://itm.example.com/details/3",
+                "domainName": "EXAMPLE",
+                "endpointId": "E035BBC2-1D72-4F25-9408-2BD807FB7B13",
+                "endpointName": "WS-0003",
+                "eventPlaybackUrl": "https://itm.example.com/playback/3",
+                "id": "5A1C7C4E-3B9D-4C2A-8E7F-1D2B3C4D5E6F",
+                "loginName": "carol",
+                "observedAt": "2125-03-01T12:00:01Z",
+                "os": "Windows",
+                "processExecutable": "chrome.exe",
+                "remoteAddress": "175.16.199.2",
+                "remoteHostName": "WS-0003",
+                "risingValue": "2125-03-01T12:00:01Z",
+                "ruleCategoryName": "Data Exfiltration",
+                "ruleDesc": "User uploaded a file to a cloud storage site.",
+                "ruleName": "Cloud Storage Upload",
+                "secondaryDomainName": "n/a",
+                "secondaryLoginName": "n/a",
+                "sessionId": "1A8B52A9-EDAC-448E-9871-79DB21D53C23",
+                "sessionUrl": "https://itm.example.com/session/3",
+                "severity": "Medium",
+                "timezoneOffset": "0",
+                "userActivityEventId": 9876543212,
+                "userActivityObservedAt": "2125-03-01T12:00:01Z",
+                "windowTitle": "Upload - Cloud Storage",
+                "accessedSiteName": "example.com",
+                "accessedUrl": "https://example.com/upload"
+              },
+              {
+                "_time": "2125-03-01T12:00:01Z",
+                "applicationName": "Command Prompt",
+                "collectorId": "C2C1C429-C002-4FB8-99F4-7F1005ED9889",
+                "collectorUrl": "https://itm.example.com/",
+                "createdAt": "2125-03-01T12:00:01Z",
+                "details": "User listed domain accounts.",
+                "detailsUrl": "https://itm.example.com/details/2",
+                "domainName": "EXAMPLE",
+                "endpointId": "E035BBC2-1D72-4F25-9408-2BD807FB7B12",
+                "endpointName": "WS-0002",
+                "eventPlaybackUrl": "https://itm.example.com/playback/2",
+                "id": "8451FC7E-B9CC-4F25-9408-2BD807FB7B13",
+                "loginName": "bob",
+                "observedAt": "2125-03-01T12:00:01Z",
+                "os": "Windows",
+                "processExecutable": "cmd.exe",
+                "remoteAddress": "175.16.199.1",
+                "remoteHostName": "WS-0002",
+                "risingValue": "2125-03-01T12:00:01Z",
+                "ruleCategoryName": "Reconnaissance",
+                "ruleDesc": "User listed domain accounts.",
+                "ruleName": "Domain User Enumeration",
+                "secondaryDomainName": "n/a",
+                "secondaryLoginName": "n/a",
+                "sessionId": "1A8B52A9-EDAC-448E-9871-79DB21D53C22",
+                "sessionUrl": "https://itm.example.com/session/2",
+                "severity": "Low",
+                "timezoneOffset": "0",
+                "userActivityEventId": 9876543211,
+                "userActivityObservedAt": "2125-03-01T12:00:01Z",
+                "windowTitle": "Administrator: Command Prompt",
+                "command": "net",
+                "commandParams": "user /domain"
               }
             ]
           }
@@ -592,7 +687,7 @@ rules:
             ]
           }
           `}}
-  # alert_v0: third page read by offset.
+  # alert_v0: third page read by offset, which has no rows.
   - path: /v2/apis/report;realm=observeit/reports/alert_v0/data
     methods: ['GET']
     query_params:
@@ -608,48 +703,14 @@ rules:
         body: |-
           {{ minify_json `
           {
-            "data": [
-              {
-                "_time": "2125-03-01T12:00:03Z",
-                "applicationName": "Remote Desktop Connection",
-                "collectorId": "C2C1C429-C002-4FB8-99F4-7F1005ED9889",
-                "collectorUrl": "https://itm.example.com/",
-                "createdAt": "2125-03-01T12:00:03Z",
-                "details": "User started a remote access tool.",
-                "detailsUrl": "https://itm.example.com/details/5",
-                "domainName": "EXAMPLE",
-                "endpointId": "E035BBC2-1D72-4F25-9408-2BD807FB7B15",
-                "endpointName": "WS-0005",
-                "eventPlaybackUrl": "https://itm.example.com/playback/5",
-                "id": "7C3E9E60-5DBF-4E4C-A091-3F4D5E6F7081",
-                "loginName": "erin",
-                "observedAt": "2125-03-01T12:00:03Z",
-                "os": "Windows",
-                "processExecutable": "mstsc.exe",
-                "remoteAddress": "175.16.199.4",
-                "remoteHostName": "WS-0005",
-                "risingValue": "2125-03-01T12:00:03.500Z",
-                "ruleCategoryName": "Security",
-                "ruleDesc": "User started a remote access tool.",
-                "ruleName": "Remote Access Tool",
-                "secondaryDomainName": "n/a",
-                "secondaryLoginName": "n/a",
-                "sessionId": "1A8B52A9-EDAC-448E-9871-79DB21D53C25",
-                "sessionUrl": "https://itm.example.com/session/5",
-                "severity": "Medium",
-                "timezoneOffset": "0",
-                "userActivityEventId": 9876543214,
-                "userActivityObservedAt": "2125-03-01T12:00:03Z",
-                "windowTitle": "Remote Desktop Connection"
-              }
-            ]
+            "data": []
           }
           `}}
   # user_dba_activity_v0: a later poll from the cursor (2125-03-01T13:00:00Z).
   - path: /v2/apis/report;realm=observeit/reports/user_dba_activity_v0/data
     methods: ['GET']
     query_params:
-      rql: and(ge(risingValue,epoch:4896507600000),sort(+risingValue),limit(3,0))
+      rql: and(ge(risingValue,epoch:4896507600000),sort(+risingValue),limit(2,0))
     request_headers:
       Authorization:
         - 'Bearer xxxx'
