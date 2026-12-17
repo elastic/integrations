@@ -73,7 +73,10 @@ program: |-
                     !(e.id in saved.?unconfirmed_ids.orValue([]))
                   :
                     e.confirmed_at != saved.?last_confirmed_at.orValue("") || !(e.id in saved.?last_confirmed_ids.orValue([])),
-                  {"message": e.raw.encode_json()}
+                  {
+                    "message": e.raw.encode_json(),
+                    "redcanary": {"detection": {"portal_host": state.url.parse_url().Host.to_lower()}},
+                  }
                 ),
                 "unconfirmed_ids": saved.?unconfirmed_ids.orValue([]) + data.map(e,
                   e.confirmed_at == "" && !(e.id in saved.?unconfirmed_ids.orValue([])),

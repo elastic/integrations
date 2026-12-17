@@ -22,6 +22,10 @@ processors:
       tag: data_collection_error
       if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
       description: error message set and no data to process.
+  - drop:
+      tag: drop_cel_retry_placeholder
+      if: ctx.retry == true && ctx.message == null && ctx.event?.original == null
+      description: Drops the empty-page retry placeholder emitted by CEL without a detection payload.
 
   # --- event.original (JSE00001) ---
   - rename:
@@ -46,10 +50,15 @@ processors:
       if: ctx.event?.original != null
   - drop:
       tag: drop_retry_placeholder
-      if: ctx.json?.retry == true && ctx.json?.attributes == null
-      description: Drops the empty-page placeholder emitted by the CEL program when a page has no detections.
+      if: ctx.json?.retry == true && ctx.json?.attributes == null && ctx.json?.id == null
+      description: Drops legacy message-wrapped retry placeholders.
 
   # --- Timestamps ---
+  - remove:
+      field: json.attributes.confirmed_at
+      tag: remove_blank_confirmed_at
+      if: ctx.json?.attributes?.confirmed_at instanceof String && ctx.json.attributes.confirmed_at.trim().isEmpty()
+      description: Treats a blank confirmation time as absent so unconfirmed detections use the occurrence time.
   - date:
       field: json.attributes.confirmed_at
       target_field: '@timestamp'
@@ -268,6 +277,20 @@ processors:
       value: '{{{redcanary.detection.last_remediated_status.marked_by.attributes.email}}}'
       allow_duplicates: false
       if: ctx.redcanary?.detection?.last_remediated_status?.marked_by?.attributes?.email != null
+
+  # Only a confirmed detection may claim the portal-scoped document ID.
+  - fingerprint:
+      tag: fingerprint_confirmed_detection
+      fields:
+        - redcanary.detection.portal_host
+        - event.id
+      target_field: _id
+      method: SHA-256
+      if: >-
+        ctx.error == null &&
+        ctx.json?.attributes?.confirmed_at != null &&
+        ctx.event?.id instanceof String && !ctx.event.id.trim().isEmpty() &&
+        ctx.redcanary?.detection?.portal_host instanceof String && !ctx.redcanary.detection.portal_host.trim().isEmpty()
 
   # --- Cleanup ---
   - remove:

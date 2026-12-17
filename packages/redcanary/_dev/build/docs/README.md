@@ -28,6 +28,8 @@ The Red Canary integration collects:
 3. Results are paginated via `links.next` and tracked with a `since` cursor based on `confirmed_at`.
 4. Default poll interval is **5 minutes**.
 
+For confirmed detections, the integration derives the Elasticsearch document ID from the configured portal host and the detection ID. Different portals can use the same detection ID. Within a single backing index, the first copy is kept; later copies with the same ID do not update it. A replay after rollover can create another document.
+
 ## What data does this integration collect?
 
 ### `edr` — Canary Exporter telemetry
