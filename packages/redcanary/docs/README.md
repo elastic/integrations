@@ -99,7 +99,7 @@ Repeat with a second integration policy (different URL + API key) for additional
 
 - **No detection documents:** Confirm the API key role can read detections, and test `GET /openapi/v3/detections` with the `X-Api-Key` header manually. The integration stops following `links.next` as soon as a page is empty and follows at most **Max Pages Per Interval** pages per poll.
 - **HTTP 403:** Token missing, wrong tenant URL, or insufficient role permissions. Each Red Canary subdomain (`*.my.redcanary.co`) needs a key issued for **that** portal.
-- **HTTP 429:** Reduce poll frequency or `batch_size`; the input rate-limits near Red Canary's published API limits.
+- **HTTP 429:** Increase **Interval** or lower **Max Pages Per Interval**. The input already rate-limits near Red Canary's published API limits; a smaller **Batch Size** means more requests per poll, not fewer.
 - Enable **Request Tracer** on the detection stream only for short debugging windows.
 
 ## Reference
