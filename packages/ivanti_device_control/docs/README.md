@@ -77,7 +77,8 @@ An example event for `event` looks as following:
     "event": {
         "action": "write-denied",
         "category": [
-            "file"
+            "file",
+            "intrusion_detection"
         ],
         "code": "19",
         "created": "2026-12-01T10:00:00.000Z",
