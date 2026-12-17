@@ -1478,6 +1478,9 @@ processors:
         - yyyy-MM-dd HH:mm:ss.n Z z
       if: ctx.winlog?.event_data?.ClientCreationTime != null && ctx.winlog.event_data.ClientCreationTime != ''
       on_failure:
+        - remove:
+            field: winlog.event_data.ClientCreationTime
+            ignore_missing: true
         - append:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
@@ -1636,7 +1639,7 @@ processors:
       tag: rename_failurereason
       target_field: winlog.event_data.FailureReasons
       ignore_missing: true
-      if: (ctx.event?.code != null && (ctx.event.code == '4695' || ctx.event.code == '4692') && ctx.winlog?.event_data?.FailureReason.contains("x"))
+      if: (ctx.event?.code != null && (ctx.event.code == '4695' || ctx.event.code == '4692') && ctx.winlog?.event_data?.FailureReason instanceof String && ctx.winlog.event_data.FailureReason.contains("x"))
   - script:
       lang: painless
       ignore_failure: false
