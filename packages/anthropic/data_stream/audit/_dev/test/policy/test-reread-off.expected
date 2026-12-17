@@ -105,6 +105,8 @@ inputs:
                                     optional.of(true),
                                   ?"reread_floor": legacy ?
                                     optional.of(string(now))
+                                  : !state.?cursor.hasValue() ?
+                                    optional.of(string(now - duration(state.initial_interval)))
                                   :
                                     state.?cursor.reread_floor,
                                 }
@@ -127,11 +129,18 @@ inputs:
                                     optional.of(string(now)),
                                   ?"reread_floor": legacy ?
                                     optional.of(string(now))
+                                  : !state.?cursor.hasValue() ?
+                                    optional.of(string(now - duration(state.initial_interval)))
                                   :
                                     state.?cursor.reread_floor,
                                   ?"reread": state.?cursor.last_reread.hasValue() ?
-                                    (state.?reread_window.hasValue() && now - timestamp(state.cursor.last_reread) >= duration("24h")).as(long_due,
-                                      (long_due ? (state.?reread_window) : (state.?lookback)).optMap(w,
+                                    (
+                                      state.?reread_window.optFlatMap(w, w.matches("^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$") ? optional.of(w) : optional.none()).hasValue() &&
+                                      now - timestamp(state.cursor.last_reread) >= duration("24h")
+                                    ).as(long_due,
+                                      (long_due ? (state.?reread_window) : (state.?lookback)).optFlatMap(w,
+                                        w.matches("^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$") ? optional.of(w) : optional.none()
+                                      ).optMap(w,
                                         {
                                           "start": (
                                             state.?cursor.reread_floor.hasValue() && timestamp(state.cursor.reread_floor) > now - duration(w)
