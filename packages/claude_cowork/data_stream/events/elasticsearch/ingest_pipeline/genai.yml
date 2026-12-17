@@ -5,7 +5,7 @@ processors:
       tag: json_parse_api_body
       field: claude_cowork.events.body
       target_field: _temp.body
-      if: ctx.claude_cowork?.events?.body instanceof String && ctx.claude_cowork.events.body.startsWith('{')
+      if: ctx.claude_cowork?.events?.body instanceof String && ctx.claude_cowork.events.body.trim().startsWith('{')
       on_failure:
         - append:
             tag: tag_gen_ai_body_truncated
@@ -30,7 +30,7 @@ processors:
             if (!(block instanceof Map)) { continue; }
             if (block.type == 'text' && block.text != null) {
               out.add(['type': 'text', 'content': block.text]);
-            } else if (block.type == 'tool_use') {
+            } else if (block.type == 'tool_use' || block.type == 'server_tool_use') {
               Map call = ['type': 'tool_call', 'id': block.id, 'name': block.name];
               if (block.input instanceof Map) { call.arguments = block.input; }
               out.add(call);

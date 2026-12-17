@@ -146,6 +146,19 @@ processors:
       target_field: attributes.tool_input_flattened
       ignore_failure: true
       if: ctx.attributes?.tool_input != null && ctx.attributes.tool_input != ''
+  - script:
+      tag: drop_non_object_tool_json
+      description: Keep only object JSON for flattened tool fields. The original strings stay.
+      lang: painless
+      source: |
+        if (ctx.attributes != null) {
+          if (!(ctx.attributes.tool_parameters_flattened instanceof Map)) {
+            ctx.attributes.remove('tool_parameters_flattened');
+          }
+          if (!(ctx.attributes.tool_input_flattened instanceof Map)) {
+            ctx.attributes.remove('tool_input_flattened');
+          }
+        }
   - set:
       tag: extract_file_path
       field: file.path
