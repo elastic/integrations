@@ -7,7 +7,8 @@ against a recording mock API and check the stream-following rules:
   * the next polling cycle resumes from that cursor, same `from`
   * a drained page with the items key (`indicators`, `reports`) absent yields no events
   * changing a filter discards the cursor and re-bootstraps
-  * an HTTP error emits an error event and leaves the cursor untouched
+  * an HTTP error emits an error event and leaves the cursor untouched;
+    a failed first run stores its computed `from`, so the retry starts there
   * Basic auth and the Intel471-Elastic/<version> User-Agent are sent
   * credentials: plaintext passwords never make it into an event
 
@@ -201,11 +202,17 @@ def test_stream(stream: dict, port: int, version: str) -> None:
         check(execs[-1]["cursor"] == broken["cursor"], "cursor untouched on error")
         check(execs[-1]["want_more"] is False, "no retry loop within the cycle")
 
-        print(f"{stream['name']} cycle 5: bad credentials")
+        print(f"{stream['name']} cycle 5: first run fails, retry keeps its start point")
         REQUESTS.clear()
         execs = run(work, base | {"client_secret": "wrong"})
         check(events(execs[-1])[0]["error"]["code"] == "401", "401 surfaced as an error event")
-        check("cursor" not in execs[-1], "no cursor stored")
+        failed = execs[-1].get("cursor") or {}
+        check("from" in failed and failed.get("next") is None, "computed `from` stored, no resume token")
+        REQUESTS.clear()
+        time.sleep(0.01)  # a recomputed `from` would differ
+        execs = run(work, next_cycle(execs[-1]) | {"client_secret": "secret"})
+        check(REQUESTS[0]["q"].get("from") == failed.get("from"), "retry sends the same `from`")
+        check(len(execs) == 3, "retry fetches every page")
 
 
 
