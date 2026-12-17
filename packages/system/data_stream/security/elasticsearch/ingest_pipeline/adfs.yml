@@ -1,11 +1,11 @@
 ---
 # Shared with the Windows package through
 # packages/windows/data_stream/forwarded/elasticsearch/ingest_pipeline/security_adfs.yml.link
-description: Normalize AD FS Security audit events after agent-side XML decoding.
+description: Normalize AD FS Security audit events after agent-side XML decoding into winlog.adfs.auditbase.
 processors:
   - script:
       tag: normalize_adfs_security_audit
-      description: Extract a bounded set of AD FS audit fields from agent-side decode_xml output.
+      description: Extract a bounded set of AD FS audit fields from agent-side decode_xml output and drop the decoded tree.
       lang: painless
       params:
         actions:
@@ -57,8 +57,9 @@ processors:
         }
         copy(eventData, 'param1', adfs, 'activity_id');
 
-        Map decoded = asMap(ctx.winlog._tmp?.adfs?.audit_base);
-        Map audit = decoded == null ? null : asMap(decoded.get('auditbase'));
+        // The agent's decode_xml writes the audit XML to winlog.adfs.auditbase; consume it
+        // here so only the normalized fields below remain in winlog.adfs.
+        Map audit = asMap(adfs.remove('auditbase'));
         if (audit != null) {
           copy(audit, 'audittype', adfs, 'audit_type');
           copy(audit, 'auditresult', adfs, 'audit_result');
@@ -317,6 +318,11 @@ processors:
             if: ctx.source instanceof Map && ctx.source.isEmpty()
             ignore_missing: true
 on_failure:
+  - remove:
+      tag: remove_decoded_adfs_audit_xml_on_failure
+      field: winlog.adfs.auditbase
+      ignore_missing: true
+      ignore_failure: true
   - append:
       tag: report_adfs_audit_normalization_failure
       field: error.message
