@@ -121,7 +121,7 @@ The following options are available for customization:
 
 | Option              | Description                                               | Default Value         |
 |---------------------|-----------------------------------------------------------|-----------------------|
-| `COLOR_CONFIG`      | Modular country color mapping for custom traffic coloring | Red/Blue country lists |
+| `COLOR_CONFIG`      | Modular country color mapping based on `source.geo.country_name`. An explicit document `color` field takes precedence. | Red/Blue country lists |
 | `emsTileServiceId`  | Sets the EMS-layer for the map.                           | `"undefined"`         |
 | `Latitude`          | Starting latitude of the map                              |  `10`                 |
 | `Longitude`         | Starting longitude of the map                             |  `0`                  |
