@@ -1,9 +1,67 @@
 rules:
-  - path: /attributes/restSearch # PUBLISH MODE step 2: incremental polls, cursor=1750000200 (max Event.publish_timestamp of step 1) -> empty (repeats)
+  - path: /attributes/restSearch # PUBLISH MODE step 3: incremental polls, cursor=1750000300 (max Event.publish_timestamp of step 2) -> MISP's filter is >=, so event 7938 is returned again (repeats, dropped on _id)
     methods: ["POST"]
     request_headers:
       Authorization: "test"
       Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"1","publish_timestamp":"1750000300"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: |-
+          {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "16",
+                  "event_id": "7938",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "domain",
+                  "to_ids": true,
+                  "uuid": "0f6b1e16-5c1a-4d2e-9b7f-3a8c2d1e4f16",
+                  "timestamp": "1740000006",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "feed-c.example.test",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7938",
+                    "info": "Feed import test event C",
+                    "orgc_id": "32",
+                    "uuid": "5d0c2f3e-8a41-4b6e-9c2d-7e1f0a3b4c5d",
+                    "timestamp": "1750000290",
+                    "publish_timestamp": "1750000300",
+                    "threat_level_id": "1"
+                  }
+                }
+              ]
+            }
+          }
+  - path: /attributes/restSearch # PUBLISH MODE step 2: first incremental poll, cursor=1750000200 (max Event.publish_timestamp of step 1) -> event 7936 again (>= filter) plus newly published event 7938
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
     request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"1","publish_timestamp":"1750000200"/
     responses:
       - status_code: 200
@@ -14,12 +72,111 @@ rules:
             - "100"
           X-Rate-Limit-Reset:
             - "60"
-        body: "{\n  \"response\": {\n    \"Attribute\": []\n  }\n}  "
-  - path: /attributes/restSearch # PUBLISH MODE step 1b: pagination page 2 of the first poll -> empty (stops pagination)
+        body: |-
+          {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "14",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "ip-src",
+                  "to_ids": true,
+                  "uuid": "0f6b1e14-5c1a-4d2e-9b7f-3a8c2d1e4f14",
+                  "timestamp": "1740000004",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "198.51.100.14",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000190",
+                    "publish_timestamp": "1750000200",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "15",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "sha256",
+                  "to_ids": true,
+                  "uuid": "0f6b1e15-5c1a-4d2e-9b7f-3a8c2d1e4f15",
+                  "timestamp": "1740000005",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000190",
+                    "publish_timestamp": "1750000200",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "16",
+                  "event_id": "7938",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "domain",
+                  "to_ids": true,
+                  "uuid": "0f6b1e16-5c1a-4d2e-9b7f-3a8c2d1e4f16",
+                  "timestamp": "1740000006",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "feed-c.example.test",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7938",
+                    "info": "Feed import test event C",
+                    "orgc_id": "32",
+                    "uuid": "5d0c2f3e-8a41-4b6e-9c2d-7e1f0a3b4c5d",
+                    "timestamp": "1750000290",
+                    "publish_timestamp": "1750000300",
+                    "threat_level_id": "1"
+                  }
+                }
+              ]
+            }
+          }
+  - path: /attributes/restSearch # PUBLISH MODE pagination: page 2 of any poll -> empty (stops pagination)
     methods: ["POST"]
     request_headers:
       Authorization: "test"
       Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
     request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"2","publish_timestamp":"\d+"/
     responses:
       - status_code: 200
@@ -36,6 +193,9 @@ rules:
     request_headers:
       Authorization: "test"
       Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
     request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"1","publish_timestamp":"\d+"/
     responses:
       - status_code: 200

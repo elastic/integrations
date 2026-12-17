@@ -120,6 +120,12 @@ request.transforms:
       [[- end -]]
     default: '[[ (now (parseDuration "-{{initial_interval}}")).Unix ]]'
 {{/if}}
+{{#if use_publish_timestamp}}
+- delete:
+    # MISP ANDs all filters. A `timestamp` key left in MISP API Filters would bound the attribute
+    # timestamp again and exclude the back-dated attributes this mode exists to collect.
+    target: body.timestamp
+{{/if}}
 - set:
     # Workaround to make the window start available in response.pagination. MISP restSearch merges
     # ?query=string keys into its filters and they override the body, so this must not be named after
@@ -217,6 +223,11 @@ fields_under_root: true
 fields:
   _conf:
     ioc_expiration_duration: {{ioc_expiration_duration}}
+{{#if use_publish_timestamp}}
+    # Lets the pipeline count the default expiration from the event publish time as well, since
+    # the attribute timestamp is unbounded in this mode.
+    use_publish_timestamp: true
+{{/if}}
 {{/if}}
 {{#if processors}}
 processors:
