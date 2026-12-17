@@ -1,0 +1,146 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies csrss.exe writing a RunOnce value named Application Restart #. Windows creates this value during shutdown when a process has called RegisterApplicationRestart. Phantom persistence abuses that path so the payload never writes the registry key itself: a user-mode process registers for restart, blocks shutdown, and calls ExitWindowsEx with EWX_RESTARTAPPS. Late in shutdown, csrss.exe impersonates the user and writes HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce\\Application Restart.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.registry-*",
+            "winlogbeat-*",
+            "logs-windows.sysmon_operational-*",
+            "endgame-*",
+            "logs-m365_defender.event-*",
+            "logs-sentinel_one_cloud_funnel.*",
+            "logs-crowdstrike.fdr*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Persistence via Application Restart RunOnce Value",
+        "note": "## Triage and analysis\n\n### Investigating Persistence via Application Restart RunOnce Value\n\nWindows writes `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce\\Application Restart #<n>` when a process has called `RegisterApplicationRestart` and the session is ending. The writer is `csrss.exe`, not the payload. Phantom persistence forces that path from a user-mode process that has no installer ancestry: it registers for restart, blocks shutdown, enables `SeShutdownPrivilege`, and calls `ExitWindowsEx` with `EWX_RESTARTAPPS`. The RunOnce command then runs at the next logon.\n\nDo not terminate `csrss.exe`. Containment is removal of the RunOnce value and the program named in `registry.data.strings`.\n\n### Possible investigation steps\n\n- Confirm the value and the command it would run.\n  - Focus: `registry.path`, `registry.value`, `registry.data.strings`, `registry.data.type`, `user.id`, and `host.id`.\n  - The value name matches `Application Restart #` followed by a number. The data string is the command line executed at the next logon.\n- Confirm the writer is the real `csrss.exe`.\n  - Focus: `process.name`, `process.executable`, `process.code_signature.subject_name`, and `process.code_signature.trusted`.\n  - A trusted `csrss.exe` under `Windows\\System32` is expected for this technique. A `csrss.exe` running from another path is a different problem and should be investigated as masquerading.\n- Identify the program that registered for restart.\n  - The registry event will not show that process. Search process and API telemetry on the same `host.id` before the registry write for `RegisterApplicationRestart`, `SetProcessShutdownParameters`, `ShutdownBlockReasonCreate`, `AbortSystemShutdown`, or `ExitWindowsEx`.\n  - Compare that process ancestry with the path in `registry.data.strings`. Installers (`msiexec.exe`, a trusted setup executable) and known updaters are the usual legitimate source. A newly created unsigned binary under a user-writable directory, with no installer parent, matches the phantom persistence chain.\n- Check whether the command then executed.\n  - After the next logon for `user.id`, look for a process start whose `process.executable` or `process.command_line` matches `registry.data.strings`.\n\n### False positive analysis\n\n- Legitimate software uses `RegisterApplicationRestart`. Browsers, Microsoft Office, and application updaters can cause `csrss.exe` to write this same value during shutdown or reboot. The value name alone does not separate those calls from phantom persistence.\n- Close the alert when `registry.data.strings` points at a signed, expected application and a trusted installer or updater was active for that user before shutdown. Keep it open when the command points at a user-writable path such as `Users\\Public`, `AppData`, `Temp`, `Downloads`, or `Desktop`, or when no installer or updater accounts for the registration.\n\n### Response and remediation\n\n- Do not kill `csrss.exe`. It is a critical Windows process.\n- Preserve the registry event, `registry.data.strings`, and the file that path names before deleting anything.\n- Delete the `Application Restart #` value under the affected user's RunOnce key and quarantine the referenced executable if it is not a known application.\n- Review the same user's other Run and RunOnce values for additional persistence.\n",
+        "query": "registry where host.os.type == \"windows\" and event.type == \"change\" and\n  process.name : \"csrss.exe\"  and\n  (\n    /*\n      Value name is stable across Elastic Defend, Sysmon, Microsoft Defender XDR,\n      CrowdStrike, and SentinelOne. Some pipelines keep it only inside registry.path.\n      HKCU path variants include:\n        HKEY_USERS\\\\<SID>\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Application Restart #<n>\n        HKU\\\\<SID>\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Application Restart #<n>\n        \\\\REGISTRY\\\\USER\\\\<SID>\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Application Restart #<n>\n    */\n    registry.value : \"Application Restart #*\" or\n    registry.path : \"*\\\\CurrentVersion\\\\RunOnce\\\\Application Restart #*\"\n  )\n",
+        "references": [
+            "https://github.com/Teach2Breach/phantom_persist_rs",
+            "https://blog.phantomsec.tools/phantom-persistence",
+            "https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-registerapplicationrestart"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            },
+            {
+                "package": "windows",
+                "version": ">=3.0.0"
+            },
+            {
+                "package": "m365_defender",
+                "version": ">=5.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": ">=1.9.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": ">=3.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "registry.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "registry.value",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "504ecc7e-18f4-406f-87a8-c5c644969d01",
+        "setup": "## Setup\n\nThis rule is designed for data generated by [Elastic Defend](https://www.elastic.co/security/endpoint-security), which provides native endpoint detection and response, along with event enrichments designed to work with our detection rules.\n\nSetup instructions: https://ela.st/install-elastic-defend\n\n### Additional data sources\n\nThis rule also supports the following third-party data sources. For setup instructions, refer to the links below:\n\n- [CrowdStrike](https://ela.st/crowdstrike-integration)\n- [Microsoft Defender XDR](https://ela.st/m365-defender)\n- [SentinelOne Cloud Funnel](https://ela.st/sentinel-one-cloud-funnel)\n- [Sysmon Registry Events](https://ela.st/sysmon-event-reg-setup)\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Windows",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Endgame",
+            "Data Source: Elastic Defend",
+            "Data Source: Sysmon",
+            "Data Source: Microsoft Defender XDR",
+            "Data Source: SentinelOne",
+            "Data Source: Crowdstrike",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Windows",
+            "Tactic: Defense Impairment"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1547",
+                        "name": "Boot or Logon Autostart Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1547/",
+                        "subtechnique": [
+                            {
+                                "id": "T1547.001",
+                                "name": "Registry Run Keys / Startup Folder",
+                                "reference": "https://attack.mitre.org/techniques/T1547/001/"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "T1112",
+                        "name": "Modify Registry",
+                        "reference": "https://attack.mitre.org/techniques/T1112/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0112",
+                    "name": "Defense Impairment",
+                    "reference": "https://attack.mitre.org/tactics/TA0112/"
+                },
+                "technique": [
+                    {
+                        "id": "T1112",
+                        "name": "Modify Registry",
+                        "reference": "https://attack.mitre.org/techniques/T1112/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 2
+    },
+    "id": "504ecc7e-18f4-406f-87a8-c5c644969d01_2",
+    "type": "security-rule"
+}
