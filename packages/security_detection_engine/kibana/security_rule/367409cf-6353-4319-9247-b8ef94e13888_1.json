@@ -1,0 +1,113 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects the deletion of Linux shell, database client, and interactive command history files. Adversaries may delete these files to remove evidence of commands executed during an intrusion and hinder forensic investigation.",
+        "false_positives": [
+            "Users, administrators, or maintenance scripts may intentionally remove command history for privacy or cleanup."
+        ],
+        "from": "now-9m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux Command History File Deletion",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux Command History File Deletion\n\nInteractive shells and command-line clients commonly preserve commands in history files beneath the user's home\ndirectory. This includes traditional shell histories and histories maintained by database clients such as MySQL,\nPostgreSQL, SQLite, Redis, and MongoDB. Service accounts may use home directories below locations such as `/var/lib`,\ncausing their history files to fall outside conventional `/home` and `/root` monitoring.\n\nAdversaries may remove these files after interactive access, database discovery, credential access, or data collection\nto destroy evidence of their activity. This rule detects the completed file deletion regardless of the utility,\ninterpreter, or custom tool responsible.\n\n### Possible investigation steps\n\n- Review the deleted filename and full path to identify the affected account, shell, database client, or interpreter.\n- Examine the responsible process, parent process, command line, user, working directory, executable hash, and process\n  ancestry.\n- Determine whether the deletion followed an interactive login, SSH session, privilege escalation, database client\n  execution, or access through a service account.\n- Correlate the event with authentication, process, file, and network activity from the same host and account before the\n  deletion.\n- Check whether the history path was subsequently recreated, redirected to `/dev/null`, replaced with a symbolic link,\n  or disabled through an environment variable or client configuration.\n- Recover the history file from endpoint snapshots, backups, filesystem journals, or forensic acquisition where\n  possible.\n\n### False positive analysis\n\n- Users or administrators may intentionally clear command history for privacy or to remove sensitive statements.\n- Host deprovisioning, home-directory cleanup, account removal, and ephemeral workload teardown may legitimately delete\n  history files. Confirm that the deletion belongs to an expected lifecycle operation before creating an exception.\n\n### Response and remediation\n\n- Isolate the host if the deletion is associated with unauthorized access or other suspicious activity.\n- Preserve process telemetry, authentication records, database logs, and recoverable filesystem evidence.\n- Investigate the commands and activity that preceded the deletion and scope related account use across the environment.\n- Restore expected history configuration and remove unauthorized redirections, symbolic links, or environment changes\n  that suppress future history.\n- Reset credentials and secrets exposed during the affected session when compromise is confirmed.\n",
+        "query": "file where host.os.type == \"linux\" and event.type == \"deletion\" and\nfile.name in (\n  \".bash_history\",\n  \".zsh_history\",\n  \".sh_history\",\n  \".ksh_history\",\n  \".ash_history\",\n  \".csh_history\",\n  \".tcsh_history\",\n  \"fish_history\",\n  \".mysql_history\",\n  \".psql_history\",\n  \".sqlite_history\",\n  \".rediscli_history\",\n  \".dbshell\",\n  \"mongosh_repl_history\"\n)\n",
+        "references": [
+            "https://attack.mitre.org/techniques/T1070/003/",
+            "https://dev.mysql.com/doc/refman/9.1/en/mysql-logging.html",
+            "https://www.postgresql.org/docs/current/app-psql.html",
+            "https://redis.io/docs/latest/develop/tools/cli/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.9.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.18.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "367409cf-6353-4319-9247-b8ef94e13888",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1070",
+                        "name": "Indicator Removal",
+                        "reference": "https://attack.mitre.org/techniques/T1070/",
+                        "subtechnique": [
+                            {
+                                "id": "T1070.003",
+                                "name": "Clear Command History",
+                                "reference": "https://attack.mitre.org/techniques/T1070/003/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "367409cf-6353-4319-9247-b8ef94e13888_1",
+    "type": "security-rule"
+}

@@ -1,0 +1,93 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects an allowed request to attach to a running container in a Kubernetes pod through the pods/attach subresource, as performed by kubectl attach, kubectl run with -it or --attach, and kubectl debug. Attaching connects the caller to the standard input and output of the container's main process. If that process is a shell, the caller gets an interactive session in the pod, with access to the data, secrets, and network paths available to it, while the audit log records no command.",
+        "false_positives": [
+            "Administrators and developers may attach to containers for debugging, for example with kubectl run -it, kubectl attach, or kubectl debug. CI/CD jobs and test frameworks may run short-lived pods with kubectl run --attach to stream their output. Baseline the identities and namespaces that do this and add exceptions for known automation."
+        ],
+        "index": [
+            "logs-kubernetes.audit_logs-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Kubernetes User Attach to Pod",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Kubernetes User Attach to Pod\n\nAttaching to a pod connects a client to the standard streams of a process that is already running in a container, usually the container's entrypoint. Unlike exec, the audit log does not record a command: the request URI only names the container and whether stdin and a TTY were requested. When the main process is a shell, attach gives the same interactive access as exec while revealing less about what was run.\n\n### Possible investigation steps\n\n- Identify the caller from user.name, source.ip, and user_agent.original, and confirm the identity is expected to attach to pods.\n- Review kubernetes.audit.requestURI for the target container and the stdin and tty parameters. A request with stdin=true and tty=true is an interactive session.\n- Determine the container's main process from the pod spec (command and args) to understand what the caller was connected to. A shell entrypoint means interactive command execution.\n- Check whether the same identity created the pod or added an ephemeral container (pods/ephemeralcontainers) shortly before, which indicates kubectl run -it or kubectl debug, and review the image used.\n- Correlate with other activity from the same identity, such as pod exec, secret reads, TokenRequest calls, or RBAC changes.\n\n### False positive analysis\n\n- Interactive debugging by cluster administrators and developers with kubectl run -it, kubectl attach, or kubectl debug. Confirm with the owner and add exceptions for approved identities.\n- CI/CD pipelines or test frameworks that run short-lived pods with kubectl run --attach to stream output. Add exceptions for the specific service accounts and namespaces.\n\n### Response and remediation\n\n- If the session was unauthorized, remove the RBAC permissions that give the identity access to pods/attach and revoke its credentials.\n- Delete or redeploy the affected pod, and rotate any secrets, service account tokens, and cloud credentials it could access.\n- Review audit logs for other attach, exec, or ephemeral container activity by the same identity and hunt for further compromised workloads.",
+        "query": "any where data_stream.dataset == \"kubernetes.audit_logs\" and kubernetes.audit.verb in (\"get\", \"create\") and\nkubernetes.audit.objectRef.subresource == \"attach\" and kubernetes.audit.stage == \"ResponseStarted\" and\n`kubernetes.audit.annotations.authorization_k8s_io/decision` == \"allow\"\n",
+        "references": [
+            "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_attach/",
+            "https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit-logs",
+                "package": "kubernetes",
+                "version": "^1.80.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "`kubernetes.audit.annotations.authorization_k8s_io/decision`",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": false,
+                "name": "kubernetes.audit.objectRef.subresource",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "kubernetes.audit.stage",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "kubernetes.audit.verb",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "27906eaf-af54-460b-9ee9-901245195bc9",
+        "setup": "The Kubernetes Fleet integration with Audit Logs enabled or similarly structured data is required to be compatible with this rule. The cluster audit policy must log the pods/attach subresource at Metadata level or higher.",
+        "severity": "medium",
+        "tags": [
+            "Data Source: Kubernetes",
+            "Use Case: Threat Detection",
+            "Tactic: Execution",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Kubernetes",
+            "Domain: Containers",
+            "Domain: Cloud"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1609",
+                        "name": "Container Administration Command",
+                        "reference": "https://attack.mitre.org/techniques/T1609/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "27906eaf-af54-460b-9ee9-901245195bc9_1",
+    "type": "security-rule"
+}

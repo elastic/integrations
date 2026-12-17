@@ -1,0 +1,109 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "This building-block rule detects file creation and rename activity involving Linux mail delivery configuration, including system aliases, Postfix configuration, forwarding files, and Procmail recipes. Adversaries may alter these files to redirect or copy messages, weaken mail controls, or execute commands when mail is received. Each match is retained for correlation with related mail service, process, or network activity.",
+        "false_positives": [
+            "Legitimate mail-server administration, alias maintenance, user forwarding, package installation, and configuration management."
+        ],
+        "from": "now-119m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "interval": "60m",
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux Mail Delivery Configuration File Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux Mail Delivery Configuration File Activity\n\nLinux mail delivery can consult privileged MTA configuration, system aliases, and per-user forwarding or filtering files.\nSeveral of these mechanisms support command destinations or external delivery programs. Unauthorized changes can copy or\nredirect messages, alter mail service execution, or establish command execution triggered when a matching message is\ndelivered.\n\n### Possible investigation steps\n\n- Review the affected file, operation, responsible process, parent process, user, timestamp, and process command line.\n- Determine whether the change belongs to approved mail-server administration, package installation, alias maintenance,\n  configuration management, or a user-requested forwarding change.\n- In alias files, inspect new or changed recipients for pipe destinations, unexpected aliases, remote addresses, and\n  include directives. Identify the configured alias maps and the identity used for command delivery.\n- In Postfix `main.cf`, review `always_bcc`, `recipient_bcc_maps`, `sender_bcc_maps`, `mailbox_command`,\n  `mailbox_transport`, content filters, alias maps, forwarding policy, and command-delivery restrictions.\n- In Postfix `master.cf`, inspect new or changed services, executables, privileges, chroot settings, arguments, and\n  overrides.\n- In `.forward` files, inspect pipe destinations, file destinations, remote recipients, includes, and self-references.\n- In Procmail recipes, inspect pipe actions, carbon-copy flags, delivery order, sourced files, logging changes, and\n  commands executed for matching messages.\n- Correlate the change with `newaliases` or `postalias`, MTA reloads, local mail delivery, unusual MTA child processes,\n  and outbound connections created during delivery.\n- Compare the configuration with package metadata, source-controlled policy, change records, and known-good hosts.\n\n### False positive analysis\n\n- Administrators and deployment systems commonly maintain Postfix configuration and system aliases.\n- Users may legitimately configure mail forwarding or filtering. Confirm that the writer, destination, and command\n  behavior are expected before introducing a narrowly scoped exception.\n\n### Response and remediation\n\n- Preserve the changed configuration, mail logs, queue records, and related process telemetry.\n- Remove unauthorized pipe destinations, forwarding addresses, filters, delivery commands, or Postfix service changes.\n- Rebuild alias databases when necessary, validate the effective configuration, and reload the MTA using approved\n  procedures.\n- Review messages processed while the configuration was active and investigate commands or connections launched by mail\n  delivery components.\n- Scope matching aliases, destinations, directives, recipes, writers, and affected mailboxes across the environment.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like (\n    \"/etc/aliases\",\n    \"/etc/mail/aliases\",\n    \"/etc/postfix/*\",\n    \"/etc/procmailrc\",\n    \"/home/*/.forward\",\n    \"/root/.forward\",\n    \"/home/*/.procmailrc\",\n    \"/root/.procmailrc\",\n    \"/etc/exim4/*\",\n    \"/etc/mail/sendmail*\"\n  )\n",
+        "references": [
+            "https://www.postfix.org/aliases.5.html",
+            "https://www.postfix.org/local.8.html",
+            "https://www.postfix.org/postconf.5.html",
+            "https://manpages.debian.org/bookworm/procmail/procmailrc.5.en.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.9.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.18.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "af6794bf-9f5f-4f19-8396-af99c1544aba",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: BBR",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "af6794bf-9f5f-4f19-8396-af99c1544aba_1",
+    "type": "security-rule"
+}

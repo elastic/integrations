@@ -1,0 +1,148 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 60
+            },
+            "group_by": [
+                "user.email"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects the GCP default Compute Engine service account calling Cloud APIs from a non-Google ASN in the same 30-minute window as activity from a Google ASN. The external calls must span at least three distinct API actions and come from one or two ASN organizations. Monitoring, Cloud Run, and Cloud Build calls are left out of that external count. This account is attached to virtual machines and normally calls Google APIs from Google's network. The same account active from Google and from a small set of external networks is consistent with a stolen instance metadata token used outside the VM.",
+        "false_positives": [
+            "Operators or automation can call APIs with the default compute service account from corporate or VPN egress while VMs using that account are also active from Google. Confirm the external IPs, user agents, and actions, then exclude documented source addresses.",
+            "A VM whose egress is a non-Google ASN, such as bring-your-own IP, a third-party NAT, or partner interconnect, can appear external even when the caller is the instance. Validate the ASN against known egress before rotating credentials."
+        ],
+        "from": "now-60m",
+        "interval": "30m",
+        "investigation_fields": {
+            "field_names": [
+                "user.email",
+                "Esql.time_bucket",
+                "Esql.google_event_count",
+                "Esql.metrics_baseline_count",
+                "Esql.external_event_count",
+                "Esql.external_action_count",
+                "Esql.external_action_values",
+                "Esql.external_success_count",
+                "Esql.count_distinct_external_asn",
+                "Esql.count_distinct_external_ip",
+                "Esql.external_ip_values",
+                "Esql.external_asn_values",
+                "Esql.external_user_agent_values",
+                "Esql.first_seen",
+                "Esql.last_seen"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "GCP Default Compute Service Account Activity from Non-Google ASN",
+        "note": "## Triage and analysis\n\n### Investigating GCP Default Compute Service Account Activity from Non-Google ASN\n\nThe default Compute Engine service account (`{project_number}-compute@developer.gserviceaccount.com`) produced API\naudit events from a Google ASN and from one or two non-Google ASN organizations in the same 30-minute window. The\nexternal side includes at least three distinct API actions after Monitoring `MetricService`, Cloud Run `Services`, and\nCloud Build calls are removed. `Esql.metrics_baseline_count` shows how much of the Google-side activity is\n`ListMetricDescriptors`, which the guest agent often emits from inside Google.\n\n### Possible investigation steps\n\n- Read `user.email` for the project number, then review `Esql.external_action_values`, `Esql.external_ip_values`,\n  `Esql.external_asn_values`, `Esql.external_user_agent_values`, and `Esql.external_success_count`.\n- Compare `Esql.google_event_count` with `Esql.metrics_baseline_count`. A Google side made only of metric-descriptor\n  listings plus varied external actions is higher priority than two expected clients of the same account.\n- Bound the window with `Esql.first_seen` and `Esql.last_seen`. Pivot in Discover on `user.email` and the external IPs\n  for IAM changes, service-account keys, token creation, Cloud Storage reads, or new instances.\n- Check whether those VMs still have the default compute service account attached and whether the metadata server is\n  reachable from workloads on them.\n- Treat `gcloud`, `curl`, or a non-Google client user agent on the external IPs as token replay. A long-lived key is\n  more likely when the same external source continues after the metadata token lifetime (about one hour).\n\n### False positive analysis\n\n- Approved automation that uses the default compute account from a corporate ASN while VMs are also running. Exclude\n  the source IP after the principal and the actions are confirmed.\n- Known non-Google egress in front of GCE. Correlate the ASN organization with the instance's external address before\n  treating the activity as stolen credentials.\n\n### Response and remediation\n\n- Remove broad roles from the default compute service account, especially legacy Editor access, and replace it with a\n  workload-specific account.\n- On the affected project, inspect metadata-server access and detach the default account from instances that do not\n  need it. Short-lived metadata tokens expire within about an hour. A user-managed key on this account should be\n  deleted.\n- Review follow-on API calls from `Esql.external_ip_values` for persistence: new keys, new service accounts, or\n  firewall and IAM changes.\n",
+        "query": "from logs-gcp.audit-* metadata _id, _index, _version\n| where event.dataset == \"gcp.audit\"\n    and user.email like \"*-compute@developer.gserviceaccount.com\"\n    and source.`as`.organization.name is not null\n| eval Esql.is_google = source.`as`.organization.name like \"Google*\"\n| eval Esql.is_noisy_action = event.action like (\n    \"google.monitoring.v3.MetricService.*\",\n    \"google.cloud.run.v2.Services.*\",\n    \"google.devtools.cloudbuild.v1.CloudBuild.*\"\n)\n| eval Esql.is_metrics_baseline = Esql.is_google\n    and event.action == \"google.monitoring.v3.MetricService.ListMetricDescriptors\"\n| eval Esql.time_bucket = date_trunc(30 minutes, @timestamp)\n| stats\n    Esql.google_event_count = count(*) where Esql.is_google,\n    Esql.metrics_baseline_count = count(*) where Esql.is_metrics_baseline,\n    Esql.external_event_count = count(*) where not Esql.is_google and not Esql.is_noisy_action,\n    Esql.external_action_count = count_distinct(event.action) where not Esql.is_google and not Esql.is_noisy_action,\n    Esql.external_action_values = values(event.action) where not Esql.is_google and not Esql.is_noisy_action,\n    Esql.count_distinct_external_asn = count_distinct(source.`as`.organization.name) where not Esql.is_google and not Esql.is_noisy_action,\n    Esql.count_distinct_external_ip = count_distinct(source.ip) where not Esql.is_google,\n    Esql.external_ip_values = values(source.ip) where not Esql.is_google,\n    Esql.external_asn_values = values(source.`as`.organization.name) where not Esql.is_google,\n    Esql.external_user_agent_values = values(user_agent.original) where not Esql.is_google,\n    Esql.external_success_count = count(*) where not Esql.is_google and not Esql.is_noisy_action and event.outcome == \"success\",\n    Esql.first_seen = min(@timestamp),\n    Esql.last_seen = max(@timestamp)\n  by user.email, Esql.time_bucket\n| where Esql.google_event_count >= 1\n    and Esql.external_event_count >= 1\n    and Esql.external_action_count >= 3\n    and Esql.count_distinct_external_asn <= 2\n| sort Esql.external_event_count desc\n| keep user.email, Esql.*\n",
+        "references": [
+            "https://cloud.google.com/compute/docs/access/service-accounts#default_service_account",
+            "https://cloud.google.com/compute/docs/metadata/overview",
+            "https://cloud.google.com/compute/docs/access/authenticate-workloads"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit",
+                "package": "gcp",
+                "version": "^2.41.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.dataset",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user.email",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user_agent.original",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "7d4b4f05-6b8d-4447-87c0-e64ce9aa079e",
+        "setup": "The GCP Fleet integration (or Filebeat module) with Cloud Audit Logs is required. `source.as.organization.name` must\nbe enriched from `source.ip` so Google and non-Google networks can be distinguished. Enable Data Access audit logs for\nthe APIs used by compute workloads when those calls should contribute to the external action count.\n\nSee [Default Compute Engine service account](https://cloud.google.com/compute/docs/access/service-accounts#default_service_account)\nand [VM metadata](https://cloud.google.com/compute/docs/metadata/overview).\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: GCP",
+            "Data Source: Google Cloud Platform",
+            "Data Source: GCP Audit Logs",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: GCP",
+            "Service: GCP Compute Engine",
+            "Threat: IMDS Credential Theft"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.005",
+                                "name": "Cloud Instance Metadata API",
+                                "reference": "https://attack.mitre.org/techniques/T1552/005/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "7d4b4f05-6b8d-4447-87c0-e64ce9aa079e_1",
+    "type": "security-rule"
+}

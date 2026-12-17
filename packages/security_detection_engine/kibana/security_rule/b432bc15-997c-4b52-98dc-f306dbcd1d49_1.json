@@ -1,0 +1,97 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a Linux shell directly executing a script whose filename uses a common image, media, or document extension. Adversaries may disguise scripts as benign files to evade visual inspection and security controls.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Shell Script with a Masquerading File Extension",
+        "note": "## Triage and analysis\n\n### Investigating Shell Script with a Masquerading File Extension\n\nScripts named with image, media, document, or spreadsheet extensions may be intended to mislead users and analysts\nabout their actual content. This rule detects a shell directly executing such a file.\n\n### Possible investigation steps\n\n- Review `process.args`, `process.command_line`, and the process ancestry to identify the disguised file and its origin.\n- Examine the file content, hash, permissions, owner, and creation or download events.\n- Determine whether the file arrived through email, a browser, a collaboration application, or an archive.\n- Look for subsequent persistence, credential access, network connections, or additional payload execution.\n\n### False positive analysis\n\n- Security testing, demonstrations, or unusual development workflows may intentionally execute scripts with misleading\n  extensions.\n- Exclude only a verified file path together with its trusted parent process.\n\n### Response and remediation\n\n- Quarantine the file and isolate the host if execution was unauthorized.\n- Investigate the delivery mechanism and process tree and search for the file hash across the environment.\n- Remove related persistence and reset credentials accessed by the script.\n",
+        "query": "process where host.os.type == \"linux\" and event.type == \"start\" and event.action == \"exec\" and\nprocess.name in (\"bash\", \"dash\", \"ash\", \"sh\", \"tcsh\", \"csh\", \"zsh\", \"ksh\", \"fish\", \"mksh\") and\nprocess.args_count == 2 and\nprocess.args like~ (\n  \"*.jpg\", \"*.jpeg\", \"*.gif\", \"*.png\", \"*.bmp\", \"*.svg\",\n  \"*.mp3\", \"*.wav\", \"*.avi\", \"*.mov\", \"*.mp4\",\n  \"*.pdf\", \"*.doc\", \"*.docx\", \"*.rtf\", \"*.xls\", \"*.xlsx\", \"*.ppt\", \"*.pptx\"\n)\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args_count",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "b432bc15-997c-4b52-98dc-f306dbcd1d49",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1036",
+                        "name": "Masquerading",
+                        "reference": "https://attack.mitre.org/techniques/T1036/",
+                        "subtechnique": [
+                            {
+                                "id": "T1036.008",
+                                "name": "Masquerade File Type",
+                                "reference": "https://attack.mitre.org/techniques/T1036/008/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "b432bc15-997c-4b52-98dc-f306dbcd1d49_1",
+    "type": "security-rule"
+}

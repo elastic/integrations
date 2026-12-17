@@ -1,0 +1,138 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects a previously unseen command line executed directly by systemd that references a hidden file or directory. Adversaries may configure systemd units to execute payloads stored in concealed filesystem locations for persistence or privilege escalation.",
+        "false_positives": [
+            "Legitimate systemd services may execute software, scripts, or configuration stored in hidden directories."
+        ],
+        "from": "now-9m",
+        "history_window_start": "now-5d",
+        "index": [
+            "logs-endpoint.events.process*"
+        ],
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "Unusual Hidden Payload Execution via systemd",
+        "new_terms_fields": [
+            "host.id",
+            "process.command_line"
+        ],
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Unusual Hidden Payload Execution via systemd\n\nSystemd can execute commands through services and through units activated by timers, paths, sockets, devices, or other\nevents. Adversaries may configure a unit to launch a payload from a hidden file or directory, allowing the payload to\nrun automatically under the privileges assigned to that unit.\n\nThis rule identifies process arguments containing a hidden path component when the process is launched directly by\nsystemd. It uses a new-terms comparison of the command line and host to highlight executions that have not appeared on\nthat host during the history window. The rule does not restrict the number of process arguments, allowing it to detect\ninterpreted scripts and payloads that require command-line options.\n\n### Possible investigation steps\n\n- Review the complete command line, executable, arguments, user, working directory, and the referenced hidden path.\n- Identify the systemd unit responsible for the process. Inspect its fragment path, unit contents, drop-ins,\n  `ExecStart` directives, activation mechanism, effective user, and enablement state.\n- Determine whether the hidden artifact belongs to an approved package, application, deployment, or administrative\n  workflow. Compare its owner, permissions, hash, timestamps, and contents with package metadata and known-good hosts.\n- Review recent creation or modification of system and user unit files, daemon reloads, unit enablement, and unit starts.\n- Examine descendant processes, file activity, and network connections for additional suspicious behavior.\n- Correlate the event with authentication, privilege escalation, software installation, and configuration-management\n  activity on the host.\n\n### False positive analysis\n\n- Some legitimate applications place executables or supporting files in hidden installation directories and launch them\n  through systemd.\n- A newly installed or changed service may produce a first-seen command line even when the activity is authorized.\n  Confirm the software provenance and change record before creating a narrowly scoped exception.\n\n### Response and remediation\n\n- Isolate the host if the unit or hidden payload is unauthorized.\n- Preserve the unit files, drop-ins, payload, journal records, and related process telemetry before remediation.\n- Stop and disable the malicious unit, remove unauthorized artifacts, run `systemctl daemon-reload`, and verify that the\n  execution does not recur.\n- Investigate commands and connections produced by the payload and scope matching unit names, paths, hashes, and command\n  lines across the environment.\n- Restore affected configuration from trusted sources and rotate credentials exposed to the service or its descendants.\n",
+        "query": "event.category:process and host.os.type:linux and event.type:start and event.action:exec and\nprocess.parent.name:systemd and process.args:*/.* and process.command_line:*\n",
+        "references": [
+            "https://www.elastic.co/security-labs/primer-on-persistence-mechanisms",
+            "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "8df64018-f8e3-43df-a21b-b6fa8a6c636b",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Tactic: Privilege Escalation",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: New Terms",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1543",
+                        "name": "Create or Modify System Process",
+                        "reference": "https://attack.mitre.org/techniques/T1543/",
+                        "subtechnique": [
+                            {
+                                "id": "T1543.002",
+                                "name": "Systemd Service",
+                                "reference": "https://attack.mitre.org/techniques/T1543/002/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1543",
+                        "name": "Create or Modify System Process",
+                        "reference": "https://attack.mitre.org/techniques/T1543/",
+                        "subtechnique": [
+                            {
+                                "id": "T1543.002",
+                                "name": "Systemd Service",
+                                "reference": "https://attack.mitre.org/techniques/T1543/002/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 1
+    },
+    "id": "8df64018-f8e3-43df-a21b-b6fa8a6c636b_1",
+    "type": "security-rule"
+}

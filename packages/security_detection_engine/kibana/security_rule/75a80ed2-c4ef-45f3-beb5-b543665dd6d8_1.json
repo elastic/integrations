@@ -1,0 +1,126 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies the creation or modification of Python .start files in site-packages directories. Python 3.15 processes these files during interpreter initialization and invokes their referenced callables before user-supplied Python code runs. Adversaries may abuse this mechanism to establish persistence or execute code in the context of another Python process.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.file-*",
+            "logs-sentinel_one_cloud_funnel.*",
+            "logs-crowdstrike.fdr*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Python Startup Entry Point File Creation",
+        "note": "## Triage and analysis\n\n### Investigating Python Startup Entry Point File Creation\n\nPython 3.15 introduced .start files as structured startup entry points. Each active line identifies a Python module and\ncallable that the interpreter imports and invokes while processing the site module, before the intended Python program\nbegins. A file placed in a system, user, application, or virtual-environment site-packages directory can therefore run\ncode whenever an affected interpreter starts.\n\n### Possible investigation steps\n\n- Review the file path and determine whether it belongs to a system interpreter, user installation, application bundle,\n  or virtual environment.\n- Examine the file contents. Each active entry should use the package.module:callable format. Identify the referenced\n  module, locate its source, and review the callable for unexpected file, process, credential, or network activity.\n- Investigate the process and user that created or modified the file, including the parent process, command line,\n  working directory, package installation activity, and whether the change occurred during an approved deployment.\n- Correlate the event with creation or modification of the referenced Python module and with subsequent Python\n  executions from the affected environment.\n- Determine the privileges of Python processes that use the affected site-packages directory. A system-wide .start file\n  may execute inside privileged services or administrative tooling.\n- When examining the environment, avoid starting the affected interpreter normally. Use Python with the -S option or\n  inspect the files externally so the startup entry point is not executed during triage.\n\n### False positive analysis\n\n- Python package installation or upgrade workflows may legitimately deploy .start files. Confirm that the file and\n  referenced module belong to an expected package and that their provenance matches the approved package source.\n- Development and test environments may create .start files while evaluating Python 3.15 startup entry points. Verify\n  the environment owner, project, and timing before adding a scoped exception.\n\n### Response and remediation\n\n- Isolate the affected host when the file or referenced module is unauthorized, especially if the environment is used\n  by privileged services.\n- Preserve the .start file and referenced module for analysis, then remove or quarantine both artifacts.\n- Review Python executions after the file was introduced and investigate their child processes, file access, and\n  network activity for evidence that the startup callable ran.\n- Reinstall affected packages or rebuild the Python environment from trusted sources, and rotate credentials accessible\n  to Python processes that may have loaded the startup entry point.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\nfile.extension == \"start\" and file.path like (\"*/site-packages/*\", \"*/dist-packages/*\")\n",
+        "references": [
+            "https://dfir.ch/posts/today_i_learned_python_start_files/",
+            "https://peps.python.org/pep-0829/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.9.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.extension",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "75a80ed2-c4ef-45f3-beb5-b543665dd6d8",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Platform: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Tactic: Privilege Escalation",
+            "Data Source: Elastic Defend",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/",
+                        "subtechnique": [
+                            {
+                                "id": "T1546.018",
+                                "name": "Python Startup Hooks",
+                                "reference": "https://attack.mitre.org/techniques/T1546/018/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/",
+                        "subtechnique": [
+                            {
+                                "id": "T1546.018",
+                                "name": "Python Startup Hooks",
+                                "reference": "https://attack.mitre.org/techniques/T1546/018/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "75a80ed2-c4ef-45f3-beb5-b543665dd6d8_1",
+    "type": "security-rule"
+}

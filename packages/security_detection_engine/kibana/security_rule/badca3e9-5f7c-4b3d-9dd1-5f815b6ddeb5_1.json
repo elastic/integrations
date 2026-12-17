@@ -1,0 +1,121 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects apparmor_parser being used to load a new AppArmor profile or replace an existing profile in the kernel, including invocations that omit the default add action. Attackers with sufficient privileges may load permissive or malicious policy to weaken application confinement, grant access to otherwise restricted resources, or alter execution behavior.",
+        "false_positives": [
+            "Authorized profile deployment, policy tuning, service installation, and AppArmor administration."
+        ],
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-sentinel_one_cloud_funnel.*",
+            "logs-auditd_manager.auditd-*",
+            "auditbeat-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "AppArmor Profile Added or Replaced",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating AppArmor Profile Added or Replaced\n\n`apparmor_parser` compiles AppArmor policy and loads it into the kernel. The `--add` (`-a`) action adds profiles that are\nnot already loaded and is the default when no action is specified, while `--replace` (`-r`) replaces an existing profile.\nThese operations are expected during some package installations and approved policy administration, but an attacker with\nroot privileges can use them to weaken confinement or load unauthorized policy.\n\n### Possible investigation steps\n\n- Review the full command line, source profile path, user, working directory, terminal, and parent and ancestor process\n  chain.\n- Determine whether the execution is associated with an authorized package transaction, AppArmor service action,\n  configuration-management run, application deployment, or documented administrative change.\n- Retrieve the source policy and inspect it for complain-mode flags, broad file or network access, dangerous capabilities,\n  execution transitions, aliases, variables, and includes that expand the target application's privileges.\n- Check for recent file activity under `/etc/apparmor.d/`, especially new profiles, local overrides, and links beneath\n  `disable/` or `force-complain/`.\n- Use trusted AppArmor status tooling to identify the loaded profile and its mode, and compare the policy with package\n  metadata, source control, and known-good hosts.\n- Correlate the load with application restarts, denied-action changes, privilege escalation, and suspicious activity by\n  the process governed by the affected profile.\n\n### False positive analysis\n\n- Administrators and deployment tooling may load new or revised policy while installing, hardening, or troubleshooting\n  applications.\n- Package and service workflows may invoke `apparmor_parser` indirectly. Validate unusual parent processes and source\n  paths against change records before creating an exception.\n\n### Response and remediation\n\n- Isolate the host if an unauthorized policy was loaded for a sensitive or exposed application.\n- Preserve the source policy, command line, process lineage, and related filesystem telemetry.\n- Remove the unauthorized policy, restore trusted profile files, and reload approved profiles in enforce mode using\n  trusted administration tools.\n- Review activity performed by the affected application while its confinement may have been weakened.\n- Scope the profile, source path, account, and initiating process across the environment, and rebuild the host if\n  root-level compromise cannot be confidently excluded.\n",
+        "query": "process where host.os.type == \"linux\" and event.type == \"start\" and\n  event.action in (\"exec\", \"exec_event\", \"start\", \"ProcessRollup2\", \"executed\", \"process_started\") and\n  process.name == \"apparmor_parser\" and\n  not process.args in (\n    \"-R\", \"--remove\", \"-N\", \"--names\", \"-p\", \"--preprocess\", \"-S\", \"--stdout\", \"-o\", \"--ofile\",\n    \"-Q\", \"--skip-kernel-load\", \"-V\", \"--version\", \"-h\", \"--help\", \"--purge-cache\", \"-d\", \"--debug\",\n    \"--print-cache-dir\", \"--print-config-file\"\n  ) and\n  not process.args like (\"-o*\", \"--ofile=*\", \"-d*\", \"--debug=*\", \"--help=*\")\n",
+        "references": [
+            "https://apparmor.net/man/master/apparmor_parser/",
+            "https://apparmor.net/man/master/apparmor.d/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.9.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.18.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "badca3e9-5f7c-4b3d-9dd1-5f815b6ddeb5",
+        "setup": "## Setup\n\nThis rule requires process events from Elastic Defend, Elastic Endgame, CrowdStrike Falcon, SentinelOne, Auditd Manager,\nor Auditbeat.\n\nFor Elastic Defend, install the integration through Fleet, enroll the Linux host, and use the Complete EDR configuration\npreset to collect process events. For other supported integrations, configure the integration to ingest Linux process\nexecution events into the indices listed by this rule.\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Auditd Manager",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1562",
+                        "name": "Impair Defenses",
+                        "reference": "https://attack.mitre.org/techniques/T1562/",
+                        "subtechnique": [
+                            {
+                                "id": "T1562.001",
+                                "name": "Disable or Modify Tools",
+                                "reference": "https://attack.mitre.org/techniques/T1562/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "badca3e9-5f7c-4b3d-9dd1-5f815b6ddeb5_1",
+    "type": "security-rule"
+}
