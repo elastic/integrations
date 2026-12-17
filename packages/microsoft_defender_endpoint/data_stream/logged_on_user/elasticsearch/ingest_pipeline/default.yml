@@ -4,7 +4,7 @@ processors:
   - set:
       field: ecs.version
       tag: set_ecs_version
-      value: 8.11.0
+      value: 9.5.0
   - remove:
       field:
         - organization
@@ -380,6 +380,61 @@ processors:
         - info
         - user
       allow_duplicates: false
+
+  # user.entity.*: each record is one account, which is the entity. The device
+  # stays in host.* as where the account was seen. user.entity.id mirrors
+  # user.id (the account SID). When the API returns no SID, it falls back to
+  # the DOMAIN\name account ID, but only when that ID has both a domain and a
+  # name: a bare account name such as a local administrator is not unique
+  # across devices, so it is not used as an entity ID.
+  - set:
+      field: user.entity.id
+      tag: set_user_entity_id_from_user_id
+      copy_from: user.id
+      ignore_empty_value: true
+  - set:
+      field: user.entity.id
+      tag: set_user_entity_id_from_domain_account_id
+      copy_from: microsoft_defender_endpoint.logged_on_user.id
+      if: >-
+        ctx.user?.entity?.id == null &&
+        ctx.microsoft_defender_endpoint?.logged_on_user?.id instanceof String &&
+        ctx.microsoft_defender_endpoint.logged_on_user.id.indexOf('\\') > 0 &&
+        !ctx.microsoft_defender_endpoint.logged_on_user.id.endsWith('\\')
+  # The DOMAIN\name account ID, or the name alone, is the name users see in the
+  # Microsoft Defender portal.
+  - set:
+      field: user.entity.display_name
+      tag: set_user_entity_display_name
+      copy_from: microsoft_defender_endpoint.logged_on_user.id
+      ignore_empty_value: true
+  - set:
+      field: user.entity.name
+      tag: set_user_entity_name
+      copy_from: user.name
+      ignore_empty_value: true
+  - append:
+      field: user.entity.type
+      tag: append_user_entity_type
+      value: user
+      allow_duplicates: false
+  - set:
+      field: user.entity.source
+      tag: set_user_entity_source
+      value: microsoft_defender_endpoint
+  # The time of the run that found the account in the list.
+  - set:
+      field: user.entity.last_seen_timestamp
+      tag: set_user_entity_last_seen_timestamp
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+  # lastSeen is the last time the account logged on to the device, an action
+  # of the account, unlike last_seen_timestamp, which only says it was listed.
+  - set:
+      field: user.entity.lifecycle.last_activity
+      tag: set_user_entity_lifecycle_last_activity
+      copy_from: microsoft_defender_endpoint.logged_on_user.last_seen
+      ignore_empty_value: true
 
   # related.*
   - append:

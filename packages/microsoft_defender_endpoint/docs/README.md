@@ -1204,26 +1204,26 @@ An example event for `logged_on_user` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-09T12:11:09.160Z",
+    "@timestamp": "2026-12-17T12:59:58.207Z",
     "agent": {
-        "ephemeral_id": "7a2d6eb9-445c-4276-b39b-886dce8e84ad",
-        "id": "f5037650-68f6-4d48-8a6f-eb542697aad7",
-        "name": "elastic-agent-84138",
+        "ephemeral_id": "0b516232-ecab-4795-8890-b4e583b00ee8",
+        "id": "5aa5ddda-65ae-4074-a853-1b602cf33f50",
+        "name": "elastic-agent-96745",
         "type": "filebeat",
-        "version": "9.4.1"
+        "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "microsoft_defender_endpoint.logged_on_user",
-        "namespace": "94968",
+        "namespace": "13389",
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "f5037650-68f6-4d48-8a6f-eb542697aad7",
+        "id": "5aa5ddda-65ae-4074-a853-1b602cf33f50",
         "snapshot": false,
-        "version": "9.4.1"
+        "version": "9.6.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -1231,26 +1231,26 @@ An example event for `logged_on_user` looks as following:
             "iam"
         ],
         "dataset": "microsoft_defender_endpoint.logged_on_user",
-        "ingested": "2026-12-09T12:11:12Z",
+        "ingested": "2026-12-17T13:00:02Z",
         "kind": "asset",
         "module": "microsoft_defender_endpoint",
-        "original": "{\"accountDomain\":\"example\",\"accountName\":\"alice\",\"accountSid\":\"S-1-5-21-1004336348-1177238915-682003330-1104\",\"collection_started\":\"2026-12-09T12:11:09Z\",\"firstSeen\":\"2026-11-10T08:02:54Z\",\"id\":\"example\\\\alice\",\"isDomainAdmin\":true,\"isOnlyNetworkUser\":false,\"lastSeen\":\"2026-12-07T17:41:12Z\",\"leastPrevalentMachineId\":\"5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c\",\"logOnMachinesCount\":2,\"logonTypes\":\"Network, Interactive, RemoteInteractive\",\"machine\":{\"computerDnsName\":\"ws-example-01.example.com\",\"id\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"lastIpAddress\":\"192.0.2.21\",\"machineTags\":[\"Finance\"],\"osPlatform\":\"Windows11\",\"rbacGroupName\":\"Example-Workstations\",\"version\":\"24H2\"},\"mostPrevalentMachineId\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\"}",
+        "original": "{\"accountDomain\":\"example\",\"accountName\":\"svc_backup\",\"accountSid\":null,\"collection_started\":\"2026-12-17T12:59:58Z\",\"firstSeen\":\"2026-10-02T22:00:01Z\",\"id\":\"example\\\\svc_backup\",\"isDomainAdmin\":false,\"isOnlyNetworkUser\":null,\"lastSeen\":\"2026-12-07T22:00:03Z\",\"leastPrevalentMachineId\":null,\"logOnMachinesCount\":null,\"logonTypes\":\"Batch\",\"machine\":{\"computerDnsName\":\"srv-example-02.example.com\",\"id\":\"5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c\",\"lastIpAddress\":\"198.51.100.7\",\"machineTags\":[\"Production\",\"Database\"],\"osPlatform\":\"WindowsServer2019\",\"rbacGroupName\":\"Example-Servers\",\"version\":\"1809\"},\"mostPrevalentMachineId\":null}",
         "type": [
             "info",
             "user"
         ]
     },
     "host": {
-        "hostname": "ws-example-01.example.com",
-        "id": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+        "hostname": "srv-example-02.example.com",
+        "id": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c",
         "ip": [
-            "192.0.2.21"
+            "198.51.100.7"
         ],
-        "name": "ws-example-01.example.com",
+        "name": "srv-example-02.example.com",
         "os": {
-            "platform": "Windows11",
+            "platform": "WindowsServer2019",
             "type": "windows",
-            "version": "24H2"
+            "version": "1809"
         }
     },
     "input": {
@@ -1261,23 +1261,18 @@ An example event for `logged_on_user` looks as following:
     },
     "microsoft_defender_endpoint": {
         "logged_on_user": {
-            "first_seen": "2026-11-10T08:02:54.000Z",
-            "id": "example\\alice",
-            "is_domain_admin": true,
-            "is_only_network_user": false,
-            "last_seen": "2026-12-07T17:41:12.000Z",
-            "least_prevalent_machine_id": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c",
-            "log_on_machines_count": 2,
+            "first_seen": "2026-10-02T22:00:01.000Z",
+            "id": "example\\svc_backup",
+            "is_domain_admin": false,
+            "last_seen": "2026-12-07T22:00:03.000Z",
             "logon_types": [
-                "Interactive",
-                "Network",
-                "RemoteInteractive"
+                "Batch"
             ],
             "machine_tags": [
-                "Finance"
+                "Production",
+                "Database"
             ],
-            "most_prevalent_machine_id": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
-            "rbac_group_name": "Example-Workstations"
+            "rbac_group_name": "Example-Servers"
         }
     },
     "observer": {
@@ -1286,15 +1281,14 @@ An example event for `logged_on_user` looks as following:
     },
     "related": {
         "hosts": [
-            "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
-            "ws-example-01.example.com"
+            "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c",
+            "srv-example-02.example.com"
         ],
         "ip": [
-            "192.0.2.21"
+            "198.51.100.7"
         ],
         "user": [
-            "alice",
-            "S-1-5-21-1004336348-1177238915-682003330-1104"
+            "svc_backup"
         ]
     },
     "tags": [
@@ -1304,8 +1298,20 @@ An example event for `logged_on_user` looks as following:
     ],
     "user": {
         "domain": "example",
-        "id": "S-1-5-21-1004336348-1177238915-682003330-1104",
-        "name": "alice"
+        "entity": {
+            "display_name": "example\\svc_backup",
+            "id": "example\\svc_backup",
+            "last_seen_timestamp": "2026-12-17T12:59:58.207Z",
+            "lifecycle": {
+                "last_activity": "2026-12-07T22:00:03.000Z"
+            },
+            "name": "svc_backup",
+            "source": "microsoft_defender_endpoint",
+            "type": [
+                "user"
+            ]
+        },
+        "name": "svc_backup"
     }
 }
 ```
@@ -1335,4 +1341,13 @@ An example event for `logged_on_user` looks as following:
 | microsoft_defender_endpoint.logged_on_user.rbac_group_name | Device group (RBAC group) of the device, from the List machines API. Added by the collector, not part of the logon users API response. | keyword |
 | observer.product | The product name of the observer. | constant_keyword |
 | observer.vendor | Vendor name of the observer. | constant_keyword |
+| user.entity.display_name | An optional field used when a pretty name is desired for entity-centric operations. This field should not be used for correlation with `\*.name` fields for entities with dedicated field sets (for example, `host`). | keyword |
+| user.entity.display_name.text | Multi-field of `user.entity.display_name`. | match_only_text |
+| user.entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| user.entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| user.entity.lifecycle.last_activity | Timestamp of the most recent action performed by or attributed to this entity (active use). Distinct from `entity.last_seen_timestamp`, which records when the entity was last observed in data; `last_activity` implies the entity was active, not only seen. Typically applicable to User, Host, and Service entities. | date |
+| user.entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| user.entity.name.text | Multi-field of `user.entity.name`. | match_only_text |
+| user.entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| user.entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
 
