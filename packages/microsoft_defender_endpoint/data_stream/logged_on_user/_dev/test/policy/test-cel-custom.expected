@@ -53,8 +53,13 @@ inputs:
                       }
                     : (resp.StatusCode == 200) ?
                       try(resp.Body.decode_json(), "decode_error").as(body,
-                        (type(body) == map && !has(body.decode_error) && type(body.?value.orValue(null)) == list) ?
-                          {"ok": true, "users": body.value.filter(u, type(u) == map)}
+                        (
+                          // Every entry must be a user object; a list with other values is
+                          // malformed, like a missing list.
+                          type(body) == map && !has(body.decode_error) && type(body.?value.orValue(null)) == list &&
+                          body.value.all(u, type(u) == map)
+                        ) ?
+                          {"ok": true, "users": body.value}
                         :
                           {
                             "ok": false,

@@ -87,7 +87,7 @@ A run does not save its progress through the device list. If the agent restarts 
 
 On large estates, lower the **Device Lookback (Days)** so that fewer devices are read.
 
-Each document describes one account on one device: `user.name`, `user.domain` and, when the API returns it, the account SID in `user.id`, the logon types (`microsoft_defender_endpoint.logged_on_user.logon_types`), whether the account is a domain administrator, and when it was first and last seen on the device. The device's name, OS, IP address, device group and tags come from the [List machines](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines) API. The data stream does not collect individual logon events with their times and source addresses. For those, use the [`DeviceLogonEvents`](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicelogonevents-table) table, for example through the event data stream of the [Microsoft Defender XDR integration](https://www.elastic.co/docs/reference/integrations/m365_defender).
+Each document describes one account on one device: `user.name`, `user.domain` and, when the API returns it, the account SID in `user.id`, the logon types (`microsoft_defender_endpoint.logged_on_user.logon_types`), whether the account is a domain administrator, and when it was first and last seen on the device. The device's name, OS, IP address, device group and tags come from the [List machines](https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines) API. Each document also describes the account as an entity in the `user.entity.*` fields. `user.entity.id` is the account SID when the API returns it, and the account ID in the form `DOMAIN\name` otherwise, so the same account can have a different `user.entity.id` on a device where the API returns no SID. When the API returns neither a SID nor a domain, the account name alone is not unique across devices, so those documents have no `user.entity.*` fields. `user.entity.lifecycle.last_activity` is the last time the account logged on to the device. The data stream does not collect individual logon events with their times and source addresses. For those, use the [`DeviceLogonEvents`](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicelogonevents-table) table, for example through the event data stream of the [Microsoft Defender XDR integration](https://www.elastic.co/docs/reference/integrations/m365_defender).
 
 ### Latest logged-on users transform
 
@@ -177,7 +177,7 @@ The `latest_user` transform deletes accounts that have not been reported for 50 
 - the device was seen within the **Device Lookback (Days)** period, and
 - the **Interval** of the `logged_on_user` data stream is 24h or less, and a run finishes within it.
 
-When the request for one device fails after the agent's retries, for example with a `5xx` response, a connection error, or a response that is not a JSON object with a list of users, a collection error document is indexed in the `logged_on_user` data stream, the integration is briefly reported as **Degraded** in Fleet, and the run continues with the next device. A `401` or `403` response, a `429` response that remains after the agent has retried it as `Retry-After` asks, or failures for five devices in a row, end the run, keep the integration **Degraded** until the next successful request, and the next run starts with a new device list. A failed request for the device list also ends the run. The `error.code` and `error.message` fields of the collection error document contain the HTTP status and the API response, for example `403` when the application does not have the `User.Read.All` permission.
+When the request for one device fails after the agent's retries, for example with a `5xx` response, a connection error, or a response that is not a JSON object with a list of user objects, a collection error document is indexed in the `logged_on_user` data stream, the integration is briefly reported as **Degraded** in Fleet, and the run continues with the next device. A `401` or `403` response, a `429` response that remains after the agent has retried it as `Retry-After` asks, or failures for five devices in a row, end the run, keep the integration **Degraded** until the next successful request, and the next run starts with a new device list. A failed request for the device list also ends the run. The `error.code` and `error.message` fields of the collection error document contain the HTTP status and the API response, for example `403` when the application does not have the `User.Read.All` permission.
 
 If the Logged-On Users Overview dashboard shows no users but the `logs-microsoft_defender_endpoint_latest.logged_on_user` alias still returns users, or the alias returns users that the API stopped reporting more than 50 hours ago, check whether the `logged_on_user` data stream has indexed any documents recently. The transform deletes users only when it processes new documents, so while the agent is offline or the data stream is turned off, the latest state keeps its last content until collection resumes. The dashboard shows only users reported in the last 50 hours, so it does not show this outdated state.
 
@@ -216,7 +216,7 @@ An example event for `log` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "353e6432-27a9-40a4-98a2-557dbb69496b",
@@ -366,7 +366,7 @@ An example event for `machine` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "d09beef9-81e5-4ec1-b71e-6e744709b60f",
@@ -555,7 +555,7 @@ An example event for `machine_action` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "7a528879-f9cb-4500-8ca9-61cdde8b4c76",
@@ -668,7 +668,7 @@ An example event for `vulnerability` looks as following:
 {
     "@timestamp": "2026-05-20T12:00:00.000Z",
     "ecs": {
-        "version": "8.17.0"
+        "version": "9.5.0"
     },
     "event": {
         "category": [
@@ -843,7 +843,7 @@ An example event for `configuration` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "3a23980c-e8c1-454d-acfc-91dfba80ae0d",
@@ -960,7 +960,7 @@ An example event for `baseline` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "d7a57e16-e520-4dba-99a4-4decc5c74036",
@@ -1081,7 +1081,7 @@ An example event for `information_gathering` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "0b06fe13-6909-42e1-9cff-8789dc326148",

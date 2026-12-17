@@ -401,33 +401,39 @@ processors:
         ctx.microsoft_defender_endpoint?.logged_on_user?.id instanceof String &&
         ctx.microsoft_defender_endpoint.logged_on_user.id.indexOf('\\') > 0 &&
         !ctx.microsoft_defender_endpoint.logged_on_user.id.endsWith('\\')
-  # The DOMAIN\name account ID, or the name alone, is the name users see in the
-  # Microsoft Defender portal.
+  # The other user.entity fields describe the entity, so they are only set when
+  # the record has an entity ID. The DOMAIN\name account ID is the name users
+  # see in the Microsoft Defender portal.
   - set:
       field: user.entity.display_name
       tag: set_user_entity_display_name
       copy_from: microsoft_defender_endpoint.logged_on_user.id
       ignore_empty_value: true
+      if: ctx.user?.entity?.id != null
   - set:
       field: user.entity.name
       tag: set_user_entity_name
       copy_from: user.name
       ignore_empty_value: true
+      if: ctx.user?.entity?.id != null
   - append:
       field: user.entity.type
       tag: append_user_entity_type
       value: user
       allow_duplicates: false
+      if: ctx.user?.entity?.id != null
   - set:
       field: user.entity.source
       tag: set_user_entity_source
       value: microsoft_defender_endpoint
+      if: ctx.user?.entity?.id != null
   # The time of the run that found the account in the list.
   - set:
       field: user.entity.last_seen_timestamp
       tag: set_user_entity_last_seen_timestamp
       copy_from: '@timestamp'
       ignore_empty_value: true
+      if: ctx.user?.entity?.id != null
   # lastSeen is the last time the account logged on to the device, an action
   # of the account, unlike last_seen_timestamp, which only says it was listed.
   - set:
@@ -435,6 +441,7 @@ processors:
       tag: set_user_entity_lifecycle_last_activity
       copy_from: microsoft_defender_endpoint.logged_on_user.last_seen
       ignore_empty_value: true
+      if: ctx.user?.entity?.id != null
 
   # related.*
   - append:
