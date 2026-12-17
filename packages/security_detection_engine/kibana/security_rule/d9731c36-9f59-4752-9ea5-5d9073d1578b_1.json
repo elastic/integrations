@@ -1,0 +1,137 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "This building-block rule detects file creation and rename activity involving Linux auditing and logging configuration. Adversaries may alter these files to suppress, filter, redirect, or shorten the retention of security records. Audit dispatcher plugins and some syslog outputs can also invoke external programs, providing a trusted, event-triggered execution path. Each match is retained for correlation with related service, process, or logging activity.",
+        "false_positives": [
+            "Legitimate auditing or logging administration, package installation, and configuration-management activity."
+        ],
+        "from": "now-119m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "interval": "60m",
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux Audit and Logging Configuration File Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux Audit and Logging Configuration File Activity\n\nLinux auditing and logging components rely on privileged configuration files to determine which events are collected,\nwhere records are stored or forwarded, and whether external programs process them. Unauthorized changes can create\ntelemetry gaps, redirect records away from defenders, reduce retention, or configure execution through audit dispatcher\nplugins and command-capable syslog destinations.\n\n### Possible investigation steps\n\n- Review the affected file, operation, responsible process, parent process, user, timestamp, and process command line.\n- Determine whether the change belongs to an approved package transaction, logging deployment, security-policy update,\n  or configuration-management run.\n- For audit rules, look for removed watches, reduced syscall coverage, broad `never` or exclusion rules, and altered\n  identity or permission filters.\n- For audit plugin definitions, inspect whether the plugin is active and review its executable path, arguments, format,\n  direction, and event type.\n- For rsyslog and syslog-ng, inspect included files, filters, discarded messages, remote destinations, and command-capable\n  outputs such as `omprog` or `program()`.\n- For journald, review storage mode, retention limits, rate limits, forwarding, sealing, and namespace settings that could\n  reduce or redirect telemetry.\n- Correlate the change with daemon reloads or restarts, configuration validation commands, child processes of `auditd`,\n  `rsyslogd`, or `syslog-ng`, and changes in event volume or forwarding.\n- Compare the effective configuration with package metadata, source-controlled policy, change records, and known-good\n  hosts.\n\n### False positive analysis\n\n- Operating-system and security packages can create or replace audit and logging configuration.\n- Administrators and configuration-management systems commonly update collection, forwarding, and retention policy.\n  Validate the writer and resulting effective configuration before introducing a narrowly scoped exception.\n\n### Response and remediation\n\n- Preserve the changed configuration and related process telemetry before restoring trusted policy.\n- Remove unauthorized plugins, command-capable outputs, filters, or retention changes.\n- Validate configuration syntax, reload the affected service using approved procedures, and verify that collection and\n  forwarding resume as expected.\n- Review telemetry gaps and activity occurring while logging may have been impaired or redirected.\n- Scope matching files, directives, executable paths, destinations, and initiating accounts across the environment.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like (\n    \"/etc/audit/auditd.conf\",\n    \"/etc/audit/audit.rules\",\n    \"/etc/audit/rules.d/*.rules\",\n    \"/etc/audit/plugins.d/*.conf\",\n    \"/etc/audisp/plugins.d/*.conf\",\n    \"/etc/rsyslog.conf\",\n    \"/etc/rsyslog.d/*.conf\",\n    \"/etc/syslog-ng/syslog-ng.conf\",\n    \"/etc/syslog-ng/conf.d/*.conf\",\n    \"/etc/systemd/journald.conf\",\n    \"/etc/systemd/journald.conf.d/*.conf\"\n  ) and\n  not process.executable like (\n  \"/usr/lib/snapd/snap-update-ns\",\n  \"/usr/libexec/snapd/snap-update-ns\",\n  \"/snap/snapd/*/usr/lib/snapd/snap-update-ns\"\n)\n",
+        "references": [
+            "https://man7.org/linux/man-pages/man5/auditd-plugins.5.html",
+            "https://man7.org/linux/man-pages/man7/audit.rules.7.html",
+            "https://www.rsyslog.com/doc/configuration/modules/omprog.html",
+            "https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.0.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "d9731c36-9f59-4752-9ea5-5d9073d1578b",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: BBR",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1562",
+                        "name": "Impair Defenses",
+                        "reference": "https://attack.mitre.org/techniques/T1562/",
+                        "subtechnique": [
+                            {
+                                "id": "T1562.001",
+                                "name": "Disable or Modify Tools",
+                                "reference": "https://attack.mitre.org/techniques/T1562/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "d9731c36-9f59-4752-9ea5-5d9073d1578b_1",
+    "type": "security-rule"
+}

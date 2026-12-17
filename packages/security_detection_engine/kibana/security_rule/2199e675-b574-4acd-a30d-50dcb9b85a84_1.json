@@ -1,0 +1,104 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects file creation and rename activity in Linux systemd shutdown and sleep hook directories. Executables in these locations can run automatically during shutdown, reboot, suspend, hibernation, or resume. Adversaries may abuse these lifecycle hooks to establish persistence, stage additional artifacts, or execute commands during periods of reduced visibility.",
+        "false_positives": [
+            "Legitimate operating-system packages, power-management software, administrative scripts, and configuration-management activity."
+        ],
+        "from": "now-9m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux System Lifecycle Hook File Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux System Lifecycle Hook File Activity\n\nSystemd executes programs from `system-shutdown` late in the shutdown sequence and invokes programs from `system-sleep`\nbefore and after supported suspend or hibernation operations. These hooks are durable event-triggered execution paths.\nShutdown hooks are especially important to detect when they are installed because endpoint collection and its\ndependencies may stop before the hook executes, leaving limited or no process telemetry for the eventual trigger.\n\n### Possible investigation steps\n\n- Review the affected path, operation, responsible process, parent process, user, timestamp, and process command line.\n- Retrieve the file and inspect its type, ownership, permissions, hash, interpreter, commands, and referenced files.\n- Establish provenance through package ownership, deployment records, configuration-management history, and comparison\n  with equivalent systems.\n- Determine whether the hook applies to shutdown, reboot, suspend, hibernation, resume, or multiple lifecycle events.\n  Review how the script handles the arguments supplied by systemd.\n- Inspect the hook for additional persistence, file staging, credential access, defense evasion, or attempts to launch\n  detached processes and network connections.\n- Correlate the installation with preceding administrative access, privilege escalation, package activity, and other\n  persistence artifacts. Where telemetry remains available, review subsequent power-state transitions and hook\n  execution.\n- Treat missing shutdown-time process events as a possible collection limitation rather than evidence that the hook did\n  not execute.\n\n### False positive analysis\n\n- Power-management packages and administrators may legitimately install lifecycle hooks. Confirm package ownership,\n  trusted content, and an approved operational requirement before creating a narrowly scoped exception.\n\n### Response and remediation\n\n- Preserve the hook and related telemetry before remediation.\n- Remove unauthorized hooks, restore trusted package-owned files, and verify directory ownership and permissions.\n- Review changes made by the hook during previous lifecycle transitions and remove any secondary persistence or staged\n  payloads.\n- Scope matching filenames, hashes, content, writers, and related lifecycle activity across the environment.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like (\n    \"/lib/systemd/system-shutdown/*\",\n    \"/lib/systemd/system-sleep/*\",\n    \"/usr/lib/systemd/system-shutdown/*\",\n    \"/usr/lib/systemd/system-sleep/*\"\n  )\n",
+        "references": [
+            "https://www.freedesktop.org/software/systemd/man/latest/systemd-shutdown.html",
+            "https://www.freedesktop.org/software/systemd/man/latest/systemd-suspend.service.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.0.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "2199e675-b574-4acd-a30d-50dcb9b85a84",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "2199e675-b574-4acd-a30d-50dcb9b85a84_1",
+    "type": "security-rule"
+}

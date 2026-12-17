@@ -1,0 +1,104 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 60
+            },
+            "group_by": [
+                "github.repo",
+                "github.secret_type"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects GitHub secret scanning creating an alert for a secret in a private repository. The companion rule \"GitHub Secret Scanning Alert for a Publicly Leaked Secret\" only alerts when GitHub determines the secret is publicly leaked, which leaves credentials committed to private repositories unmonitored. Private-repository findings are noisier because they include dummy strings and test fixtures, so this rule has a lower severity.",
+        "false_positives": [
+            "Test fixtures, example credentials, and revoked secrets committed to private repositories can trigger secret scanning. Review `github.secret_type` and the repository, and add exceptions for known fixture repositories."
+        ],
+        "from": "now-9m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "GitHub Secret Scanning Alert for a Secret in a Private Repository",
+        "note": "## Triage and analysis\n\n### Investigating GitHub Secret Scanning Alert for a Secret in a Private Repository\n\nGitHub secret scanning found what looks like a credential committed to a private repository. The secret has not been flagged as publicly leaked, so exposure is limited to people and tokens with access to the repository. A live credential in a repository is still a risk, because anyone who can read the repository, including a compromised account or token, can use it.\n\n### Possible investigation steps\n\n- Identify the secret type (`github.secret_type`, `github.secret_type_display_name`), the repository (`github.repo`), and the organization (`github.org`).\n- Open the alert in the repository's Security tab to see the file, commit, and author. Confirm whether the value is a real credential or a test string, placeholder, or example.\n- Check whether the credential is still valid with the issuing provider (cloud, SaaS, or database), and review that provider's logs for use from unexpected IPs or ASNs since the commit date.\n- Review who has accessed the repository recently (`git.clone`, `repo.download_zip`) and from where, in case the secret was already harvested.\n- If `github.multi_repo` is true, the same secret appears in other repositories. Check each of them.\n\n### False positive analysis\n\n- Test fixtures, example credentials, documentation samples, and already-revoked secrets commonly trigger secret scanning. Add exceptions for known fixture repositories or secret types if the volume is high.\n\n### Response and remediation\n\n- Revoke and rotate any valid credential, then remove it from the repository. Rewriting history alone is not enough, because the secret should be treated as exposed.\n- Check the provider's audit logs for use of the credential, and enable push protection so new secrets are blocked at commit time.\n- Educate the committing user and move secrets into a secrets manager or CI secret store.\n",
+        "query": "from logs-github.audit-* metadata _id, _index, _version\n| where\n  event.module == \"github\" and data_stream.dataset == \"github.audit\"\n    and event.action == \"secret_scanning_alert.create\"\n    and github.repository_public == false\n    and (github.publicly_leaked is null or github.publicly_leaked == false)\n| keep\n    _id,\n    _index,\n    _version,\n    @timestamp,\n    event.action,\n    user.name,\n    github.org,\n    github.repo,\n    github.actor_ip,\n    github.programmatic_access_type,\n    github.user_agent,\n    github.secret_type,\n    github.secret_type_display_name,\n    github.publicly_leaked,\n    github.repository_public,\n    github.multi_repo\n",
+        "related_integrations": [
+            {
+                "package": "github",
+                "version": "^2.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.module",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "github.publicly_leaked",
+                "type": "boolean"
+            },
+            {
+                "ecs": false,
+                "name": "github.repository_public",
+                "type": "boolean"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "e2a3e2d8-3b71-4638-874a-87ab0a980fe8",
+        "severity": "low",
+        "tags": [
+            "Domain: Cloud",
+            "Domain: SaaS",
+            "Platform: GitHub",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Data Source: GitHub Audit Logs",
+            "Service: GitHub Code Scanning",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.001",
+                                "name": "Credentials In Files",
+                                "reference": "https://attack.mitre.org/techniques/T1552/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "e2a3e2d8-3b71-4638-874a-87ab0a980fe8_1",
+    "type": "security-rule"
+}

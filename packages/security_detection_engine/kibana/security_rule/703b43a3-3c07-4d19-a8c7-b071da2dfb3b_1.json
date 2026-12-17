@@ -1,0 +1,110 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "This building-block rule detects file creation and rename activity in Linux package lifecycle hook locations used by needrestart, CA certificate updates, Debian kernel packages, and systemd kernel-install. Adversaries may place or replace files in these locations so that trusted package maintenance activity executes attacker-controlled code. Legitimate package maintenance frequently writes these paths, so each match is retained for correlation with higher-order suspicious behavior.",
+        "false_positives": [
+            "Legitimate package installation, kernel maintenance, certificate updates, and approved configuration management."
+        ],
+        "from": "now-119m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "interval": "60m",
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux Package Lifecycle Hook Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux Package Lifecycle Hook Activity\n\nLinux package and system-maintenance components use several extensibility points to run local code. Needrestart evaluates\nPerl configuration from its main configuration and `conf.d` directory. Debian-style CA maintenance invokes executable\nhooks through `run-parts`, while openSUSE uses `.run` hooks in its CA update directories. Kernel package scripts and\n`kernel-install` execute plugins during kernel installation, upgrade, and removal.\n\nAn adversary with sufficient privileges can create or replace one of these artifacts and wait for a later legitimate\nmaintenance operation to trigger it. The resulting execution commonly inherits root privileges, but the artifact may\nremain dormant until the corresponding package, certificate, or kernel operation occurs.\n\n### Possible investigation steps\n\n- Review the affected path, operation, file owner, mode, hash, responsible process, parent process, user, and timestamp.\n- Determine whether the writer belongs to an authorized package installation, kernel update, certificate refresh, or\n  configuration-management workflow.\n- Compare the file with package-manager metadata and a known-good host. Files below `/etc` are commonly local\n  administrator overrides, while files below `/usr/lib` and `/usr/share` are commonly package managed.\n- For needrestart configuration, review Perl constructs such as `system`, `exec`, backticks, module loading, and\n  references to unexpected scripts.\n- For executable hooks, inspect interpreters, commands, sourced files, permission changes, and whether the filename meets\n  the loader's naming requirements.\n- Identify package, `needrestart`, `update-ca-certificates`, `run-parts`, or `kernel-install` activity after the file\n  event, and review descendant processes and network connections.\n- Correlate the event with recent authentication, privilege escalation, software installation, and persistence alerts on\n  the same host.\n\n### False positive analysis\n\n- Package installation and upgrades can legitimately add or replace vendor-maintained hooks.\n- Kernel, boot-loader, DKMS, and certificate-management packages commonly install scripts in these locations.\n- Approved configuration-management systems may deploy local needrestart settings or organization-specific maintenance\n  hooks. Confirm the file content, package provenance, and associated change record before creating an exception.\n\n### Response and remediation\n\n- Isolate the host if the hook is unauthorized or if suspicious execution followed a maintenance event.\n- Preserve the file and relevant process telemetry, then remove the unauthorized artifact and restore affected packages\n  and configuration from trusted sources.\n- Review package databases and verify the integrity of other hooks, boot files, kernel images, and trust stores.\n- Scope the same file path, hash, writer, and command across the environment.\n- Rebuild the host from a known-good image if root-level execution occurred and the full extent of modification cannot be\n  established.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like (\n    \"/etc/needrestart/needrestart.conf\",\n    \"/etc/needrestart/conf.d/*.conf\",\n    \"/etc/needrestart/hook.d/*\",\n    \"/etc/needrestart/notify.d/*\",\n    \"/etc/needrestart/restart.d/*\",\n    \"/etc/ca-certificates/update.d/*\",\n    \"/usr/lib/ca-certificates/update.d/*.run\",\n    \"/lib/ca-certificates/update.d/*.run\",\n    \"/etc/kernel/preinst.d/*\",\n    \"/etc/kernel/postinst.d/*\",\n    \"/etc/kernel/prerm.d/*\",\n    \"/etc/kernel/postrm.d/*\",\n    \"/etc/kernel/header_postinst.d/*\",\n    \"/usr/share/kernel/preinst.d/*\",\n    \"/usr/share/kernel/postinst.d/*\",\n    \"/usr/share/kernel/prerm.d/*\",\n    \"/usr/share/kernel/postrm.d/*\",\n    \"/usr/share/kernel/header_postinst.d/*\",\n    \"/etc/kernel/install.d/*.install\",\n    \"/usr/lib/kernel/install.d/*.install\",\n    \"/lib/kernel/install.d/*.install\",\n    \"/etc/kernel-img.conf\"\n  )\n",
+        "references": [
+            "https://github.com/liske/needrestart/blob/master/ex/needrestart.conf",
+            "https://github.com/openSUSE/ca-certificates/blob/master/update-ca-certificates.8",
+            "https://manpages.debian.org/update-ca-certificates.8",
+            "https://manpages.debian.org/testing/linux-base/linux-run-hooks.1.en.html",
+            "https://www.freedesktop.org/software/systemd/man/latest/kernel-install.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.0.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "703b43a3-3c07-4d19-a8c7-b071da2dfb3b",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: BBR",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "703b43a3-3c07-4d19-a8c7-b071da2dfb3b_1",
+    "type": "security-rule"
+}

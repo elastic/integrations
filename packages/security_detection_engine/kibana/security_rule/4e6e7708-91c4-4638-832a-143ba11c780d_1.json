@@ -1,0 +1,134 @@
+{
+    "attributes": {
+        "author": [
+            "DevCop95",
+            "Elastic"
+        ],
+        "description": "Identifies use of the fsutil.exe utility to create a new file on disk. Attackers may abuse this utility to pre-allocate large files to exhaust available disk space. This technique causes file system starvation, which can impair endpoint security software by preventing antivirus signature updates, blocking logging mechanisms, or causing system instability. This is the living-off-the-land variant of disk exhaustion; tools such as BigDiskBuster create their file through native NT calls instead and are not covered by this rule.",
+        "from": "now-9m",
+        "index": [
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.process-*",
+            "logs-m365_defender.event-*",
+            "logs-sentinel_one_cloud_funnel.*",
+            "logs-system.security*",
+            "logs-windows.forwarded*",
+            "logs-windows.sysmon_operational-*",
+            "winlogbeat-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Suspicious File Creation with Fsutil",
+        "note": "## Triage and analysis\n\n### Investigating Suspicious File Creation with Fsutil\n\nThe `fsutil.exe` utility is a legitimate Windows built-in administrative command used to manage volume and file system properties. The `file createnew` subcommand allows users to quickly allocate a file of a specified byte length.\n\nAdversaries may weaponize this command (as documented in LOLBAS) to rapidly fill storage volumes until `ERROR_DISK_FULL` is triggered. This can disrupt endpoint protection platforms (EPP/EDR) by blocking antivirus definition downloads, stalling software updates, or crashing monitoring agents that require local spooling space.\n\n### Possible investigation steps\n\n- Investigate the process execution chain (parent process tree) to identify how `fsutil.exe` was invoked (e.g., cmd.exe, powershell.exe, batch script, or unknown dropper binary).\n- Inspect the destination file path and the requested file size (argument in bytes) passed to `createnew`.\n- Check if the target partition or volume has experienced sudden free disk space exhaustion.\n- Identify the user account that performed the action and whether it should perform this kind of action.\n- Review recent security product logs (e.g., Windows Defender Event ID 2000, 2001, 1151 or Elastic Defend status) for update failures or resource exhaustion warnings.\n- Investigate other alerts associated with the host within the past 48 hours for signs of defense evasion or ransomware pre-execution staging.\n\n### False positive analysis\n\n- Legitimate storage testing, disk benchmark tools, or administrative scripts creating dummy files for capacity verification. Such exceptions can be filtered out by command-line path or user account.\n\n### Response and remediation\n\n- Initiate the incident response process based on the outcome of the triage.\n- Isolate the involved host immediately if suspicious activity or concurrent defense evasion behavior is confirmed.\n- Terminate the parent process chain responsible for launching repeated disk exhaustion commands.\n- Locate and remove the inflated dummy files to restore normal system operations and permit EDR/antivirus definitions to update.\n- Conduct a full system scan and inspect persistence mechanisms or secondary payloads dropped alongside this activity.\n",
+        "query": "process where host.os.type == \"windows\" and event.type == \"start\" and\n  (process.name : \"fsutil.exe\" or ?process.pe.original_file_name == \"fsutil.exe\") and\n  process.args : \"file\" and process.args : \"createnew\"\n",
+        "references": [
+            "https://attack.mitre.org/techniques/T1685/",
+            "https://lolbas-project.github.io/lolbas/Binaries/Fsutil/",
+            "https://www.levelblue.com/blogs/spiderlabs-blog/filling-the-well-nightmare-eclipses-bigdiskbuster-and-the-defender-update-that-never-lands",
+            "https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1685/T1685.md#atomic-test-79-impair-windows-defender-via-disk-space-exhaustion-using-fsutil"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            },
+            {
+                "package": "windows",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "system",
+                "version": "^2.0.0"
+            },
+            {
+                "package": "m365_defender",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.pe.original_file_name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "4e6e7708-91c4-4638-832a-143ba11c780d",
+        "setup": "## Setup\n\nThis rule is designed for data generated by [Elastic Defend](https://www.elastic.co/security/endpoint-security), which provides native endpoint detection and response, along with event enrichments designed to work with our detection rules.\n\nSetup instructions: https://ela.st/install-elastic-defend\n\n### Additional data sources\n\nThis rule also supports the following third-party data sources. For setup instructions, refer to the links below:\n\n- [CrowdStrike](https://ela.st/crowdstrike-integration)\n- [Microsoft Defender XDR](https://ela.st/m365-defender)\n- [SentinelOne Cloud Funnel](https://ela.st/sentinel-one-cloud-funnel)\n- [Sysmon Event ID 1 - Process Creation](https://ela.st/sysmon-event-1-setup)\n- [Windows Process Creation Logs](https://ela.st/audit-process-creation)\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Windows",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Elastic Endgame",
+            "Resources: Investigation Guide",
+            "Data Source: Elastic Defend",
+            "Data Source: Windows Security Event Logs",
+            "Data Source: Microsoft Defender XDR",
+            "Data Source: Sysmon",
+            "Data Source: SentinelOne",
+            "Data Source: Crowdstrike",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Windows"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1562",
+                        "name": "Impair Defenses",
+                        "reference": "https://attack.mitre.org/techniques/T1562/",
+                        "subtechnique": [
+                            {
+                                "id": "T1562.001",
+                                "name": "Disable or Modify Tools",
+                                "reference": "https://attack.mitre.org/techniques/T1562/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "4e6e7708-91c4-4638-832a-143ba11c780d_1",
+    "type": "security-rule"
+}

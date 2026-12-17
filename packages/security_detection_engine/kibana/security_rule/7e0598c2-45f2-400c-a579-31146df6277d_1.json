@@ -1,0 +1,92 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Identifies Linux directory account creation commands executed through common LDAP, Samba, and Active Directory administration utilities. These commands are legitimate in directory administration but can provide useful persistence context when correlated with other suspicious activity.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Directory Account Creation via Linux Command Line",
+        "query": "process where host.os.type == \"linux\" and\n  event.type == \"start\" and\n  event.action == \"exec\" and\n  (\n    (\n      process.name == \"ldapmodify\" and\n      (process.args == \"-a\" or process.args like (\"ldapadd\", \"*/ldapadd\"))\n    ) or\n    process.name == \"ldapadd\" or\n    (\n      process.name == \"samba-tool\" and\n      process.args == \"user\" and\n      process.args in (\"add\", \"create\")\n    ) or\n    (\n      process.name == \"net\" and\n      process.args in (\"ads\", \"rpc\") and\n      process.args == \"user\" and\n      process.args == \"add\"\n    ) or\n    (process.name == \"adtool\" and process.args == \"useradd\")\n  )\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "7e0598c2-45f2-400c-a579-31146df6277d",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Rule Type: BBR",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1136",
+                        "name": "Create Account",
+                        "reference": "https://attack.mitre.org/techniques/T1136/",
+                        "subtechnique": [
+                            {
+                                "id": "T1136.002",
+                                "name": "Domain Account",
+                                "reference": "https://attack.mitre.org/techniques/T1136/002/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "7e0598c2-45f2-400c-a579-31146df6277d_1",
+    "type": "security-rule"
+}

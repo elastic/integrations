@@ -1,0 +1,96 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a Chromium-based browser on Linux loading an unpacked extension from a local directory. Adversaries may use manually loaded extensions for persistence or to collect browser cookies, authentication tokens, and browsing data.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Manual Loading of a Chromium Extension on Linux",
+        "note": "## Triage and analysis\n\n### Investigating Manual Loading of a Chromium Extension on Linux\n\nChromium-based browsers can load unpacked extensions from local directories through the load-extension switch.\nAdversaries may use an extension for persistence or to access browser cookies, tokens, and browsing activity.\n\n### Possible investigation steps\n\n- Review `process.args` and `process.command_line` to identify the extension directory and browser profile.\n- Inspect the extension manifest, scripts, permissions, origin, hash, owner, and creation time.\n- Determine whether the browser was launched by a user, development tool, test harness, or unexpected process.\n- Look for browser credential access, outbound network connections, or persistence related to the extension.\n\n### False positive analysis\n\n- Developers and browser-testing frameworks may legitimately load unpacked extensions.\n- Exclude only a verified extension directory together with its trusted launching process or user context.\n\n### Response and remediation\n\n- Remove the extension and terminate the browser session if the loading was unauthorized.\n- Preserve and analyze the extension files and search for their hashes across the environment.\n- Revoke exposed browser sessions or tokens and investigate the delivery and launching process.\n",
+        "query": "process where host.os.type == \"linux\" and event.type == \"start\" and event.action == \"exec\" and\nprocess.name in (\n  \"brave\", \"brave-browser\", \"chrome\", \"chromium\", \"chromium-browser\", \"google-chrome\", \"google-chrome-stable\",\n  \"microsoft-edge\", \"microsoft-edge-stable\", \"msedge\", \"opera\", \"opera-beta\", \"opera-developer\", \"vivaldi\",\n  \"vivaldi-bin\", \"vivaldi-stable\"\n) and process.args like \"--load-extension=*\"\n",
+        "references": [
+            "https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "1a65eb2c-3992-490e-be06-12a3655532bd",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Threat: Browser Extension Abuse",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1176",
+                        "name": "Software Extensions",
+                        "reference": "https://attack.mitre.org/techniques/T1176/",
+                        "subtechnique": [
+                            {
+                                "id": "T1176.001",
+                                "name": "Browser Extensions",
+                                "reference": "https://attack.mitre.org/techniques/T1176/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "1a65eb2c-3992-490e-be06-12a3655532bd_1",
+    "type": "security-rule"
+}

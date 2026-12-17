@@ -1,0 +1,110 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects the truncate utility setting a Docker container JSON log file to zero bytes. Adversaries may truncate container logs to remove evidence of activity and impede incident investigation.",
+        "false_positives": [
+            "An administrator may deliberately truncate a large container log during emergency disk-space recovery.",
+            "A documented maintenance script may reset container logs on development or ephemeral hosts."
+        ],
+        "from": "now-9m",
+        "index": [
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.process-*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Docker Container Log Truncation",
+        "note": "## Triage and analysis\n\n### Investigating Docker Container Log Truncation\n\nDocker stores the default json-file logging driver output in per-container files beneath\n/var/lib/docker/containers. This rule detects truncate setting one of those files to zero bytes, which immediately\nremoves locally available container output and may indicate an attempt to conceal activity.\n\n### Possible investigation steps\n\n- Review the complete process tree, user identity, effective privileges, working directory, command line, and execution\n  source to determine who initiated the truncation and whether it was interactive or automated.\n- Identify the affected container from the directory and log file names, then collect its image, labels, mounts,\n  environment metadata, creation time, state, and recent lifecycle events from the container runtime.\n- Correlate the alert with process, file, authentication, and network activity from the host and affected container\n  before and after the truncation. Look for suspicious commands, credential access, payload execution, or outbound\n  connections that the deleted output may have documented.\n- Compare the file size and modification time with centralized log ingestion to determine the time range and volume of\n  data lost. Preserve available copies from the logging pipeline, snapshots, backups, or runtime log collectors.\n- Check for repeated truncation of other container logs and for related deletion, rotation, or modification of host\n  audit, authentication, shell history, and system journal data.\n\n### False positive analysis\n\n- An administrator may deliberately truncate a large container log during emergency disk-space recovery. Confirm that\n  the action matches an approved maintenance record and an active capacity incident.\n- A documented maintenance script may reset container logs on development or ephemeral hosts. Validate the script,\n  execution identity, schedule, and expected container scope before creating a narrowly scoped exception.\n\n### Response and remediation\n\n- If unauthorized, isolate the host as appropriate, stop the responsible process or automation, and preserve volatile\n  process, container, and filesystem evidence before restarting workloads.\n- Recover missing events from centralized logging, backups, or snapshots and determine whether the truncation concealed\n  additional malicious activity.\n- Rotate credentials and secrets exposed to the affected container when compromise is suspected, and rebuild the\n  container from a trusted image if its integrity cannot be established.\n- Restrict write access to the Docker data directory, limit privileged host access, and monitor changes to container log\n  files. Configure log rotation and remote log shipping so local truncation does not remove the authoritative record.\n- Escalate to incident response when truncation is unexplained, affects multiple containers or other security logs, or\n  follows suspicious execution, privilege escalation, credential access, or exfiltration activity.\n",
+        "query": "process where host.os.type == \"linux\" and\n  event.type == \"start\" and event.action in (\"exec\", \"exec_event\", \"start\", \"ProcessRollup2\") and\n  process.name == \"truncate\" and\n  (\n    (process.args in (\"-s\", \"--size\") and process.args == \"0\") or\n    process.args in (\"-s0\", \"--size=0\")\n  ) and\n  process.args like \"/var/lib/docker/containers/*/*-json.log\"\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "23759b48-841f-4546-8277-a30fd7a3ba7c",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1070",
+                        "name": "Indicator Removal",
+                        "reference": "https://attack.mitre.org/techniques/T1070/",
+                        "subtechnique": [
+                            {
+                                "id": "T1070.002",
+                                "name": "Clear Linux or Mac System Logs",
+                                "reference": "https://attack.mitre.org/techniques/T1070/002/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "23759b48-841f-4546-8277-a30fd7a3ba7c_1",
+    "type": "security-rule"
+}
