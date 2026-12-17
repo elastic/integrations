@@ -123,7 +123,11 @@ program: |-
                     "raw": raw,
                     "totalCount": body.?totalCount.orValue(null),
                     "want_more": size(raw) > 0 && size(raw) >= win.page_size && !(body.?totalCount.orValue(null) != null &&
-                    (win.page + 1) * win.page_size >= int(body.totalCount)),
+                    (win.page + 1) * win.page_size >= int(body.totalCount)) && !raw.exists(cmd,
+                      [try(string(cmd.?dateSent.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(sent,
+                        type(sent) == type(win.until_ts) && sent > win.until_ts
+                      )[0]
+                    ),
                   }
                 )[0]
             )
