@@ -59,9 +59,9 @@ Explain here how this PR will be tested by the reviewer: commands, dependencies,
 
 ## Related issues
 
-<!-- Mandatory for contributors outside Elastic
-Link an issue labeled `help wanted` or `good first issue`, or one where a maintainer agreed to the approach.
-Pull requests without one may be closed without review. See CONTRIBUTING.md.
+<!-- Recommended
+Link the issue where this change was discussed. Pull requests without prior discussion may take longer to review.
+See "Discuss before you code" in CONTRIBUTING.md.
 
 Link related issues below. Insert the issue link or reference after the word "Closes" if merging this should automatically close it.
 
