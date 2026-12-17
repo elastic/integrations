@@ -9,7 +9,7 @@ The Cyberhaven integration for Elastic collects incidents, data movement events,
 
 ### Compatibility
 
-This integration works with the Cyberhaven Data Security Platform (SaaS) and its Streaming API. It requires Elastic Stack version 8.19.x, or 9.1.0 or later.
+This integration works with the Cyberhaven Data Security Platform (SaaS) and its Streaming API.
 
 ### How it works
 

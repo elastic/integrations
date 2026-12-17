@@ -10,7 +10,7 @@ The Cyberhaven integration for Elastic collects incidents, data movement events,
 
 ### Compatibility
 
-This integration works with the Cyberhaven Data Security Platform (SaaS) and its Streaming API. It requires Elastic Stack version 8.19.x, or 9.1.0 or later.
+This integration works with the Cyberhaven Data Security Platform (SaaS) and its Streaming API.
 
 ### How it works
 
@@ -529,8 +529,8 @@ The `event` data stream provides data movement events from Cyberhaven endpoint, 
 | cyberhaven.event.destination.matched_policies.matched_at | The timestamp when the policy rule was matched | date |
 | cyberhaven.event.destination.matched_policies.policy_type | Indicates the type of DSPM policy that was matched | keyword |
 | cyberhaven.event.destination.matched_policies.version | The version number of the policy. It is an int64 identifier, stored as a keyword. | keyword |
-| cyberhaven.event.destination.network_share.custom_data | custom_data contains generic field names and values specific to the NetworShare object. | flattened |
-| cyberhaven.event.destination.network_share.hostname | hostname is the hostname of the network share, e.g., \\acme-share\\file.pdf | keyword |
+| cyberhaven.event.destination.network_share.custom_data | custom_data contains generic field names and values specific to the NetworkShare object. | flattened |
+| cyberhaven.event.destination.network_share.hostname | hostname is the hostname of the server that hosts the network share, e.g., acme-share.example.com | keyword |
 | cyberhaven.event.destination.network_share.path | path is the path of the network share, e.g., \\acme-share\\file.pdf | keyword |
 | cyberhaven.event.destination.object_type | object_type indicates if this is a file, directory, symlink, or unmanaged | keyword |
 | cyberhaven.event.destination.outline | [Deprecated] outline represents a short description of the location, it can be either, file name, email subject, username, web page title, app name, etc. | keyword |
@@ -539,7 +539,7 @@ The `event` data stream provides data movement events from Cyberhaven endpoint, 
 | cyberhaven.event.destination.printer.description | description is a free text field that stores the description of the printer.(This was formerly called comment) | keyword |
 | cyberhaven.event.destination.printer.driver | driver contains the name of the printer device driver. | keyword |
 | cyberhaven.event.destination.printer.is_local | is_local is true when printer is local, false otherwise. | boolean |
-| cyberhaven.event.destination.printer.job_id | job contains the name of the print job. | keyword |
+| cyberhaven.event.destination.printer.job_id | job_id is the identifier of the print job. | keyword |
 | cyberhaven.event.destination.printer.name | name represents the name of the printer. | keyword |
 | cyberhaven.event.destination.printer.physical_location | physical_location represents the physical location of the printer. used to indicate the building and room where device is located. | keyword |
 | cyberhaven.event.destination.printer.port | port contains the printer port name (e.g., LPT, USB, etc) | keyword |
@@ -558,7 +558,7 @@ The `event` data stream provides data movement events from Cyberhaven endpoint, 
 | cyberhaven.event.destination.source_code_repo.organization | organization contains the organization name of the repository. | keyword |
 | cyberhaven.event.destination.state | state of the location | keyword |
 | cyberhaven.event.destination.type | [Deprecated] The type of the location, e.g., endpoint, share, mail, etc. | keyword |
-| cyberhaven.event.destination.update_event.action_kind | type is the event type as a string | keyword |
+| cyberhaven.event.destination.update_event.action_kind | action_kind is the kind of the update event's action, as a string. | keyword |
 | cyberhaven.event.destination.update_event.id | id is the unique identifier of the event | keyword |
 | cyberhaven.event.destination.update_event.timestamp | Represents the time when the event was generated | date |
 | cyberhaven.event.destination.update_event.user.custom_data | custom_data contains generic field names and values specific to the EventUser object. | flattened |
@@ -657,8 +657,8 @@ The `event` data stream provides data movement events from Cyberhaven endpoint, 
 | cyberhaven.event.source.matched_policies.matched_at | The timestamp when the policy rule was matched | date |
 | cyberhaven.event.source.matched_policies.policy_type | Indicates the type of DSPM policy that was matched | keyword |
 | cyberhaven.event.source.matched_policies.version | The version number of the policy. It is an int64 identifier, stored as a keyword. | keyword |
-| cyberhaven.event.source.network_share.custom_data | custom_data contains generic field names and values specific to the NetworShare object. | flattened |
-| cyberhaven.event.source.network_share.hostname | hostname is the hostname of the network share, e.g., \\acme-share\\file.pdf | keyword |
+| cyberhaven.event.source.network_share.custom_data | custom_data contains generic field names and values specific to the NetworkShare object. | flattened |
+| cyberhaven.event.source.network_share.hostname | hostname is the hostname of the server that hosts the network share, e.g., acme-share.example.com | keyword |
 | cyberhaven.event.source.network_share.path | path is the path of the network share, e.g., \\acme-share\\file.pdf | keyword |
 | cyberhaven.event.source.object_type | object_type indicates if this is a file, directory, symlink, or unmanaged | keyword |
 | cyberhaven.event.source.outline | [Deprecated] outline represents a short description of the location, it can be either, file name, email subject, username, web page title, app name, etc. | keyword |
@@ -667,7 +667,7 @@ The `event` data stream provides data movement events from Cyberhaven endpoint, 
 | cyberhaven.event.source.printer.description | description is a free text field that stores the description of the printer.(This was formerly called comment) | keyword |
 | cyberhaven.event.source.printer.driver | driver contains the name of the printer device driver. | keyword |
 | cyberhaven.event.source.printer.is_local | is_local is true when printer is local, false otherwise. | boolean |
-| cyberhaven.event.source.printer.job_id | job contains the name of the print job. | keyword |
+| cyberhaven.event.source.printer.job_id | job_id is the identifier of the print job. | keyword |
 | cyberhaven.event.source.printer.name | name represents the name of the printer. | keyword |
 | cyberhaven.event.source.printer.physical_location | physical_location represents the physical location of the printer. used to indicate the building and room where device is located. | keyword |
 | cyberhaven.event.source.printer.port | port contains the printer port name (e.g., LPT, USB, etc) | keyword |
@@ -686,7 +686,7 @@ The `event` data stream provides data movement events from Cyberhaven endpoint, 
 | cyberhaven.event.source.source_code_repo.organization | organization contains the organization name of the repository. | keyword |
 | cyberhaven.event.source.state | state of the location | keyword |
 | cyberhaven.event.source.type | [Deprecated] The type of the location, e.g., endpoint, share, mail, etc. | keyword |
-| cyberhaven.event.source.update_event.action_kind | type is the event type as a string | keyword |
+| cyberhaven.event.source.update_event.action_kind | action_kind is the kind of the update event's action, as a string. | keyword |
 | cyberhaven.event.source.update_event.id | id is the unique identifier of the event | keyword |
 | cyberhaven.event.source.update_event.timestamp | Represents the time when the event was generated | date |
 | cyberhaven.event.source.update_event.user.custom_data | custom_data contains generic field names and values specific to the EventUser object. | flattened |
