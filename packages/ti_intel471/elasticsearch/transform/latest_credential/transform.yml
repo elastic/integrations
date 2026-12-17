@@ -22,8 +22,10 @@ latest:
     # ingest into different namespaces each keep their own copy.
     - data_stream.namespace
     - event.id
-  # Most recently received version wins; the stream delivers updates in order.
-  sort: "event.ingested"
+  # The most recently updated version wins (@timestamp is the credential's
+  # last_updated_ts), so a version delivered late, for example by a second
+  # agent, can't replace a newer one. event.ingested stays the sync field.
+  sort: "@timestamp"
 description: Latest Intel 471 compromised credentials
 frequency: 30s
 sync:
@@ -32,6 +34,6 @@ sync:
     delay: 120s
 _meta:
   managed: true
-  fleet_transform_version: 0.1.1
+  fleet_transform_version: 0.1.2
 settings:
   num_failure_retries: -1
