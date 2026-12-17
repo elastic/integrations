@@ -1,5 +1,90 @@
 rules:
-  - path: /attributes/restSearch # PUBLISH MODE step 3: incremental polls, cursor=1750000300 (max Event.publish_timestamp of step 2) -> MISP's filter is >=, so event 7938 is returned again (repeats, dropped on _id)
+  - path: /attributes/restSearch # PUBLISH MODE step 4: cursor=1750000400 (republication of event 7936 seen in step 3) -> the republished copies again (repeats, dropped on _id)
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"1","publish_timestamp":"1750000400"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: |-
+          {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "14",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "ip-src",
+                  "to_ids": true,
+                  "uuid": "0f6b1e14-5c1a-4d2e-9b7f-3a8c2d1e4f14",
+                  "timestamp": "1740000004",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "198.51.100.14",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000390",
+                    "publish_timestamp": "1750000400",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "15",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "sha256",
+                  "to_ids": true,
+                  "uuid": "0f6b1e15-5c1a-4d2e-9b7f-3a8c2d1e4f15",
+                  "timestamp": "1740000005",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000390",
+                    "publish_timestamp": "1750000400",
+                    "threat_level_id": "1"
+                  }
+                }
+              ]
+            }
+          }
+  - path: /attributes/restSearch # PUBLISH MODE step 3: cursor=1750000300 (max Event.publish_timestamp of step 2) -> event 7938 again (>= filter, repeats dropped on _id) plus event 7936 republished at 1750000400 with unchanged attributes (new _id because the publication is part of the fingerprint)
     methods: ["POST"]
     request_headers:
       Authorization: "test"
@@ -78,6 +163,66 @@ rules:
                     "uuid": "5d0c2f3e-8a41-4b6e-9c2d-7e1f0a3b4c5d",
                     "timestamp": "1750000290",
                     "publish_timestamp": "1750000300",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "14",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "ip-src",
+                  "to_ids": true,
+                  "uuid": "0f6b1e14-5c1a-4d2e-9b7f-3a8c2d1e4f14",
+                  "timestamp": "1740000004",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "198.51.100.14",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000390",
+                    "publish_timestamp": "1750000400",
+                    "threat_level_id": "1"
+                  }
+                },
+                {
+                  "id": "15",
+                  "event_id": "7936",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "sha256",
+                  "to_ids": true,
+                  "uuid": "0f6b1e15-5c1a-4d2e-9b7f-3a8c2d1e4f15",
+                  "timestamp": "1740000005",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7936",
+                    "info": "Feed import test event B",
+                    "orgc_id": "32",
+                    "uuid": "c1e626cb-e091-4bbf-8fb6-d85b28f9fce8",
+                    "timestamp": "1750000390",
+                    "publish_timestamp": "1750000400",
                     "threat_level_id": "1"
                   }
                 }
