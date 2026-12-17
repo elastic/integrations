@@ -352,16 +352,16 @@ The `vulnerability_findings` data stream collects CVE findings from `GET /v1/org
 | upwind.vulnerability_findings.package.introduced_by_layers | The container image layers that introduced the affected package. | flattened |
 | upwind.vulnerability_findings.remediation | Remediation actions suggested for this finding. | flattened |
 | upwind.vulnerability_findings.remediation_types | The distinct types of the remediation actions, for example `OFFICIAL_FIX`, copied from `upwind.vulnerability_findings.remediation`. | keyword |
-| upwind.vulnerability_findings.resource.cloud_account_tag_pairs | The cloud account tags as `key:value` pairs, for example `Environment:prod`, so that they can be searched and aggregated. A tag key that contains `:` is written as is, for example `aws:cloudformation:stack-name:example`. | keyword |
+| upwind.vulnerability_findings.resource.cloud_account_tag_pairs | The cloud account tags as `key:value` pairs, for example `Environment:prod`, so that they can be searched and aggregated. A tag key that contains `:` is written as is, for example `aws:cloudformation:stack-name:example`, and a tag without a value is written as `key:`. | keyword |
 | upwind.vulnerability_findings.resource.cloud_account_tags | List of tags associated with the cloud account the resource belongs to. | flattened |
 | upwind.vulnerability_findings.resource.cloud_organization_id | The unique identifier for the cloud organization associated with this resource. | keyword |
 | upwind.vulnerability_findings.resource.cloud_organization_unit_id | The unique identifier for the cloud organization unit associated with this resource. | keyword |
-| upwind.vulnerability_findings.resource.environment | The environment of the resource, for example `prod` or `qa`. It is copied from the string value of the resource tag `env` or, if there is none, `environment`. Tag keys are matched without regard to case. | keyword |
+| upwind.vulnerability_findings.resource.environment | The environment of the resource, for example `prod` or `qa`. It is copied from the resource tag `env` or, if that tag has no non-blank string value, `environment`. Tag keys are matched without regard to case. | keyword |
 | upwind.vulnerability_findings.resource.external_id | The external unique identifier for this resource. | keyword |
 | upwind.vulnerability_findings.resource.internet_active_communication | Whether there is active incoming communication from the internet to the resource, copied from `upwind.vulnerability_findings.resource.internet_exposure.ingress.active_communication`. | boolean |
 | upwind.vulnerability_findings.resource.internet_exposed | Whether the resource is exposed to incoming communication from the internet, copied from `upwind.vulnerability_findings.resource.internet_exposure.ingress.exposed`. | boolean |
 | upwind.vulnerability_findings.resource.internet_exposure | Information about internet-facing communication activities of the resource. | flattened |
-| upwind.vulnerability_findings.resource.resource_tag_pairs | The resource tags as `key:value` pairs, for example `Environment:prod`, so that they can be searched and aggregated. A tag key that contains `:` is written as is, for example `aws:cloudformation:stack-name:example`. | keyword |
+| upwind.vulnerability_findings.resource.resource_tag_pairs | The resource tags as `key:value` pairs, for example `Environment:prod`, so that they can be searched and aggregated. A tag key that contains `:` is written as is, for example `aws:cloudformation:stack-name:example`, and a tag without a value is written as `key:`. | keyword |
 | upwind.vulnerability_findings.resource.resource_tags | List of tags associated with this resource. | flattened |
 | upwind.vulnerability_findings.resource.risk_categories | Risk categories associated with this resource. | keyword |
 | upwind.vulnerability_findings.resource.upwind_asset_id | The Upwind asset identifier for this resource. | keyword |
