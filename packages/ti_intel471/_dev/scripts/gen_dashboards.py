@@ -64,47 +64,55 @@ AGENT = "metrics-elastic_agent.filebeat_input-*"
 
 # The overview always shows the current state and ignores the time picker.
 OVERVIEW_PANELS = [
-    # One row per stream, from two sources:
-    # - the raw data streams (kept 5 days): what was received and the errors;
-    # - the agent's input metrics, sampled every minute: filebeat_input.cel_executions
-    #   goes up on every run, so the first sample with its latest value is the
-    #   last run (to the minute), whether or not the run fetched anything. Runs
-    #   are looked for in the last 24 hours; an agent restart resets the counter,
-    #   which still shows as a run.
-    # The first STATS groups the metrics by counter value (the raw data has none,
-    # so it's one group per stream); the second folds them into one row.
+    # What each stream received and its errors, from the raw data streams (kept
+    # about 5 days). This panel reads only the package's own indices, so it works
+    # whether or not agent monitoring is on.
     P("Collection health", "table",
       f"""
-FROM {RAW}, {AGENT}
-| WHERE (event.ingested >= NOW() - 5 days AND data_stream.dataset LIKE "ti_intel471.*")
-     OR (@timestamp >= NOW() - 24 hours AND filebeat_input.id LIKE "cel-ti_intel471.*")
-| EVAL Stream = COALESCE(REPLACE(filebeat_input.id, "^cel-ti_intel471[.]([a-z]+)-.*", "$1"),
-                         REPLACE(data_stream.dataset, "^ti_intel471[.]", "")),
-       run = TO_LONG(filebeat_input.cel_executions),
-       data = filebeat_input.id IS NULL,
-       ok = data AND error.message IS NULL
-| STATS since = MIN(@timestamp),
-        received = MAX(CASE(ok, event.ingested, null)),
-        r1h = SUM(CASE(ok AND event.ingested >= NOW() - 1 hour, 1, 0)),
-        r24h = SUM(CASE(ok AND event.ingested >= NOW() - 24 hours, 1, 0)),
-        r5d = SUM(CASE(ok, 1, 0)),
-        e24h = SUM(CASE(data AND NOT ok AND event.ingested >= NOW() - 24 hours, 1, 0))
-  BY Stream, run
-| STATS last_change = MAX(CASE(run IS NOT NULL, since, null)),
-        first_sample = MIN(CASE(run IS NOT NULL, since, null)),
-        `Last data received` = MAX(received),
-        `Received (1h)` = SUM(r1h), `Received (24h)` = SUM(r24h), `Received (5 days)` = SUM(r5d),
-        `Errors (24h)` = SUM(e24h)
+FROM {RAW}
+| WHERE event.ingested >= NOW() - 5 days AND data_stream.dataset LIKE "ti_intel471.*"
+| EVAL Stream = REPLACE(data_stream.dataset, "^ti_intel471[.]", ""),
+       ok = error.message IS NULL
+| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),
+        `Received (1h)` = SUM(CASE(ok AND event.ingested >= NOW() - 1 hour, 1, 0)),
+        `Received (24h)` = SUM(CASE(ok AND event.ingested >= NOW() - 24 hours, 1, 0)),
+        `Received (5 days)` = SUM(CASE(ok, 1, 0)),
+        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested >= NOW() - 24 hours, 1, 0))
   BY Stream
-| EVAL `Last run` = CASE(last_change > first_sample, last_change, null)
-| KEEP Stream, `Last run`, `Last data received`, `Received (1h)`, `Received (24h)`, `Received (5 days)`, `Errors (24h)`
 | SORT Stream
 """,
-      {"Stream": "string", "Last run": "date", "Last data received": "date", "Received (1h)": "number",
+      {"Stream": "string", "Last data received": "date", "Received (1h)": "number",
        "Received (24h)": "number", "Received (5 days)": "number", "Errors (24h)": "number"},
-      (0, 4, 48, 8), time=None,
-      order=["Stream", "Last run", "Last data received", "Received (1h)", "Received (24h)",
+      (0, 4, 34, 8), time=None,
+      order=["Stream", "Last data received", "Received (1h)", "Received (24h)",
              "Received (5 days)", "Errors (24h)"]),
+    # When each stream last ran, whether or not it fetched anything, from the
+    # agent's input metrics (sampled every minute; needs agent monitoring with
+    # metrics on, otherwise this panel alone shows an error).
+    # filebeat_input.cel_executions goes up on every run, so the first sample
+    # with a counter's latest value is the last run, to the minute. The counter
+    # restarts with the agent, so it is followed per agent and per agent process
+    # (agent.ephemeral_id changes on restart). A process that started within the
+    # window (more than 10 minutes in, to allow for gaps in the samples) with a
+    # non-zero counter ran when it started, even with a single value; one that was
+    # already running when the window starts needs a change of value to show a
+    # run. Runs are looked for in the last 24 hours.
+    P("Last run", "table",
+      f"""
+FROM {AGENT}
+| WHERE @timestamp >= NOW() - 24 hours AND filebeat_input.id LIKE "cel-ti_intel471.*"
+| EVAL Stream = REPLACE(filebeat_input.id, "^cel-ti_intel471[.]([a-z]+)-.*", "$1"),
+       run = TO_LONG(filebeat_input.cel_executions),
+       life = CONCAT(elastic_agent.id, "/", agent.ephemeral_id, "/", filebeat_input.id)
+| STATS since = MIN(@timestamp) BY Stream, life, run
+| STATS last_change = MAX(since), first_sample = MIN(since), runs = MAX(run) BY Stream, life
+| EVAL ran = CASE(runs > 0 AND (last_change > first_sample OR first_sample > NOW() - 24 hours + 10 minutes),
+                  last_change, null)
+| STATS `Last run` = MAX(ran) BY Stream
+| SORT Stream
+""",
+      {"Stream": "string", "Last run": "date"},
+      (34, 4, 14, 8), time=None, order=["Stream", "Last run"]),
     P("Collection errors (last 5 days)", "table",
       f"""
 FROM {RAW}
@@ -204,7 +212,7 @@ DESCRIPTIONS = {
 }
 
 INTRO = {
-    "overview": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last run** is when the agent last ran the stream, whether or not it fetched anything (from the agent's monitoring metrics; empty if it hasn't run in 24 hours or agent monitoring is off); **Last data received** is when data last arrived. A stream that hasn't run for longer than its interval, or has errors, needs a look.",
+    "overview": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. **Last run** is when the agent last ran the stream, whether or not it fetched anything; it comes from the agent's monitoring metrics, so with agent metrics monitoring off that panel shows an error, and it is empty if the stream hasn't run in 24 hours. A stream that hasn't run for longer than its interval, or has errors, needs a look.",
     "indicator": "Active malware indicators from the Intel 471 Indicators API, one row each; expired and revoked ones are removed automatically. The time picker filters on when an indicator was last seen. Find an indicator with the **Indicator** control, or type any value (including an MD5 or SHA-1 hash) in the search bar, in quotes. Expand a row to see the whole indicator.",
     "vulnerability": "Vulnerability reports from the Intel 471 Reports API, one row per report. The time picker filters on when a report was last updated. Find a report with the **CVE** control; expand a row to read the whole report, including its summary, underground activity and countermeasures.",
     "credential": "Compromised credentials from the Intel 471 Credentials API, one row per credential. The time picker filters on when a credential was last updated. Find one with the **Login** control; filter on **Affiliation** for your employees and VIP emails. Expand a row to see the whole credential. Plaintext passwords are never stored.",
