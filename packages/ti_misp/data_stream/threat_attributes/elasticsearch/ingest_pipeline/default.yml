@@ -48,6 +48,16 @@ processors:
       field: misp.attribute.daily_refetch_at
       target_field: _tmp.daily_refetch_at
       ignore_missing: true
+  # When the input collects by event publish time, republishing an event re-sends attributes whose
+  # own timestamp has not changed, and the default expiration counts from the publish time. The
+  # publication must then be part of the _id so that the copy with the later expiration is indexed
+  # (a `create` with an existing _id in the write index is rejected) while repeated polls of the same
+  # publication still collapse. Outside this mode the _id is unchanged.
+  - set:
+      tag: set_tmp_publish_timestamp_7c1e9a2b
+      if: ctx._conf?.use_publish_timestamp == true && ctx.misp?.attribute?.Event?.publish_timestamp != null
+      field: _tmp.publish_timestamp
+      copy_from: misp.attribute.Event.publish_timestamp
   - fingerprint:
       tag: fingerprint_to_id_cc5fdf8d
       fields:
@@ -56,6 +66,7 @@ processors:
         - misp.attribute.uuid
         - misp.attribute.Event.uuid
         - _tmp.daily_refetch_at
+        - _tmp.publish_timestamp
       target_field: "_id"
       ignore_missing: true
   - set:

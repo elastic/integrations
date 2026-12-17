@@ -50,6 +50,36 @@ rules:
                     "publish_timestamp": "1750000300",
                     "threat_level_id": "1"
                   }
+                },
+                {
+                  "id": "17",
+                  "event_id": "7938",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "url",
+                  "to_ids": true,
+                  "uuid": "0f6b1e17-5c1a-4d2e-9b7f-3a8c2d1e4f17",
+                  "timestamp": "1740000007",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "http://feed-c.example.test/payload",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7938",
+                    "info": "Feed import test event C",
+                    "orgc_id": "32",
+                    "uuid": "5d0c2f3e-8a41-4b6e-9c2d-7e1f0a3b4c5d",
+                    "timestamp": "1750000290",
+                    "publish_timestamp": "1750000300",
+                    "threat_level_id": "1"
+                  }
                 }
               ]
             }
@@ -169,7 +199,7 @@ rules:
               ]
             }
           }
-  - path: /attributes/restSearch # PUBLISH MODE pagination: page 2 of any poll -> empty (stops pagination)
+  - path: /attributes/restSearch # PUBLISH MODE step 2, page 2: the lower bound must be carried unchanged through pagination (url.params.window_start) -> one more attribute of event 7938
     methods: ["POST"]
     request_headers:
       Authorization: "test"
@@ -177,7 +207,62 @@ rules:
     query_params:
       # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
       timestamp: []
-    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"2","publish_timestamp":"\d+"/
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"2","publish_timestamp":"1750000200"/
+    responses:
+      - status_code: 200
+        headers:
+          X-Rate-Limit-Limit:
+            - "10"
+          X-Rate-Limit-Remaining:
+            - "100"
+          X-Rate-Limit-Reset:
+            - "60"
+        body: |-
+          {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "17",
+                  "event_id": "7938",
+                  "object_id": "0",
+                  "object_relation": null,
+                  "category": "Network activity",
+                  "type": "url",
+                  "to_ids": true,
+                  "uuid": "0f6b1e17-5c1a-4d2e-9b7f-3a8c2d1e4f17",
+                  "timestamp": "1740000007",
+                  "distribution": "5",
+                  "sharing_group_id": "0",
+                  "comment": "feed import, old attribute timestamp",
+                  "deleted": false,
+                  "disable_correlation": false,
+                  "first_seen": null,
+                  "last_seen": null,
+                  "value": "http://feed-c.example.test/payload",
+                  "Event": {
+                    "org_id": "1",
+                    "distribution": "0",
+                    "id": "7938",
+                    "info": "Feed import test event C",
+                    "orgc_id": "32",
+                    "uuid": "5d0c2f3e-8a41-4b6e-9c2d-7e1f0a3b4c5d",
+                    "timestamp": "1750000290",
+                    "publish_timestamp": "1750000300",
+                    "threat_level_id": "1"
+                  }
+                }
+              ]
+            }
+          }
+  - path: /attributes/restSearch # PUBLISH MODE pagination: any later page -> empty (stops pagination)
+    methods: ["POST"]
+    request_headers:
+      Authorization: "test"
+      Content-Type: application/json
+    query_params:
+      # MISP applies query-string keys as filters, so `timestamp` must never be sent in publish mode.
+      timestamp: []
+    request_body: /^{"includeDecayScore":"true","limit":"10","order":"Event.publish_timestamp,Attribute.id","page":"[2-9]","publish_timestamp":"\d+"/
     responses:
       - status_code: 200
         headers:
