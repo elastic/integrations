@@ -105,8 +105,11 @@ When an indicator is received again, its most recently received version wins.
 
 ### Data retention
 
-The source data stream `logs-ti_intel471.indicator-*` keeps raw documents for 5
-days (data stream lifecycle); the latest index holds the current state.
+The source data streams (`logs-ti_intel471.indicator-*`, and likewise for
+vulnerability reports and credentials) keep raw documents for about 5 days: the
+package's ILM policy rolls them over daily and deletes them 4 days later, or
+the data stream lifecycle keeps them 5 days where ILM isn't used (Serverless).
+The latest index holds the current state.
 
 ## Vulnerability reports
 
@@ -128,7 +131,7 @@ Each report covers one CVE:
 `@timestamp` is when the report was last updated. A transform
 (`logs-ti_intel471_latest.vulnerability`) keeps the latest version of each
 report; reports don't expire. The source data stream
-`logs-ti_intel471.vulnerability-*` keeps raw documents for 5 days.
+`logs-ti_intel471.vulnerability-*` keeps raw documents for about 5 days.
 
 ## Compromised credentials
 
