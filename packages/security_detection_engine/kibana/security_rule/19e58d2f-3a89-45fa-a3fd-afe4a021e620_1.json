@@ -1,0 +1,153 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 30
+            },
+            "group_by": [
+                "source.ip"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects one source IP and user agent failing Cloud Storage object reads at high volume inside a one-minute window. The burst must include at least 100 storage.objects.get failures with Google RPC status code 7 (PERMISSION_DENIED), across at least 100 distinct objects and 20 distinct buckets. That pattern matches automated object enumeration and permission probing, including a stolen credential walking many buckets before attempted collection.",
+        "false_positives": [
+            "Approved CSPM, DLP, backup, or inventory jobs that call storage.objects.get across many buckets and receive PERMISSION_DENIED can meet these thresholds. Confirm the source IP, user agent, and ASN organization against known scanners, then exclude documented automation by source.ip.",
+            "A misconfigured sync or migration client retrying object reads it is not allowed to access can look similar. Correlate the calling principal in the raw audit events with the change window before treating the burst as malicious."
+        ],
+        "from": "now-6m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "source.ip",
+                "source.as.organization.name",
+                "user_agent.original",
+                "Esql.time_window",
+                "Esql.failure_count",
+                "Esql.distinct_objects",
+                "Esql.distinct_buckets",
+                "Esql.buckets",
+                "Esql.user_agents",
+                "Esql.status_codes",
+                "Esql.duration_sec",
+                "Esql.first_seen",
+                "Esql.last_seen"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "GCP Cloud Storage Permission Denied Object Enumeration Burst",
+        "note": "## Triage and analysis\n\n### Investigating GCP Cloud Storage Permission Denied Object Enumeration Burst\n\nThis rule aggregates failed Cloud Storage `storage.objects.get` audit events with Google RPC status code 7\n(`PERMISSION_DENIED`) per `source.ip`, user agent, ASN organization, and one-minute window. It alerts when that\nfingerprint produces at least 100 failures, 100 distinct object names, and 20 distinct buckets in the same minute.\n`storage.objects.get` reads object data or metadata. A permission-denied burst at this scale is consistent with\nautomated enumeration of object names the caller is not allowed to read.\n\n### Possible investigation steps\n\n- Review `Esql.failure_count`, `Esql.distinct_objects`, `Esql.distinct_buckets`, `Esql.buckets`,\n  `Esql.duration_sec`, `Esql.first_seen`, and `Esql.last_seen` to size the burst and see which buckets were probed.\n- Confirm whether `source.ip`, `source.as.organization.name`, and `Esql.user_agents` match a known scanner, CI\n  runner, or corporate egress. An unfamiliar ASN or a short-lived cloud VM is higher priority.\n- Pivot in Discover on the same `source.ip` and user agent between `Esql.first_seen` and `Esql.last_seen`. Identify\n  the principal (`gcp.audit.authentication_info.principal_email` or `user.email`) and whether later\n  `storage.objects.get` or `storage.objects.list` calls succeeded.\n- Check the same principal for follow-on Cloud Storage activity: object downloads, bucket IAM changes, new HMAC keys,\n  or logging-sink updates.\n- Sample `gcp.audit.resource_name` values. Sequential or wordlist-style object names support guessing. Real\n  application object names support access to a previously listed inventory.\n\n### False positive analysis\n\n- Organization-wide security scanners and backup products often walk every bucket and record permission denied on\n  objects outside their scope. Exclude those source IPs after the principal and schedule are confirmed.\n- An application rollout with a stale service account can generate a short burst. Correlate with the deploy window\n  and the calling identity before rotating credentials.\n\n### Response and remediation\n\n- If the principal is unauthorized, revoke or rotate its keys and sessions, and review IAM bindings that expose\n  `storage.objects.get` more broadly than intended.\n- Restrict Cloud Storage object reads to least privilege. Prefer per-bucket roles over project-wide or organization-wide\n  `roles/storage.objectViewer` grants for human users.\n- Confirm DATA_READ audit logging stays enabled on Cloud Storage so later successful reads are visible.\n",
+        "query": "from logs-gcp.audit-* metadata _id, _index, _version\n| where event.dataset == \"gcp.audit\"\n    and event.action == \"storage.objects.get\"\n    and event.outcome == \"failure\"\n    and gcp.audit.resource.type == \"gcs_bucket\"\n    and source.ip is not null\n    and gcp.audit.status.code == 7\n| dissect gcp.audit.resource_name \"projects/_/buckets/%{bucket}/objects/%{object}\"\n| eval Esql.time_window = date_trunc(1 minute, @timestamp)\n| stats\n    Esql.failure_count = count(*),\n    Esql.distinct_objects = count_distinct(gcp.audit.resource_name),\n    Esql.distinct_buckets = count_distinct(bucket),\n    Esql.buckets = values(bucket),\n    Esql.status_codes = values(gcp.audit.status.code),\n    Esql.user_agents = values(user_agent.original),\n    Esql.first_seen = min(@timestamp),\n    Esql.last_seen = max(@timestamp)\n  by source.ip, user_agent.original, Esql.time_window, source.`as`.organization.name\n| eval Esql.duration_sec = date_diff(\"seconds\", Esql.first_seen, Esql.last_seen)\n| where Esql.failure_count >= 100 and Esql.distinct_objects >= 100 and Esql.distinct_buckets >= 20\n| sort Esql.failure_count desc\n| keep source.ip, user_agent.original, source.`as`.organization.name, Esql.*\n",
+        "references": [
+            "https://cloud.google.com/storage/docs/audit-logging",
+            "https://cloud.google.com/storage/docs/json_api/v1/objects/get",
+            "https://cloud.google.com/logging/docs/audit/configure-data-access"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit",
+                "package": "gcp",
+                "version": "^2.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "bucket",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.dataset",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.resource.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.resource_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.status.code",
+                "type": "integer"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user_agent.original",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "19e58d2f-3a89-45fa-a3fd-afe4a021e620",
+        "setup": "The GCP Fleet integration (or Filebeat module) with Cloud Storage audit logs is required. `storage.objects.get`\nis a data-access method. Enable DATA_READ audit logging for the Cloud Storage API so these events are ingested into\n`logs-gcp.audit-*`.\n\nSee [Cloud Storage audit logging](https://cloud.google.com/storage/docs/audit-logging) and\n[Configure Data Access audit logs](https://cloud.google.com/logging/docs/audit/configure-data-access).\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: GCP",
+            "Data Source: Google Cloud Platform",
+            "Data Source: GCP Audit Logs",
+            "Use Case: Threat Detection",
+            "Tactic: Discovery",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: GCP",
+            "Service: GCP Cloud Storage"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0007",
+                    "name": "Discovery",
+                    "reference": "https://attack.mitre.org/tactics/TA0007/"
+                },
+                "technique": [
+                    {
+                        "id": "T1619",
+                        "name": "Cloud Storage Object Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1619/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "19e58d2f-3a89-45fa-a3fd-afe4a021e620_1",
+    "type": "security-rule"
+}

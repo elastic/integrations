@@ -1,0 +1,133 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies attempts to stop or disable third-party endpoint detection and response (EDR), antivirus, and endpoint telemetry services on Linux through service managers or a vendor command-line utility. Adversaries may disable these tools before deploying payloads or performing follow-on activity to avoid detection and prevention.",
+        "from": "now-9m",
+        "index": [
+            "auditbeat-*",
+            "endgame-*",
+            "logs-auditd_manager.auditd-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.process-*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Endpoint Security Software Stopped or Disabled on Linux",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Endpoint Security Software Stopped or Disabled on Linux\n\nOn Linux, endpoint security software commonly runs as a system service. An adversary with administrative rights can\nstop or disable these services through `systemctl`, `service`, `chkconfig`, or `update-rc.d`. Microsoft Defender\nprotection settings can also be disabled directly through `mdatp` or through a shell or sudo wrapper.\n\n### Possible investigation steps\n\n- Review `process.command_line` to identify the targeted service or protection setting and whether the command succeeded.\n- Inspect the process ancestry to determine whether the activity came from an interactive shell, script, remote session,\n  software deployment tool, package manager, or vendor installer.\n- Confirm the service and protection state and review systemd, init, and vendor logs around the event.\n- Check for a vendor uninstall, upgrade, or approved maintenance operation on the host.\n- Look for preceding privilege escalation and follow-on payload execution, downloads, credential access, or network\n  connections.\n- Confirm with the vendor console whether the sensor on this host went offline at the time of the alert.\n\n### False positive analysis\n\n- Vendor uninstallers, package scripts, and approved maintenance may legitimately stop security software.\n  If a recurring executable is confirmed, exclude its full path rather than the product service or label.\n- Administrators manually stopping or reconfiguring a decommissioned product will trigger the rule. Treat these as\n  true-positive-benign unless a narrowly scoped exclusion can be applied safely.\n\n### Response and remediation\n\n- Isolate the host if the activity was not part of a sanctioned change and the security sensor is confirmed offline.\n- Restart and re-enable the affected service or protection setting and verify that the sensor reports healthy.\n- Investigate how administrative privileges were obtained and whether other defenses were tampered with.\n- Collect the process tree, shell history, service-manager logs, and any dropped files, then search the environment for\n  the same command line on other hosts.\n- Reset credentials for the user account involved if the activity originated from a compromised session.\n",
+        "query": "process where host.os.type == \"linux\" and event.type == \"start\" and\nevent.action in (\"exec\", \"exec_event\", \"executed\", \"process_started\", \"ProcessRollup2\", \"start\") and\n(\n  (\n    (\n      (process.name == \"service\" and process.args == \"stop\") or\n      (process.name == \"chkconfig\" and process.args == \"off\") or\n      (process.name == \"update-rc.d\" and process.args in (\"remove\", \"disable\")) or\n      (process.name == \"systemctl\" and process.args in (\"disable\", \"stop\", \"kill\", \"mask\"))\n    ) and\n    process.args like~ (\n      \"falcon-sensor\", \"falcon-sensor.service\",\n      \"mdatp\", \"mdatp.service\", \"wdavdaemon\", \"wdavdaemon.service\",\n      \"sentinelone\", \"sentinelone.service\", \"sentinel-agent\", \"sentinel-agent.service\",\n      \"cbdaemon\", \"cbdaemon.service\",\n      \"cortex-xdr\", \"cortex-xdr.service\", \"traps_pmd\", \"traps_pmd.service\",\n      \"cyserver\", \"cyserver.service\",\n      \"sophos-spl\", \"sophos-spl.service\"\n    )\n  ) or\n  (\n    (\n      process.name == \"mdatp\" or\n      (\n        (\n          process.name in (\"sudo\", \"bash\", \"dash\", \"ash\", \"sh\", \"tcsh\", \"csh\", \"zsh\", \"ksh\", \"mksh\", \"fish\") or\n          (process.name == \"busybox\" and process.args in (\"sh\", \"ash\"))\n        ) and\n        process.args in (\"mdatp\", \"/usr/local/bin/mdatp\", \"/usr/bin/mdatp\", \"/opt/microsoft/mdatp/bin/mdatp\")\n      )\n    ) and\n    process.args == \"config\" and\n    (\n      (\n        process.args in (\"real-time-protection\", \"behavior-monitoring\", \"cloud\") and\n        process.args == \"--value\" and\n        process.args == \"disabled\"\n      ) or\n      (\n        process.args == \"passive-mode\" and\n        process.args == \"--value\" and\n        process.args == \"enabled\"\n      ) or\n      (\n        process.args == \"network-protection\" and\n        process.args == \"enforcement-level\" and\n        process.args == \"--value\" and\n        process.args in (\"disabled\", \"audit\")\n      )\n    )\n  )\n)\n",
+        "references": [
+            "https://learn.microsoft.com/en-us/defender-endpoint/linux-resources"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": "^1.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": "^3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": "^1.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "d97c6bf6-5af5-4aa9-b144-848156467105",
+        "setup": "## Setup\n\nThis rule requires process execution events with command-line arguments.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic Agent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required for Elastic Defend.\n- To configure Fleet Server refer to the [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration:\n- Go to the Kibana home page and click \"Add integrations\".\n- In the query bar, search for \"Elastic Defend\" and select the integration to see more details about it.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select the type of environment you want to protect.\n- Select a configuration preset. Each preset comes with different default settings for Elastic Agent, you can further customize these later by configuring the Elastic Defend integration policy. [Helper guide](https://www.elastic.co/guide/en/security/current/configure-endpoint-integration-policy.html).\n- We suggest selecting \"Complete EDR (Endpoint Detection and Response)\" as a configuration setting, that provides \"All events; all preventions\"\n- Enter a name for the agent policy in \"New agent policy name\". If other agent policies already exist, you can click the \"Existing hosts\" tab and select an existing policy instead.\nFor more details on Elastic Agent configuration settings, refer to the [helper guide](https://www.elastic.co/guide/en/fleet/current/agent-policy.html).\n- Click \"Save and Continue\".\n- To complete the integration, select \"Add Elastic Agent to your hosts\" and continue to the next section to install the Elastic Agent on your hosts.\nFor more details on Elastic Defend refer to the [helper guide](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Tactic: Impact",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1562",
+                        "name": "Impair Defenses",
+                        "reference": "https://attack.mitre.org/techniques/T1562/",
+                        "subtechnique": [
+                            {
+                                "id": "T1562.001",
+                                "name": "Disable or Modify Tools",
+                                "reference": "https://attack.mitre.org/techniques/T1562/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0040",
+                    "name": "Impact",
+                    "reference": "https://attack.mitre.org/tactics/TA0040/"
+                },
+                "technique": [
+                    {
+                        "id": "T1489",
+                        "name": "Service Stop",
+                        "reference": "https://attack.mitre.org/techniques/T1489/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "d97c6bf6-5af5-4aa9-b144-848156467105_1",
+    "type": "security-rule"
+}

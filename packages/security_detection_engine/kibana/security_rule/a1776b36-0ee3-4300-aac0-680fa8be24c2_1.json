@@ -1,0 +1,133 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects the first time a principal successfully calls Secret Manager AccessSecretVersion with a scripted HTTP client from a given source ASN. The client set is python-requests, python-httpx, python-urllib, curl, wget, aiohttp, Go-http-client, go-resty, HTTPie, and Postman. New terms are tracked on user.email, user_agent.original, and source.as.organization.name over 14 days. A principal that already reads secrets with gcloud or a Google client library and then reads a secret value with one of these clients from a new network is consistent with a stolen credential or an ad-hoc script.",
+        "false_positives": [
+            "Approved jobs that read secrets with python-requests, curl, or Go's default HTTP client will alert once per user agent and source ASN until that combination is in the 14-day history. A client version bump changes user_agent.original and looks new. Exclude the principal after confirming the client and the ASN.",
+            "The first days after enablement surface existing automation. Treat those alerts as baseline, then investigate later first-seen combinations."
+        ],
+        "from": "now-6m",
+        "history_window_start": "now-14d",
+        "index": [
+            "logs-gcp.audit-*"
+        ],
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "user.email",
+                "user_agent.original",
+                "source.ip",
+                "source.as.organization.name",
+                "event.action",
+                "event.outcome",
+                "gcp.audit.resource_name",
+                "cloud.project.id"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "GCP Secret Manager Access from Unusual User Agent",
+        "new_terms_fields": [
+            "user.email",
+            "user_agent.original",
+            "source.as.organization.name"
+        ],
+        "note": "## Triage and analysis\n\n### Investigating GCP Secret Manager Access from Unusual User Agent\n\nThis new-terms rule alerts when `user.email` successfully calls\n`google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion` with a scripted client whose\n`user_agent.original` has not been seen for that principal from `source.as.organization.name` in the previous 14\ndays. Official gcloud and Google Cloud client libraries are not in the client filter. ListSecrets is not included, so\nan earlier list from the same client does not suppress the value read.\n\n### Possible investigation steps\n\n- Identify the principal in `user.email` and whether that identity should read secret values with this client.\n- Review `user_agent.original`, `source.ip`, and `source.as.organization.name`. A generic client such as\n  `python-requests`, `curl`, or `Go-http-client` from an unfamiliar ASN is higher priority than a known runner.\n- Read `gcp.audit.resource_name` and `cloud.project.id` for the secret and the project. A production or credential\n  secret is higher priority than a dev secret.\n- Pivot on the same `user.email` and `source.ip` for `ListSecrets`, `GetSecret`, IAM changes, and new service-account\n  keys around `AccessSecretVersion`.\n- Compare this client with the user agents that principal normally uses. A move from `gcloud` or a Google SDK to\n  `python-requests` or `curl` fits token replay.\n\n### False positive analysis\n\n- A new CI image, library upgrade, or runner egress ASN changes `user_agent.original` or\n  `source.as.organization.name` and alerts once. Confirm the job, then exclude that `user.email`.\n- Interactive use of Postman or HTTPie against a non-production secret can be expected during development. Confirm\n  the principal and the secret before excluding it.\n\n### Response and remediation\n\n- If the client is not approved, revoke or rotate the credential used by `user.email`, rotate the secret that was\n  read, and review other secrets that principal can access.\n- Search for follow-on use of the secret material and for new keys or service accounts created by the same principal.\n- Prefer workload identity over long-lived keys, and restrict `secretmanager.versions.access` to the workloads that\n  read each secret.\n",
+        "query": "data_stream.dataset:gcp.audit and\nevent.action:\"google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion\" and\nevent.outcome:success and\nuser.email:* and\nsource.ip:* and\nsource.as.organization.name:* and\nuser_agent.original:(\n  *python-requests* or *python-httpx* or *python-urllib* or *Python-urllib* or *curl/* or *Wget/* or *wget/* or\n  *aiohttp* or *Go-http-client* or *go-resty* or *httpie* or *HTTPie* or *PostmanRuntime*\n)\n",
+        "references": [
+            "https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets.versions/access",
+            "https://cloud.google.com/secret-manager/docs/audit-logging"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit",
+                "package": "gcp",
+                "version": "^2.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "user.email",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user_agent.original",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "a1776b36-0ee3-4300-aac0-680fa8be24c2",
+        "setup": "The GCP Fleet integration (or Filebeat module) with Secret Manager audit logs is required. `AccessSecretVersion` is a\ndata-access method. Enable DATA_READ audit logging for the Secret Manager API so these events are ingested into\n`logs-gcp.audit-*`. `source.as.organization.name` must be enriched from `source.ip`.\n\nSee [Secret Manager audit logging](https://cloud.google.com/secret-manager/docs/audit-logging) and\n[Configure Data Access audit logs](https://cloud.google.com/logging/docs/audit/configure-data-access).\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: GCP",
+            "Data Source: Google Cloud Platform",
+            "Data Source: GCP Audit Logs",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Resources: Investigation Guide",
+            "Rule Type: New Terms",
+            "Platform: GCP",
+            "Service: GCP Secret Manager"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1555",
+                        "name": "Credentials from Password Stores",
+                        "reference": "https://attack.mitre.org/techniques/T1555/",
+                        "subtechnique": [
+                            {
+                                "id": "T1555.006",
+                                "name": "Cloud Secrets Management Stores",
+                                "reference": "https://attack.mitre.org/techniques/T1555/006/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 1
+    },
+    "id": "a1776b36-0ee3-4300-aac0-680fa8be24c2_1",
+    "type": "security-rule"
+}

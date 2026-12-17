@@ -1,0 +1,102 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies attempts to overwrite or truncate sensitive Linux system logs through shell redirection, truncate, or tee. Adversaries may clear logs to remove evidence of their activity and impair investigations.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux System Log Overwrite via Shell or Utility",
+        "note": "## Triage and analysis\n\n### Investigating Linux System Log Overwrite via Shell or Utility\n\nOverwriting or truncating authentication and system logs can remove evidence of malicious activity. This rule detects\nsingle shell overwrite redirections and direct use of truncate or tee against common Linux log files.\n\n### Possible investigation steps\n\n- Review `process.command_line`, `process.args`, and the process ancestry to identify the target log and initiating user.\n- Determine whether the command followed privilege escalation, suspicious authentication, payload execution, or\n  security-control tampering.\n- Inspect the target log, journald, and centralized log copies to establish what data was removed.\n- Search for the same command line and initiating executable on other hosts.\n\n### False positive analysis\n\n- Approved log maintenance, recovery scripts, or test automation may intentionally reset a log.\n- Exclude only a verified maintenance executable together with its parent or target path; do not exclude the log path\n  globally.\n\n### Response and remediation\n\n- Preserve centralized and journal copies of the affected logs.\n- Isolate the host if the overwrite was unauthorized or associated with other malicious activity.\n- Investigate the initiating account and process tree, then restore logging and rotate affected credentials if needed.\n",
+        "query": "process where host.os.type == \"linux\" and event.type == \"start\" and event.action == \"exec\" and\n(\n  (\n    process.name in (\"bash\", \"dash\", \"ash\", \"sh\", \"tcsh\", \"csh\", \"zsh\", \"ksh\", \"fish\", \"mksh\") and\n    process.args == \"-c\" and\n    process.command_line regex \"\"\".*[^>]>[ ]*/var/log/(auth\\.log|secure|syslog|messages)([^A-Za-z0-9_.-].*)?\"\"\"\n  ) or\n  (\n    process.name == \"truncate\" and\n    process.args in (\"-s\", \"--size\") and process.args in (\"0\", \"0K\", \"0M\", \"0G\") and\n    process.args in (\"/var/log/auth.log\", \"/var/log/secure\", \"/var/log/syslog\", \"/var/log/messages\")\n  ) or\n  (\n    process.name == \"tee\" and\n    process.args in (\"/var/log/auth.log\", \"/var/log/secure\", \"/var/log/syslog\", \"/var/log/messages\") and\n    not process.args in (\"-a\", \"--append\")\n  )\n) and\nnot process.parent.executable == \"/usr/bin/logrotate\"\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "c2e3e981-6908-4d7d-949a-4fb008df31a3",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1070",
+                        "name": "Indicator Removal",
+                        "reference": "https://attack.mitre.org/techniques/T1070/",
+                        "subtechnique": [
+                            {
+                                "id": "T1070.002",
+                                "name": "Clear Linux or Mac System Logs",
+                                "reference": "https://attack.mitre.org/techniques/T1070/002/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "c2e3e981-6908-4d7d-949a-4fb008df31a3_1",
+    "type": "security-rule"
+}

@@ -1,0 +1,116 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies PowerShell Script Block Logging of AzStackHci.EnvironmentChecker.Utilities.psm1 version 10.2605.0.2006. Test-DesiredProperty in that module compiles the caller-supplied InstanceIdStr parameter with ScriptBlock.Create and runs it through Invoke-Command. A Constrained Language session that imports this signed module can execute that parameter in the module's trusted context. This alerts when that vulnerable module content is loaded, not when Test-DesiredProperty is called with a malicious argument.",
+        "from": "now-9m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "host.name",
+                "host.id",
+                "user.name",
+                "user.id",
+                "process.pid",
+                "file.path",
+                "powershell.file.script_block_id",
+                "powershell.sequence",
+                "powershell.total",
+                "powershell.file.script_block_text"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Vulnerable AzStackHci PowerShell Module Loaded",
+        "note": "## Triage and analysis\n\n### Investigating Vulnerable AzStackHci PowerShell Module Loaded\n\nPowerShell compiled `AzStackHci.EnvironmentChecker.Utilities.psm1` version `10.2605.0.2006`. `Test-DesiredProperty` in that file passes `InstanceIdStr` to `[scriptblock]::Create()` and then `Invoke-Command`. Importing the signed module is enough to make that sink available inside the PowerShell process, including a Constrained Language session. This alert does not show that a caller passed malicious `InstanceIdStr` data.\n\n### Possible investigation steps\n\n- Confirm `file.path` is `AzStackHci.EnvironmentChecker.Utilities.psm1` under a `10.2605.0.2006` directory, and that `powershell.file.script_block_text` still contains `Test-DesiredProperty`, `[scriptblock]::Create($InstanceIdStr)`, and `Invoke-Command -ScriptBlock $sb`.\n- If `powershell.total` is greater than 1, reassemble the block with `powershell.file.script_block_id` and `powershell.sequence` before judging the function body. A single fragment can omit one of the sink strings.\n- On the same `host.id` and `process.pid`, review other 4104 events for a caller. The caller is a different script block whose text contains `Test-DesiredProperty` and `InstanceIdStr` and whose `file.path` is not this utilities module. A saved proof-of-concept script still has a path, so an empty `file.path` is not required.\n- The script block created by `[scriptblock]::Create()` is logged separately and contains the injected payload. Preserve it with the caller block.\n- Identify who imported the module. `Install-Module AzStackHci.EnvironmentChecker -Scope CurrentUser` followed by `Import-Module -RequiredVersion 10.2605.0.2006` is the known chain. Check whether that user and host are expected to run Azure Stack HCI validation.\n\n### False positive analysis\n\n- Azure Stack HCI validation and lab hosts that intentionally import version `10.2605.0.2006` will match on every import, including a benign one.\n- A renamed or copied copy of the module will not match, because the path is version-specific.\n- Scope any exception to the approved `host.id` and `user.id` that run this validation, and keep the version pin. Do not exclude every `AzStackHci.EnvironmentChecker` path.\n\n### Response and remediation\n\n- Preserve `process.pid`, `powershell.file.script_block_id`, `powershell.sequence`, `powershell.total`, and the surrounding 4104 events for that process before closing the alert.\n- If no approved validation workflow imported this version, remove `10.2605.0.2006` from the user and system PowerShell module paths and hunt the same `process.pid` for a `Test-DesiredProperty` call.\n- If the same process invoked `Test-DesiredProperty` with an unexpected `InstanceIdStr`, treat that call as the execution event and scope follow-on processes, files, and network activity from that `process.pid`.\n- Prefer a rule on the external `Test-DesiredProperty` invocation once Script Block Logging is enabled broadly enough to see the caller.\n",
+        "query": "from logs-windows.powershell* metadata _id, _version, _index\n| where event.code == \"4104\"\n  and powershell.file.script_block_text is not null\n  and file.path is not null\n| eval\n    Esql.script_block_text = to_lower(powershell.file.script_block_text),\n    Esql.file_path = to_lower(file.path)\n| where\n    // Exact vulnerable Microsoft module and version.\n    Esql.file_path like \"\"\"*\\\\azstackhci.environmentchecker\\\\10.2605.0.2006\\\\azstackhci.environmentchecker.utilities.psm1\"\"\"\n    // Function accepts the user-controlled InstanceIdStr parameter.\n    and Esql.script_block_text like \"*function test-desiredproperty*\"\n    // Parameter is compiled into a new script block.\n    and Esql.script_block_text like \"*scriptblock]::create($instanceidstr)*\"\n    // Compiled parameter is subsequently executed.\n    and Esql.script_block_text like \"*invoke-command -scriptblock $sb*\"\n| keep\n    @timestamp,\n    host.name,\n    host.id,\n    user.name,\n    user.id,\n    process.pid,\n    file.path,\n    powershell.file.script_block_id,\n    powershell.sequence,\n    powershell.total,\n    powershell.file.script_block_text,\n    _id,\n    _version,\n    _index\n",
+        "references": [
+            "https://gist.github.com/enigma0x3/d48f22cf6eac24e64990a35464ba1afb#file-poc-ps1",
+            "https://x.com/enigma0x3/status/2123570667110977831?s=20"
+        ],
+        "related_integrations": [
+            {
+                "package": "windows",
+                "version": "^3.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "powershell.file.script_block_text",
+                "type": "text"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "a7c3e1d4-6b28-4f5a-9c17-2d8e4b0f6a91",
+        "setup": "## Setup\n\nPowerShell Script Block Logging must be enabled to generate the events used by this rule (event 4104).\nSetup instructions: https://ela.st/powershell-logging-setup\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Windows",
+            "Use Case: Threat Detection",
+            "Tactic: Defense Evasion",
+            "Tactic: Execution",
+            "Data Source: PowerShell Logs",
+            "Resources: Investigation Guide",
+            "Threat: Script-Based Execution",
+            "Rule Type: ES|QL",
+            "Platform: Windows"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0005",
+                    "name": "Defense Evasion",
+                    "reference": "https://attack.mitre.org/tactics/TA0005/"
+                },
+                "technique": [
+                    {
+                        "id": "T1562",
+                        "name": "Impair Defenses",
+                        "reference": "https://attack.mitre.org/techniques/T1562/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1059",
+                        "name": "Command and Scripting Interpreter",
+                        "reference": "https://attack.mitre.org/techniques/T1059/",
+                        "subtechnique": [
+                            {
+                                "id": "T1059.001",
+                                "name": "PowerShell",
+                                "reference": "https://attack.mitre.org/techniques/T1059/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "a7c3e1d4-6b28-4f5a-9c17-2d8e4b0f6a91_1",
+    "type": "security-rule"
+}

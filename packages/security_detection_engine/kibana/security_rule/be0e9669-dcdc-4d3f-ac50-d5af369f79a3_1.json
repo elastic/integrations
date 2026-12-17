@@ -1,0 +1,149 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects systemd accepting an inbound network connection and shortly afterward spawning an interactive Unix shell. This behavior may indicate abuse of systemd socket activation to expose a command shell over the network.",
+        "false_positives": [
+            "Authorized socket-activated remote administration or debugging services that intentionally provide interactive shells."
+        ],
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.network*",
+            "logs-endpoint.events.process*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Interactive Shell Spawned via systemd Socket Activation",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Interactive Shell Spawned via systemd Socket Activation\n\nSystemd socket units can listen for network connections and start an associated service when a connection arrives. With\naccept-mode socket activation, systemd can accept each connection and pass the connected socket to a newly instantiated\nservice. An adversary may configure that service to launch an interactive shell with its standard input and output bound\nto the socket, creating an on-demand network backdoor managed by PID 1.\n\nThis rule correlates a connection accepted by systemd with an interactive shell started directly by systemd shortly\nafterward. The short correlation window and shared systemd process entity distinguish the behavior from ordinary\nservices that accept their own connections or unrelated shells managed by systemd.\n\n### Possible investigation steps\n\n- Review the source and destination addresses and ports associated with the accepted connection.\n- Inspect the shell process arguments, executable, user, working directory, and any subsequent commands or network\n  activity.\n- Identify the systemd socket and service units associated with the listening port. Review `ListenStream`, `Accept`,\n  `Service`, `ExecStart`, standard input and output settings, and the effective service user.\n- Examine recently created or modified `.socket`, `.service`, and template unit files in system and user unit\n  directories, including drop-in configuration.\n- Review `systemctl` and `journalctl` records for recent unit installation, enablement, daemon reloads, starts, and\n  accepted connections.\n- Correlate the activity with recent privilege escalation, configuration changes, remote access, and file creation on\n  the host.\n\n### False positive analysis\n\n- A custom socket-activated administration, recovery, or debugging service may intentionally launch an interactive\n  shell. Confirm that the unit files, listening interface, port, service identity, and source address are approved.\n- In environments with frequent legitimate systemd socket activation, an unrelated interactive shell launched by\n  systemd within the short correlation window could produce an alert. Validate that both events involve the same\n  systemd process and identify the units responsible.\n\n### Response and remediation\n\n- Isolate the host if the socket-activated shell is unauthorized or has accepted an untrusted connection.\n- Preserve the relevant unit files, drop-ins, journal records, process telemetry, and network evidence.\n- Stop and disable the malicious socket and service units, remove unauthorized artifacts, run `systemctl daemon-reload`,\n  and verify that the port is no longer listening.\n- Review commands executed through the shell and investigate any resulting credential access, persistence, lateral\n  movement, or data transfer.\n- Rotate credentials or secrets exposed to the service and restore modified configuration from trusted sources.\n",
+        "query": "sequence by host.id with maxspan=3s\n  [network where host.os.type == \"linux\" and event.type == \"start\" and\n   event.action == \"connection_accepted\" and process.name == \"systemd\"\n  ] by process.entity_id\n  [process where host.os.type == \"linux\" and event.type == \"start\" and event.action == \"exec\" and\n   process.parent.name == \"systemd\" and process.parent.entity_id != null and\n   process.name in (\"bash\", \"dash\", \"sh\", \"ash\", \"tcsh\", \"csh\", \"zsh\", \"ksh\", \"fish\", \"mksh\", \"busybox\") and\n   (process.args in (\"-i\", \"-li\", \"-il\") or process.interactive == true)\n  ] by process.parent.entity_id\n",
+        "references": [
+            "https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html",
+            "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": "^8.2.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.interactive",
+                "type": "boolean"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "be0e9669-dcdc-4d3f-ac50-d5af369f79a3",
+        "setup": "## Setup\n\nThis rule requires data coming in from Elastic Defend.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Tactic: Execution",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1543",
+                        "name": "Create or Modify System Process",
+                        "reference": "https://attack.mitre.org/techniques/T1543/",
+                        "subtechnique": [
+                            {
+                                "id": "T1543.002",
+                                "name": "Systemd Service",
+                                "reference": "https://attack.mitre.org/techniques/T1543/002/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1059",
+                        "name": "Command and Scripting Interpreter",
+                        "reference": "https://attack.mitre.org/techniques/T1059/",
+                        "subtechnique": [
+                            {
+                                "id": "T1059.004",
+                                "name": "Unix Shell",
+                                "reference": "https://attack.mitre.org/techniques/T1059/004/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "be0e9669-dcdc-4d3f-ac50-d5af369f79a3_1",
+    "type": "security-rule"
+}
