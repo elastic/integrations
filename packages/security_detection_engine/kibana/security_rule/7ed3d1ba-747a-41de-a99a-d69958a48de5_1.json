@@ -1,0 +1,106 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Detects file creation and rename activity involving Linux NFS export configuration. NFS exports define which local directories remote clients may mount and the access controls applied to those clients. Adversaries may create or alter exports to expose sensitive data, permit remote writes, or preserve client UID 0 privileges through options such as no_root_squash.",
+        "false_positives": [
+            "Legitimate NFS administration, storage provisioning, cluster configuration, and configuration-management activity."
+        ],
+        "from": "now-9m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux NFS Export Configuration File Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux NFS Export Configuration File Activity\n\nNFS export configuration determines which local paths remote clients can mount and whether they receive read, write,\nidentity-squashing, and authentication restrictions. Unauthorized changes can expose sensitive directories or permit a\nremote client to modify files using asserted numeric identities. File activity records the durable configuration change,\nbut it does not prove that the export was reloaded, exposed over the network, or accessed by a client.\n\n### Possible investigation steps\n\n- Review the affected path, operation, responsible process, parent process, user, timestamp, and process command line.\n- Retrieve the changed export configuration and identify the exported path, permitted clients or networks, and export\n  options.\n- Prioritize exports of `/` or other sensitive paths, broad client specifications, writable access, `no_root_squash`,\n  `insecure`, `crossmnt`, and weak authentication such as `sec=sys`.\n- Establish provenance through configuration-management records, storage changes, host build records, and comparison\n  with peer NFS servers.\n- Determine whether `exportfs -r` or `exportfs -a` ran afterward and inspect the effective exports with `exportfs -v`.\n- Correlate the change with NFS service activation, new listeners on TCP or UDP port 2049, RPC service changes, and NFS\n  network activity from new or unexpected clients.\n- Review sensitive files that may have been read or modified while the export was active. Endpoint telemetry on the\n  server may not identify remote file operations, so use NFS-aware network telemetry and filesystem evidence where\n  available.\n\n### False positive analysis\n\n- NFS administrators and automation routinely modify export definitions while provisioning storage or changing client\n  access.\n- Cluster, backup, virtualization, and high-performance computing platforms may manage export files dynamically.\n  Validate the writer, exported path, clients, and options before creating a narrowly scoped exception.\n\n### Response and remediation\n\n- Preserve the changed configuration, effective export state, and relevant network telemetry before remediation.\n- Remove unauthorized exports, restore approved options, and reload the export table using trusted administration\n  procedures.\n- Restrict network access to the NFS service and unmount the export from unauthorized clients where possible.\n- Review and restore sensitive files modified through the export and investigate credentials or persistence introduced\n  through remote writes.\n- Scope matching export paths, client specifications, options, writers, and NFS clients across the environment.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like (\n    \"/etc/exports\",\n    \"/etc/exports.d/*.exports\"\n  )\n",
+        "references": [
+            "https://man7.org/linux/man-pages/man5/exports.5.html",
+            "https://man7.org/linux/man-pages/man8/exportfs.8.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": ">=3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": ">=1.9.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": ">=1.18.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "7ed3d1ba-747a-41de-a99a-d69958a48de5",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Collection",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Rule Type: BBR",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0009",
+                    "name": "Collection",
+                    "reference": "https://attack.mitre.org/tactics/TA0009/"
+                },
+                "technique": [
+                    {
+                        "id": "T1039",
+                        "name": "Data from Network Shared Drive",
+                        "reference": "https://attack.mitre.org/techniques/T1039/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "7ed3d1ba-747a-41de-a99a-d69958a48de5_1",
+    "type": "security-rule"
+}
