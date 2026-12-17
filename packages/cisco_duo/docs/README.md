@@ -36,7 +36,7 @@ The Cisco Duo integration collects logs for the following types of events.
 - [**Summary**](https://duo.com/docs/adminapi#retrieve-summary)
 - [**Telephony Logs**](https://duo.com/docs/adminapi#telephony-logs)
 - [**Telephony Logs (v1)**](https://duo.com/docs/adminapi#telephony-logs-(legacy-v1)) - **DEPRECATED**, use Telephony Logs instead
-- [**Trust Monitor**](https://duo.com/docs/adminapi#trust-monitor)
+- [**Trust Monitor**](https://duo.com/docs/adminapi#trust-monitor) - **DEPRECATED**, Cisco is retiring Duo Trust Monitor (endpoint end-of-support January 31, 2027)
 - [**Users**](https://duo.com/docs/adminapi#retrieve-users)
 
 ## V2 Handlers
@@ -46,6 +46,8 @@ Cisco Duo has implemented v2 handlers for some endpoints. In these cases, the AP
 From data streams listed above, v2 handlers are supported for Activity, Authentication and Telephony Logs at the moment. It is recommended to migrate data streams to the v2 endpoints when they become available.
 
 The **Telephony (v1)** data stream, which collects Telephony logs from the v1 API endpoint, is **DEPRECATED** and will be removed in a future release. Deactivate it and instead enable **Telephony v2** in the **Collect Cisco Duo logs via API v2** input.
+
+The **Trust Monitor** data stream is **DEPRECATED**. Cisco is retiring Duo Trust Monitor, and the [Trust Monitor API endpoint](https://duo.com/docs/trust-monitor) reaches end-of-support on January 31, 2027, after which it will stop returning data. Deactivate this data stream.
 
 ## Configuration
 
@@ -952,9 +954,9 @@ An example event for `telephony_v2` looks as following:
 | log.offset | Log offset | long |
 
 
-### Trust Monitor
+### **DEPRECATED:** Trust Monitor
 
-This is the `trust_monitor` dataset.
+This is the `trust_monitor` dataset. It is deprecated because Cisco is retiring Duo Trust Monitor; the Trust Monitor API endpoint reaches end-of-support on January 31, 2027. Deactivate this data stream.
 
 An example event for `trust_monitor` looks as following:
 
