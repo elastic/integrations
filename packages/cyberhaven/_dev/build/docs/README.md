@@ -71,6 +71,7 @@ Repeat these steps in the Cyberhaven console for each data type you want to coll
 3. For the incident configuration, also select:
    - **Subscribe to new incidents** and **Subscribe to incident updates**. Without updates, changes such as status, assignment, and closure are missed.
    - **Include incident event details**, so the triggering event's host, file, process, URL, email, and removable storage details are available.
+   - **Include AI Summary**, so each incident carries the Linea AI summary, severity and risk type.
 
 #### Vendor resources
 
@@ -94,7 +95,7 @@ The package includes the prebuilt detection rule **Cyberhaven External Alerts**,
 
 - It creates one alert per Cyberhaven incident that is not closed in Cyberhaven. Later updates of the same incident (same `event.id`) are suppressed into that alert for 30 days.
 - Alert severity and risk score come from `event.severity`, and the alert is named after the Cyberhaven policy.
-- The alert's highlighted fields include `message`, which holds the Linea AI summary of the incident when Cyberhaven sends one, and the links into the Cyberhaven console when the **Cyberhaven Console URL** setting is filled in.
+- The alert's highlighted fields start with `cyberhaven.incident.ai_summary`, the Linea AI summary of the incident when Cyberhaven sends one, followed by the links into the Cyberhaven console (`event.url`, `cyberhaven.incident.user.insider_risk_url` and `cyberhaven.incident.lineage_url`) when the **Cyberhaven Console URL** setting is filled in.
 - If the generic **External Alerts** rule (rule ID `eb079c62-4481-4d6e-9643-3ca499df7aaa`) is also enabled, add an exception to it for `data_stream.dataset: cyberhaven.incident` so incidents do not create duplicate alerts.
 
 ### Validation
@@ -111,6 +112,7 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 - Cyberhaven reports TLS or connection errors: make sure the listener is reachable from the internet on the configured port and uses a publicly trusted certificate.
 - Incident updates are missing: make sure **Subscribe to incident updates** is selected in the incident configuration.
 - Incident documents have no host, file, or process details: select **Include incident event details** in the incident configuration.
+- Incident documents and alerts have no AI summary: select **Include AI Summary** in the incident configuration.
 - To inspect the exact requests Cyberhaven sends, temporarily enable **Enable request tracing**. The trace contains request bodies, so turn it off again after debugging.
 
 ## Performance and scaling

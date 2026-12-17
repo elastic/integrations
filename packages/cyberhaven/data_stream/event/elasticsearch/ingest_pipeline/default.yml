@@ -278,22 +278,27 @@ processors:
       target_field: host.name
       tag: lowercase_host_hostname_to_host_name
       ignore_missing: true
+  - remove:
+      field: cyberhaven.event.action.ip_address
+      tag: remove_unknown_action_ip_address
+      if: ctx.cyberhaven?.event?.action?.ip_address == 'Unknown IP'
+      description: Cyberhaven sends `Unknown IP` when the endpoint address is not known. The value is dropped.
   - convert:
       field: cyberhaven.event.action.ip_address
       type: ip
       tag: convert_action_ip_address
       ignore_missing: true
-      if: ctx.cyberhaven?.event?.action?.ip_address != ''
-      description: Validate the endpoint IP address (IPv4 or IPv6) before it is added to host.ip.
+      if: ctx.cyberhaven?.event?.action?.ip_address != '' && ctx.cyberhaven?.event?.action?.ip_address != 'Unknown IP'
+      description: >-
+        Validate the endpoint IP address (IPv4 or IPv6) before it is added to host.ip. Any other
+        value that is not an address is not an error: it is kept in ip_address_string and not
+        added to host.ip.
       on_failure:
-        - remove:
+        - rename:
             field: cyberhaven.event.action.ip_address
-            tag: remove_invalid_action_ip_address
+            target_field: cyberhaven.event.action.ip_address_string
+            tag: rename_action_ip_address_to_ip_address_string
             ignore_missing: true
-        - append:
-            field: error.message
-            tag: append_action_ip_address_error_message
-            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
       field: host.ip
       tag: append_action_ip_address_to_host_ip
@@ -1054,7 +1059,7 @@ on_failure:
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       field: event.kind

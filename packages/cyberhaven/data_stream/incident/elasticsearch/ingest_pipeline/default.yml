@@ -339,13 +339,6 @@ processors:
       tag: set_observer_product
       value: Data Security Platform
 
-  # message
-  - rename:
-      field: cyberhaven.incident.ai_summary
-      target_field: message
-      tag: rename_ai_summary_to_message
-      ignore_missing: true
-
   # rule.*
   - rename:
       field: cyberhaven.incident.policy.id
@@ -465,21 +458,24 @@ processors:
       target_field: host.name
       tag: lowercase_host_hostname_to_host_name
       ignore_missing: true
+  - remove:
+      field: _tmp.end_event.action.ip_address
+      tag: remove_unknown_end_event_action_ip_address
+      if: ctx._tmp?.end_event?.action?.ip_address == 'Unknown IP'
+      description: Cyberhaven sends `Unknown IP` when the endpoint address is not known. The value is dropped.
   - convert:
       field: _tmp.end_event.action.ip_address
       type: ip
       tag: convert_end_event_action_ip_address
       ignore_missing: true
-      if: ctx._tmp?.end_event?.action?.ip_address != ''
+      if: ctx._tmp?.end_event?.action?.ip_address != '' && ctx._tmp?.end_event?.action?.ip_address != 'Unknown IP'
+      description: >-
+        A value that is not an address is not an error: it is dropped and not added to host.ip.
       on_failure:
         - remove:
             field: _tmp.end_event.action.ip_address
             tag: remove_invalid_end_event_action_ip_address
             ignore_missing: true
-        - append:
-            field: error.message
-            tag: append_end_event_action_ip_address_error_message
-            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - append:
       field: host.ip
       tag: append_end_event_action_ip_address_to_host_ip
@@ -990,6 +986,43 @@ processors:
       value: '{{{file.hash.sha256}}}'
       allow_duplicates: false
       if: ctx.file?.hash?.sha256 != null
+  - append:
+      field: related.hash
+      tag: append_end_event_source_file_md5_hash_to_related_hash
+      value: '{{{cyberhaven.incident.event_details.end_event.source.file.md5_hash}}}'
+      allow_duplicates: false
+      if: ctx.cyberhaven?.incident?.event_details?.end_event?.source?.file?.md5_hash != null
+      description: The source file of a copy or move is a related file even when the file fields describe the destination.
+  - append:
+      field: related.hash
+      tag: append_end_event_source_file_sha256_hash_to_related_hash
+      value: '{{{cyberhaven.incident.event_details.end_event.source.file.sha256_hash}}}'
+      allow_duplicates: false
+      if: ctx.cyberhaven?.incident?.event_details?.end_event?.source?.file?.sha256_hash != null
+  - append:
+      field: related.hosts
+      tag: append_end_event_source_network_share_hostname_to_related_hosts
+      value: '{{{cyberhaven.incident.event_details.end_event.source.network_share.hostname}}}'
+      allow_duplicates: false
+      if: ctx.cyberhaven?.incident?.event_details?.end_event?.source?.network_share?.hostname != null
+  - append:
+      field: related.hosts
+      tag: append_end_event_destination_network_share_hostname_to_related_hosts
+      value: '{{{cyberhaven.incident.event_details.end_event.destination.network_share.hostname}}}'
+      allow_duplicates: false
+      if: ctx.cyberhaven?.incident?.event_details?.end_event?.destination?.network_share?.hostname != null
+  - append:
+      field: related.hosts
+      tag: append_end_event_source_web_domain_to_related_hosts
+      value: '{{{cyberhaven.incident.event_details.end_event.source.web.domain}}}'
+      allow_duplicates: false
+      if: ctx.cyberhaven?.incident?.event_details?.end_event?.source?.web?.domain != null
+  - append:
+      field: related.hosts
+      tag: append_end_event_destination_web_domain_to_related_hosts
+      value: '{{{cyberhaven.incident.event_details.end_event.destination.web.domain}}}'
+      allow_duplicates: false
+      if: ctx.cyberhaven?.incident?.event_details?.end_event?.destination?.web?.domain != null
 
   # cleanup
   - remove:
@@ -1051,7 +1084,7 @@ on_failure:
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
-        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
         failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       field: event.kind
