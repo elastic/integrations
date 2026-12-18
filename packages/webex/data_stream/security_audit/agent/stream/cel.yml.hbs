@@ -1,0 +1,169 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  client_id: {{escape_string client_id}}
+  client_secret: {{escape_string client_secret}}
+  refresh_token: {{escape_string refresh_token}}
+  org_id: {{escape_string org_id}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - client_secret
+    - refresh_token
+    - token.value
+    - token.refresh
+    - cursor.refresh_token
+program: |-
+  state.?cursor.orValue({}).as(cur,
+    cur.?refresh_token.orValue(state.refresh_token).as(rt,
+      (
+        (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+          state.token
+        :
+          post_request(
+            state.url.trim_right("/") + "/v1/access_token",
+            "application/x-www-form-urlencoded",
+            {
+              "grant_type": ["refresh_token"],
+              "client_id": [state.client_id],
+              "client_secret": [state.client_secret],
+              "refresh_token": [rt],
+            }.format_query()
+          ).do_request().as(tr,
+            (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+              tr.Body.decode_json().as(t,
+                {
+                  "value": t.access_token,
+                  "expires": string(now + duration(string(int(t.?expires_in.orValue(3000))) + "s")),
+                  "refresh": t.?refresh_token.orValue(rt),
+                }
+              )
+            :
+              {
+                "error": "POST /v1/access_token: " + string(tr.StatusCode) + " " + string(tr.Body),
+                "status": tr.StatusCode,
+              }
+          )
+      ).as(token,
+        has(token.error) ?
+          state.with(
+            {
+              "events": {"error": {"message": token.error}},
+              "want_more": false,
+              "token": {},
+              "cursor": {
+                ?"since": cur.?since,
+                ?"refresh_token": (token.status == 400 || token.status == 401) ? optional.none() : (cur.?refresh_token),
+              },
+            }
+          )
+        :
+          token.?refresh.orValue(rt).as(refresh,
+            cur.?since.orValue((now - duration(state.initial_interval)).format(time_layout.RFC3339)).as(since,
+              cur.?until.orValue(now.format(time_layout.RFC3339)).as(until,
+                request(
+                  "GET",
+                  state.url.trim_right("/") + "/v1/admin/securityAudit/events?" + (
+                    has(cur.next_page) ?
+                      string(cur.next_page)
+                    :
+                      {
+                        "orgId": [state.org_id],
+                        "startTime": [since],
+                        "endTime": [until],
+                        "max": [string(state.page_size)],
+                      }.format_query()
+                  )
+                ).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request().as(resp,
+                  (resp.StatusCode == 200) ?
+                    resp.Body.decode_json().?items.orValue([]).as(data,
+                      cur.?pending_since.orValue(cur.?since.orValue("")).as(prev,
+                        (
+                          (size(data) > 0) ?
+                            data.map(e, timestamp(e.created)).max().as(m, (
+                              prev == "" || m > timestamp(prev)
+                            ) ? string(m) : prev)
+                          :
+                            prev
+                        ).as(newest,
+                          (("Link" in resp.Header) ? resp.Header.Link.join(",") : "").as(link,
+                            state.with(
+                              {
+                                "token": token,
+                                "events": data.map(e, {"message": e.encode_json()}),
+                                "want_more": link.contains("rel=\"next\""),
+                                "cursor": link.contains("rel=\"next\"") ?
+                                  {
+                                    "since": since,
+                                    "until": until,
+                                    "pending_since": newest,
+                                    "next_page": link.split(",").filter(l, l.contains("rel=\"next\""))[0].split(";")[0].trim_space().trim_prefix("<").trim_suffix(">").split("?")[1],
+                                    "refresh_token": refresh,
+                                  }
+                                :
+                                  {
+                                    "since": (newest == "") ? since : newest,
+                                    "refresh_token": refresh,
+                                  },
+                              }
+                            )
+                          )
+                        )
+                      )
+                    )
+                  :
+                    state.with(
+                      {
+                        "events": {
+                          "error": {
+                            "code": string(resp.StatusCode),
+                            "id": string(resp.Status),
+                            "message": "GET /v1/admin/securityAudit/events: " + (
+                              (size(resp.Body) != 0) ?
+                                string(resp.Body)
+                              :
+                                string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                            ),
+                          },
+                        },
+                        "token": (resp.StatusCode == 401) ? {} : token,
+                        "want_more": false,
+                        "cursor": {"since": since, "refresh_token": refresh},
+                      }
+                    )
+                )
+              )
+            )
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

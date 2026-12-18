@@ -1,0 +1,102 @@
+format_version: 3.6.5
+name: webex
+title: Cisco Webex Control Hub
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect admin audit events and user sign-in/sign-out events from Cisco Webex Control Hub with Elastic Agent.
+type: integration
+categories:
+- security
+- productivity_security
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/webex-logo.svg
+  title: Cisco Webex Control Hub logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: webex
+  title: Cisco Webex Control Hub
+  description: Collect admin audit events and user sign-in/sign-out events from Cisco Webex Control Hub with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect Webex events via API
+    description: Collecting Webex Control Hub admin and security audit events through the Webex APIs.
+    vars:
+    - name: url
+      type: text
+      title: Webex API URL
+      description: Webex API base URL.
+      multi: false
+      required: true
+      show_user: true
+      default: https://webexapis.com
+    - name: client_id
+      type: text
+      title: Client ID
+      description: Client ID of the Webex Service App or Integration.
+      multi: false
+      required: true
+      show_user: true
+    - name: client_secret
+      type: password
+      title: Client Secret
+      description: Client secret of the Service App or Integration.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: refresh_token
+      type: password
+      title: Refresh Token
+      description: Refresh token authorized by a Full Admin with the `audit:events_read` scope.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: org_id
+      type: text
+      title: Organization ID
+      description: Webex organization ID.
+      multi: false
+      required: true
+      show_user: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community

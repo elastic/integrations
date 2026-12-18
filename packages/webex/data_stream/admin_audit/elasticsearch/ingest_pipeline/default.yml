@@ -1,0 +1,286 @@
+---
+description: Pipeline for processing Cisco Webex Control Hub Admin audit events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: webex.admin_audit
+    if: ctx.event?.original != null
+    tag: json_event_original_5ec2ed76
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_5ec2ed76_dd5d8890
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: webex
+      ds: admin_audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: webex.admin_audit.created
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.webex?.admin_audit?.created != null
+    tag: date_webex_admin_audit_created_ebd04665
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_webex_admin_audit_created_ebd04665_d4df74f6
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    if: ctx.webex?.admin_audit?.data?.event_category != 'COMPLIANCE'
+    tag: append_event_type_55a3a656
+- append:
+    field: event.type
+    value: access
+    allow_duplicates: false
+    if: ctx.webex?.admin_audit?.data?.event_category == 'COMPLIANCE'
+    tag: append_event_type_access
+- rename:
+    field: webex.admin_audit.id
+    target_field: event.id
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.id != null
+    tag: rename_event_id_effca4d7
+- rename:
+    field: webex.admin_audit.actor_id
+    target_field: user.id
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.actor_id != null
+    tag: rename_user_id_fd2d3189
+- rename:
+    field: webex.admin_audit.data.actor_name
+    target_field: user.name
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.data?.actor_name != null
+    tag: rename_user_name_a738a3a6
+- rename:
+    field: webex.admin_audit.data.actor_email
+    target_field: user.email
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.data?.actor_email != null
+    tag: rename_user_email_eb23ef0f
+- rename:
+    field: webex.admin_audit.data.actor_ip
+    target_field: source.ip
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.data?.actor_ip != null
+    tag: rename_source_ip_4dbfa294
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- rename:
+    field: webex.admin_audit.data.actor_user_agent
+    target_field: user_agent.original
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.data?.actor_user_agent != null
+    tag: rename_user_agent_original_ffa10d2a
+- rename:
+    field: webex.admin_audit.actor_org_id
+    target_field: organization.id
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.actor_org_id != null
+    tag: rename_organization_id_a5bc5c81
+- rename:
+    field: webex.admin_audit.data.actor_org_name
+    target_field: organization.name
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.data?.actor_org_name != null
+    tag: rename_organization_name_ef18ef32
+- rename:
+    field: webex.admin_audit.data.event_description
+    target_field: message
+    ignore_missing: true
+    if: ctx.webex?.admin_audit?.data?.event_description != null
+    tag: rename_message_80972a0a
+- script:
+    tag: set_event_action_from_description
+    lang: painless
+    description: Derive event.action from the event description (e.g. "An admin role was assigned to a user." becomes "an-admin-role-was-assigned-to-a-user").
+    if: ctx.message instanceof String && ctx.message != ''
+    source: |-
+      String a = /[^a-z0-9]+/.matcher(ctx.message.toLowerCase()).replaceAll('-');
+      a = /^-+|-+$/.matcher(a).replaceAll('');
+      if (a != '') {
+        if (ctx.event == null) { ctx.event = new HashMap(); }
+        ctx.event.action = a;
+      }
+- append:
+    field: event.category
+    value: iam
+    if: ctx.webex?.admin_audit?.data?.event_category == 'USERS'
+    tag: append_event_category_2f88040e
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    description: Deduplicate events re-read at the inclusive cursor boundary.
+    tag: fingerprint_event_id
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_asn
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_admin_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_admin_audit
+on_failure:
+- append:
+    field: error.message
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+      failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_admin_audit_22fa0d5b
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_admin_audit_d14e6206
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_admin_audit_634ea4e1
