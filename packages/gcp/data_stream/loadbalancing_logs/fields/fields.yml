@@ -33,3 +33,195 @@
       type: keyword
       description: |
         The URL map name
+    - name: enforced_security_policy
+      type: group
+      description: Cloud Armor security policy rule that was enforced.
+      fields:
+        - name: name
+          type: keyword
+          description: >-
+            The name of the security policy.
+        - name: priority
+          type: long
+          description: >-
+            The numerical priority of the matching rule in the security policy.
+        - name: configured_action
+          type: keyword
+          description: >-
+            The configured action of the matching rule, for example ALLOW, DENY, GOOGLE_RECAPTCHA, EXTERNAL_302, THROTTLE or RATE_BASED_BAN.
+        - name: outcome
+          type: keyword
+          description: >-
+            The outcome of executing the configured action, for example ACCEPT, DENY, REDIRECT or EXEMPT.
+        - name: preconfigured_expr_ids
+          type: keyword
+          description: >-
+            The IDs of all preconfigured WAF rule expressions that triggered the rule.
+        - name: rule_number
+          type: keyword
+          description: >-
+            A permanent, unique identifier for the security policy rule.
+        - name: ruleset_id
+          type: keyword
+          description: >-
+            The name or identifier of the triggered managed rules category, for example google:sqli:stable.
+        - name: ruleset_version
+          type: keyword
+          description: >-
+            The version of the managed ruleset defined in the matched rule, for example stable or canary.
+        - name: ruleset_artifact
+          type: keyword
+          description: >-
+            The opaque, unique identifier of the version artifact used for evaluation.
+        - name: rate_limit_action
+          type: group
+          fields:
+            - name: key
+              type: keyword
+              description: >-
+                The rate limit key value (up to 36 bytes). Omitted if the key type is ALL, or if the HTTP header or cookie is not present in the request.
+            - name: outcome
+              type: keyword
+              description: >-
+                The rate limit outcome: RATE_LIMIT_THRESHOLD_CONFORM, RATE_LIMIT_THRESHOLD_EXCEED or BAN_THRESHOLD_EXCEED.
+        - name: threat_intelligence
+          type: group
+          fields:
+            - name: categories
+              type: keyword
+              description: >-
+                The matched Google Threat Intelligence IP address list names.
+        - name: address_group
+          type: group
+          fields:
+            - name: names
+              type: keyword
+              description: >-
+                The matched address group names.
+        - name: adaptive_protection
+          type: group
+          fields:
+            - name: auto_deploy_alert_id
+              type: keyword
+              description: >-
+                The alert ID of the events that Adaptive Protection detected, for an automatically deployed Adaptive Protection rule.
+    - name: preview_security_policy
+      type: group
+      description: Cloud Armor security policy rule configured for preview that would have taken priority over the enforced rule.
+      fields:
+        - name: name
+          type: keyword
+          description: >-
+            The name of the security policy.
+        - name: priority
+          type: long
+          description: >-
+            The numerical priority of the matching rule in the security policy.
+        - name: configured_action
+          type: keyword
+          description: >-
+            The configured action of the matching rule, for example ALLOW, DENY, GOOGLE_RECAPTCHA, EXTERNAL_302, THROTTLE or RATE_BASED_BAN.
+        - name: outcome
+          type: keyword
+          description: >-
+            The outcome of executing the configured action, for example ACCEPT, DENY, REDIRECT or EXEMPT.
+        - name: preconfigured_expr_ids
+          type: keyword
+          description: >-
+            The IDs of all preconfigured WAF rule expressions that triggered the rule.
+        - name: rule_number
+          type: keyword
+          description: >-
+            A permanent, unique identifier for the security policy rule.
+        - name: ruleset_id
+          type: keyword
+          description: >-
+            The name or identifier of the triggered managed rules category, for example google:sqli:stable.
+        - name: ruleset_version
+          type: keyword
+          description: >-
+            The version of the managed ruleset defined in the matched rule, for example stable or canary.
+        - name: ruleset_artifact
+          type: keyword
+          description: >-
+            The opaque, unique identifier of the version artifact used for evaluation.
+        - name: rate_limit_action
+          type: group
+          fields:
+            - name: key
+              type: keyword
+              description: >-
+                The rate limit key value (up to 36 bytes). Omitted if the key type is ALL, or if the HTTP header or cookie is not present in the request.
+            - name: outcome
+              type: keyword
+              description: >-
+                The rate limit outcome: RATE_LIMIT_THRESHOLD_CONFORM, RATE_LIMIT_THRESHOLD_EXCEED or BAN_THRESHOLD_EXCEED.
+        - name: threat_intelligence
+          type: group
+          fields:
+            - name: categories
+              type: keyword
+              description: >-
+                The matched Google Threat Intelligence IP address list names.
+        - name: address_group
+          type: group
+          fields:
+            - name: names
+              type: keyword
+              description: >-
+                The matched address group names.
+        - name: adaptive_protection
+          type: group
+          fields:
+            - name: auto_deploy_alert_id
+              type: keyword
+              description: >-
+                The alert ID of the events that Adaptive Protection detected, for an automatically deployed Adaptive Protection rule.
+    - name: security_policy_request_data
+      type: group
+      description: Data about the request while it was processed by a Cloud Armor security policy.
+      fields:
+        - name: tls_ja4_fingerprint
+          type: keyword
+          description: >-
+            The JA4 TLS/SSL fingerprint of the client, if it connects using HTTPS, HTTP/2 or HTTP/3. There is no ECS field for JA4.
+        - name: recaptcha_action_token
+          type: group
+          fields:
+            - name: score
+              type: double
+              description: >-
+                The user legitimacy score embedded in a reCAPTCHA action-token.
+        - name: recaptcha_session_token
+          type: group
+          fields:
+            - name: score
+              type: double
+              description: >-
+                The user legitimacy score embedded in a reCAPTCHA session-token.
+        - name: user_ip_info
+          type: group
+          fields:
+            - name: source
+              type: keyword
+              description: >-
+                The source, typically the header, from which the user IP was resolved.
+            - name: ip_address
+              type: ip
+              description: >-
+                The IP address resolved from the source field.
+        - name: remote_ip_info
+          type: group
+          fields:
+            - name: ip_address
+              type: ip
+              description: >-
+                The client IP address of the request.
+            - name: region_code
+              type: keyword
+              description: >-
+                The two-letter country code or region code of the client IP address.
+            - name: asn
+              type: long
+              description: >-
+                The Autonomous System Number (ASN) of the client IP address.
