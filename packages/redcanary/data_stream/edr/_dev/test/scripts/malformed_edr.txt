@@ -1,0 +1,34 @@
+# With preservation disabled, only the malformed EDR event should gain the
+# preserve_original_event tag. The managed logs pipeline runs outside simulate.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+env PIPELINE=logs-${PACKAGE_NAME}.${DATA_STREAM}-${CURRENT_VERSION}
+exec curl -fsS -u elastic:changeme --cacert ${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem -H 'Content-Type: application/json' --data-binary @data.json https://localhost:9200/_ingest/pipeline/${PIPELINE}/_simulate
+cp stdout got.json
+exec jq -e --slurpfile raw data.json -f verify.jq got.json
+
+-- data.json --
+{
+  "docs": [
+    {"_source": {"message": "{\"event_type_cd\":\"process_start\",", "tags": ["forwarded"]}},
+    {"_source": {"message": "{\"event_type_cd\":\"process_start\"}", "tags": ["forwarded"]}}
+  ]
+}
+-- verify.jq --
+.docs | map(.doc._source) |
+length == 2 and
+all(.tags | index("forwarded") != null) and
+(.[0] |
+  .event.kind == "pipeline_error" and
+  .event.original == $raw[0].docs[0]._source.message and
+  (.error.message[0] | contains("parse_json_from_event_original")) and
+  (.tags | index("preserve_original_event") != null)) and
+(.[1] |
+  .event.kind == "event" and
+  (has("error") | not) and
+  (.tags | index("preserve_original_event") == null))
