@@ -12,9 +12,9 @@ The `tychon_pqc` data stream captures TYCHON Quantum Command’s cryptographic d
 
 ### Compatibility
 
-* Intended for environments where TYCHON Quantum Command produces NDJSON or JSON output files on Windows, Linux, or macOS systems.
+* This package is tested with flat NDJSON from TYCHON Quantum Command 2.0.7 on Windows and Linux. On macOS, configure the scanner's local output directory in Additional paths.
 * Requires a valid TYCHON Quantum Command license.
-* Requires an Elastic Stack / Fleet version compatible with the Kibana constraint shown on the integration's package page.
+* Requires Kibana 9.4.0 or later within the 9.x series.
 
 ### How it works
 
@@ -40,7 +40,7 @@ The integration collects file-based TYCHON Quantum Command output in NDJSON or J
 
 ### Analytical datasets produced by transforms
 
-The package currently publishes the following current-state upsert/entity destination indices from the shared source stream. These indices are not raw event data streams; each transform uses `observer.id` and `tychon.record.id` as the latest transform identity so rescans update the same entity record.
+The package currently publishes the following current-state upsert/entity destination indices from the shared source stream. Each transform uses `tychon.observer.id` and `tychon.record.id` as its identity so rescans update the same entity record.
 
 * `tychon-pqc-applications`
 * `tychon-pqc-archives`
@@ -69,7 +69,7 @@ The package currently publishes the following current-state upsert/entity destin
 ## What do I need to use this integration?
 
 * Elastic Agent enrolled in Fleet.
-* Access to the host or file share where TYCHON Quantum Command writes scan output.
+* Elastic Agent running on each endpoint that runs TYCHON Quantum Command and writes scan output locally.
 * File system permissions that allow Elastic Agent to read the output directory.
 * A deployment decision for the Fleet namespace. The package supports any namespace; transforms read from `logs-tychon_quantum_command.tychon_pqc-*`.
 * Enough Elasticsearch capacity for the raw source stream plus the transform destination indices.
@@ -78,7 +78,7 @@ The package currently publishes the following current-state upsert/entity destin
 
 ### Agent-based deployment
 
-Install Elastic Agent on a host that can read the TYCHON Quantum Command output files. For Elastic Agent installation guidance, see the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+Install Elastic Agent on the endpoint that runs TYCHON Quantum Command. For Elastic Agent installation guidance, see the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
 
 ### Set up steps in TYCHON Quantum Command
 
@@ -105,6 +105,24 @@ Install Elastic Agent on a host that can read the TYCHON Quantum Command output 
 6. Confirm that documents are arriving in `logs-tychon_quantum_command.tychon_pqc-<namespace>`.
 7. Wait for the managed transforms to populate the destination indices.
 8. Open the packaged dashboards to validate the transformed views.
+
+The package follows the scanner's [Flat NDJSON deployment guide](https://acdiscanner.tychon.io/elasticsearch-deployment). Elastic Agent reads the local files, and Fleet installs the ingest pipeline, mappings, and transforms that route scan records by `tychon.index` and update the destination records. Configure those assets through the TYCHON integration policy.
+
+### Optional PKI and CAMP dashboards
+
+The PKI Platform and CA Intelligence and CAMP Integration Health dashboards use `tychon-pki-*` indices, including the `tychon-pki-read*` data view. To populate them, deploy the separate TYCHON PKI and CAMP data collection described in the vendor documentation. The flat NDJSON scanner reports populate the `tychon-pqc-*` dashboards.
+
+
+After PKI data is available, use the **PKI Platform Stale** rule template. If the template is unavailable in your deployment, create an Elasticsearch query rule with a one-hour schedule, a 180-day lookback, and this ES|QL query. The query returns platforms whose last recorded scan is older than 24 hours.
+
+```esql
+FROM tychon-pki-read*
+| WHERE event.action == "pki_scan_completed"
+| STATS last_scan = MAX(event.created) BY platform = tychon.pki.platform.type
+| EVAL hours_since_scan = DATE_DIFF("hour", last_scan, NOW())
+| WHERE hours_since_scan > 24
+| KEEP platform, last_scan, hours_since_scan
+```
 
 ### Validation
 
@@ -237,7 +255,6 @@ This stream can contain multiple TYCHON record families in one place, including 
 | log.offset |  | long |
 | network.protocol | In the OSI Model this would be the Application Layer protocol. For example, `http`, `dns`, or `ssh`. The field value must be normalized to lowercase for querying. | keyword |
 | observer.hostname |  | keyword |
-| observer.id |  | keyword |
 | observer.type |  | keyword |
 | observer.vendor |  | keyword |
 | observer.version |  | keyword |
@@ -941,6 +958,8 @@ This stream can contain multiple TYCHON record families in one place, including 
 | tychon.vpn_config.kill_switch |  | boolean |
 | tychon.vpn_config.logging_enabled |  | boolean |
 | tychon.vpn_config.split_tunneling |  | boolean |
+| tychon.vpn_connection.dh_group | Diffie-Hellman group reported by the scanner for the VPN connection. | keyword |
+| tychon.vpn_connection.encryption_algorithm | Encryption algorithm reported by the scanner for the VPN connection. | keyword |
 | tychon.vulnerability.assessed_at |  | date |
 | tychon.vulnerability.cve_list |  | keyword |
 | tychon.vulnerability.is_vulnerable |  | boolean |
@@ -959,6 +978,7 @@ This stream can contain multiple TYCHON record families in one place, including 
 | tychon.x509.key_usage |  | keyword |
 | tychon.x509.not_after |  | date |
 | tychon.x509.not_before |  | date |
+| tychon.x509.san | Subject alternative names as reported by the scanner. | keyword |
 | tychon.x509.serial_number |  | keyword |
 | tychon.x509.sha256_fingerprint |  | keyword |
 | tychon.x509.sig_algorithm |  | keyword |
@@ -967,8 +987,6 @@ This stream can contain multiple TYCHON record families in one place, including 
 | tychon.x509.validity.not_after |  | date |
 | tychon.x509.validity.not_before |  | date |
 | tychon.x509.version_number |  | long |
-| x509.is_ca |  | boolean |
-| x509.is_valid |  | boolean |
 | x509.issuer.common_name |  | keyword |
 | x509.issuer.distinguished_name |  | keyword |
 | x509.issuer.organization |  | keyword |
@@ -982,8 +1000,6 @@ This stream can contain multiple TYCHON record families in one place, including 
 | x509.subject.common_name |  | keyword |
 | x509.subject.distinguished_name |  | keyword |
 | x509.subject.organization |  | keyword |
-| x509.validity.not_after |  | date |
-| x509.validity.not_before |  | date |
 
 
 **Example event**
@@ -992,182 +1008,73 @@ An example event for `tychon_pqc` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-07-06T17:03:00.055Z",
-    "agent": {
-        "ephemeral_id": "28798aa2-e483-42a3-8867-cc691d10c3e9",
-        "id": "c00db012-1bb2-41df-b6ad-7bfb7aa92350",
-        "name": "elastic-agent-33498",
-        "type": "filebeat",
-        "version": "9.4.4"
-    },
+    "@timestamp": "2026-12-16T10:00:00.000Z",
     "data_stream": {
+        "type": "logs",
         "dataset": "tychon_quantum_command.tychon_pqc",
-        "namespace": "72936",
-        "type": "logs"
+        "namespace": "default"
     },
     "ecs": {
         "version": "9.5.0"
     },
-    "elastic_agent": {
-        "id": "c00db012-1bb2-41df-b6ad-7bfb7aa92350",
-        "snapshot": false,
-        "version": "9.4.4"
-    },
     "event": {
-        "agent_id_status": "verified",
         "category": [
-            "process"
+            "network"
         ],
         "dataset": "tychon_quantum_command.tychon_pqc",
-        "ingested": "2026-09-17T19:52:57Z",
         "kind": "event",
-        "module": "tychon_quantum_command",
-        "timezone": "+00:00",
         "type": [
             "info"
         ]
     },
     "host": {
-        "architecture": "x86_64",
-        "containerized": true,
-        "domain": "example.test",
-        "hostname": [
-            "elastic-agent-33498",
-            "test-host-01"
-        ],
-        "id": "00000000-0000-4000-8000-000000000002",
-        "ip": [
-            "172.20.0.2",
-            "172.19.0.5"
-        ],
-        "mac": [
-            "AA-2F-F8-C6-75-9B",
-            "DE-8E-00-65-FC-7A"
-        ],
-        "name": "elastic-agent-33498",
-        "os": {
-            "kernel": "5.15.167.4-microsoft-standard-WSL2",
-            "name": "Wolfi",
-            "platform": "wolfi",
-            "type": "linux",
-            "version": "20230201"
-        }
+        "hostname": "tqc-207.example.test",
+        "id": "00000000-0000-4000-8000-000000000207"
     },
     "input": {
         "type": "filestream"
     },
-    "log": {
-        "file": {
-            "device_id": "2080",
-            "fingerprint": "c3bcc1408b1e5f41d97bb84c34c14a5ee739ac01cae8689818b4bd470b280280",
-            "inode": "444175",
-            "path": "/tmp/service_logs/tqc.ndjson"
-        },
-        "offset": 0
-    },
     "observer": {
-        "hostname": "test-host-01",
-        "id": "00000000-0000-4000-8000-000000000002"
-    },
-    "related": {
-        "ip": [
-            "172.20.0.2",
-            "172.19.0.5"
-        ]
+        "hostname": "tqc-207.example.test"
     },
     "tags": [
         "tychon",
         "quantum"
     ],
     "tychon": {
-        "application": {
-            "app_root": "c:\\program files\\fortinet\\forticlient",
-            "connected_to_count": 0,
-            "crypto_library_count": 4,
-            "in_memory_cert_count": 0,
-            "keychain_identity_count": 0,
-            "keystore_count": 0,
-            "name": "scheduler.exe",
-            "path": "c:\\program files\\fortinet\\forticlient\\scheduler.exe",
-            "pid": 2892,
-            "port_count": 0,
-            "private_key_count": 0,
-            "service_display_name": "FortiClient VPN Service Scheduler",
-            "service_name": "FA_Scheduler",
-            "source": "process"
-        },
-        "index": "applications",
-        "kerberos": {
-            "config_source": "os_default",
-            "has_aes128": true,
-            "has_aes256": true,
-            "has_des": false,
-            "has_rc4": true,
-            "is_explicitly_configured": false,
-            "is_quantum_safe": false,
-            "raw_bitmask": 28,
-            "supported_types": "RC4-HMAC, AES128-CTS-HMAC-SHA1-96, AES256-CTS-HMAC-SHA1-96"
-        },
-        "library": {
-            "crypt32_pqc_status": "not_capable",
-            "crypt32_version": "10.0.26100.8521",
-            "uses_crypt32": true,
-            "uses_windows_cng": true,
-            "windows_cng_pqc_status": "not_capable",
-            "windows_cng_version": "10.0.26100.8328"
-        },
+        "index": "inventory",
         "observer": {
-            "bigfix_client_installed": false,
-            "bios_serial_number": "Synthetic Test BIOS 0001",
-            "cpu_cores": 2,
-            "cpu_logical_cores": 2,
-            "cpu_model_name": "Intel(R) Xeon(R) CPU E5-2683 v4 @ 2.10GHz",
-            "cpu_vendor_id": "GenuineIntel",
-            "current_user": "example.test\\test-user",
-            "domain": "example.test",
-            "fips_mode_enabled": false,
-            "hostname": "test-host-01",
-            "id": "00000000-0000-4000-8000-000000000002",
-            "ip_addresses": "2001:db8::1, 192.0.2.30, 192.0.2.10, 2001:db8::2, 192.0.2.20",
-            "is_vdi_environment": false,
-            "kernel_arch": "x86_64",
-            "kernel_version": "26100.8655",
-            "machine_serial_number": "TEST-VM-SERIAL-0001",
-            "organization": "example.test",
-            "os": {
-                "build": "26100",
-                "family": "windows",
-                "kernel": "10.0",
-                "name": "windows",
-                "platform": "Microsoft Windows 11 Pro",
-                "version": "10.0.26100.8655"
-            },
-            "platform_version": "8655",
-            "ram_used_percent": 39,
-            "software_version": "2.0.4.10",
-            "system_uptime_seconds": 1725864,
-            "total_ram_bytes": 17178578944,
-            "tychon_client_id": "11111111-1111-4111-8111-111111111111",
-            "user_gid": "S-1-5-21-0000000000-0000000000-0000000000-1001",
-            "user_home_dir": "C:\\Users\\test-user",
-            "user_uid": "S-1-5-21-0000000000-0000000000-0000000000-1000",
-            "vdi_identity_source": "gopsutil",
-            "windows_server_role": "workstation"
+            "hostname": "tqc-207.example.test",
+            "id": "00000000-0000-4000-8000-000000000207",
+            "software_version": "2.0.7.243"
         },
         "pipeline": {
             "processed": true
         },
         "record": {
-            "dataset": "tychon.application",
-            "family": "applications",
-            "id": "949ec6a093d6cec5"
+            "dataset": "tychon.pqc_inventory",
+            "family": "inventory",
+            "id": "tqc-207-inventory"
         },
-        "scan": {
-            "target_input": "localhost",
-            "timestamp": "2026-07-06T17:03:00.055Z",
-            "type": "local"
-        },
-        "type": "application"
+        "type": "cipher",
+        "x509": {
+            "key_bits": 2048,
+            "key_type": "RSA",
+            "sig_algorithm": "SHA256-RSA",
+            "subject_cn": "tls.example.test",
+            "validity": {
+                "not_after": "2027-01-01T00:00:00.000Z",
+                "not_before": "2026-01-01T00:00:00.000Z"
+            }
+        }
+    },
+    "x509": {
+        "public_key_algorithm": "RSA",
+        "public_key_size": 2048,
+        "signature_algorithm": "SHA256-RSA",
+        "subject": {
+            "common_name": "tls.example.test"
+        }
     }
 }
 ```

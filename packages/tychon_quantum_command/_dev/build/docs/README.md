@@ -11,9 +11,9 @@ The `tychon_pqc` data stream captures TYCHON Quantum Command’s cryptographic d
 
 ### Compatibility
 
-* Intended for environments where TYCHON Quantum Command produces NDJSON or JSON output files on Windows, Linux, or macOS systems.
+* This package is tested with flat NDJSON from TYCHON Quantum Command 2.0.7 on Windows and Linux. On macOS, configure the scanner's local output directory in Additional paths.
 * Requires a valid TYCHON Quantum Command license.
-* Requires an Elastic Stack / Fleet version compatible with the Kibana constraint shown on the integration's package page.
+* Requires Kibana 9.4.0 or later within the 9.x series.
 
 ### How it works
 
@@ -39,7 +39,7 @@ The integration collects file-based TYCHON Quantum Command output in NDJSON or J
 
 ### Analytical datasets produced by transforms
 
-The package currently publishes the following current-state upsert/entity destination indices from the shared source stream. These indices are not raw event data streams; each transform uses `observer.id` and `tychon.record.id` as the latest transform identity so rescans update the same entity record.
+The package currently publishes the following current-state upsert/entity destination indices from the shared source stream. Each transform uses `tychon.observer.id` and `tychon.record.id` as its identity so rescans update the same entity record.
 
 * `tychon-pqc-applications`
 * `tychon-pqc-archives`
@@ -68,7 +68,7 @@ The package currently publishes the following current-state upsert/entity destin
 ## What do I need to use this integration?
 
 * Elastic Agent enrolled in Fleet.
-* Access to the host or file share where TYCHON Quantum Command writes scan output.
+* Elastic Agent running on each endpoint that runs TYCHON Quantum Command and writes scan output locally.
 * File system permissions that allow Elastic Agent to read the output directory.
 * A deployment decision for the Fleet namespace. The package supports any namespace; transforms read from `logs-tychon_quantum_command.tychon_pqc-*`.
 * Enough Elasticsearch capacity for the raw source stream plus the transform destination indices.
@@ -77,7 +77,7 @@ The package currently publishes the following current-state upsert/entity destin
 
 ### Agent-based deployment
 
-Install Elastic Agent on a host that can read the TYCHON Quantum Command output files. For Elastic Agent installation guidance, see the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+Install Elastic Agent on the endpoint that runs TYCHON Quantum Command. For Elastic Agent installation guidance, see the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
 
 ### Set up steps in TYCHON Quantum Command
 
@@ -104,6 +104,24 @@ Install Elastic Agent on a host that can read the TYCHON Quantum Command output 
 6. Confirm that documents are arriving in `logs-tychon_quantum_command.tychon_pqc-<namespace>`.
 7. Wait for the managed transforms to populate the destination indices.
 8. Open the packaged dashboards to validate the transformed views.
+
+The package follows the scanner's [Flat NDJSON deployment guide](https://acdiscanner.tychon.io/elasticsearch-deployment). Elastic Agent reads the local files, and Fleet installs the ingest pipeline, mappings, and transforms that route scan records by `tychon.index` and update the destination records. Configure those assets through the TYCHON integration policy.
+
+### Optional PKI and CAMP dashboards
+
+The PKI Platform and CA Intelligence and CAMP Integration Health dashboards use `tychon-pki-*` indices, including the `tychon-pki-read*` data view. To populate them, deploy the separate TYCHON PKI and CAMP data collection described in the vendor documentation. The flat NDJSON scanner reports populate the `tychon-pqc-*` dashboards.
+
+
+After PKI data is available, use the **PKI Platform Stale** rule template. If the template is unavailable in your deployment, create an Elasticsearch query rule with a one-hour schedule, a 180-day lookback, and this ES|QL query. The query returns platforms whose last recorded scan is older than 24 hours.
+
+```esql
+FROM tychon-pki-read*
+| WHERE event.action == "pki_scan_completed"
+| STATS last_scan = MAX(event.created) BY platform = tychon.pki.platform.type
+| EVAL hours_since_scan = DATE_DIFF("hour", last_scan, NOW())
+| WHERE hours_since_scan > 24
+| KEEP platform, last_scan, hours_since_scan
+```
 
 ### Validation
 
