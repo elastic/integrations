@@ -1,0 +1,327 @@
+---
+processors:
+- json:
+    tag: parse_message_to_json
+    field: message
+    target_field: json
+    if: ctx.message != null
+    description: No-op for error events, which have no message.
+- drop:
+    tag: drop_empty_page_events
+    if: ctx.error?.message == null && ctx.json?.ip_str == null
+    description: >-
+      The empty final page of a poll still emits one event since there's
+      nothing to split; drop it. Events carrying an API error are kept so
+      the failure is visible instead of silently discarded.
+- set:
+    tag: set_ecs_version
+    field: ecs.version
+    value: "9.3.0"
+- rename:
+    tag: rename_message_to_event_original
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    description: Fleet's final pipeline strips this unless preserve_original_event is set.
+- remove:
+    tag: remove_message_when_event_original_exists
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+- remove:
+    tag: remove_agent_host_metadata
+    field: host
+    ignore_missing: true
+    description: >-
+      Beats populates host.* with the Elastic Agent's own machine info by
+      default; clear it so host.os.full (set below) exclusively describes
+      the Shodan-discovered target, not a mix of agent and target data.
+- remove:
+    tag: remove_agent_cloud_metadata
+    field: cloud
+    ignore_missing: true
+    description: >-
+      On a cloud-hosted Agent, cloud.* describes the collector; clear it so
+      cloud.* (set below) describes only the Shodan-discovered target.
+- set:
+    tag: set_indicator_ip
+    field: threat.indicator.ip
+    copy_from: json.ip_str
+    if: ctx.json?.ip_str != null
+- set:
+    tag: set_indicator_type_ipv4
+    field: threat.indicator.type
+    value: ipv4-addr
+    if: ctx.json?.ip_str != null && !ctx.json.ip_str.contains(':')
+- set:
+    tag: set_indicator_type_ipv6
+    field: threat.indicator.type
+    value: ipv6-addr
+    if: ctx.json?.ip_str != null && ctx.json.ip_str.contains(':')
+- set:
+    tag: set_indicator_provider
+    field: threat.indicator.provider
+    value: shodan
+    if: ctx.json?.ip_str != null
+- set:
+    tag: set_indicator_marking_tlp
+    field: threat.indicator.marking.tlp
+    value: WHITE
+    if: ctx.json?.ip_str != null
+- set:
+    tag: set_indicator_last_seen
+    field: threat.indicator.last_seen
+    copy_from: json.timestamp
+    if: ctx.json?.timestamp != null
+    description: >-
+      json.timestamp is when Shodan's crawler last observed this banner,
+      not a first-observed time, so it maps to last_seen. Host Search gives
+      no genuine first-observed value, so first_seen is intentionally unset.
+- set:
+    tag: set_indicator_port
+    field: threat.indicator.port
+    copy_from: json.port
+    if: ctx.json?.port != null
+- set:
+    tag: set_indicator_geo_country_name
+    field: threat.indicator.geo.country_name
+    copy_from: json.location.country_name
+    if: ctx.json?.location?.country_name != null
+- set:
+    tag: set_indicator_geo_country_iso_code
+    field: threat.indicator.geo.country_iso_code
+    copy_from: json.location.country_code
+    if: ctx.json?.location?.country_code != null
+- set:
+    tag: set_indicator_geo_city_name
+    field: threat.indicator.geo.city_name
+    copy_from: json.location.city
+    if: ctx.json?.location?.city != null
+- set:
+    tag: set_indicator_geo_location_lat
+    field: threat.indicator.geo.location.lat
+    copy_from: json.location.latitude
+    if: ctx.json?.location?.latitude != null
+- set:
+    tag: set_indicator_geo_location_lon
+    field: threat.indicator.geo.location.lon
+    copy_from: json.location.longitude
+    if: ctx.json?.location?.longitude != null
+- set:
+    tag: set_shodan_host_product
+    field: shodan.host.product
+    copy_from: json.product
+    if: ctx.json?.product != null
+- set:
+    tag: set_shodan_host_version
+    field: shodan.host.version
+    copy_from: json.version
+    if: ctx.json?.version != null
+- set:
+    tag: set_indicator_as_organization_name
+    field: threat.indicator.as.organization.name
+    copy_from: json.org
+    if: ctx.json?.org != null
+- set:
+    tag: set_shodan_host_isp
+    field: shodan.host.isp
+    copy_from: json.isp
+    if: ctx.json?.isp != null
+- set:
+    tag: set_shodan_host_tags
+    field: shodan.host.tags
+    copy_from: json.tags
+    if: ctx.json?.tags != null && ctx.json.tags.size() > 0
+- set:
+    tag: set_shodan_host_module
+    field: shodan.host.module
+    copy_from: json._shodan.module
+    if: ctx.json?._shodan?.module != null
+- set:
+    tag: set_shodan_host_cpe23
+    field: shodan.host.cpe23
+    copy_from: json.cpe23
+    if: ctx.json?.cpe23 != null && ctx.json.cpe23.size() > 0
+- set:
+    tag: set_event_id
+    field: event.id
+    copy_from: json._shodan.id
+    if: ctx.json?._shodan?.id != null
+- set:
+    tag: set_feed_name
+    field: threat.feed.name
+    value: Shodan Host Search
+- set:
+    tag: set_feed_description
+    field: threat.feed.description
+    value: Threat feed from Shodan internet scan results
+- set:
+    tag: set_feed_reference
+    field: threat.feed.reference
+    value: "https://www.shodan.io/"
+- set:
+    tag: set_observer_vendor
+    field: observer.vendor
+    value: Shodan
+- set:
+    tag: set_observer_product
+    field: observer.product
+    value: Threat Intelligence
+- set:
+    tag: set_network_transport
+    field: network.transport
+    copy_from: json.transport
+    if: ctx.json?.transport != null
+- set:
+    tag: set_host_os_full
+    field: host.os.full
+    copy_from: json.os
+    if: ctx.json?.os != null
+- set:
+    tag: set_cloud_provider
+    field: cloud.provider
+    copy_from: json.cloud.provider
+    if: ctx.json?.cloud?.provider != null
+- set:
+    tag: set_cloud_region
+    field: cloud.region
+    copy_from: json.cloud.region
+    if: ctx.json?.cloud?.region != null
+- set:
+    tag: set_cloud_service_name
+    field: cloud.service.name
+    copy_from: json.cloud.service
+    if: ctx.json?.cloud?.service != null
+- set:
+    tag: set_event_kind
+    field: event.kind
+    value: enrichment
+- append:
+    tag: append_event_category
+    field: event.category
+    value: threat
+    allow_duplicates: false
+- append:
+    tag: append_event_type
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+- append:
+    tag: append_related_ip
+    field: related.ip
+    value: "{{{json.ip_str}}}"
+    allow_duplicates: false
+    if: ctx.json?.ip_str != null
+- foreach:
+    tag: foreach_hostnames_to_related_hosts
+    field: json.hostnames
+    ignore_missing: true
+    processor:
+      append:
+        field: related.hosts
+        value: "{{{_ingest._value}}}"
+        allow_duplicates: false
+- foreach:
+    tag: foreach_domains_to_related_hosts
+    field: json.domains
+    ignore_missing: true
+    processor:
+      append:
+        field: related.hosts
+        value: "{{{_ingest._value}}}"
+        allow_duplicates: false
+- script:
+    tag: map_shodan_host_fields
+    lang: painless
+    if: ctx.json != null
+    description: >-
+      Converting a vulns map's keys into a list, and validating/parsing the ASN string
+      into ECS's numeric as.number
+    source: |
+      String desc = 'Shodan scan result for ' + ctx.json.ip_str;
+      if (ctx.json.org != null) {
+        desc += ' (' + ctx.json.org + ')';
+      }
+      ctx.threat.indicator.description = desc;
+
+      if (ctx.json.vulns != null && ctx.json.vulns.size() > 0) {
+        ctx.vulnerability = new HashMap();
+        ctx.vulnerability.id = new ArrayList();
+        for (vuln in ctx.json.vulns.keySet()) {
+          ctx.vulnerability.id.add(vuln);
+        }
+      }
+
+      if (ctx.json.asn != null) {
+        String asnDigits = ctx.json.asn.replace('AS', '').trim();
+        if (asnDigits =~ /^\d+$/) {
+          if (ctx.threat.indicator.as == null) {
+            ctx.threat.indicator.as = new HashMap();
+          }
+          ctx.threat.indicator.as.number = Long.parseLong(asnDigits);
+        }
+      }
+- fingerprint:
+    tag: fingerprint_indicator
+    fields:
+      - json.ip_str
+      - json.port
+      - json.transport
+      - '@timestamp'
+    target_field: _id
+    ignore_missing: true
+    description: >-
+      Includes transport so a TCP and UDP banner for the same ip:port don't
+      collide if a page publishes them with the same millisecond @timestamp.
+      Includes @timestamp so each poll's observation of an indicator is its
+      own document - data streams reject a duplicate _id outright rather
+      than updating it, so without this the latest-state transform would
+      never see anything past a host's first-ever observation.
+- append:
+    tag: append_preserve_original_event_on_error
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+- remove:
+    tag: remove_raw_json_fields
+    field:
+      - json
+    ignore_missing: true
+- script:
+    tag: script_to_drop_null_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean drop(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(v -> drop(v));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(v -> drop(v));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      drop(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+      failed with message '{{{ _ingest.on_failure_message }}}'
+    allow_duplicates: false
+- set:
+    field: event.kind
+    tag: set_pipeline_error_to_event_kind
+    value: pipeline_error
+- append:
+    field: tags
+    tag: append_preserve_original_event_on_pipeline_failure
+    value: preserve_original_event
+    allow_duplicates: false
