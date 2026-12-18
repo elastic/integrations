@@ -1,0 +1,53 @@
+# Verify that rejection enrichment does not run its end-of-window Harvest lookups with a token that
+# is about to expire, end to end, against the /token-expiry routes of the package mock in
+# _dev/deploy/docker. Every token the mock hands out expires 30 minutes later, and Harvest rejects
+# the first one (tok1) as a token that expired during the lookups would be. The rejection action is
+# on page 1 and its RejectionDetails sibling on page 2, so the lookups run in a later evaluation,
+# which must renew the token first because it expires within the hour.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# Reuse the package's system test mock. The directory name must match the compose service
+# name (greenhouse), which is also the hostname the policy below points at.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker greenhouse
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} greenhouse
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# The rejection action and its RejectionDetails sibling. Hold steady so that later polls, which
+# read the same events again, are shown not to create extra documents.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq '.hits.total.value' got_docs.json
+stdout '^2$'
+
+# The rejection is enriched: the lookups used a renewed token, not the rejected tok1.
+exec jq -r '.hits.hits[]._source | select(.event.id == "expID" and .greenhouse.audit.event.target_type == "Candidate or Prospect rejected") | .greenhouse.audit.event.rejection | "\(.application_id)|\(.reason.name)|\(.notes)|\(.error)"' got_docs.json
+stdout '^400000000001\|Withdrew\|Accepted another offer\.\|null$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down greenhouse
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://greenhouse:8080/token-expiry
+  token_url: http://greenhouse:8080/token-expiry/token
+  harvest_url: http://greenhouse:8080/token-expiry
+  client_id: test_client_id
+  client_secret: test_client_secret
+  user_id: "12345"
+data_stream:
+  vars:
+    preserve_original_event: true
+    initial_interval: 24h
+    batch_size: 500
+    enrich_rejections: true
+    interval: 10s

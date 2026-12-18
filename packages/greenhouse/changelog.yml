@@ -1,4 +1,28 @@
 # newer versions go on top
+- version: "0.3.3"
+  changes:
+    - description: >-
+        Speed up collection with rejection enrichment while a collection window is still open.
+        The audit data stream compared every held rejection with every RejectionDetails event on
+        each page, although it only uses the result when the window closes. Over a long window,
+        such as a backfill, that slowed collection to about 1,500 events an hour and could run the
+        agent out of memory. The comparison now only runs when the window closes; enrichment
+        results are unchanged.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23240
+    - description: >-
+        Renew the access token an hour before it expires when rejection enrichment is enabled, so
+        that it lasts through the Harvest API lookups at the end of a collection window. Before,
+        a token checked only 30 seconds ahead could expire during the lookups, and those
+        rejections were indexed without enrichment.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23240
+    - description: >-
+        Turn off the request tracer by default. The Enable request tracing setting had no
+        default, so a policy that did not set it, such as one created through the Fleet API,
+        traced every request and response.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23240
 - version: "0.3.2"
   changes:
     - description: >-

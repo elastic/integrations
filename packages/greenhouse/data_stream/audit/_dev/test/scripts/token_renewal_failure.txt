@@ -1,0 +1,57 @@
+# Verify that a failed early token renewal neither stops collection nor is tried again on every
+# poll, end to end, against the /renewal-failure routes of the package mock in _dev/deploy/docker.
+# With rejection enrichment, a token that expires within the hour is renewed early. Every token
+# the mock hands out expires 30 minutes later, and its token endpoint answers 200 and 400 in turn,
+# so the renewal in the second evaluation fails. The audit log and Harvest accept only the first
+# token (tok1): collection and enrichment must go on with it. A renewal tried again on a later poll
+# would get tok3, which the audit log refuses, and the error document would fail the count below.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# Reuse the package's system test mock. The directory name must match the compose service
+# name (greenhouse), which is also the hostname the policy below points at.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker greenhouse
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} greenhouse
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# The rejection action and its RejectionDetails sibling, and no error document. Hold steady over
+# several polls, which read the same events again with the token they hold.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 40s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq '.hits.total.value' got_docs.json
+stdout '^2$'
+
+exec jq '[.hits.hits[]._source | select(.error.message != null)] | length' got_docs.json
+stdout '^0$'
+
+# The rejection is enriched: the lookups used tok1 after the renewal failed.
+exec jq -r '.hits.hits[]._source | select(.event.id == "renID" and .greenhouse.audit.event.target_type == "Candidate or Prospect rejected") | .greenhouse.audit.event.rejection | "\(.application_id)|\(.reason.name)|\(.notes)|\(.error)"' got_docs.json
+stdout '^400000000002\|Withdrew\|Accepted another offer\.\|null$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down greenhouse
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://greenhouse:8080/renewal-failure
+  token_url: http://greenhouse:8080/renewal-failure/token
+  harvest_url: http://greenhouse:8080/renewal-failure
+  client_id: test_client_id
+  client_secret: test_client_secret
+  user_id: "12345"
+data_stream:
+  vars:
+    preserve_original_event: true
+    initial_interval: 24h
+    batch_size: 500
+    enrich_rejections: true
+    interval: 10s
