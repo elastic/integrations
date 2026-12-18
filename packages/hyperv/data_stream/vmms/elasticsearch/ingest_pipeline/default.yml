@@ -1,0 +1,109 @@
+---
+description: Pipeline for processing Microsoft Hyper-V VMMS events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: host
+    allow_duplicates: false
+    tag: append_event_category_99f5bc1e
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: hyperv.vmms.vm_name
+    copy_from: winlog.event_data.VmName
+    if: ctx.winlog?.event_data?.VmName != null
+    tag: set_hyperv_vmms_vm_name_2281ffd5
+- set:
+    field: hyperv.vmms.vm_id
+    copy_from: winlog.event_data.VmId
+    if: ctx.winlog?.event_data?.VmId != null
+    tag: set_hyperv_vmms_vm_id_686d42b7
+- set:
+    field: event.code
+    copy_from: winlog.event_id
+    if: ctx.winlog?.event_id != null
+    tag: set_event_code_a9793745
+- set:
+    field: event.provider
+    copy_from: winlog.provider_name
+    if: ctx.winlog?.provider_name != null
+    tag: set_event_provider_e31314d7
+- set:
+    field: event.action
+    value: vm-started
+    if: ctx.event?.code == '18500'
+    tag: set_event_action_a9f88274
+- set:
+    field: event.action
+    value: vm-turned-off
+    if: ctx.event?.code == '18502'
+    tag: set_event_action_d90992d8
+- set:
+    field: event.action
+    value: vm-shut-down
+    if: ctx.event?.code == '18504'
+    tag: set_event_action_477b2cbb
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'vm-started'
+    tag: append_event_type_0485b49d
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.action == 'vm-turned-off' || ctx.event?.action == 'vm-shut-down'
+    tag: append_event_type_14b7b720
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.log?.level == 'error' || ctx.log?.level == 'critical'
+    tag: set_event_outcome_d5a00822
+- append:
+    field: related.hosts
+    value: '{{{hyperv.vmms.vm_name}}}'
+    allow_duplicates: false
+    if: ctx.hyperv?.vmms?.vm_name != null
+    tag: append_related_hosts_fc7ef9c4
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_vmms_ff615009
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_vmms_e60d2ec6
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_vmms_d06de648
