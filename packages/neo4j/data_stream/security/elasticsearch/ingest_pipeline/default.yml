@@ -1,0 +1,211 @@
+---
+description: Pipeline for processing Neo4j Security logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: neo4j.security
+    if: ctx.event?.original != null
+    tag: json_event_original_eadd7429
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_eadd7429_1b9f8b8d
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: neo4j
+      ds: security
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: neo4j.security.time
+    target_field: '@timestamp'
+    formats:
+    - yyyy-MM-dd HH:mm:ss.SSSZ
+    - ISO8601
+    if: ctx.neo4j?.security?.time != null
+    tag: date_neo4j_security_time_7b2c7f65
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_neo4j_security_time_7b2c7f65_7680590d
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: authentication
+    allow_duplicates: false
+    tag: append_event_category_f037693d
+- set:
+    field: user.name
+    copy_from: neo4j.security.username
+    ignore_empty_value: true
+    if: ctx.neo4j?.security?.username != null
+    tag: set_user_name_6a3ec8a0
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: message
+    copy_from: neo4j.security.message
+    ignore_empty_value: true
+    if: ctx.neo4j?.security?.message != null
+    tag: set_message_dd9b7822
+- set:
+    field: log.level
+    copy_from: neo4j.security.level
+    ignore_empty_value: true
+    if: ctx.neo4j?.security?.level != null
+    tag: set_log_level_8386c7af
+- convert:
+    field: log.level
+    type: string
+    ignore_missing: true
+    tag: convert_log_level_ac9ff071
+    on_failure:
+    - remove:
+        field: log.level
+        ignore_missing: true
+        tag: remove_bad_log_level_a4b2a8a5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_log_level_ac9ff071_ab4732a9
+- grok:
+    field: event.original
+    patterns:
+    - client/%{IP:source.ip}:%{INT:source.port:int}\\tserver/%{IP:destination.ip}:%{INT:destination.port:int}
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_event_original_42240713
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.neo4j?.security?.message == 'logged in'
+    tag: set_event_outcome_1bec2924
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.neo4j?.security?.message != null && ctx.neo4j.security.message.startsWith('failed to log in')
+    tag: set_event_outcome_c96c3171
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.outcome != null
+    tag: append_event_type_a8b2a930
+- append:
+    field: event.category
+    value: iam
+    if: ctx.neo4j?.security?.message != null && (ctx.neo4j.security.message.contains('USER') || ctx.neo4j.security.message.contains('ROLE') || ctx.neo4j.security.message.startsWith('GRANT') || ctx.neo4j.security.message.startsWith('REVOKE'))
+    tag: append_event_category_565f1ee3
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.category != null && ctx.event.category.contains('iam')
+    tag: append_event_type_37b62c69
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_security_a9c81dfa
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_security_25e361fb
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_security_8552c73f
