@@ -23,11 +23,17 @@ icons:
     title: AWS OpenTelemetry logo
     size: 32x32
     type: image/svg+xml
+provider_permissions:
+  - provider: aws
+    description: CloudWatch read access for metric discovery and retrieval.
+    permissions:
+      - name: cloudwatch:ListMetrics
+      - name: cloudwatch:GetMetricData
 requires:
   input:
     - package: aws_cloudwatch_input_otel
-      version: "1.0.0"
-# Region and credentials are package-level vars on aws_cloudwatch_input_otel.
+      version: "0.9.0"
+# Region, credentials and the credential_type var group are package-level on aws_cloudwatch_input_otel.
 # elastic-package only bundles an input package's policy-template vars into a
 # composable package, so they are declared here (same definitions) and Fleet
 # makes them available to the input template.
@@ -72,6 +78,36 @@ vars:
     required: false
     show_user: false
     secret: true
+  - name: supports_identity_federation
+    type: bool
+    title: Supports Identity Federation
+    description: Set by Kibana when the Identity Federation option is selected.
+    multi: false
+    required: false
+    show_user: false
+var_groups:
+  - name: credential_type
+    required: true
+    title: Setup Access
+    selector_title: Preferred method
+    options:
+      - name: identity_federation
+        title: Identity Federation
+        vars: [role_arn, supports_identity_federation]
+        hide_in_deployment_modes: [default]
+        provider: aws
+        iac_template_url: https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateURL=https://elastic-cspm-cft.s3.eu-central-1.amazonaws.com/cloudformation-federated-identity-wii-aws-9.6.0.yml&param_ElasticOrganizationId=ORGANIZATION_ID&param_ElasticCloudProvider=CLOUD_PROVIDER&param_ElasticCloudRegion=CLOUD_REGION&param_ElasticCloudEnvironment=CLOUD_ENVIRONMENT&param_ElasticResourceType=RESOURCE_TYPE&param_ElasticResourceId=RESOURCE_ID
+      - name: direct_access_key
+        title: Direct Access Keys
+        vars: [access_key_id, secret_access_key]
+      - name: temporary_access_key
+        title: Temporary Access Keys
+        vars: [access_key_id, secret_access_key, session_token]
+        hide_in_deployment_modes: [agentless]
+      - name: assume_role
+        title: Assume Role
+        vars: [role_arn]
+        hide_in_deployment_modes: [agentless]
 policy_templates:
   - name: aws
     title: AWS metrics
