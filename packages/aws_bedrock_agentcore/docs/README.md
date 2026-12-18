@@ -304,7 +304,7 @@ An example event for `runtime_application` looks as following:
     },
     "@timestamp": "2025-11-04T09:49:45.198Z",
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.6.0"
     },
     "data_stream": {
         "namespace": "default",
@@ -320,6 +320,34 @@ An example event for `runtime_application` looks as following:
         "id": "39299483435865920498526836744670895669942873429125169152",
         "dataset": "aws_bedrock_agentcore.runtime_application_logs",
         "outcome": "success"
+    },
+    "gen_ai": {
+        "agent": {
+            "id": "arn:aws:bedrock-agentcore:us-east-1:627286350133:runtime/customersupport-3OutfrDDJ3",
+            "name": "customersupport"
+        },
+        "input": {
+            "messages": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "type": "text",
+                            "content": "Summarize my previous conversation"
+                        }
+                    ]
+                }
+            ]
+        },
+        "operation": {
+            "name": "invoke_agent"
+        },
+        "provider": {
+            "name": "aws.bedrock"
+        },
+        "conversation": {
+            "id": "76d5c1a5-df2d-4299-b536-9f0302e344cb"
+        }
     },
     "aws": {
         "bedrock_agentcore": {
@@ -377,6 +405,13 @@ An example event for `runtime_application` looks as following:
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| gen_ai.agent.id | The unique identifier of the GenAI agent. | keyword |
+| gen_ai.agent.name | Human-readable name of the GenAI agent provided by the application. | keyword |
+| gen_ai.conversation.id | The unique identifier for a conversation (session, thread), used to store and correlate messages within this conversation. | keyword |
+| gen_ai.input.messages | The chat history provided to the model as an input. | flattened |
+| gen_ai.operation.name | The name of the operation being performed. | keyword |
+| gen_ai.output.messages | Messages returned by the model where each message represents a specific model response (choice, candidate). | flattened |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | host.containerized | If the host is a container. | boolean |
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |
@@ -426,7 +461,7 @@ An example event for `memory_application` looks as following:
     },
     "@timestamp": "2025-12-16T12:28:08.936Z",
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.6.0"
     },
     "data_stream": {
         "namespace": "default",
@@ -533,6 +568,22 @@ An example event for `gateway_application` looks as following:
         "ephemeral_id": "d5a1fd3e-1411-4730-8b9a-e237d8000186",
         "version": "8.19.0"
     },
+    "gen_ai": {
+        "operation": {
+            "name": "execute_tool"
+        },
+        "provider": {
+            "name": "aws.bedrock"
+        },
+        "tool": {
+            "name": "check_warranty_status",
+            "type": "function",
+            "source": {
+                "name": "SYAKFOFFNO",
+                "type": "gateway_target"
+            }
+        }
+    },
     "log": {
         "file": {
             "path": "arn:aws:logs:us-east-1:627286350134:log-group:/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/customersupport-gw-jwccmpq8xm/BedrockAgentCoreGateway_ApplicationLogs"
@@ -565,7 +616,7 @@ An example event for `gateway_application` looks as following:
     },
     "@timestamp": "2025-12-16T12:24:48.892Z",
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.6.0"
     },
     "data_stream": {
         "namespace": "default",
@@ -591,6 +642,10 @@ An example event for `gateway_application` looks as following:
                 "request_id": "03901c2c-3343-4312-a7b3-333ce99c90e4",
                 "resource_arn": "arn:aws:bedrock-agentcore:us-east-1:627286350134:gateway/customersupport-gw-jwccmpq8xm",
                 "severity_number": 9,
+                "target": "SYAKFOFFNO",
+                "tool": {
+                    "name": "LambdaUsingSDK___check_warranty_status"
+                },
                 "payload_object": {
                     "isError": false,
                     "log": "Executing tool LambdaUsingSDK___check_warranty_status from target SYAKFOFFNO",
@@ -625,6 +680,12 @@ An example event for `gateway_application` looks as following:
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| gen_ai.operation.name | The name of the operation being performed. | keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
+| gen_ai.tool.name | Name of the tool utilized by the agent. | keyword |
+| gen_ai.tool.source.name | The name of the source the tool came from, such as an MCP server name, a gateway target or a registry id. Identifies where a tool was offered from, as opposed to `gen_ai.tool.name`, which identifies the tool itself. Not set for `inline` tools, which have no external source. | keyword |
+| gen_ai.tool.source.type | The type of the source the tool came from. This describes where the tool was offered from, not how it executes (see `gen_ai.tool.type`). `mcp_server`: an MCP server. `gateway_target`: a target behind a tool gateway. `registry`: an entry in a tool registry. `inline`: the tool definition was sent in the request itself (for example a function tool declared in the request's tool list), so no external source offered it. `gen_ai.tool.source.type` and `gen_ai.tool.type` vary independently: for example, `fetch_order_details` is a `function` tool (`gen_ai.tool.type`) offered by a `gateway_target` (`gen_ai.tool.source.type`), and `Slack` is an `extension` tool offered by an `mcp_server`. | keyword |
+| gen_ai.tool.type | Type of the tool utilized by the agent | keyword |
 | host.containerized | If the host is a container. | boolean |
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |
@@ -694,7 +755,7 @@ An example event for `code_interpreter_application` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.6.0"
     },
     "elastic_agent": {
         "id": "8f26c9ae-e204-484b-aef5-38a8988e0a62",
@@ -847,7 +908,7 @@ An example event for `runtime` looks as following:
         "type": "logs"
     },
     "ecs": {
-        "version": "8.11.0"
+        "version": "9.6.0"
     },
     "elastic_agent": {
         "id": "8f26c9ae-e204-484b-aef5-38a8988e0a62",
