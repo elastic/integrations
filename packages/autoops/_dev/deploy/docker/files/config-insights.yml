@@ -1,0 +1,191 @@
+# AutoOps Insights mock. Derived from test-api.py.
+#
+# Discovery (every poll when the matching ID list is empty):
+#   GET /api/v1/deployments                         -> deployment-abc123
+#   GET /api/v1/serverless/projects/{four types}    -> no projects
+#   GET /api/v1/cloud-connected/clusters            -> cluster-cc-001
+#       (auto_ops enabled) and cluster-disabled-1 (skipped).
+#       self_managed_cluster.id must not be searched.
+#
+# Round 1, deployment-abc123, modified_only false:
+#   page 1: two insights + cursor-page-2
+#   page 2: two insights + cursor-page-3
+#   page 3: empty insights + cursor-page-4 (terminal; stop on empty)
+# Round 1, cluster-cc-001: empty insights, no cursor.
+#
+# Round 2, modified_only true (bookmark resume):
+#   deployment: one insight on the first match, empty after that
+#   cluster: empty
+#
+# Any other _search (wrong id, cleared bookmark that does not match a
+# rule, disabled cluster) returns three extra insights so hit_count fails.
+rules:
+  - path: /api/v1/deployments
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"deployments":[{"id":"deployment-abc123","name":"my-production-cluster","healthy":true}]}
+  - path: /api/v1/serverless/projects/elasticsearch
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"items":[]}
+  - path: /api/v1/serverless/projects/observability
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"items":[]}
+  - path: /api/v1/serverless/projects/security
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"items":[]}
+  - path: /api/v1/serverless/projects/vectordb
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"items":[]}
+  - path: /api/v1/cloud-connected/clusters
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"items":[{"id":"cluster-disabled-1","name":"disabled-connected-cluster","self_managed_cluster":{"id":"self-managed-do-not-use"},"services":{"auto_ops":{"enabled":false}}},{"id":"cluster-cc-001","name":"example-connected-cluster","self_managed_cluster":{"id":"self-managed-also-do-not-use"},"services":{"auto_ops":{"enabled":true}}}]}
+  # History page 3 (terminal). A full previous page still carries a cursor;
+  # this page is empty and also carries a cursor. Stop because insights is empty.
+  - path: /api/v1/monitoring/deployments/deployment-abc123/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    request_body: '/"cursor"\s*:\s*"cursor-page-3"/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":4,"return_count":0,"cursor":"cursor-page-4","insights":[]}
+  # History page 2.
+  - path: /api/v1/monitoring/deployments/deployment-abc123/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    request_body: '/"cursor"\s*:\s*"cursor-page-2"/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":4,"return_count":2,"cursor":"cursor-page-3","insights":[{"@timestamp":"2025-08-03T08:00:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc110003","start":"2025-08-03T08:00:00.000Z","updated":"2025-08-03T08:10:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc110003"},"tags":["deployment:hosted","component:elasticsearch","scope:index","domain:disk"],"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"deployment-abc123","name":"my-production-cluster"},"elasticsearch":{"cluster":{"id":"cluster-xyz789","name":"my-production-cluster"},"index":{"name":["logs-example"]}},"observer":{"name":"autoops"},"rule":{"id":"disk_watermark_high","name":"Disk watermark high","description":"Disk usage is above the high watermark."},"message":"The disk usage on the cluster has crossed the high watermark.","autoops":{"title":"Disk watermark is high","severity":"high","actions":[]}},{"@timestamp":"2025-08-02T09:15:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc110004","start":"2025-08-02T09:15:00.000Z","updated":"2025-08-02T09:20:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc110004"},"tags":["deployment:hosted","component:elasticsearch","scope:node","domain:cpu"],"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"deployment-abc123","name":"my-production-cluster"},"elasticsearch":{"cluster":{"id":"cluster-xyz789","name":"my-production-cluster"},"node":{"name":["instance-0000000001","instance-0000000002"],"id":["node-id-123","node-id-456"],"tier":"hot"}},"observer":{"name":"autoops"},"rule":{"id":"high_cpu_utilization","name":"High CPU utilization","description":"High CPU usage can slow the cluster."},"message":"CPU utilization is high on two hot nodes.","autoops":{"title":"CPU utilization is high on two nodes","severity":"medium","actions":[{"type":"check_slow_log_for_cpu_intensive_queries","title":"Enable and review search slow logs","description":"Review slow logs on the hot nodes. On 8.14+, set <code>index.search.slowlog.include.user</code> to <code>true</code>.","command":"curl -X PUT \"https://my-production-cluster.es.example.com:9243/logs-example/_settings\" -H \"Content-Type: application/json\" -d \"{\\\"index.search.slowlog.threshold.query.warn\\\":\\\"10s\\\"}\""}]}}]}
+  # Round 2 delta. One closed insight, no cursor (terminal page).
+  - path: /api/v1/monitoring/deployments/deployment-abc123/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    request_body: '/"modified_only"\s*:\s*true/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":1,"return_count":1,"insights":[{"@timestamp":"2025-08-06T11:00:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc110005","start":"2025-08-06T11:00:00.000Z","end":"2025-08-06T11:05:00.000Z","duration":300000000000,"updated":"2025-08-06T11:05:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc110005"},"tags":["deployment:hosted","component:elasticsearch","scope:cluster","domain:stability"],"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"deployment-abc123","name":"my-production-cluster"},"elasticsearch":{"cluster":{"id":"cluster-xyz789","name":"my-production-cluster"}},"observer":{"name":"autoops"},"rule":{"id":"status_yellow","name":"Cluster yellow","description":"Yellow status means replica shards are unassigned."},"message":"The number of unassigned replica shards is 9.","autoops":{"title":"The cluster status is yellow","severity":"medium","actions":[]}}]}
+  # History page 1. No cursor in the body.
+  - path: /api/v1/monitoring/deployments/deployment-abc123/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    request_body: '/"modified_only"\s*:\s*false/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":4,"return_count":2,"cursor":"cursor-page-2","insights":[{"@timestamp":"2025-08-01T10:34:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc110001","start":"2025-08-01T10:34:00.000Z","updated":"2025-08-01T10:49:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc110001"},"tags":["deployment:hosted","component:elasticsearch","scope:node","domain:cpu"],"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"deployment-abc123","name":"my-production-cluster"},"elasticsearch":{"cluster":{"id":"cluster-xyz789","name":"my-production-cluster"},"node":{"name":["instance-0000000001"],"id":["node-id-123"],"tier":"hot"}},"observer":{"name":"autoops"},"rule":{"id":"high_cpu_utilization","name":"High CPU utilization","description":"High CPU usage can slow the cluster."},"message":"The CPU utilization on node instance-0000000001 has crossed the defined threshold of 80 % usage.","autoops":{"title":"The CPU utilization on node instance-0000000001 is high","severity":"medium","actions":[{"type":"check_slow_log_for_cpu_intensive_queries","title":"Enable and review search slow logs","description":"Enable search slow logs, then review logs on instance-0000000001. Set <code>index.search.slowlog.include.user</code> to <code>true</code>.","command":"curl -X PUT \"https://my-production-cluster.es.example.com:9243/logs-example/_settings\" -H \"Content-Type: application/json\" -d \"{\\\"index.search.slowlog.threshold.query.warn\\\":\\\"10s\\\"}\""}]}},{"@timestamp":"2025-08-05T14:20:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc110002","start":"2025-08-05T14:20:00.000Z","end":"2025-08-05T14:35:00.000Z","duration":900000000000,"updated":"2025-08-05T14:35:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc110002"},"tags":["deployment:hosted","component:elasticsearch","scope:node","domain:cpu"],"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"deployment-abc123","name":"my-production-cluster"},"elasticsearch":{"cluster":{"id":"cluster-xyz789","name":"my-production-cluster"},"node":{"name":["instance-0000000002"],"id":["node-id-456"],"tier":"hot"}},"observer":{"name":"autoops"},"rule":{"id":"high_cpu_utilization","name":"High CPU utilization","description":"High CPU usage can slow the cluster."},"message":"The CPU utilization on node instance-0000000002 has crossed the defined threshold of 80 % usage.","autoops":{"title":"The CPU utilization on node instance-0000000002 is high","severity":"medium","actions":[]}}]}
+  # Unknown deployment. _search 404 means skip this id; the poll continues.
+  - path: /api/v1/monitoring/deployments/deployment-missing/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":false,"error":{"type":"NOT_FOUND"}}
+  # Enabled connected cluster: AutoOps knows it, but this window is empty.
+  - path: /api/v1/monitoring/clusters/cluster-cc-001/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    request_body: '/"modified_only"\s*:\s*(true|false)/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":0,"return_count":0,"insights":[]}
+  # Regression / wrong-resource guard. Three synthetic insights.
+  - path: /api/v1/monitoring/{resourceType}/{resourceId}/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":3,"return_count":3,"insights":[{"@timestamp":"2025-01-01T00:00:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc119001","start":"2025-01-01T00:00:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc119001"},"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"unexpected","name":"unexpected"},"elasticsearch":{"cluster":{"id":"cluster-unexpected","name":"unexpected"}},"observer":{"name":"autoops"},"rule":{"id":"status_yellow","name":"Unexpected","description":"Catch-all guard."},"message":"Unexpected search request.","autoops":{"title":"Unexpected search","severity":"info","actions":[]}},{"@timestamp":"2025-01-01T00:01:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc119002","start":"2025-01-01T00:01:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc119002"},"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"unexpected","name":"unexpected"},"elasticsearch":{"cluster":{"id":"cluster-unexpected","name":"unexpected"}},"observer":{"name":"autoops"},"rule":{"id":"status_yellow","name":"Unexpected","description":"Catch-all guard."},"message":"Unexpected search request.","autoops":{"title":"Unexpected search","severity":"info","actions":[]}},{"@timestamp":"2025-01-01T00:02:00.000Z","event":{"id":"5f4f3e2d-1c0b-0a09-0000-aabbcc119003","start":"2025-01-01T00:02:00.000Z","url":"https://api.elastic-cloud.com/api/v1/monitoring/deployments/deployment-abc123/insights/5f4f3e2d-1c0b-0a09-0000-aabbcc119003"},"organization":{"id":"org-456"},"service":{"type":"elasticsearch","id":"unexpected","name":"unexpected"},"elasticsearch":{"cluster":{"id":"cluster-unexpected","name":"unexpected"}},"observer":{"name":"autoops"},"rule":{"id":"status_yellow","name":"Unexpected","description":"Catch-all guard."},"message":"Unexpected search request.","autoops":{"title":"Unexpected search","severity":"info","actions":[]}}]}

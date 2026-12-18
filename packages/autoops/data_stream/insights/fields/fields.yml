@@ -1,0 +1,59 @@
+- name: autoops
+  type: group
+  fields:
+    - name: insights
+      type: group
+      description: AutoOps insight fields that are not part of ECS.
+      fields:
+        - name: title
+          type: keyword
+          description: Headline for the insight.
+        - name: severity
+          type: keyword
+          description: >-
+            Insight severity. One of critical, high, medium, low, or info. Omitted when the analysis has no severity. Not numeric event.severity.
+        - name: updated
+          type: date
+          description: >-
+            Last time AutoOps modified the insight. Not an ECS field. Omitted when the API omits it.
+        - name: actions
+          type: match_only_text
+          description: >-
+            JSON text of the recommendation array. Each item has type, title, description, an optional command, and an optional action object. The latest transform restores the array in autoops-insights.
+        - name: elasticsearch
+          type: group
+          description: Cluster, node, and index identity from the insight. Not part of core ECS.
+          fields:
+            - name: cluster
+              type: group
+              description: Elasticsearch cluster the insight applies to.
+              fields:
+                - name: id
+                  type: keyword
+                  description: Cluster identifier.
+                - name: name
+                  type: keyword
+                  description: Cluster name. May be an empty string.
+            - name: node
+              type: group
+              description: Node identity. Omitted for insights that are not node-scoped.
+              fields:
+                - name: name
+                  type: match_only_text
+                  description: >-
+                    JSON text of the node-name array. The latest transform restores the array in autoops-insights.
+                - name: id
+                  type: match_only_text
+                  description: >-
+                    JSON text of the node-id array, in the same order as the names. The latest transform restores the array in autoops-insights.
+                - name: tier
+                  type: keyword
+                  description: Data tier, such as hot, warm, or cold. Omitted when unknown.
+            - name: index
+              type: group
+              description: Index identity. Omitted for insights that are not index-scoped.
+              fields:
+                - name: name
+                  type: match_only_text
+                  description: >-
+                    JSON text of the index-name array. The latest transform restores the array in autoops-insights.

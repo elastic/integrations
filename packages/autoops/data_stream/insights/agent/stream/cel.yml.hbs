@@ -1,0 +1,303 @@
+interval: {{interval}}
+{{#if condition}}
+condition: {{condition}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+resource.rate_limit.limit: 500
+resource.rate_limit.burst: 500
+state:
+  batch_size: {{batch_size}}
+  initial_interval: {{initial_interval}}
+  interval: {{interval}}
+{{#if deployment_ids}}
+  deployment_ids:
+{{#each deployment_ids as |id|}}
+    - "{{id}}"
+{{/each}}
+{{/if}}
+{{#if project_ids}}
+  project_ids:
+{{#each project_ids as |id|}}
+    - "{{id}}"
+{{/each}}
+{{/if}}
+{{#if cluster_ids}}
+  cluster_ids:
+{{#each cluster_ids as |id|}}
+    - "{{id}}"
+{{/each}}
+{{/if}}
+secret_state:
+  api_key: {{api_key}}
+max_executions: 5000
+program: |-
+  // Python run_phase: more = bool(next_cursor) and len(insights) > 0.
+  // Stop when the cursor is omitted or insights is empty. Do not use return_count == size.
+  (duration(state.interval) < duration("1m")) ?
+    state.with(
+      {
+        "events": {
+          "error": {
+            "message": "interval " + state.interval + ": below minimum 1m",
+          },
+        },
+        "want_more": false,
+      }
+    )
+  :
+    (
+      (state.?cursor.walk.orValue(null) != null) ?
+        state.cursor.walk
+      :
+        {
+          "from": (state.?cursor.bookmark.orValue("") != "") ?
+            state.cursor.bookmark
+          :
+            (
+              now - (
+                state.?initial_interval.orValue("10d").has_suffix("d") ?
+                  duration(string(int(state.?initial_interval.orValue("10d").replace("d", "", 1)) * 24) + "h")
+                :
+                  duration(state.?initial_interval.orValue("10d"))
+              )
+            ).format("2006-01-02T15:04:05.000Z07:00"),
+          "to": now.format("2006-01-02T15:04:05.000Z07:00"),
+          "modified_only": state.?cursor.bookmark.orValue("") != "",
+          "resources": (
+            (size(state.?deployment_ids.orValue([])) > 0) ?
+              state.deployment_ids.map(id, string(id) != "" && string(id) != "_all", {"type": "deployments", "id": string(id)})
+            :
+              []
+          ) + (
+            (size(state.?project_ids.orValue([])) > 0) ?
+              state.project_ids.map(id, string(id) != "" && string(id) != "_all", {"type": "projects", "id": string(id)})
+            :
+              []
+          ) + (
+            (size(state.?cluster_ids.orValue([])) > 0) ?
+              state.cluster_ids.map(id, string(id) != "" && string(id) != "_all", {"type": "clusters", "id": string(id)})
+            :
+              []
+          ),
+          "discover": ((size(state.?deployment_ids.orValue([])) == 0) ? ["/api/v1/deployments"] : []) + (
+            (size(state.?project_ids.orValue([])) == 0) ?
+              [
+                "/api/v1/serverless/projects/elasticsearch",
+                "/api/v1/serverless/projects/observability",
+                "/api/v1/serverless/projects/security",
+                "/api/v1/serverless/projects/vectordb",
+              ]
+            :
+              []
+          ) + ((size(state.?cluster_ids.orValue([])) == 0) ? ["/api/v1/cloud-connected/clusters"] : []),
+        }
+    ).as(walk,
+      (size(walk.?discover.orValue([])) == 0 && size(walk.?resources.orValue([])) == 0) ?
+        state.with(
+          {
+            "events": [{"retry": true}],
+            "want_more": false,
+            "cursor": {"bookmark": walk.to},
+          }
+        )
+      :
+        [
+          {
+            "size": (int(state.batch_size) < 1) ? 1 : ((int(state.batch_size) > 5000) ? 5000 : int(state.batch_size)),
+            "method": (size(walk.?discover.orValue([])) > 0) ? "GET" : "POST",
+            "path": (size(walk.?discover.orValue([])) > 0) ?
+              (walk.discover[0])
+            :
+              "/api/v1/monitoring/" + walk.resources[0].type + "/" + walk.resources[0].id + "/insights/_search",
+            "resource_tail": walk.?resources.orValue([]).transformList(i, r, i > 0, r),
+            "discover_tail": walk.?discover.orValue([]).transformList(i, p, i > 0, p),
+          },
+        ].map(partial,
+          partial.with(
+            {
+              "advance_cursor": (size(partial.resource_tail) > 0 || size(partial.discover_tail) > 0) ?
+                dyn(
+                  {
+                    ?"bookmark": state.?cursor.bookmark,
+                    "walk": {
+                      "from": walk.from,
+                      "to": walk.to,
+                      "modified_only": walk.modified_only,
+                      "resources": partial.resource_tail,
+                      "discover": walk.?discover.orValue([]),
+                    },
+                  }
+                )
+              :
+                dyn({"bookmark": walk.to}),
+            }
+          )
+        )[0].as(req,
+          state.with(
+            request(req.method, state.url.trim_right("/") + req.path).with(
+              {
+                "Header": {
+                  "Authorization": ["ApiKey " + state.secret.api_key],
+                  "Accept": ["application/json"],
+                  "Content-Type": ["application/json"],
+                },
+              }
+            ).with(
+              (req.method == "POST") ?
+                {
+                  "Body": bytes(
+                    (walk.?page.orValue("") != "") ?
+                      {"cursor": string(walk.page), "size": req.size}.encode_json()
+                    :
+                      {
+                        "from": walk.from,
+                        "to": walk.to,
+                        "order": "desc",
+                        "size": req.size,
+                        "include_closed": true,
+                        "modified_only": walk.modified_only,
+                      }.encode_json()
+                  ),
+                }
+              :
+                {}
+            ).do_request().as(resp,
+              (resp.StatusCode == 200) ?
+                resp.Body.decode_json().as(body,
+                  (req.method == "GET") ?
+                    (
+                      (req.path == "/api/v1/deployments") ?
+                        body.?deployments.orValue([]).map(row,
+                          string(row.?id.orValue("")) != "" && string(row.?id.orValue("")) != "_all",
+                          {"type": "deployments", "id": string(row.id)}
+                        )
+                      :
+                        body.?items.orValue([]).map(row,
+                          row.?services.auto_ops.enabled.orValue(true) && string(row.?id.orValue("")) != "" &&
+                          string(row.?id.orValue("")) != "_all",
+                          {
+                            "type": req.path.has_prefix("/api/v1/serverless/projects/") ? "projects" : "clusters",
+                            "id": string(row.id),
+                          }
+                        )
+                    ).as(found,
+                      (size(walk.?resources.orValue([]) + found) > 0 || size(req.discover_tail) > 0) ?
+                        {
+                          "events": [{"retry": true}],
+                          "want_more": true,
+                          "cursor": {
+                            ?"bookmark": state.?cursor.bookmark,
+                            "walk": {
+                              "from": walk.from,
+                              "to": walk.to,
+                              "modified_only": walk.modified_only,
+                              "resources": walk.?resources.orValue([]) + found,
+                              "discover": req.discover_tail,
+                            },
+                          },
+                        }
+                      :
+                        {
+                          "events": [{"retry": true}],
+                          "want_more": false,
+                          "cursor": {"bookmark": walk.to},
+                        }
+                    )
+                  : (string(body.?cursor.orValue("")) != "" && size(body.?insights.orValue([])) > 0) ?
+                    {
+                      "events": body.insights.map(insight, {"message": insight.encode_json()}),
+                      "want_more": true,
+                      "cursor": {
+                        ?"bookmark": state.?cursor.bookmark,
+                        "walk": {
+                          "from": walk.from,
+                          "to": walk.to,
+                          "modified_only": walk.modified_only,
+                          "resources": walk.?resources.orValue([]),
+                          "discover": walk.?discover.orValue([]),
+                          "page": string(body.cursor),
+                        },
+                      },
+                    }
+                  :
+                    {
+                      "events": (size(body.?insights.orValue([])) > 0) ?
+                        dyn(body.insights.map(insight, {"message": insight.encode_json()}))
+                      :
+                        dyn([{"retry": true}]),
+                      "want_more": size(req.resource_tail) > 0 || size(req.discover_tail) > 0,
+                      "cursor": req.advance_cursor,
+                    }
+                )
+              : (resp.StatusCode == 404 && req.method == "POST") ?
+                {
+                  "events": [{"retry": true}],
+                  "want_more": size(req.resource_tail) > 0 || size(req.discover_tail) > 0,
+                  "cursor": req.advance_cursor,
+                }
+              : (resp.StatusCode == 403) ?
+                {
+                  "events": [{"retry": true}],
+                  "want_more": (req.method == "GET") ?
+                    (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0)
+                  :
+                    (size(req.resource_tail) > 0 || size(req.discover_tail) > 0),
+                  "cursor": (req.method == "GET") ?
+                    (
+                      (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0) ?
+                        {
+                          ?"bookmark": state.?cursor.bookmark,
+                          "walk": {
+                            "from": walk.from,
+                            "to": walk.to,
+                            "modified_only": walk.modified_only,
+                            "resources": walk.?resources.orValue([]),
+                            "discover": req.discover_tail,
+                          },
+                        }
+                      :
+                        {"bookmark": walk.to}
+                    )
+                  :
+                    req.advance_cursor,
+                }
+              :
+                {
+                  "events": {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": req.method + " " + req.path + ": " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+                    },
+                  },
+                  "want_more": false,
+                }
+            )
+          )
+        )
+    )
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
+tags:
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}

@@ -1,0 +1,22 @@
+# First poll only. The collector rejects intervals under 1m, so the usual 2s
+# second-cycle setting cannot be used here. With the default 5m interval the
+# next poll falls outside wait_for_data_timeout. The mock still serves the
+# modified_only delta (round 2); test-api.py and mito cover that path.
+# Four history insights are appended to the data stream. The latest transform
+# copies them to autoops-insights, which this runner does not query.
+# Empty terminal page, discovery steps, and the connected-cluster empty page
+# are placeholders dropped by the agent. A regressed walk or a search of
+# self-managed-do-not-use / cluster-disabled-1 hits the catch-all and
+# indexes three extra documents.
+wait_for_data_timeout: 1m
+input: cel
+service: insights
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    api_key: test-api-key
+    interval: 5m
+    initial_interval: 10d
+    batch_size: 2
+assert:
+  hit_count: 4
