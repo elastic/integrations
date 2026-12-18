@@ -1,0 +1,342 @@
+---
+description: Pipeline for processing Material Security Events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: json
+    target_field: material_security.event
+    tag: rename_json_225c8d0f
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: material_security
+      ds: event
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: material_security.event.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.material_security?.event?.timestamp != null
+    tag: date_material_security_event_timestamp_15b4c045
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_material_security_event_timestamp_15b4c045_e23e7ac1
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: material_security.event.event_id
+    ignore_empty_value: true
+    if: ctx.material_security?.event?.event_id != null
+    tag: set_event_id_25cd1eb6
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.email
+    copy_from: material_security.event.account.email
+    ignore_empty_value: true
+    if: ctx.material_security?.event?.account?.email != null
+    tag: set_user_email_3878a5ca
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: rule.id
+    copy_from: material_security.event.issue.detection_id
+    ignore_empty_value: true
+    if: ctx.material_security?.event?.issue?.detection_id != null
+    tag: set_rule_id_0e85c342
+- convert:
+    field: rule.id
+    type: string
+    ignore_missing: true
+    tag: convert_rule_id_d8585dbf
+    on_failure:
+    - remove:
+        field: rule.id
+        ignore_missing: true
+        tag: remove_bad_rule_id_3647b9d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_id_d8585dbf_f787fe69
+- set:
+    field: event.action
+    copy_from: material_security.event.audit_log.action
+    ignore_empty_value: true
+    if: ctx.material_security?.event?.audit_log?.action != null
+    tag: set_event_action_420d14bd
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: source.ip
+    copy_from: material_security.event.audit_log.actor.ip
+    ignore_empty_value: true
+    if: ctx.material_security?.event?.audit_log?.actor?.ip != null
+    tag: set_source_ip_deddf870
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: organization.id
+    copy_from: material_security.event.org_id
+    ignore_empty_value: true
+    if: ctx.material_security?.event?.org_id != null
+    tag: set_organization_id_1c116e70
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: event.kind
+    value: alert
+    override: true
+    if: ctx.material_security?.event?.issue != null
+    tag: set_event_kind_b7b0111e
+- append:
+    field: event.category
+    value: email
+    if: ctx.material_security?.event?.issue != null
+    tag: append_event_category_dc8dbd7c
+- append:
+    field: event.category
+    value: threat
+    if: ctx.material_security?.event?.issue != null
+    tag: append_event_category_a9642f05
+- append:
+    field: event.type
+    value: indicator
+    if: ctx.material_security?.event?.issue != null
+    tag: append_event_type_0d1d0f86
+- set:
+    field: event.action
+    value: issue-{{{material_security.event.after.status}}}
+    if: ctx.material_security?.event?.after?.status != null
+    tag: set_event_action_a919afaf
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- set:
+    field: event.severity
+    value: 99
+    if: ctx.material_security?.event?.issue?.severity == 'CRITICAL'
+    tag: set_event_severity_24b2d269
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.material_security?.event?.issue?.severity == 'HIGH'
+    tag: set_event_severity_3a259df7
+- set:
+    field: event.severity
+    value: 47
+    if: ctx.material_security?.event?.issue?.severity == 'MEDIUM'
+    tag: set_event_severity_e1c5a188
+- set:
+    field: event.severity
+    value: 21
+    if: ctx.material_security?.event?.issue?.severity == 'LOW'
+    tag: set_event_severity_5feb2a4f
+- set:
+    field: user.email
+    copy_from: material_security.event.audit_log.actor.user.email
+    if: ctx.material_security?.event?.audit_log?.actor?.user?.email != null
+    tag: set_user_email_ef67a16b
+- set:
+    field: user.name
+    copy_from: material_security.event.audit_log.actor.user.name
+    if: ctx.material_security?.event?.audit_log?.actor?.user?.name != null
+    tag: set_user_name_b9fd3074
+- set:
+    field: user.target.email
+    copy_from: material_security.event.audit_log.target.account.email
+    if: ctx.material_security?.event?.audit_log?.target?.account?.email != null
+    tag: set_user_target_email_b931c193
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.material_security?.event?.audit_log?.category == 'Authentication'
+    tag: append_event_category_dba8acf5
+- append:
+    field: event.type
+    value: start
+    if: ctx.material_security?.event?.audit_log?.category == 'Authentication'
+    tag: append_event_type_1a78e2bd
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.material_security?.event?.audit_log != null && ctx.material_security?.event.audit_log.category != 'Authentication'
+    tag: append_event_category_954306b4
+- append:
+    field: event.type
+    value: change
+    if: ctx.material_security?.event?.audit_log != null && ctx.material_security?.event.audit_log.category != 'Authentication'
+    tag: append_event_type_229b5a4e
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.material_security?.event?.audit_log?.error != null
+    tag: set_event_outcome_c0416009
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.material_security?.event?.audit_log != null && ctx.material_security?.event.audit_log.error == null
+    tag: set_event_outcome_d46fdd7f
+- set:
+    field: error.message
+    copy_from: material_security.event.audit_log.error.message
+    if: ctx.material_security?.event?.audit_log?.error?.message != null
+    tag: set_error_message_f361a759
+- fingerprint:
+    fields:
+    - material_security.event.event_id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_material_security_event_event_id_313d71b6
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.target.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.target?.email != null
+    tag: append_related_user_3557f04f
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_event_1acf99db
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_event_7db0992d
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_event_ad04565e
