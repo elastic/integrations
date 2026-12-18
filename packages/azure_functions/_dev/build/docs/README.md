@@ -345,7 +345,7 @@ Examples:
 
 #### Limitations
 
-If the agent restarts within a collection period (for example, after running out of memory), its first collection repeats the last period, and those metric documents are indexed again as duplicates.
+After an agent restart, the first metrics query can overlap a previous query. If it returns metric points that were already indexed, those points can be indexed again as duplicates.
 
 #### Metrics Reference
 
