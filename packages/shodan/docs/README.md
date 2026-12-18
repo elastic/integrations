@@ -153,15 +153,50 @@ The `host` data stream provides internet-exposed host records from Shodan host s
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.message | Error message. | match_only_text |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
 | event.dataset | Event dataset. | constant_keyword |
+| event.id | Unique ID to describe the event. | keyword |
+| event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
 | event.module | Event module. | constant_keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| host.os.full | Operating system name, including the version or code name. | keyword |
+| host.os.full.text | Multi-field of `host.os.full`. | match_only_text |
 | input.type | Type of Filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
-| threat.indicator.as.isp | ISP name for the indicator's autonomous system, as reported by Shodan. | keyword |
-| threat.indicator.software.name | Name of the software/product detected on the indicator. | keyword |
-| threat.indicator.software.version | Version of the software/product detected on the indicator. | keyword |
-| threat.indicator.tags | Tags associated with the indicator, as provided by Shodan. | keyword |
-| threat.indicator.vulnerability.id | CVE or other vulnerability IDs reported by Shodan for the indicator. | keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| network.transport | Same as network.iana_number, but instead using the Keyword name of the transport layer (udp, tcp, ipv6-icmp, etc.) The field value must be normalized to lowercase for querying. | keyword |
+| observer.product | The product name of the observer. | keyword |
+| observer.vendor | Vendor name of the observer. | keyword |
+| related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |
+| related.ip | All of the IPs seen on your event. | ip |
+| shodan.host.cpe23 | CPE 2.3 identifiers for the software detected on the host's service. | keyword |
+| shodan.host.isp | Internet service provider of the host's IP address. | keyword |
+| shodan.host.module | Shodan module that collected the service banner, e.g. http, ssh. | keyword |
+| shodan.host.product | Name of the software/product detected on the host's service. | keyword |
+| shodan.host.tags | Tags Shodan assigned to the host, e.g. cloud, vpn, self-signed. | keyword |
+| shodan.host.version | Version of the software/product detected on the host's service. | keyword |
+| threat.feed.description | Description of the threat feed in a UI friendly format. | keyword |
+| threat.feed.name | The name of the threat feed in UI friendly format. | keyword |
+| threat.feed.reference | Reference information for the threat feed in a UI friendly format. | keyword |
+| threat.indicator.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| threat.indicator.as.organization.name | Organization name. | keyword |
+| threat.indicator.as.organization.name.text | Multi-field of `threat.indicator.as.organization.name`. | match_only_text |
+| threat.indicator.description | Describes the type of action conducted by the threat. | keyword |
+| threat.indicator.first_seen | The date and time when intelligence source first reported sighting this indicator. | date |
+| threat.indicator.geo.city_name | City name. | keyword |
+| threat.indicator.geo.country_iso_code | Country ISO code. | keyword |
+| threat.indicator.geo.country_name | Country name. | keyword |
+| threat.indicator.geo.location | Longitude and latitude. | geo_point |
+| threat.indicator.ip | Identifies a threat indicator as an IP address (irrespective of direction). | ip |
+| threat.indicator.last_seen | The date and time when intelligence source last reported sighting this indicator. | date |
+| threat.indicator.marking.tlp | Traffic Light Protocol sharing markings. | keyword |
+| threat.indicator.port | Identifies a threat indicator as a port number (irrespective of direction). | long |
+| threat.indicator.provider | The name of the indicator's provider. | keyword |
+| threat.indicator.type | Type of indicator as represented by Cyber Observable in STIX 2.0. | keyword |
+| vulnerability.id | The identification (ID) is the number portion of a vulnerability entry. It includes a unique identification number for the vulnerability. For example (https://cve.mitre.org/about/faqs.html#what_is_cve_id) | keyword |
 
 
 ##### host sample event
@@ -170,24 +205,24 @@ An example event for `host` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-08-12T06:36:09.889Z",
+    "@timestamp": "2026-12-18T00:13:58.976Z",
     "agent": {
-        "ephemeral_id": "6cc60311-3c12-41c9-8743-5b53f789932b",
-        "id": "0c9322ae-6841-442b-a17c-c4b3a3350e19",
-        "name": "elastic-agent-19179",
+        "ephemeral_id": "1a2e7885-ba90-48f4-9d09-c6800dc478b5",
+        "id": "d8282507-1abc-46b7-a6da-c55a4d22797e",
+        "name": "elastic-agent-66887",
         "type": "filebeat",
         "version": "9.4.2"
     },
     "data_stream": {
         "dataset": "shodan.host",
-        "namespace": "75466",
+        "namespace": "96120",
         "type": "logs"
     },
     "ecs": {
-        "version": "8.0.0"
+        "version": "9.3.0"
     },
     "elastic_agent": {
-        "id": "0c9322ae-6841-442b-a17c-c4b3a3350e19",
+        "id": "d8282507-1abc-46b7-a6da-c55a4d22797e",
         "snapshot": false,
         "version": "9.4.2"
     },
@@ -197,9 +232,11 @@ An example event for `host` looks as following:
             "threat"
         ],
         "dataset": "shodan.host",
-        "ingested": "2026-08-12T06:36:12Z",
+        "id": "4f1c2b7e-0a9d-4c3e-8b6f-2d1e5a7c9b30",
+        "ingested": "2026-12-18T00:14:01Z",
         "kind": "enrichment",
         "module": "shodan",
+        "original": "{\"_shodan\":{\"id\":\"4f1c2b7e-0a9d-4c3e-8b6f-2d1e5a7c9b30\",\"module\":\"https\"},\"asn\":\"AS12345\",\"cpe23\":[\"cpe:2.3:a:f5:nginx:1.14.0\"],\"ip_str\":\"198.51.100.7\",\"isp\":\"Example ISP\",\"location\":{\"city\":\"Los Angeles\",\"country_code\":\"US\",\"country_name\":\"United States\",\"latitude\":34.0522,\"longitude\":-118.2437},\"org\":\"Example Hosting Inc\",\"port\":443,\"product\":\"nginx\",\"tags\":[\"cloud\"],\"timestamp\":\"2023-10-05T12:34:56.000000\",\"transport\":\"tcp\",\"version\":\"1.14.0\",\"vulns\":{\"CVE-2019-0211\":{}}}",
         "type": [
             "indicator"
         ]
@@ -208,7 +245,10 @@ An example event for `host` looks as following:
         "type": "cel"
     },
     "labels": {
-        "is_transform_source": "true"
+        "is_ioc_transform_source": "true"
+    },
+    "network": {
+        "transport": "tcp"
     },
     "observer": {
         "product": "Threat Intelligence",
@@ -216,8 +256,18 @@ An example event for `host` looks as following:
     },
     "related": {
         "ip": [
-            "198.51.100.20"
+            "198.51.100.7"
         ]
+    },
+    "shodan": {
+        "host": {
+            "cpe23": "cpe:2.3:a:f5:nginx:1.14.0",
+            "isp": "Example ISP",
+            "module": "https",
+            "product": "nginx",
+            "tags": "cloud",
+            "version": "1.14.0"
+        }
     },
     "tags": [
         "preserve_original_event"
@@ -230,21 +280,33 @@ An example event for `host` looks as following:
         },
         "indicator": {
             "as": {
+                "number": 12345,
                 "organization": {
-                    "name": "No Cap Page One"
+                    "name": "Example Hosting Inc"
                 }
             },
-            "description": "Shodan scan result for 198.51.100.20 (No Cap Page One)",
-            "first_seen": "2023-12-03T00:00:00.000Z",
-            "ip": "198.51.100.20",
-            "last_seen": "2026-08-12T06:36:09.889Z",
+            "description": "Shodan scan result for 198.51.100.7 (Example Hosting Inc)",
+            "geo": {
+                "city_name": "Los Angeles",
+                "country_iso_code": "US",
+                "country_name": "United States",
+                "location": {
+                    "lat": 34.0522,
+                    "lon": -118.2437
+                }
+            },
+            "ip": "198.51.100.7",
+            "last_seen": "2023-10-05T12:34:56.000Z",
             "marking": {
                 "tlp": "WHITE"
             },
-            "port": 22,
+            "port": 443,
             "provider": "shodan",
             "type": "ipv4-addr"
         }
+    },
+    "vulnerability": {
+        "id": "CVE-2019-0211"
     }
 }
 ```
@@ -263,10 +325,33 @@ The `domain` data stream provides certificate transparency records for a configu
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.message | Error message. | match_only_text |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
 | event.dataset | Event dataset. | constant_keyword |
+| event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
 | event.module | Event module. | constant_keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | input.type | Type of Filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
+| observer.product | The product name of the observer. | keyword |
+| observer.vendor | Vendor name of the observer. | keyword |
+| related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |
+| threat.feed.description | Description of the threat feed in a UI friendly format. | keyword |
+| threat.feed.name | The name of the threat feed in UI friendly format. | keyword |
+| threat.feed.reference | Reference information for the threat feed in a UI friendly format. | keyword |
+| threat.indicator.description | Describes the type of action conducted by the threat. | keyword |
+| threat.indicator.last_seen | The date and time when intelligence source last reported sighting this indicator. | date |
+| threat.indicator.provider | The name of the indicator's provider. | keyword |
+| threat.indicator.reference | Reference URL linking to additional information about this indicator. | keyword |
+| threat.indicator.type | Type of indicator as represented by Cyber Observable in STIX 2.0. | keyword |
+| threat.indicator.x509.alternative_names | List of subject alternative names (SAN). Name types vary by certificate authority and certificate type but commonly contain IP addresses, DNS names (and wildcards), and email addresses. | keyword |
+| threat.indicator.x509.issuer.common_name | List of common name (CN) of issuing certificate authority. | keyword |
+| threat.indicator.x509.not_after | Time at which the certificate is no longer considered valid. | date |
+| threat.indicator.x509.not_before | Time at which the certificate is first considered valid. | date |
+| threat.indicator.x509.subject.common_name | List of common names (CN) of subject. | keyword |
 
 
 ##### domain sample event
@@ -313,7 +398,7 @@ An example event for `domain` looks as following:
         "type": "cel"
     },
     "labels": {
-        "is_transform_source": "true"
+        "is_ioc_transform_source": "true"
     },
     "observer": {
         "product": "Certificate Transparency",
@@ -368,11 +453,13 @@ An example event for `domain` looks as following:
 
 ### Latest host indicator state
 
-The raw `host` data stream is append-only, so re-detecting the same `ip:port` doesn't update the existing document. For a current, deduplicated view, this integration installs a transform that rolls the raw stream up into a "latest state" index keyed by IP and port, dropping indicators not re-confirmed within 7 days. Query it at `logs-shodan_latest.host`.
+The raw `host` data stream is append-only, so re-detecting the same `ip:port` doesn't update the existing document. For a current, deduplicated view, this integration installs a transform that rolls the raw stream up into a "latest state" index keyed by IP, port and transport, dropping indicators not re-confirmed within 7 days. Query it at `logs-shodan_latest.host`.
 
 ### Latest certificate indicator state
 
 The raw `domain` data stream is append-only in the same way — re-observing the same certificate doesn't update the existing document. This integration installs an equivalent transform that rolls the raw stream up into a "latest state" index keyed by certificate hash, dropping certificates not re-confirmed within 7 days. Query it at `logs-shodan_latest.domain`.
+
+The `labels.is_ioc_transform_source` field is `"true"` on the raw source data streams and `"false"` on the latest-state indices. Elastic's built-in Threat Intel Indicator Match rules use it to skip raw source documents; filter on `labels.is_ioc_transform_source: "false"` to query only current indicators.
 
 ### Transforms used
 
@@ -399,7 +486,7 @@ The raw `domain` data stream is append-only in the same way — re-observing the
 | event.module | Event module. | constant_keyword |
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | input.type | Type of Filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
 | observer.product | The product name of the observer. | keyword |
 | observer.vendor | Vendor name of the observer. | keyword |
 | related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |
@@ -435,6 +522,7 @@ The raw `domain` data stream is append-only in the same way — re-observing the
 | event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
 | event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
 | event.dataset | Event dataset. | constant_keyword |
+| event.id | Unique ID to describe the event. | keyword |
 | event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
 | event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
 | event.module | Event module. | constant_keyword |
@@ -442,16 +530,21 @@ The raw `domain` data stream is append-only in the same way — re-observing the
 | host.os.full | Operating system name, including the version or code name. | keyword |
 | host.os.full.text | Multi-field of `host.os.full`. | match_only_text |
 | input.type | Type of Filebeat input. | keyword |
-| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
+| labels.is_ioc_transform_source | Indicates whether an IOC is in the raw source data stream, or in the latest destination index. | constant_keyword |
 | network.transport | Same as network.iana_number, but instead using the Keyword name of the transport layer (udp, tcp, ipv6-icmp, etc.) The field value must be normalized to lowercase for querying. | keyword |
 | observer.product | The product name of the observer. | keyword |
 | observer.vendor | Vendor name of the observer. | keyword |
 | related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |
 | related.ip | All of the IPs seen on your event. | ip |
+| shodan.host.cpe23 | CPE 2.3 identifiers for the software detected on the host's service. | keyword |
+| shodan.host.isp | Internet service provider of the host's IP address. | keyword |
+| shodan.host.module | Shodan module that collected the service banner, e.g. http, ssh. | keyword |
+| shodan.host.product | Name of the software/product detected on the host's service. | keyword |
+| shodan.host.tags | Tags Shodan assigned to the host, e.g. cloud, vpn, self-signed. | keyword |
+| shodan.host.version | Version of the software/product detected on the host's service. | keyword |
 | threat.feed.description | Description of the threat feed in a UI friendly format. | keyword |
 | threat.feed.name | The name of the threat feed in UI friendly format. | keyword |
 | threat.feed.reference | Reference information for the threat feed in a UI friendly format. | keyword |
-| threat.indicator.as.isp | ISP name for the indicator's autonomous system, as reported by Shodan. | keyword |
 | threat.indicator.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
 | threat.indicator.as.organization.name | Organization name. | keyword |
 | threat.indicator.as.organization.name.text | Multi-field of `threat.indicator.as.organization.name`. | match_only_text |
@@ -466,9 +559,6 @@ The raw `domain` data stream is append-only in the same way — re-observing the
 | threat.indicator.marking.tlp | Traffic Light Protocol sharing markings. | keyword |
 | threat.indicator.port | Identifies a threat indicator as a port number (irrespective of direction). | long |
 | threat.indicator.provider | The name of the indicator's provider. | keyword |
-| threat.indicator.software.name | Name of the software/product detected on the indicator. | keyword |
-| threat.indicator.software.version | Version of the software/product detected on the indicator. | keyword |
-| threat.indicator.tags | Tags associated with the indicator, as provided by Shodan. | keyword |
 | threat.indicator.type | Type of indicator as represented by Cyber Observable in STIX 2.0. | keyword |
-| threat.indicator.vulnerability.id | CVE or other vulnerability IDs reported by Shodan for the indicator. | keyword |
+| vulnerability.id | The identification (ID) is the number portion of a vulnerability entry. It includes a unique identification number for the vulnerability. For example (https://cve.mitre.org/about/faqs.html#what_is_cve_id) | keyword |
 

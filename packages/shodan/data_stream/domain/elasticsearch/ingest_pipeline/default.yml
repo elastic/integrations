@@ -103,16 +103,24 @@ processors:
     tag: set_event_kind
     field: event.kind
     value: enrichment
+    if: ctx.error?.message == null
+- set:
+    tag: set_api_error_event_kind
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
 - append:
     tag: append_event_category
     field: event.category
     value: threat
     allow_duplicates: false
+    if: ctx.error?.message == null
 - append:
     tag: append_event_type
     field: event.type
     value: indicator
     allow_duplicates: false
+    if: ctx.error?.message == null
 - foreach:
     tag: foreach_san_dns_names_to_related_hosts
     field: ctl.san_dns_names
