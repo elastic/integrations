@@ -1202,6 +1202,7 @@ Check this [reference document](https://www.elastic.co/guide/en/ecs/current/ecs-
 | citrix.host | The name of the host receiving the logs. | keyword |
 | citrix.hostname | The name of the host receiving the logs. | keyword |
 | citrix.name | The name of the security check. | keyword |
+| citrix.partition | Name of the admin partition that generated the event. | keyword |
 | citrix.ppe_id | Packet Processing Engine ID. | keyword |
 | citrix.priority | The logging priority. | keyword |
 | citrix.profile_name | The name of the profile that raised the event. | keyword |
