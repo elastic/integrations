@@ -178,22 +178,25 @@ program: |-
                                     bound_text
                                   :
                                     start_time,
-                                  "offset": advance ?
+                                  // Cases newer than the query clock moved to the end of the
+                                  // listing. Count only the cases that stayed in place, and
+                                  // end this interval when none did.
+                                  "offset": (advance || size(bounded) == 0) ?
                                     0
                                   : listed.more ?
-                                    listed.next_offset
+                                    (int(state.offset) + size(bounded))
                                   :
                                     0,
-                                  "want_more": listed.more,
-                                  // Store the bound when the next request starts at offset 0.
-                                  // Keep the previous cursor while walking equal timestamps.
+                                  "want_more": listed.more && size(bounded) > 0,
+                                  // Store the new bound when the next request starts there at
+                                  // offset 0. Otherwise store this scan's lower bound.
                                   "cursor": (advance || !listed.more && size(bounded) > 0) ?
                                     {
                                       "last_timestamp": bound_text,
                                     }
                                   :
                                     {
-                                      ?"last_timestamp": state.?cursor.last_timestamp,
+                                      "last_timestamp": start_time,
                                     },
                                 }
                               )

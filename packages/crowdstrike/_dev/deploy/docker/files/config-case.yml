@@ -2,9 +2,10 @@
 #
 # batch_size is 1. Case timestamps are a fixed offset from the test clock, so
 # they stay inside the 24-hour lookback. The first entity read is ahead of the
-# query clock, so the next page stays on the original filter at offset 1 and
-# returns cs-case-0002. The scan then reads cs-case-0003, cs-case-0004, and the
-# updated cs-case-0001. After the scan commits 000000005Z, further polls are empty.
+# query clock, so that interval stops. The next poll asks for offset 0 of the
+# same filter and gets cs-case-0002, because cs-case-0001 moved later. The scan
+# then reads cs-case-0003, cs-case-0004, and the updated cs-case-0001. After the
+# scan commits 000000005Z, further polls are empty.
 # A later offset-0 request that still uses the initial cursor is the
 # regression guard and returns extra cases.
 rules:
@@ -316,40 +317,9 @@ rules:
             "errors": []
           }
           `}}
-  # The first case was updated after the ID query, so the next page stays on
-  # the original filter and walks to offset 1.
-  - path: /cases/queries/cases/v1
-    methods: ['GET']
-    query_params:
-      limit: "1"
-      offset: "1"
-      sort: "updated_timestamp|asc"
-      filter: "{filter:.*}"
-    responses:
-      - status_code: 200
-        headers:
-          Content-Type:
-            - application/json
-        body: |-
-          {{ minify_json `
-          {
-            "meta": {
-              "query_time": 0.01,
-              "pagination": {
-                "limit": 1,
-                "offset": 1,
-                "total": 3
-              },
-              "powered_by": "cases-api",
-              "trace_id": "trace-example-0002c"
-            },
-            "resources": [
-              "cs-case-0002"
-            ],
-            "errors": []
-          }
-          `}}
-  # First page, or a later offset-0 request that lost the stored cursor.
+  # First page returns cs-case-0001. The next offset-0 request on this filter
+  # returns cs-case-0002, because cs-case-0001 moved later. A later request is
+  # the regression guard.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
@@ -378,6 +348,25 @@ rules:
             },
             "resources": [
               "cs-case-0001"
+            ],
+            "errors": []
+          }
+          `}}
+          {{ else if eq .req_num 2 }}
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002c"
+            },
+            "resources": [
+              "cs-case-0002"
             ],
             "errors": []
           }
