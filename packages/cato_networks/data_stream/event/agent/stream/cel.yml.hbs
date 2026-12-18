@@ -117,8 +117,14 @@ program: |
                     ).flatten()
                   :
                     [],
+                  // Only advance the marker when the API returns a non-empty value.
+                  // An empty marker (idle queue) must not clear the previous cursor, or the
+                  // next request can be treated as "current queue head" and skip events.
                   "cursor": {
-                    ?"marker": body.?data.eventsFeed.marker,
+                    ?"marker": (body.?data.eventsFeed.marker.orValue("") != "") ?
+                      optional.of(body.data.eventsFeed.marker)
+                    :
+                      state.?cursor.marker,
                   },
                   "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit,
                 }

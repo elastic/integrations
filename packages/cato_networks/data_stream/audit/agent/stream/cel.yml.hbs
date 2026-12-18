@@ -91,7 +91,11 @@ program: |
                 // hasMore=false: advance last_timestamp to response "to", clear paging state via clobber
                 "cursor": body.data.auditFeed.?hasMore.orValue(false) ?
                   {
-                    ?"marker": body.data.auditFeed.?marker,
+                    // Keep the previous marker when the response marker is empty.
+                    ?"marker": (body.data.auditFeed.?marker.orValue("") != "") ?
+                      optional.of(body.data.auditFeed.marker)
+                    :
+                      state.?cursor.marker,
                     "last_timestamp": window_from,
                     "window_to": window_to,
                   }
