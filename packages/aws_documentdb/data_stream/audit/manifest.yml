@@ -1,0 +1,93 @@
+title: Amazon DocumentDB Audit logs
+type: logs
+streams:
+- input: aws-cloudwatch
+  title: Amazon DocumentDB Audit logs
+  description: Collect Amazon DocumentDB audit logs.
+  template_path: aws-cloudwatch.yml.hbs
+  vars:
+  - name: log_group_arn
+    type: text
+    title: Log Group ARN
+    description: ARN of the DocumentDB audit log group, for example `arn:aws:logs:eu-west-3:123456789012:log-group:/aws/docdb/prod-cluster/audit:*`.
+    multi: false
+    required: false
+    show_user: true
+  - name: log_group_name
+    type: text
+    title: Log Group Name
+    description: Name of the log group (use with Region), for example `/aws/docdb/prod-cluster/audit`.
+    multi: false
+    required: false
+    show_user: true
+  - name: region_name
+    type: text
+    title: Region
+    description: AWS region of the log group when the name is used.
+    multi: false
+    required: false
+    show_user: true
+  - name: start_position
+    type: text
+    title: Start Position
+    description: '`beginning` or `end` of the log group on first run.'
+    multi: false
+    required: false
+    show_user: false
+    default: beginning
+  - name: scan_frequency
+    type: text
+    title: Scan Frequency
+    description: How often new log events are polled.
+    multi: false
+    required: false
+    show_user: false
+    default: 1m
+  - name: api_sleep
+    type: text
+    title: API Sleep
+    description: Wait time between FilterLogEvents calls.
+    multi: false
+    required: false
+    show_user: false
+    default: 200ms
+  - name: latency
+    type: text
+    title: Latency
+    description: Delay to tolerate CloudWatch ingestion latency.
+    multi: false
+    required: false
+    show_user: false
+  - name: number_of_workers
+    type: integer
+    title: Number of workers
+    description: Number of workers fetching log groups.
+    multi: false
+    required: false
+    show_user: false
+    default: 1
+  - name: tags
+    type: text
+    title: Tags
+    description: Tags for the events.
+    multi: true
+    required: false
+    show_user: true
+    default:
+    - forwarded
+    - aws_documentdb-audit
+  - name: preserve_original_event
+    type: bool
+    title: Preserve original event
+    description: Preserves a raw copy of the original event, added to the field `event.original`.
+    multi: false
+    required: true
+    show_user: true
+    default: false
+  - name: processors
+    type: yaml
+    title: Processors
+    description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+    multi: false
+    required: false
+    show_user: false
