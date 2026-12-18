@@ -1,0 +1,190 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: ti_certpl
+      name: test-default-ti_certpl
+      streams:
+        - config_version: 2
+          data_stream:
+            dataset: ti_certpl.warning_list
+          fields:
+            _conf:
+                ioc_expiration_duration: 184d
+          fields_under_root: true
+          interval: 5m
+          program: |
+            // CERT Polska Warning List: incremental reader of actions_<year>.log.
+            //
+            // The actions log is an NDJSON file per year to which every "block" and
+            // "unblock" action is appended. The cursor holds the year and the byte offset
+            // just after the last consumed record, so each poll downloads only the bytes
+            // appended since the previous one with an HTTP Range request. When a year is
+            // complete the cursor moves to the next year's file.
+            //
+            // The cursor also holds the cutoff, which is the start of the initial interval
+            // at the first run. Actions before it are skipped. It is kept so that catching
+            // up after an outage never skips actions that were not read yet.
+            //
+            // Every request after the first starts one byte before the cursor, and that
+            // byte must end a record. If it does not, the file was rewritten and the year
+            // is read again from the start; the pipeline gives each action a
+            // deterministic _id, so actions read twice are not indexed twice.
+            state.with(
+              // The CEL input stops a periodic run at the first evaluation that returns
+              // no events, whatever want_more says, and only stores the cursor when
+              // events are published. Evaluations that ask for more data but have no
+              // actions to publish, such as when skipping actions older than the initial
+              // interval or moving to the next year, return an empty message instead,
+              // which the ingest pipeline drops.
+              (
+                (
+                  state.initial_interval.has_suffix("d") ?
+                    duration(string(int(state.initial_interval.trim_suffix("d")) * 24) + "h")
+                  :
+                    duration(state.initial_interval)
+                ).as(lookback, timestamp(state.?cursor.cutoff.orValue(string(now() - lookback))).as(cutoff,
+                int(state.?cursor.year.orValue(cutoff.getFullYear())).as(year,
+                int(state.?cursor.offset.orValue(0)).as(offset,
+                (offset > 0 ? offset - 1 : 0).as(start,
+                (state.url.trim_right("/") + "/actions_" + string(year) + ".log").as(log_url,
+                // A year is complete once the next one started, plus a grace period for
+                // the last actions of the year that are written after midnight.
+                (year < now().getFullYear() && now() >= timestamp(string(year + 1) + "-01-01T00:00:00Z") + duration(state.year_grace_period)).as(year_complete,
+                  request("GET", log_url).with({
+                    "Header": {
+                      // Batches smaller than 1 KiB are raised to 1 KiB, as an action is
+                      // about 200 bytes and a batch must hold at least one whole action.
+                      "Range": ["bytes=" + string(start) + "-" + string(offset + (int(state.batch_size) < 1024 ? 1024 : int(state.batch_size)) - 1)],
+                    // Identifies the integration to CERT Polska in its server logs.
+                    "User-Agent": [state.user_agent],
+                    },
+                  }).do_request().as(resp,
+                    is_error(resp) ?
+                      {
+                        "events": [{"error": {"code": "connection_error", "id": "transport_error", "message": "GET " + log_url + ": " + try(resp)}}],
+                        "want_more": false,
+                      }
+                    : resp.StatusCode == 206 ?
+                      (
+                        // Records are separated by "\n" and the file has no trailing
+                        // newline, so the byte before the cursor is either the "\n" after a
+                        // consumed record or the "}" closing the record that was last in
+                        // the file when it was consumed.
+                        (offset > 0 && !(resp.Body.has_prefix(b"\n") || resp.Body.has_prefix(b"}"))) ?
+                          {
+                            "events": [{"error": {"code": "cursor_reset", "id": "cursor_reset", "message": "GET " + log_url + ": the byte before offset " + string(offset) + " is not a record boundary; the file was rewritten, reading the year again from the start"}}],
+                            "cursor": {"year": year, "offset": 0, "cutoff": string(cutoff)},
+                            "want_more": true,
+                          }
+                        :
+                          (offset > 0 ? resp.Body.substring(1, size(resp.Body)) : resp.Body).as(data,
+                          (start + size(resp.Body) >= int(resp.Header["Content-Range"][0].split("/")[1])).as(at_eof,
+                          data.last_index(b"\n").as(nl,
+                          // Everything up to the last newline is complete. The bytes after
+                          // it are a complete record only when they end the file and parse;
+                          // otherwise they are read again with the next request. Once the
+                          // year is complete they are final, so they are passed on, and
+                          // the pipeline flags them if they are not an action.
+                          (
+                            (at_eof && (year_complete || type(try(string(data.substring(nl + 1, size(data))).decode_json())) == map)) ?
+                              size(data)
+                            :
+                              nl + 1
+                          ).as(consumed,
+                            {
+                              "events": string(data.substring(0, consumed)).split("\n").filter(line,
+                                line != "" && try(line.decode_json()).as(action,
+                                  // Lines that are not valid actions are passed on so the
+                                  // pipeline flags them; valid ones are kept only when they
+                                  // are inside the initial interval.
+                                  type(action) != map || !(try(timestamp(action.ActionTime) < cutoff) == true)
+                                )
+                              ).map(line, {"message": line}),
+                              // When the whole file of a complete year has been read, the
+                              // next request goes to the following year's file.
+                              "cursor": (at_eof && consumed == size(data) && year_complete) ?
+                                {"year": year + 1, "offset": 0, "cutoff": string(cutoff)}
+                              :
+                                {"year": year, "offset": offset + consumed, "cutoff": string(cutoff)},
+                              "want_more": (consumed > 0 && !at_eof) || (at_eof && consumed == size(data) && year_complete),
+                            }
+                          ))))
+                      )
+                    : resp.StatusCode == 416 ?
+                      // Nothing past the cursor. Content-Range holds the current size.
+                      resp.Header[?"Content-Range"].orValue(["bytes */-1"])[0].split("/")[1].as(total_str,
+                        (total_str != "-1" && int(total_str) < offset) ?
+                          {
+                            "events": [{"error": {"code": "cursor_reset", "id": "cursor_reset", "message": "GET " + log_url + ": file is smaller (" + total_str + " bytes) than the cursor offset " + string(offset) + "; the file was rewritten, reading the year again from the start"}}],
+                            "cursor": {"year": year, "offset": 0, "cutoff": string(cutoff)},
+                            "want_more": true,
+                          }
+                        : year_complete ?
+                          {"events": [], "cursor": {"year": year + 1, "offset": 0, "cutoff": string(cutoff)}, "want_more": true}
+                        :
+                          {"events": [], "cursor": {"year": year, "offset": offset, "cutoff": string(cutoff)}, "want_more": false}
+                      )
+                    : resp.StatusCode == 404 ?
+                      // The file of a year exists from its first action onwards.
+                      (
+                        year_complete ?
+                          {"events": [], "cursor": {"year": year + 1, "offset": 0, "cutoff": string(cutoff)}, "want_more": true}
+                        :
+                          {"events": [], "cursor": {"year": year, "offset": offset, "cutoff": string(cutoff)}, "want_more": false}
+                      )
+                    : resp.StatusCode == 200 ?
+                      {
+                        "events": [{"error": {"code": "200", "id": "range_not_supported", "message": "GET " + log_url + ": the server or a proxy ignored the Range request header; incremental collection needs HTTP range support"}}],
+                        "want_more": false,
+                      }
+                    :
+                      {
+                        "events": [{"error": {"code": string(resp.StatusCode), "id": resp.Status, "message": "GET " + log_url + ": " + (size(resp.Body) != 0 ? string(resp.Body) : resp.Status)}}],
+                        "want_more": false,
+                      }
+                  )
+                )))))))
+              ).as(result,
+                (result.?want_more.orValue(false) && size(result.events) == 0) ?
+                  result.with({"events": [{"message": ""}]})
+                :
+                  result
+              )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields: null
+          resource.timeout: 60s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://hole.cert.pl/domains/v2
+          state:
+            batch_size: 1048576
+            initial_interval: 184d
+            url: https://hole.cert.pl/domains/v2
+            user_agent: Elastic-Agent ti_certpl (+https://github.com/elastic/integrations/tree/main/packages/ti_certpl)
+            year_grace_period: 1h
+          tags:
+            - forwarded
+            - certpl-warning_list
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-ti_certpl.warning_list-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []

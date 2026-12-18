@@ -1,0 +1,67 @@
+title: Warning List
+type: logs
+ilm_policy: logs-ti_certpl.warning_list-default_policy
+streams:
+  - input: cel
+    title: Warning List domains
+    description: Collect domains blocked and unblocked on the CERT Polska Warning List.
+    template_path: cel.yml.hbs
+    enabled: true
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: Time between polls. CERT Polska recommends 5 minutes. Supported units are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to collect on the first run. The default covers the 6 months a domain stays on the list. Supported units are d/h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 184d
+      - name: ioc_expiration_duration
+        type: text
+        title: IOC Expiration Duration
+        description: Removes a domain from the latest index this long after it was listed. Domains always leave when they are unblocked or after 6 months, so only shorter durations have an effect. Supported units are d/h/m.
+        multi: false
+        required: true
+        show_user: true
+        default: 184d
+      - name: batch_size
+        type: integer
+        title: Batch Size
+        description: Maximum number of bytes of the actions log requested at once. The default of 1 MiB holds about 7000 actions. Values below 1024 are raised to 1024.
+        multi: false
+        required: true
+        show_user: false
+        default: 1048576
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - certpl-warning_list
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
