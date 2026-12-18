@@ -1,0 +1,243 @@
+---
+description: Pipeline for processing prefixes
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: 8.11.0
+  - set:
+      field: event.ingested
+      tag: set_event_ingested
+      value: "{{{_ingest.timestamp}}}"
+  - rename:
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      tag: rename_message_to_event_original
+  - remove:
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      tag: remove_message
+  - json:
+      field: event.original
+      target_field: netbox.prefix
+      tag: parse_event_original
+  - rename:
+      field: netbox.prefix.url
+      target_field: netbox.url
+      ignore_missing: true
+      tag: rename_url
+  - rename:
+      field: netbox.prefix.display_url
+      target_field: netbox.display_url
+      ignore_missing: true
+      tag: rename_display_url
+  - rename:
+      field: netbox.prefix.display
+      target_field: netbox.display
+      ignore_missing: true
+      tag: rename_display
+  - rename:
+      field: netbox.prefix.comments
+      target_field: netbox.comments
+      ignore_missing: true
+      tag: rename_comments
+  - rename:
+      field: netbox.prefix.created
+      target_field: netbox.created
+      ignore_missing: true
+      tag: rename_created
+  - rename:
+      field: netbox.prefix.last_updated
+      target_field: netbox.last_updated
+      ignore_missing: true
+      tag: rename_last_updated
+  - rename:
+      field: netbox.prefix.custom_fields
+      target_field: netbox.custom_fields
+      ignore_missing: true
+      tag: rename_custom_fields
+  - rename:
+      field: netbox.prefix.tags
+      target_field: netbox.tags
+      ignore_missing: true
+      tag: rename_tags
+  - rename:
+      field: netbox.prefix.tenant
+      target_field: netbox.tenant
+      ignore_missing: true
+      tag: rename_tenant
+  - set:
+      field: event.kind
+      value: asset
+      tag: set_event_kind
+  - set:
+      field: netbox.snapshot.full
+      value: true
+      if: ctx.tags != null && ctx.tags.contains('netbox-full-snapshot')
+      tag: set_full_snapshot
+  - set:
+      field: netbox.snapshot.time
+      copy_from: '@timestamp'
+      if: ctx.tags != null && ctx.tags.contains('netbox-full-snapshot')
+      tag: set_snapshot_time
+  - script:
+      description: Derive inclusive IP boundaries for full-snapshot lookup joins.
+      lang: painless
+      if: ctx.netbox?.snapshot?.full == true && ctx.netbox?.prefix?.prefix != null
+      tag: derive_prefix_boundaries
+      source: |
+        String cidr = ctx.netbox.prefix.prefix;
+        int slash = cidr.indexOf('/');
+        if (slash <= 0 || slash == cidr.length() - 1) {
+          throw new IllegalArgumentException('invalid CIDR: ' + cidr);
+        }
+        String address = cidr.substring(0, slash);
+        int prefixLength = Integer.parseInt(cidr.substring(slash + 1));
+
+        if (address.indexOf(':') < 0) {
+          if (prefixLength < 0 || prefixLength > 32) {
+            throw new IllegalArgumentException('invalid IPv4 prefix length: ' + prefixLength);
+          }
+          def octets = address.splitOnToken('.');
+          if (octets.length != 4) {
+            throw new IllegalArgumentException('invalid IPv4 address: ' + address);
+          }
+          String start = '';
+          String end = '';
+          int remaining = prefixLength;
+          for (int i = 0; i < 4; i++) {
+            int value = Integer.parseInt(octets[i]);
+            if (value < 0 || value > 255) {
+              throw new IllegalArgumentException('invalid IPv4 address: ' + address);
+            }
+            int mask = remaining >= 8 ? 255 : (remaining <= 0 ? 0 : (255 << (8 - remaining)) & 255);
+            int lower = value & mask;
+            int upper = lower | ((~mask) & 255);
+            if (i > 0) {
+              start += '.';
+              end += '.';
+            }
+            start += lower;
+            end += upper;
+            remaining -= 8;
+          }
+          ctx.netbox.prefix.range_start = start;
+          ctx.netbox.prefix.range_end = end;
+        } else {
+          if (prefixLength < 0 || prefixLength > 128) {
+            throw new IllegalArgumentException('invalid IPv6 prefix length: ' + prefixLength);
+          }
+
+          // Convert an IPv4 tail (for example ::ffff:192.0.2.0) into two hextets.
+          if (address.indexOf('.') >= 0) {
+            int lastColon = address.lastIndexOf(':');
+            def octets = address.substring(lastColon + 1).splitOnToken('.');
+            if (octets.length != 4) {
+              throw new IllegalArgumentException('invalid embedded IPv4 address: ' + address);
+            }
+            int first = Integer.parseInt(octets[0]) * 256 + Integer.parseInt(octets[1]);
+            int second = Integer.parseInt(octets[2]) * 256 + Integer.parseInt(octets[3]);
+            address = address.substring(0, lastColon + 1) + Integer.toHexString(first) + ':' + Integer.toHexString(second);
+          }
+
+          int[] groups = new int[8];
+          int compression = address.indexOf('::');
+          if (compression >= 0) {
+            String leftText = address.substring(0, compression);
+            String rightText = address.substring(compression + 2);
+            def left = leftText.length() == 0 ? new String[0] : leftText.splitOnToken(':');
+            def right = rightText.length() == 0 ? new String[0] : rightText.splitOnToken(':');
+            if (left.length + right.length >= 8) {
+              throw new IllegalArgumentException('invalid compressed IPv6 address: ' + address);
+            }
+            for (int i = 0; i < left.length; i++) {
+              groups[i] = Integer.parseInt(left[i], 16);
+            }
+            int rightStart = 8 - right.length;
+            for (int i = 0; i < right.length; i++) {
+              groups[rightStart + i] = Integer.parseInt(right[i], 16);
+            }
+          } else {
+            def parts = address.splitOnToken(':');
+            if (parts.length != 8) {
+              throw new IllegalArgumentException('invalid IPv6 address: ' + address);
+            }
+            for (int i = 0; i < 8; i++) {
+              groups[i] = Integer.parseInt(parts[i], 16);
+            }
+          }
+
+          String start = '';
+          String end = '';
+          int remaining = prefixLength;
+          for (int i = 0; i < 8; i++) {
+            if (groups[i] < 0 || groups[i] > 65535) {
+              throw new IllegalArgumentException('invalid IPv6 address: ' + address);
+            }
+            int mask = remaining >= 16 ? 65535 : (remaining <= 0 ? 0 : (65535 << (16 - remaining)) & 65535);
+            int lower = groups[i] & mask;
+            int upper = lower | ((~mask) & 65535);
+            if (i > 0) {
+              start += ':';
+              end += ':';
+            }
+            start += Integer.toHexString(lower);
+            end += Integer.toHexString(upper);
+            remaining -= 16;
+          }
+          ctx.netbox.prefix.range_start = start;
+          ctx.netbox.prefix.range_end = end;
+        }
+  - append:
+      field: event.category
+      value: [configuration]
+      tag: append_event_category
+  - date:
+      field: netbox.created
+      target_field: netbox.created
+      if: ctx.netbox?.created != null
+      formats:
+        - ISO8601
+      tag: parse_created
+  - date:
+      field: netbox.last_updated
+      target_field: netbox.last_updated
+      if: ctx.netbox?.last_updated != null
+      formats:
+        - ISO8601
+      tag: parse_last_updated
+  - script:
+      description: Drops null/empty values recursively.
+      lang: painless
+      tag: drop_empty_fields
+      source: |
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == "") {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return (((Map) object).size() == 0);
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return (((List) object).length == 0);
+          }
+          return false;
+        }
+        dropEmptyFields(ctx);
+on_failure:
+  - set:
+      field: event.kind
+      value: pipeline_error
+      tag: set_pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      tag: preserve_original_event_on_failure
+  - append:
+      field: error.message
+      value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+      tag: append_pipeline_error_message
