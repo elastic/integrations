@@ -1,0 +1,30 @@
+source:
+  index:
+    - logs-ti_speculus_taxii.indicator-*
+dest:
+  index: logs-ti_speculus_taxii_latest.indicator-1
+  aliases:
+    - alias: logs-ti_speculus_taxii_latest.indicator
+      move_on_creation: true
+latest:
+  unique_key:
+    # Namespace is deliberately excluded: threat indicators are global, so the
+    # same indicator from different namespaces should deduplicate to one entry.
+    - event.dataset
+    - ti_speculus_taxii.stix.id
+  sort: '@timestamp'
+description: Latest Speculus TAXII threat intelligence indicators.
+frequency: 30s
+sync:
+  time:
+    field: event.ingested
+    delay: 120s
+retention_policy:
+  time:
+    field: ti_speculus_taxii.stix.ioc_expiration_date
+    max_age: 1m
+_meta:
+  managed: true
+  fleet_transform_version: 0.1.0
+settings:
+  unattended: true
