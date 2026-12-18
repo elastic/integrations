@@ -18,7 +18,9 @@ latest:
     # same indicator from different namespaces should deduplicate to one entry.
     - event.dataset
     - stix.id
-  sort: '@timestamp'
+  # STIX treats the version with the most recent modified timestamp as the current
+  # state of an object. @timestamp is set from created, which every version shares.
+  sort: threat.indicator.modified_at
 description: Latest Custom Threat Intelligence indicators.
 frequency: 60s
 sync:
@@ -33,6 +35,6 @@ _meta:
   managed: true
   # Bump this version to delete, reinstall, and restart the transform during package.
   # Version bump is needed if there is any code change in transform.
-  fleet_transform_version: 0.10.0
+  fleet_transform_version: 0.11.0
 settings:
   num_failure_retries: -1
