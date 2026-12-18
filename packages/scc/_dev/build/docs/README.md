@@ -89,7 +89,7 @@ Elastic Agent is required to read the NDJSON scan result files written by SCC an
 
 - No data is being collected: Verify that `elasticEnableJSONFiles` is set to `1` in SCC and that the configured **Paths** in the integration policy match the `elasticJSONFilesDir` directory where `.ndjson` files are written.
 - Permission denied reading NDJSON files: Confirm the Elastic Agent service account has read permissions on the SCC Elastic output directory and `.ndjson` files.
-- Empty or missing IP addresses on scan summaries: SCC may emit blank entries or IPv6 zone identifiers (for example, `fe80::1%en0`) in `host.ip`; the ingest pipeline automatically strips blank entries, invalid values, and zone identifiers so valid IP addresses are indexed cleanly.
+- Empty or missing IP addresses on scan summaries: SCC can emit blank entries or IPv6 zone identifiers (for example, `fe80::1%en0`) in `host.ip`. The ingest pipeline automatically strips blank entries, invalid values, and zone identifiers so valid IP addresses are indexed cleanly.
 - Findings page shows no SCC misconfigurations despite indexed data: Elastic Security **Findings -> Misconfigurations** filters to findings whose `@timestamp` is within the last 26 hours. Run SCC scans daily (every 24 hours) for continuous Findings UI visibility, or query `security_solution-scc.misconfiguration_latest` and the `[Logs SCC] Compliance Overview` dashboard for up to 90 days of scan posture.
 
 ## Performance and scaling

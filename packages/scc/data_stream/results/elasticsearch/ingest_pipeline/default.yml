@@ -40,6 +40,17 @@ processors:
       tag: set_observer_vendor
       value: NIWC
 
+  - set:
+      field: event.created
+      copy_from: '@timestamp'
+      override: false
+      ignore_empty_value: true
+      tag: set_event_created
+      description: >-
+        Preserve the incoming receipt timestamp in event.created before
+        replacing @timestamp with the source event timestamp.
+      if: ctx.event?.created == null && ctx['@timestamp'] != null
+
   - date:
       field: json.@timestamp
       target_field: '@timestamp'
@@ -104,6 +115,9 @@ processors:
           }
           for (String p : parts) {
             if (p.length() < 1 || p.length() > 3) {
+              return false;
+            }
+            if (p.length() > 1 && p.charAt(0) == 48) {
               return false;
             }
             int val = 0;
@@ -324,6 +338,11 @@ processors:
         - ISO8601
       tag: parse_scc_scan_completed_at
       if: ctx.scc?.scan?.completed_at != null && ctx.scc.scan.completed_at != ''
+      on_failure:
+        - remove:
+            field: scc.scan.completed_at
+            ignore_missing: true
+            tag: remove_invalid_scc_scan_completed_at
   - convert:
       field: scc.benchmark.score
       type: double
@@ -409,12 +428,6 @@ processors:
       if: >-
         ctx.scc?.document_type == 'scan_summary' &&
         ctx.scc?.scan?.id != null && ctx.scc.scan.id != ''
-  - set:
-      field: event.created
-      copy_from: scc.scan.completed_at
-      ignore_empty_value: true
-      tag: set_event_created
-      if: ctx.scc?.scan?.completed_at != null && ctx.scc.scan.completed_at != ''
 
   - lowercase:
       field: json.event.outcome
@@ -506,8 +519,7 @@ processors:
       value: failed
       if: >-
         ctx.scc?.document_type == 'rule_result' &&
-        ctx.scc?.result?.status != null &&
-        ['fail', 'error'].contains(ctx.scc.result.status)
+        ctx.scc?.result?.status == 'fail'
   - set:
       field: result.evaluation
       tag: set_result_evaluation_unknown
