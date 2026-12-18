@@ -37,7 +37,7 @@ redact:
   fields:
     - client_secret
 
-program: |
+program: |-
   // The stream is followed with an opaque cursor (cursor_next). `from` is set
   // once, on the first run, and replayed verbatim with every request, as are the
   // filters; only the cursor ever advances. Elastic Agent persists state.cursor
@@ -47,84 +47,91 @@ program: |
     "threat_type": state.?threat_type.orValue(""),
     "type": state.?indicator_type.orValue(""),
     "confidence": state.?confidence.orValue(""),
-  }.as(filters, filters.encode_json().as(filter_key,
-    (
-      has(state.cursor) && has(state.cursor.from) &&
-      state.cursor.?filter_key.orValue("") == filter_key
-    ?
-      state.cursor
-    :
-      {
-        "from": string(int(now - duration(state.initial_interval)) * 1000),
-        "filter_key": filter_key,
-      }
-    ).as(cur,
-      // try() turns a transport failure (timeout, DNS, TLS, refused
-      // connection) into {"error": "<message>"} instead of failing the whole
-      // program, so it is handled like an HTTP error below.
-      try(request(
-        "GET",
-        state.url.trim_suffix("/") + "/integrations/indicators/v1/indicators/stream?" + (
-          {
-            "from": [cur.from],
-            "size": [string(state.page_size)],
-          }
-          .with(filters.threat_type != "" ? {"threat_type": [filters.threat_type]} : {})
-          .with(filters.type != "" ? {"type": [filters.type]} : {})
-          .with(filters.confidence != "" ? {"confidence": [filters.confidence]} : {})
-          .with(has(cur.next) && cur.next != null ? {"cursor": [cur.next]} : {})
-        ).format_query()
-      ).with({
-        "Header": {
-          "Accept": ["application/json"],
-          "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()],
-          "User-Agent": [state.user_agent],
-        },
-      }).do_request(), "error").as(resp,
-        has(resp.error) ?
-          // Reported like an HTTP error (see below).
-          state.with({
-            "events": {
-              "error": {
-                "message": "GET /indicators/stream: " + string(resp.error),
-              },
-            },
-            "want_more": false,
-          })
-        : resp.StatusCode == 200 ?
-          bytes(resp.Body).decode_json().as(body,
-            (has(body.indicators) && body.indicators != null ? body.indicators : []).as(items, state.with({
-              "events": items.map(i, {"message": i.encode_json()}),
-              "cursor": {
-                "from": cur.from,
-                "filter_key": cur.filter_key,
-                // The final short page still returns a resume token: keep it.
-                "next": has(body.cursor_next) && body.cursor_next != null ? body.cursor_next : cur.?next.orValue(null),
-              },
-              // Drained when a page comes back with fewer items than requested.
-              "want_more": size(items) >= state.page_size,
-            }))
-          )
+  }.as(filters,
+    filters.encode_json().as(filter_key,
+      (
+        (has(state.cursor) && has(state.cursor.from) && state.cursor.?filter_key.orValue("") == filter_key) ?
+          state.cursor
         :
-          // A single error object: the input reports itself degraded and keeps
-          // the last cursor it stored, so the next interval replays this
-          // request. On a first run (or after a filter change) there is no
-          // such cursor, and the next attempt computes `from` again.
-          state.with({
-            "events": {
-              "error": {
-                "code": string(resp.StatusCode),
-                "id": string(resp.Status),
-                "message": "GET /indicators/stream: " + (
-                  size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"
-                ),
+          {
+            "from": string(int(now - duration(state.initial_interval)) * 1000),
+            "filter_key": filter_key,
+          }
+      ).as(cur,
+        // try() turns a transport failure (timeout, DNS, TLS, refused
+        // connection) into {"error": "<message>"} instead of failing the whole
+        // program, so it is handled like an HTTP error below.
+        try(
+          request(
+            "GET",
+            state.url.trim_suffix("/") + "/integrations/indicators/v1/indicators/stream?" + {
+              "from": [cur.from],
+              "size": [string(state.page_size)],
+            }.with((filters.threat_type != "") ? {"threat_type": [filters.threat_type]} : {}).with((filters.type != "") ? {"type": [filters.type]} : {}).with((filters.confidence != "") ? {"confidence": [filters.confidence]} : {}).with(
+              (has(cur.next) && cur.next != null) ? {"cursor": [cur.next]} : {}
+            ).format_query()
+          ).with(
+            {
+              "Header": {
+                "Accept": ["application/json"],
+                "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()],
+                "User-Agent": [state.user_agent],
               },
-            },
-            "want_more": false,
-          })
+            }
+          ).do_request(),
+          "error"
+        ).as(resp,
+          has(resp.error) ?
+            // Reported like an HTTP error (see below).
+            state.with(
+              {
+                "events": {
+                  "error": {
+                    "message": "GET /indicators/stream: " + string(resp.error),
+                  },
+                },
+                "want_more": false,
+              }
+            )
+          : (resp.StatusCode == 200) ?
+            bytes(resp.Body).decode_json().as(body,
+              ((has(body.indicators) && body.indicators != null) ? body.indicators : []).as(items,
+                state.with(
+                  {
+                    "events": items.map(i, {"message": i.encode_json()}),
+                    "cursor": {
+                      "from": cur.from,
+                      "filter_key": cur.filter_key,
+                      // The final short page still returns a resume token: keep it.
+                      "next": (has(body.cursor_next) && body.cursor_next != null) ? body.cursor_next : cur.?next.orValue(null),
+                    },
+                    // Drained when a page comes back with fewer items than requested.
+                    "want_more": size(items) >= state.page_size,
+                  }
+                )
+              )
+            )
+          :
+            // A single error object: the input reports itself degraded and keeps
+            // the last cursor it stored, so the next interval replays this
+            // request. On a first run (or after a filter change) there is no
+            // such cursor, and the next attempt computes `from` again.
+            state.with(
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /indicators/stream: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                  },
+                },
+                "want_more": false,
+              }
+            )
+        )
       )
     )
-  ))
+  )
 tags:
 {{#if preserve_original_event}}
   - preserve_original_event
