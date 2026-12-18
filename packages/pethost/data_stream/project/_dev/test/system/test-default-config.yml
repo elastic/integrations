@@ -1,0 +1,17 @@
+wait_for_data_timeout: 60s
+input: cel
+service: pethost
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_token: pth_test-token
+data_stream:
+  vars:
+    interval: 5s
+    preserve_original_event: true
+assert:
+  min_count: 3
+  fields_present:
+    - pethost.project.id
+    - pethost.project.services.states
+    - pethost.project.problems.kinds
+    - pethost.project.http.last_day.requests.count
