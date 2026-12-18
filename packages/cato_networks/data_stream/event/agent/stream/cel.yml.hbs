@@ -117,8 +117,15 @@ program: |
                     ).flatten()
                   :
                     [],
+                  // Only advance the marker when the API returns a non-empty string.
+                  // Empty or null markers must not clear the previous cursor, or the
+                  // next request can be treated as "current queue head" and skip events.
                   "cursor": {
-                    ?"marker": body.?data.eventsFeed.marker,
+                    ?"marker": body.?data.eventsFeed.marker.orValue("").as(m, (type(m) == string && m != "") ?
+                      optional.of(m)
+                    :
+                      state.?cursor.marker
+                    ),
                   },
                   "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit,
                 }
