@@ -1,11 +1,13 @@
 # Falcon Case Management mock.
 #
 # batch_size is 1. Case timestamps are a fixed offset from the test clock, so
-# they stay inside the 24-hour lookback. The first entity read is ahead of the
-# query clock, so that interval stops. The next poll asks for offset 0 of the
-# same filter and gets cs-case-0002, because cs-case-0001 moved later. The scan
-# then reads cs-case-0003, cs-case-0004, and the updated cs-case-0001. After the
-# scan commits 000000005Z, further polls are empty.
+# they stay inside the 24-hour lookback. Repeated cases are stamped to the hour
+# so both reads share one timestamp. The first entity read is ahead of the
+# query clock, so that interval stops. The next poll returns cs-case-0002.
+# After its boundary reread, an offset-1 request returns cs-case-0004 because
+# cs-case-0002 moved. The scan excludes that id and receives cs-case-0003, then
+# cs-case-0004 and the updated cs-case-0001. After the scan commits
+# 000000005Z, further polls are empty.
 # A later offset-0 request that still uses the initial cursor is the
 # regression guard and returns extra cases.
 rules:
@@ -83,6 +85,106 @@ rules:
               "trace_id": "trace-example-0011"
             },
             "resources": [],
+            "errors": []
+          }
+          `}}
+
+  # After cs-case-0004 is read at this timestamp, the next page excludes it.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000004Z.*cs-case-0004.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 2
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0007b"
+            },
+            "resources": [
+              "cs-case-0001"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # After cs-case-0003 is read at this timestamp, the next page excludes it.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000003Z.*cs-case-0003.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005b"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # cs-case-0002 moved after its boundary reread. Excluding its id returns
+  # cs-case-0003. An offset-1 request below returns cs-case-0004 instead.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000002Z.*cs-case-0002.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0003b"
+            },
+            "resources": [
+              "cs-case-0003"
+            ],
             "errors": []
           }
           `}}
@@ -219,7 +321,8 @@ rules:
           }
           `}}
 
-  # Page after the cs-case-0002 boundary returns cs-case-0003.
+  # cs-case-0002 moved after the boundary reread, so offset 1 is cs-case-0004
+  # and cs-case-0003 would be skipped.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
@@ -246,7 +349,7 @@ rules:
               "trace_id": "trace-example-0003"
             },
             "resources": [
-              "cs-case-0003"
+              "cs-case-0004"
             ],
             "errors": []
           }
@@ -730,7 +833,7 @@ rules:
                     "full_name": "Alex Example"
                   }
                 },
-                "updated_timestamp": "` ((now "-2h").Format "2006-01-02T15:04:05") `.000000004Z",
+                "updated_timestamp": "` ((now "-2h").Format "2006-01-02T15") `:00:00.000000004Z",
                 "version": 1
               }
             ]
@@ -771,7 +874,7 @@ rules:
                 "tags": [
                   "synthetic-page-3"
                 ],
-                "updated_timestamp": "` ((now "-3h").Format "2006-01-02T15:04:05") `.000000003Z",
+                "updated_timestamp": "` ((now "-3h").Format "2006-01-02T15") `:00:00.000000003Z",
                 "version": 2
               }
             ]
@@ -850,7 +953,7 @@ rules:
                 "update_actor": {
                   "type": ""
                 },
-                "updated_timestamp": "` ((now "-4h").Format "2006-01-02T15:04:05") `.000000002Z",
+                "updated_timestamp": "` ((now "-4h").Format "2006-01-02T15") `:00:00.000000002Z",
                 "version": 5
               }
             ]
