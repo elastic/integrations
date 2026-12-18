@@ -1,0 +1,113 @@
+# Verify error handling and cursor retention/recovery across invalid list responses,
+# JSON-RPC application errors, and unexpected detail payloads.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} bitdefender-incident-error-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Expect 3 error documents (invalid list, JSON-RPC error, invalid detail) + 1 recovered incident = 4 documents.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 10s -timeout 3m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# Verify 3 error documents arrived with expected error messages.
+exec jq '[.hits.hits[].fields | select(has("error.message"))] | length' got_docs.json
+stdout '^3$'
+exec jq -r '[.hits.hits[].fields["error.message"] // []] | flatten | .[]' got_docs.json
+stdout 'result did not contain a valid incident list'
+stdout 'Authorization error'
+
+# Verify the recovered incident arrived and was parsed cleanly without errors.
+exec jq '[.hits.hits[].fields | select(.["event.id"][0] == "65f04c2e1234567890abc999")] | length' got_docs.json
+stdout '^1$'
+exec jq -r '.hits.hits[].fields | select(.["event.id"][0] == "65f04c2e1234567890abc999") | "\(.["event.id"][0])|\(.["event.kind"][0])|\(.["event.risk_score"][0])|\(.["event.severity"][0])|\(.["rule.name"][0])|\(.["error.message"] == null)"' got_docs.json
+stdout '^65f04c2e1234567890abc999\|alert\|45(\.0)?\|47\|Synthetic recovered incident\|true$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down bitdefender-incident-error-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  public_api_url: http://bitdefender-incident-error-mock:8080
+  api_key: test-api-key
+  auth_type: x_api_key
+  company_id: 5e4d3c2b1a0987654321fedc
+data_stream:
+  vars:
+    interval: 5s
+    initial_interval: 1h
+    collection_delay: 0s
+    page_size: 100
+    http_client_timeout: 30s
+    preserve_original_event: true
+-- bitdefender-incident-error-mock/docker-compose.yml --
+services:
+  bitdefender-incident-error-mock:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    hostname: bitdefender-incident-error-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- bitdefender-incident-error-mock/config.yml --
+rules:
+  - path: /v1.2/jsonrpc/incidents
+    methods: ["POST"]
+    request_headers:
+      Accept:
+        - "application/json"
+      Content-Type:
+        - "application/json"
+      X-Api-Key:
+        - "test-api-key"
+    request_body: /.*"method":"getIncidentsByIds".*"ids":\["65f04c2e1234567890abc999"\].*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}
+          {"id":"incident-details","jsonrpc":"2.0","result":{"unexpected":true}}
+          {{ else }}
+          {"id":"incident-details","jsonrpc":"2.0","result":[{"incidentId":"65f04c2e1234567890abc999","incidentNumber":199,"status":"open","mainAction":"reported","created":"2026-11-01T15:00:00Z","lastUpdated":"2026-11-01T15:01:00Z","lastProcessed":"2026-11-01T15:02:00Z","lastIncidentChange":"2026-11-01T15:03:00Z","severityScore":45,"incidentLink":"https://console.example.com/incidents/65f04c2e1234567890abc999","priority":"medium","attackTypes":["Discovery"],"company":{"id":"5e4d3c2b1a0987654321fedc","name":"Example Corp"},"incidentType":"incident","details":{"detectionName":"Synthetic recovered incident","computerId":"5d4c3b2a190876543210fe99","computerName":"example-host-99","computerFqdn":"example-host-99.example.local","computerIp":"192.0.2.99","computerMacAddresses":["00:00:5E:00:53:99"],"alerts":[],"nodes":[]},"notes":[]}]}
+          {{ end }}
+  - path: /v1.2/jsonrpc/incidents
+    methods: ["POST"]
+    request_headers:
+      Accept:
+        - "application/json"
+      Content-Type:
+        - "application/json"
+      X-Api-Key:
+        - "test-api-key"
+    request_body: /.*"method":"getIncidentsList".*"page":1,.*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}
+          {"id":"incident-list","jsonrpc":"2.0","result":null}
+          {{ else if eq .req_num 2 }}
+          {"id":"incident-list","jsonrpc":"2.0","error":{"code":-32001,"message":"Authorization error","data":{"details":"Synthetic application error"}}}
+          {{ else if eq .req_num 3 }}
+          {"id":"incident-list","jsonrpc":"2.0","result":{"total":1,"page":1,"perPage":100,"pagesCount":1,"items":[{"incidentId":"65f04c2e1234567890abc999","lastIncidentChange":"2026-11-01T15:03:00Z"}]}}
+          {{ else if eq .req_num 4 }}
+          {"id":"incident-list","jsonrpc":"2.0","result":{"total":1,"page":1,"perPage":100,"pagesCount":1,"items":[{"incidentId":"65f04c2e1234567890abc999","lastIncidentChange":"2026-11-01T15:03:00Z"}]}}
+          {{ else }}
+          {"id":"incident-list","jsonrpc":"2.0","result":{"total":0,"page":1,"perPage":100,"pagesCount":1,"items":[]}}
+          {{ end }}
