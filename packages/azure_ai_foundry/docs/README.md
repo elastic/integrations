@@ -109,6 +109,12 @@ If no resource filter is specified, then all Microsoft Foundry services inside t
 
 The primary aggregation value will be retrieved for all the metrics contained in the namespaces. The aggregation options are `avg`, `sum`, `min`, `max`, `total`, `count`.
 
+#### Limitations
+
+For each query window, Azure Monitor returns up to 10 combinations of dimension values per metric and resource (for example, deployment, model and status code). It omits any additional combinations from that response without returning an error.
+
+After an agent restart, the first metrics query can overlap a previous query. If it returns metric points that were already indexed, those points can be indexed again as duplicates.
+
 ### Logs reference
 
 An example event for `logs` looks as following:
