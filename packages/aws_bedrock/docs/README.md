@@ -81,31 +81,74 @@ The integration reads the log events of all log streams in the log group you set
 
 The `invocation` data stream maps each model call to the ECS `gen_ai.*` fields, such as `gen_ai.operation.name`, `gen_ai.usage.input_tokens`, `gen_ai.tool.name` and `gen_ai.response.finish_reasons`. The `runtime` and `guardrails` data streams set `gen_ai.provider.name` to `aws.bedrock`, and `runtime` also sets the model and token counts.
 
+- `gen_ai.request.model` is the model ID as Bedrock logs it (`modelId`). When the caller used an ARN, for example of an inference profile, an application inference profile, a prompt router or a provisioned model, it's the full ARN. `aws_bedrock.invocation.model_id` holds the same value. `gen_ai.response.model` is the model that served the request, when the response names it.
 - `gen_ai.usage.input_tokens` includes cached input tokens.
-- For the requested model, use `aws_bedrock.invocation.model_id`. `gen_ai.request.model` is not set yet.
+- `gen_ai.response.finish_reasons` holds the reasons as the model returned them, such as `end_turn`, `tool_use` or `stop`. Each message in `gen_ai.output.messages` also has a `finish_reason` with the OpenTelemetry value: `stop`, `length`, `tool_call`, `content_filter` or `error`. A reason with no OpenTelemetry equivalent, such as `pause_turn`, is kept as the model returned it.
+- `user.id` is the caller ARN (`identity.arn`). `user.name` is the role name for an assumed role, the user name without its path for an IAM user, and the user name for a federated user. It's not set for the root user. The session name of an assumed role goes to `related.user`, and to `user.email` when it's an email address.
+- `event.outcome` describes the model invocation: `failure` when Bedrock returned an error, or when a guardrail intervened and the response includes the guardrail trace. Otherwise it's `success`. It doesn't describe the tools the model asked for.
 
-**Deprecated fields.** Earlier versions wrote some `gen_ai.*` fields that are not part of ECS. They are still written, but will be removed in the next major version. Update your detection rules and dashboards to use the replacements:
+**Messages.** `gen_ai.input.messages` and `gen_ai.output.messages` use the OpenTelemetry message shape for every model family: a list of messages, each with a `role` and a list of `parts`. Each part has a `type`:
 
-| Deprecated field | Replacement |
+- `text` and `reasoning`, with the text in `content`.
+- `tool_call`, with `id`, `name` and `arguments`: a tool call that the model asked for.
+- `tool_call_response`, with `id` and `response`: a tool result sent back to the model. `response` is a list of parts, like a message's. The tool's own status, Converse `status` or Anthropic `is_error`, stays on the part.
+- `blob` and `uri` for images, documents and video, with their `modality`. Binary data is not copied.
+- `json`, with the object in `content`: a structured tool result, such as a Converse `json` block.
+- `refusal`, with the refusal text in `content`, and `redacted_reasoning`, which has no content.
+
+Any other block keeps its own type, with no content.
+
+Tool results are always in `tool` messages, also for Converse and Anthropic requests, which send them inside a user turn. A request with a single prompt string (Llama, Mistral, DeepSeek, Titan Text, Claude 2) becomes one `user` message with the prompt as sent. The system prompt is in `gen_ai.system_instructions` and the tool definitions are in `gen_ai.tool.definitions`.
+
+Values longer than 8191 characters in these fields stay in `_source` but aren't searchable. To search the whole request or response, including the system prompt and the tool definitions, use `aws_bedrock.invocation.input.body_text` and `aws_bedrock.invocation.output.body_text`. They hold the bodies as JSON text and are never cut. Bedrock writes bodies over 100 KB to separate objects under the `data/` prefix of the bucket. When those objects are ingested, the document of a chat request or response object has the `body_text` field. Image and embedding objects don't.
+
+**Tool calls.** `gen_ai.tool.name`, `gen_ai.tool.type` and `gen_ai.tool.call.id` list the tool calls in the model's response, in the order the model made them. Calls from earlier turns in the request aren't included. In `_source`, position `i` of each list is the same call. Aggregations, ES|QL and ML datafeeds read sorted, deduplicated values, so the pairing of names and IDs only exists in `_source`. Call IDs are unique, so `MV_COUNT(gen_ai.tool.call.id)` counts the calls.
+
+Tool calls in `InvokeModelWithResponseStream` responses of Amazon Nova and OpenAI-compatible models aren't added to `gen_ai.output.messages`, which holds only their text. For Amazon Nova they aren't in `gen_ai.tool.*` either. Use Converse or ConverseStream when you need tool calls from these models. Bedrock logs those responses as one complete message.
+
+### Fields removed in 3.0.0
+
+Version 3.0.0 removes the `gen_ai.*` fields that are not part of ECS. Versions 2.4.0 and later already write the replacements, except `gen_ai.request.model` and the two `body_text` fields, which are new in 3.0.0. Update your detection rules, dashboards and queries:
+
+| Removed field | Replacement |
 |---|---|
-| `gen_ai.request.model.id` | `aws_bedrock.invocation.model_id` |
 | `gen_ai.system` | `gen_ai.provider.name` |
+| `gen_ai.prompt` | `aws_bedrock.invocation.input.body_text` (same content). The messages are in `gen_ai.input.messages`, the system prompt in `gen_ai.system_instructions`, the tools in `gen_ai.tool.definitions` |
+| `gen_ai.completion` | `aws_bedrock.invocation.output.body_text` (same content). The messages are in `gen_ai.output.messages` |
+| `gen_ai.request.model.id` | `gen_ai.request.model`, also `aws_bedrock.invocation.model_id` |
+| `gen_ai.request.model.type` | none |
+| `gen_ai.request.model.version` | none |
+| `gen_ai.request.model.role` | none (`role` in `gen_ai.output.messages`) |
+| `gen_ai.request.model.description` | none |
+| `gen_ai.request.model.instructions` | none (`gen_ai.system_instructions`) |
+| `gen_ai.request.id` | `aws_bedrock.invocation.request_id`. It's also set on the documents of `data/` body objects. To count invocations, filter on `aws_bedrock.invocation.schema_type : *` |
+| `gen_ai.request.timestamp` | none (`@timestamp`) |
+| `gen_ai.response.timestamp` | `@timestamp` |
+| `gen_ai.response.error_code` | `error.code` |
+| `gen_ai.user.id` | `user.id` |
+| `gen_ai.user.rn` | none (`user.id`) |
 | `gen_ai.usage.prompt_tokens` | `gen_ai.usage.input_tokens` (includes cached tokens) |
 | `gen_ai.usage.completion_tokens` | `gen_ai.usage.output_tokens` |
-| `gen_ai.guardrail_id` | `aws_bedrock.invocation.guardrail.id` |
-| `gen_ai.policy.*` | `aws_bedrock.invocation.guardrail.policy.*` |
-| `gen_ai.compliance.*` | `aws_bedrock.invocation.guardrail.compliance.*` |
-| `gen_ai.response.error_code` | `error.code` |
 | `gen_ai.performance.response_time` | `event.duration` (nanoseconds) |
 | `gen_ai.performance.start_response_time` | `aws_bedrock.invocation.first_byte_latency` |
-| `gen_ai.user.id` | `user.id` |
+| `gen_ai.performance.request_size` | none. In ES\|QL, `LENGTH(aws_bedrock.invocation.input.body_text)` |
+| `gen_ai.performance.response_size` | none. In ES\|QL, `LENGTH(aws_bedrock.invocation.output.body_text)` |
+| `gen_ai.guardrail_id` | `aws_bedrock.invocation.guardrail.id` |
+| `gen_ai.policy.name`, `.action`, `.confidence`, `.match_detail.*` | `aws_bedrock.invocation.guardrail.policy.name`, `.action`, `.confidence`, `.match_detail.*` |
+| `gen_ai.policy.violation` | none |
+| `gen_ai.compliance.violation_detected`, `.violation_code` | `aws_bedrock.invocation.guardrail.compliance.violation_detected`, `.violation_code` |
+| `gen_ai.compliance.request_triggered`, `.response_triggered` | none |
+| `gen_ai.analysis.*`, `gen_ai.owasp.*`, `gen_ai.security.*`, `gen_ai.sentiment.*`, `gen_ai.text.*`, `gen_ai.threat.*` | none. These fields were defined but never written |
+| `aws_bedrock.invocation.input.input_body_json_massive_hash`, `aws_bedrock.invocation.output.output_body_json_massive_hash`, `aws_bedrock.invocation.input.input_body_json_massive_length` | none. Bodies are no longer removed because of their size |
 
-In the next major version, `gen_ai.prompt` and `gen_ai.completion` also move, to `aws_bedrock.invocation.input.body_text` and `aws_bedrock.invocation.output.body_text`.
+In 2.x, `gen_ai.request.model` is an object, and in 3.0.0 it's a keyword. A data view that covers backing indices of both versions sees two types for that name, and documents from before the upgrade have no `gen_ai.request.model` value. Until the 2.x indices are deleted, use `aws_bedrock.invocation.model_id` for queries over both periods. It holds the same value in every version.
+
+The shape of `gen_ai.input.messages` and `gen_ai.output.messages` also changes, from the Bedrock body format to the OpenTelemetry shape described in [Messages](#genai-fields). For example, the tool call IDs of a Converse response move from `gen_ai.output.messages.content.toolUse.toolUseId` to `gen_ai.output.messages.parts.id`. For per-call queries, use `gen_ai.tool.name` and `gen_ai.tool.call.id`.
 
 ## Troubleshooting
 
 - **No prompts or responses in the `invocation` data stream.** Data delivery for that data type is off in the Bedrock logging configuration. See [Enable model invocation logging](#enable-model-invocation-logging).
-- **`gen_ai.prompt` or `gen_ai.completion` is missing on some documents.** Values longer than 32766 characters are removed. These documents carry the `gen_ai_prompt_removed` or `gen_ai_completion_removed` tag. A `completion_text` cut to that length carries the `completion_text_truncated` tag.
+- **`completion_text` ends early.** `aws_bedrock.invocation.output.completion_text` is cut at 32766 characters, and the document carries the `completion_text_truncated` tag. The whole response is in `aws_bedrock.invocation.output.body_text`.
 - **No reasoning text in the responses.** The application that calls Bedrock must ask for it. For Anthropic Claude, set `thinking` (with adaptive thinking, also `thinking.display: "summarized"`). For Amazon Nova, set `reasoningConfig`.
 - **Token totals from `runtime` look doubled.** Bedrock publishes each metric per model, as an account total, and per model again split by context window or image settings. `gen_ai.usage.*` is only set on the per-model rows, so sum that field rather than the raw metrics.
 
@@ -146,9 +189,8 @@ In the next major version, `gen_ai.prompt` and `gen_ai.completion` also move, to
 | aws_bedrock.invocation.image_variation_params.images |  | keyword |
 | aws_bedrock.invocation.image_variation_params.text |  | keyword |
 | aws_bedrock.invocation.images |  | keyword |
+| aws_bedrock.invocation.input.body_text | The request body as received, serialized as JSON with sorted keys. Not truncated. | text |
 | aws_bedrock.invocation.input.input_body_json |  | flattened |
-| aws_bedrock.invocation.input.input_body_json_massive_hash |  | keyword |
-| aws_bedrock.invocation.input.input_body_json_massive_length |  | long |
 | aws_bedrock.invocation.input.input_body_s3_path |  | keyword |
 | aws_bedrock.invocation.input.input_content_type |  | keyword |
 | aws_bedrock.invocation.input.input_token_count | The number of tokens used in the GenAI input. | long |
@@ -158,9 +200,9 @@ In the next major version, `gen_ai.prompt` and `gen_ai.completion` also move, to
 | aws_bedrock.invocation.messages.content.type |  | keyword |
 | aws_bedrock.invocation.messages.role |  | keyword |
 | aws_bedrock.invocation.model_id |  | keyword |
+| aws_bedrock.invocation.output.body_text | The response body as received, serialized as JSON with sorted keys. Not truncated. | text |
 | aws_bedrock.invocation.output.completion_text | The formatted LLM text model responses. Only a limited number of LLM text models are supported. | text |
 | aws_bedrock.invocation.output.output_body_json |  | flattened |
-| aws_bedrock.invocation.output.output_body_json_massive_hash |  | keyword |
 | aws_bedrock.invocation.output.output_body_s3_path |  | keyword |
 | aws_bedrock.invocation.output.output_content_type |  | keyword |
 | aws_bedrock.invocation.output.output_token_count |  | long |
@@ -191,91 +233,32 @@ In the next major version, `gen_ai.prompt` and `gen_ai.completion` also move, to
 | event.dataset | Event dataset | constant_keyword |
 | event.duration | Duration of the event in nanoseconds. If `event.start` and `event.end` are known this value should be the difference between the end and start time. | long |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
-| gen_ai.analysis.action_recommended | Recommended actions based on the analysis. | keyword |
-| gen_ai.analysis.findings | Detailed findings from security tools. | nested |
-| gen_ai.analysis.function | Name of the security or analysis function used. | keyword |
-| gen_ai.analysis.tool_names | Name of the security or analysis tools used. | keyword |
-| gen_ai.completion | The full text of the LLM's response. | text |
-| gen_ai.compliance.request_triggered | Deprecated, with no replacement. Lists compliance-related filters that were triggered during the processing of the request, such as data privacy filters or regulatory compliance checks. | keyword |
-| gen_ai.compliance.response_triggered | Deprecated, with no replacement. Lists compliance-related filters that were triggered during the processing of the response, such as data privacy filters or regulatory compliance checks. | keyword |
-| gen_ai.compliance.violation_code | Deprecated, use `aws_bedrock.invocation.guardrail.compliance.violation_code` instead. Code identifying the specific compliance rule that was violated. | keyword |
-| gen_ai.compliance.violation_detected | Deprecated, use `aws_bedrock.invocation.guardrail.compliance.violation_detected` instead. Indicates if any compliance violation was detected during the interaction. | boolean |
-| gen_ai.guardrail_id | Deprecated, use `aws_bedrock.invocation.guardrail.id` instead. Guardrail ID if a guardrail was executed. | keyword |
 | gen_ai.input.messages | The chat history provided to the model as an input. | flattened |
 | gen_ai.operation.name | The name of the operation being performed. | keyword |
 | gen_ai.output.messages | Messages returned by the model where each message represents a specific model response (choice, candidate). | flattened |
 | gen_ai.output.type | Represents the content type requested by the client. | keyword |
-| gen_ai.owasp.description | Description of the OWASP risk triggered. | text |
-| gen_ai.owasp.id | Identifier for the OWASP risk addressed. | keyword |
-| gen_ai.performance.request_size | Size of the request payload in bytes. | long |
-| gen_ai.performance.response_size | Size of the response payload in bytes. | long |
-| gen_ai.performance.response_time | Deprecated, use `event.duration` (nanoseconds) instead. Time taken by the LLM to generate a response in milliseconds. | long |
-| gen_ai.performance.start_response_time | Deprecated, use `aws_bedrock.invocation.first_byte_latency` instead. Time taken by the LLM to send first response byte in milliseconds. | long |
-| gen_ai.policy.action | Deprecated, use `aws_bedrock.invocation.guardrail.policy.action` instead. Action taken due to a policy violation, such as blocking, alerting, or modifying the content. | keyword |
-| gen_ai.policy.confidence | Deprecated, use `aws_bedrock.invocation.guardrail.policy.confidence` instead. Confidence level in the policy match that triggered the action, quantifying how closely the identified content matched the policy criteria. | keyword |
-| gen_ai.policy.match_detail.\* |  | object |
-| gen_ai.policy.match_detail.score |  | float |
-| gen_ai.policy.match_detail.threshold |  | float |
-| gen_ai.policy.name | Deprecated, use `aws_bedrock.invocation.guardrail.policy.name` instead. Name of the specific policy that was triggered. | keyword |
-| gen_ai.policy.violation | Deprecated, with no replacement. Specifies if a security policy was violated. | boolean |
-| gen_ai.prompt | The full text of the user's request to the gen_ai. | text |
 | gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | constant_keyword |
 | gen_ai.request.choice.count | The target number of candidate completions to return. | long |
 | gen_ai.request.encoding_formats | Encoding formats requested in an embeddings operation. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560). | keyword |
 | gen_ai.request.frequency_penalty | The frequency penalty setting for the GenAI request. | double |
-| gen_ai.request.id | Unique identifier for the LLM request. | keyword |
 | gen_ai.request.max_tokens | The maximum number of tokens the model generates for a request. | long |
-| gen_ai.request.model.description | Description of the LLM model. | keyword |
-| gen_ai.request.model.id | Deprecated, use `aws_bedrock.invocation.model_id` instead. Unique identifier for the LLM model. | keyword |
-| gen_ai.request.model.instructions | Custom instructions for the LLM model. | text |
-| gen_ai.request.model.role | Role of the LLM model in the interaction. | keyword |
-| gen_ai.request.model.type | Type of LLM model. | keyword |
-| gen_ai.request.model.version | Version of the LLM model used to generate the response. | keyword |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |
 | gen_ai.request.presence_penalty | The presence penalty setting for the GenAI request. | double |
 | gen_ai.request.seed | Requests with same seed value more likely to return same result. | long |
 | gen_ai.request.stop_sequences | List of sequences that the model will use to stop generating further tokens. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560). | keyword |
 | gen_ai.request.temperature | The temperature setting for the GenAI request. | double |
-| gen_ai.request.timestamp | Timestamp when the request was made. | date |
 | gen_ai.request.top_k | The top_k sampling setting for the GenAI request. | double |
 | gen_ai.request.top_p | The top_p sampling setting for the GenAI request. | double |
-| gen_ai.response.error_code | Deprecated, use `error.code` instead. Error code returned in the LLM response. | keyword |
-| gen_ai.response.finish_reasons | Reason the LLM response stopped. | keyword |
+| gen_ai.response.finish_reasons | Array of reasons the model stopped generating tokens, corresponding to each generation received. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560). | keyword |
 | gen_ai.response.id | The unique identifier for the completion. | keyword |
 | gen_ai.response.model | The name of the model that generated the response. | keyword |
-| gen_ai.response.timestamp | Timestamp when the response was received. | date |
-| gen_ai.security.hallucination_consistency | Consistency check between multiple responses. | float |
-| gen_ai.security.jailbreak_score | Measures similarity to known jailbreak attempts. | float |
-| gen_ai.security.prompt_injection_score | Measures similarity to known prompt injection attacks. | float |
-| gen_ai.security.refusal_score | Measures similarity to known LLM refusal responses. | float |
-| gen_ai.security.regex_pattern_count | Counts occurrences of strings matching user-defined regex patterns. | integer |
-| gen_ai.sentiment.content_categories | Categories of content identified as sensitive or requiring moderation. | keyword |
-| gen_ai.sentiment.content_inappropriate | Whether the content was flagged as inappropriate or sensitive. | boolean |
-| gen_ai.sentiment.score | Sentiment analysis score. | float |
-| gen_ai.sentiment.toxicity_score | Toxicity analysis score. | float |
-| gen_ai.system | Deprecated, use `gen_ai.provider.name` instead. Name of the LLM foundation model vendor. | keyword |
 | gen_ai.system_instructions | The system message or instructions provided to the GenAI model separately from the chat history. | flattened |
-| gen_ai.text.complexity_score | Evaluates the complexity of the text. | float |
-| gen_ai.text.readability_score | Measures the readability level of the text. | float |
-| gen_ai.text.similarity_score | Measures the similarity between the prompt and response. | float |
-| gen_ai.threat.action | Recommended action to mitigate the detected security threat. | keyword |
-| gen_ai.threat.category | Category of the detected security threat. | keyword |
-| gen_ai.threat.description | Description of the detected security threat. | text |
-| gen_ai.threat.detected | Whether a security threat was detected. | boolean |
-| gen_ai.threat.risk_score | Numerical score indicating the potential risk associated with the response. | float |
-| gen_ai.threat.signature | Signature of the detected security threat. | keyword |
-| gen_ai.threat.source | Source of the detected security threat. | keyword |
-| gen_ai.threat.type | Type of threat detected in the LLM interaction. | keyword |
-| gen_ai.threat.yara_matches | Stores results from YARA scans including rule matches and categories. | nested |
 | gen_ai.tool.call.id | The tool call identifier. | keyword |
 | gen_ai.tool.definitions | The list of source system tool definitions available to the GenAI agent or model. | flattened |
 | gen_ai.tool.name | Name of the tool utilized by the agent. | keyword |
 | gen_ai.tool.type | Type of the tool utilized by the agent | keyword |
-| gen_ai.usage.completion_tokens | Deprecated, use `gen_ai.usage.output_tokens` instead. Number of tokens in the LLM's response. | integer |
 | gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |
 | gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |
-| gen_ai.usage.prompt_tokens | Deprecated, use `gen_ai.usage.input_tokens` instead. Number of tokens in the user's request. | integer |
-| gen_ai.user.id | Deprecated, use `user.id` instead. Unique identifier for the user. | keyword |
-| gen_ai.user.rn | Unique resource name for the user. | keyword |
 | host.containerized | If the host is a container. | boolean |
 | host.os.build | OS build information. | keyword |
 | host.os.codename | OS codename, if any. | keyword |

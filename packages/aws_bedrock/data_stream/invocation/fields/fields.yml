@@ -4,10 +4,9 @@
     - name: input.input_body_json
       type: flattened
       ignore_above: 8191
-    - name: input.input_body_json_massive_hash
-      type: keyword
-    - name: input.input_body_json_massive_length
-      type: long
+    - name: input.body_text
+      type: text
+      description: The request body as received, serialized as JSON with sorted keys. Not truncated.
     - name: input.input_content_type
       type: keyword
     - name: input.input_token_count
@@ -33,8 +32,9 @@
     - name: output.output_body_json
       type: flattened
       ignore_above: 8191
-    - name: output.output_body_json_massive_hash
-      type: keyword
+    - name: output.body_text
+      type: text
+      description: The response body as received, serialized as JSON with sorted keys. Not truncated.
     - name: output.output_content_type
       type: keyword
     - name: output.output_token_count
@@ -132,7 +132,7 @@
       description: Category of a refusal stop (Anthropic stop_details.category).
     - name: guardrail
       type: group
-      description: Guardrail results. Same values as the legacy gen_ai.guardrail_id, gen_ai.policy.* and gen_ai.compliance.* fields.
+      description: Results of the guardrails that assessed the invocation, from the guardrail trace of the response and the guardrail configuration of the request.
       fields:
         - name: id
           type: keyword
@@ -179,186 +179,5 @@
     Encoding formats requested in an embeddings operation. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560).
 - name: gen_ai.response.finish_reasons
   type: keyword
-  description: Reason the LLM response stopped.
-- name: gen_ai.guardrail_id
-  type: keyword
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.id` instead. Guardrail ID if a guardrail was executed.
-- name: gen_ai.prompt
-  type: text
-  description: The full text of the user's request to the gen_ai.
-- name: gen_ai.usage.prompt_tokens
-  type: integer
-  description: Deprecated, use `gen_ai.usage.input_tokens` instead. Number of tokens in the user's request.
-- name: gen_ai.completion
-  type: text
-  description: The full text of the LLM's response.
-- name: gen_ai.usage.completion_tokens
-  type: integer
-  description: Deprecated, use `gen_ai.usage.output_tokens` instead. Number of tokens in the LLM's response.
-- name: gen_ai.system
-  type: keyword
-  description: Deprecated, use `gen_ai.provider.name` instead. Name of the LLM foundation model vendor.
-- name: gen_ai.user.id
-  type: keyword
-  description: Deprecated, use `user.id` instead. Unique identifier for the user.
-- name: gen_ai.user.rn
-  type: keyword
-  description: Unique resource name for the user.
-- name: gen_ai.request.id
-  type: keyword
-  description: Unique identifier for the LLM request.
-- name: gen_ai.response.error_code
-  type: keyword
-  description: Deprecated, use `error.code` instead. Error code returned in the LLM response.
-- name: gen_ai.request.timestamp
-  type: date
-  description: Timestamp when the request was made.
-- name: gen_ai.response.timestamp
-  type: date
-  description: Timestamp when the response was received.
-- name: gen_ai.request.model.version
-  type: keyword
-  description: Version of the LLM model used to generate the response.
-- name: gen_ai.request.model.id
-  type: keyword
-  description: Deprecated, use `aws_bedrock.invocation.model_id` instead. Unique identifier for the LLM model.
-- name: gen_ai.request.model.role
-  type: keyword
-  description: Role of the LLM model in the interaction.
-- name: gen_ai.request.model.type
-  type: keyword
-  description: Type of LLM model.
-- name: gen_ai.request.model.description
-  type: keyword
-  description: Description of the LLM model.
-- name: gen_ai.request.model.instructions
-  type: text
-  description: Custom instructions for the LLM model.
-- name: gen_ai.text.readability_score
-  type: float
-  description: Measures the readability level of the text.
-- name: gen_ai.text.complexity_score
-  type: float
-  description: Evaluates the complexity of the text.
-- name: gen_ai.text.similarity_score
-  type: float
-  description: Measures the similarity between the prompt and response.
-- name: gen_ai.security.regex_pattern_count
-  type: integer
-  description: Counts occurrences of strings matching user-defined regex patterns.
-- name: gen_ai.security.jailbreak_score
-  type: float
-  description: Measures similarity to known jailbreak attempts.
-- name: gen_ai.security.prompt_injection_score
-  type: float
-  description: Measures similarity to known prompt injection attacks.
-- name: gen_ai.security.hallucination_consistency
-  type: float
-  description: Consistency check between multiple responses.
-- name: gen_ai.security.refusal_score
-  type: float
-  description: Measures similarity to known LLM refusal responses.
-- name: gen_ai.policy.name
-  type: keyword
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.policy.name` instead. Name of the specific policy that was triggered.
-- name: gen_ai.policy.violation
-  type: boolean
-  description: Deprecated, with no replacement. Specifies if a security policy was violated.
-- name: gen_ai.policy.action
-  type: keyword
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.policy.action` instead. Action taken due to a policy violation, such as blocking, alerting, or modifying the content.
-- name: gen_ai.policy.match_detail
-  type: group
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.policy.match_detail` instead. Details about what specifically triggered the policy, including matched words, phrases, or patterns.
-- name: gen_ai.policy.match_detail.score
-  type: float
-- name: gen_ai.policy.match_detail.threshold
-  type: float
-- name: gen_ai.policy.match_detail.*
-  type: object
-  object_type: keyword
-  object_type_mapping_type: "*"
-- name: gen_ai.policy.confidence
-  type: keyword
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.policy.confidence` instead. Confidence level in the policy match that triggered the action, quantifying how closely the identified content matched the policy criteria.
-- name: gen_ai.threat.risk_score
-  type: float
-  description: Numerical score indicating the potential risk associated with the response.
-- name: gen_ai.threat.type
-  type: keyword
-  description: Type of threat detected in the LLM interaction.
-- name: gen_ai.threat.detected
-  type: boolean
-  description: Whether a security threat was detected.
-- name: gen_ai.threat.category
-  type: keyword
-  description: Category of the detected security threat.
-- name: gen_ai.threat.description
-  type: text
-  description: Description of the detected security threat.
-- name: gen_ai.threat.action
-  type: keyword
-  description: Recommended action to mitigate the detected security threat.
-- name: gen_ai.threat.source
-  type: keyword
-  description: Source of the detected security threat.
-- name: gen_ai.threat.signature
-  type: keyword
-  description: Signature of the detected security threat.
-- name: gen_ai.threat.yara_matches
-  type: nested
-  description: Stores results from YARA scans including rule matches and categories.
-- name: gen_ai.compliance.violation_detected
-  type: boolean
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.compliance.violation_detected` instead. Indicates if any compliance violation was detected during the interaction.
-- name: gen_ai.compliance.violation_code
-  type: keyword
-  description: Deprecated, use `aws_bedrock.invocation.guardrail.compliance.violation_code` instead. Code identifying the specific compliance rule that was violated.
-- name: gen_ai.compliance.response_triggered
-  type: keyword
-  description: Deprecated, with no replacement. Lists compliance-related filters that were triggered during the processing of the response, such as data privacy filters or regulatory compliance checks.
-- name: gen_ai.compliance.request_triggered
-  type: keyword
-  description: Deprecated, with no replacement. Lists compliance-related filters that were triggered during the processing of the request, such as data privacy filters or regulatory compliance checks.
-- name: gen_ai.owasp.id
-  type: keyword
-  description: Identifier for the OWASP risk addressed.
-- name: gen_ai.owasp.description
-  type: text
-  description: Description of the OWASP risk triggered.
-- name: gen_ai.analysis.tool_names
-  type: keyword
-  description: Name of the security or analysis tools used.
-- name: gen_ai.analysis.function
-  type: keyword
-  description: Name of the security or analysis function used.
-- name: gen_ai.analysis.findings
-  type: nested
-  description: Detailed findings from security tools.
-- name: gen_ai.analysis.action_recommended
-  type: keyword
-  description: Recommended actions based on the analysis.
-- name: gen_ai.sentiment.score
-  type: float
-  description: Sentiment analysis score.
-- name: gen_ai.sentiment.toxicity_score
-  type: float
-  description: Toxicity analysis score.
-- name: gen_ai.sentiment.content_inappropriate
-  type: boolean
-  description: Whether the content was flagged as inappropriate or sensitive.
-- name: gen_ai.sentiment.content_categories
-  type: keyword
-  description: Categories of content identified as sensitive or requiring moderation.
-- name: gen_ai.performance.response_time
-  type: long
-  description: Deprecated, use `event.duration` (nanoseconds) instead. Time taken by the LLM to generate a response in milliseconds.
-- name: gen_ai.performance.start_response_time
-  type: long
-  description: Deprecated, use `aws_bedrock.invocation.first_byte_latency` instead. Time taken by the LLM to send first response byte in milliseconds.
-- name: gen_ai.performance.request_size
-  type: long
-  description: Size of the request payload in bytes.
-- name: gen_ai.performance.response_size
-  type: long
-  description: Size of the response payload in bytes.
+  description: >-
+    Array of reasons the model stopped generating tokens, corresponding to each generation received. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560).
