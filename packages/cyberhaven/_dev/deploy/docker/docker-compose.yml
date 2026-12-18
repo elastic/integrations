@@ -1,0 +1,110 @@
+version: '2.3'
+services:
+  # incident data stream
+  cyberhaven-incident-webhook-http-secret-header:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9580/cyberhaven/incident
+      - STREAM_WEBHOOK_HEADER=X-Cyberhaven-Token=abc123
+    command: log --webhook-content-type=application/jsonl+json --start-signal=SIGHUP --delay=5s /sample_logs/cyberhaven-incident.ndjson
+  cyberhaven-incident-webhook-http-basic-auth:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9584/cyberhaven/incident
+      - STREAM_WEBHOOK_USERNAME=testuser
+      - STREAM_WEBHOOK_PASSWORD=testpassword
+    command: log --webhook-content-type=application/jsonl+json --start-signal=SIGHUP --delay=5s /sample_logs/cyberhaven-incident.ndjson
+  cyberhaven-incident-webhook-batch-gzip:
+    image: curlimages/curl:8.10.1
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        until gzip -c /sample_logs/cyberhaven-incident.ndjson | curl -sSf -X POST \
+            -H 'Content-Type: application/jsonl+json' -H 'Content-Encoding: gzip' \
+            -H 'X-Cyberhaven-Token: abc123' --data-binary @- \
+            http://elastic-agent:9587/cyberhaven/incident; do sleep 5; done
+        echo 'batch sent'
+        exec tail -f /dev/null
+  # event data stream
+  cyberhaven-event-webhook-http-secret-header:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9581/cyberhaven/event
+      - STREAM_WEBHOOK_HEADER=X-Cyberhaven-Token=abc123
+    command: log --webhook-content-type=application/jsonl+json --start-signal=SIGHUP --delay=5s /sample_logs/cyberhaven-event.ndjson
+  cyberhaven-event-webhook-http-basic-auth:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9585/cyberhaven/event
+      - STREAM_WEBHOOK_USERNAME=testuser
+      - STREAM_WEBHOOK_PASSWORD=testpassword
+    command: log --webhook-content-type=application/jsonl+json --start-signal=SIGHUP --delay=5s /sample_logs/cyberhaven-event.ndjson
+  cyberhaven-event-webhook-batch-gzip:
+    image: curlimages/curl:8.10.1
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        until gzip -c /sample_logs/cyberhaven-event.ndjson | curl -sSf -X POST \
+            -H 'Content-Type: application/jsonl+json' -H 'Content-Encoding: gzip' \
+            -H 'X-Cyberhaven-Token: abc123' --data-binary @- \
+            http://elastic-agent:9588/cyberhaven/event; do sleep 5; done
+        echo 'batch sent'
+        exec tail -f /dev/null
+  # audit data stream
+  cyberhaven-audit-webhook-http-secret-header:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9582/cyberhaven/audit
+      - STREAM_WEBHOOK_HEADER=X-Cyberhaven-Token=abc123
+    command: log --webhook-content-type=application/jsonl+json --start-signal=SIGHUP --delay=5s /sample_logs/cyberhaven-audit.ndjson
+  cyberhaven-audit-webhook-http-basic-auth:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9583/cyberhaven/audit
+      - STREAM_WEBHOOK_USERNAME=testuser
+      - STREAM_WEBHOOK_PASSWORD=testpassword
+    command: log --webhook-content-type=application/jsonl+json --start-signal=SIGHUP --delay=5s /sample_logs/cyberhaven-audit.ndjson
+  cyberhaven-audit-webhook-batch-gzip:
+    image: curlimages/curl:8.10.1
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        until gzip -c /sample_logs/cyberhaven-audit.ndjson | curl -sSf -X POST \
+            -H 'Content-Type: application/jsonl+json' -H 'Content-Encoding: gzip' \
+            -H 'X-Cyberhaven-Token: abc123' --data-binary @- \
+            http://elastic-agent:9586/cyberhaven/audit; do sleep 5; done
+        echo 'batch sent'
+        exec tail -f /dev/null
