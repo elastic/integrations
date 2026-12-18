@@ -40,8 +40,10 @@ state:
     - "{{id}}"
 {{/each}}
 {{/if}}
-secret_state:
   api_key: {{api_key}}
+redact:
+  fields:
+    - api_key
 max_executions: 5000
 program: |-
   // Python run_phase: more = bool(next_cursor) and len(insights) > 0.
@@ -150,7 +152,7 @@ program: |-
             request(req.method, state.url.trim_right("/") + req.path).with(
               {
                 "Header": {
-                  "Authorization": ["ApiKey " + state.secret.api_key],
+                  "Authorization": ["ApiKey " + state.api_key],
                   "Accept": ["application/json"],
                   "Content-Type": ["application/json"],
                 },
