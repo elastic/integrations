@@ -109,7 +109,7 @@ Select how the collector authenticates to AWS under **Setup Access** when you ad
 - **Identity Federation** (Elastic Managed only): No AWS credentials are stored in Elastic. Kibana opens a pre-filled CloudFormation template that creates an IAM role in your AWS account. The role trusts the workload identity issuer of your Elastic Cloud organization and can only be assumed by the deployment or project it was created for, and it is granted the CloudWatch read permissions listed under [Requirements](#requirements). Paste the Role ARN from the stack outputs into the integration; the Elastic Managed collector then obtains short-lived credentials for the role on every collection cycle. Identity Federation requires Elastic Agent 9.7.0 or later.
 - **Direct Access Keys**: Provide an access key ID and secret access key.
 - **Temporary Access Keys**: Provide an access key ID, secret access key, and session token.
-- **Assume Role**: Provide a Role ARN (and optionally an External ID under the advanced settings) that the collector assumes with the credentials available on its host.
+- **Assume Role**: Provide a Role ARN that the collector assumes with the credentials available on its host.
 
 Use an identity scoped to read-only CloudWatch access wherever possible.
 
@@ -130,7 +130,7 @@ For the complete list of metrics available in each namespace, see the [Amazon Cl
 
 1. Double-check the access key ID and secret access key.
 2. If using temporary credentials, make sure the session token is set and current.
-3. If assuming a role, verify the Role ARN and, if required, the External ID.
+3. If assuming a role, verify the Role ARN.
 4. If using Identity Federation, confirm the CloudFormation stack was created from the link in this deployment or project. A role created for another deployment or project cannot be assumed, because its trust policy is bound to the Elastic resource that created it.
 
 ## Further reading
