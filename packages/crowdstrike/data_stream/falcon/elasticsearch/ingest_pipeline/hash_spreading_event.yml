@@ -82,8 +82,12 @@ processors:
           if (!(sensor instanceof Map) || sensor.LastWriteTime == null) {
             continue;
           }
-          long value = Long.parseLong(String.valueOf(sensor.LastWriteTime));
-          sensor.LastWriteTime = String.valueOf(value).length() <= 11 ? value * 1000L : value;
+          try {
+            long value = Long.parseLong(String.valueOf(sensor.LastWriteTime).trim());
+            sensor.LastWriteTime = String.valueOf(value).length() <= 11 ? value * 1000L : value;
+          } catch (NumberFormatException e) {
+            sensor.remove('LastWriteTime');
+          }
         }
       on_failure:
         - append:
