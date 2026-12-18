@@ -1,0 +1,78 @@
+# An HTTP 200 EventsFeed response whose account carries a non-empty errorString
+# must fail the whole response: the input goes DEGRADED, the sanitized error is
+# surfaced as a single error document, and no event records are collected.
+# System tests reject every DEGRADED transition, so this path can only be
+# exercised here with the real Elastic Agent.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m -container_name AGENT_CONTAINER -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} cato-mock
+date LOG_START
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Wait for the error document to be indexed.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# The indexed document carries the sanitized error message and no event data.
+exec jq -r '[.hits.hits[]._source.error.message | select(. != null)] | .[0]' got_docs.json
+stdout 'event feed is disabled for account'
+exec jq '[.hits.hits[]._source | select(.cato_networks.event != null)] | length' got_docs.json
+stdout '^0$'
+
+# The Agent reports the input as DEGRADED with the single-error-object message.
+exec docker logs --since ${LOG_START} ${AGENT_CONTAINER}
+stderr '->DEGRADED'
+stderr 'single event error object returned by evaluation'
+stderr 'event feed is disabled for account'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down cato-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://cato-mock:8080
+  api_key: test-api-key
+data_stream:
+  vars:
+    account_ids:
+      - "12345"
+    interval: 60s
+    resource_rate_limit_limit: "100"
+    resource_rate_limit_burst: 10
+    http_client_timeout: 30s
+
+-- cato-mock/docker-compose.yml --
+version: '2.3'
+services:
+  cato-mock:
+    image: docker.elastic.co/observability/stream:v0.20.0
+    hostname: cato-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+
+-- cato-mock/config.yml --
+rules:
+  - path: /api/v1/graphql2
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"data":{"eventsFeed":{"fetchedCount":0,"marker":"","accounts":[{"errorString":"event feed is disabled for account","records":[]}]}}}
