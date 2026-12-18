@@ -789,7 +789,7 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | @timestamp | Event timestamp. | date |
 | azure.auditlogs.category | The category of the operation.  Currently, Audit is the only supported value. | keyword |
 | azure.auditlogs.identity | Identity | keyword |
-| azure.auditlogs.level | Value for level. | float |
+| azure.auditlogs.level | Deprecated. No longer populated; the event level is stored in `log.level`. Kept for documents indexed by earlier versions. | float |
 | azure.auditlogs.operation_name | The operation name | keyword |
 | azure.auditlogs.operation_version | The operation version | keyword |
 | azure.auditlogs.properties.activity_datetime | Activity timestamp | date |
