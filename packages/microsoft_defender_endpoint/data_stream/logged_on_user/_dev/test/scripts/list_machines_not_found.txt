@@ -1,0 +1,86 @@
+# A List machines request gets 404, which the API returns for a wrong URL: a
+# request past the last device, or with a filter that matches no device, gets
+# 200 with an empty list. The run ends with one collection error document (no
+# event.kind) that names the request, and no logon users are requested. One run
+# only (1h interval).
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} mde-logon-users-list-not-found-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Exactly one document, held for 20s, so a second document would fail the test.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+exec jq -r '.hits.total.value' got_docs.json
+stdout '^1$'
+exec jq -r '.hits.hits[0]._source.error.code' got_docs.json
+stdout '^404$'
+exec jq -r '.hits.hits[0]._source.event.kind // "none"' got_docs.json
+stdout '^none$'
+exec jq -r '.hits.hits[0]._source | has("microsoft_defender_endpoint")' got_docs.json
+stdout '^false$'
+exec jq -r '.hits.hits[0]._source | has("user")' got_docs.json
+stdout '^false$'
+exec jq -r '.hits.hits[0]._source.error.message' got_docs.json
+stdout '^GET /api/machines: 404'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down mde-logon-users-list-not-found-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://mde-logon-users-list-not-found-mock:8090
+  login_url: http://mde-logon-users-list-not-found-mock:8090
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-list-not-found
+data_stream:
+  vars:
+    interval: 1h
+    page_size: 2
+    enable_request_tracer: false
+-- mde-logon-users-list-not-found-mock/docker-compose.yml --
+version: '3.0'
+services:
+  mde-logon-users-list-not-found-mock:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: mde-logon-users-list-not-found-mock
+    ports:
+      - 8090
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- mde-logon-users-list-not-found-mock/config.yml --
+rules:
+  - path: /tenant-list-not-found/oauth2/v2.0/token
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type": "Bearer", "expires_in": 3599, "ext_expires_in": 3599, "access_token": "test-list-not-found-token"}
+  # The device list request gets 404, with the empty body the API sends for a
+  # wrong path.
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "2"
+      $skip: "0"
+    request_headers:
+      Authorization:
+        - "Bearer test-list-not-found-token"
+    responses:
+      - status_code: 404
+        body: ''

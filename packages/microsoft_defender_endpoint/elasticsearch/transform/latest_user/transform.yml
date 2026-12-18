@@ -1,0 +1,66 @@
+# Latest logged-on users: one document per namespace, device and account, from
+# the most recent collection. The API lists the accounts that logged on to a
+# device in the past 30 days. Accounts not reported for 50h are deleted, so keep
+# the logged_on_user interval at 24h or less. Retention runs only when new
+# source data arrives; see the README.
+source:
+  index:
+    # Use of "*" to read all namespaces.
+    - "logs-microsoft_defender_endpoint.logged_on_user-*"
+  query:
+    bool:
+      filter:
+        # Only recent collections; this also keeps a transform reset from
+        # reading older ones.
+        - range:
+            "@timestamp":
+              gte: "now-50h"
+        # Only user records: collection errors have no event.kind and pipeline
+        # errors have pipeline_error; a record with one bad optional field keeps
+        # asset.
+        - term:
+            event.kind: asset
+      must_not:
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  index: "logs-microsoft_defender_endpoint_latest.dest_logged_on_user-1"
+  aliases:
+    - alias: "logs-microsoft_defender_endpoint_latest.logged_on_user"
+      move_on_creation: true
+latest:
+  # The ingest pipeline always sets the account ID (usually DOMAIN\name). The
+  # namespace keeps integration policies in different namespaces apart.
+  unique_key:
+    - data_stream.namespace
+    - host.id
+    - microsoft_defender_endpoint.logged_on_user.id
+  # @timestamp is the collection time, so the newest copy wins.
+  sort: "@timestamp"
+description: >-
+  Latest Microsoft Defender for Endpoint logged-on users. Keeps one document per account on each device, from the most recent collection, and deletes accounts that have not been reported for 50 hours.
+frequency: 5m
+settings:
+  # This is required to prevent the transform from clobbering the Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "event.ingested"
+    # 120s because of the refresh delay in Serverless. With the default 60s,
+    # the transform could miss documents.
+    delay: 120s
+retention_policy:
+  time:
+    # Deletes accounts whose newest copy is older than 50h: at a 24h interval,
+    # normally an account missing from the last two collections.
+    field: "@timestamp"
+    max_age: 50h
+_meta:
+  managed: false
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation. A bump is needed for any change in this file.
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false

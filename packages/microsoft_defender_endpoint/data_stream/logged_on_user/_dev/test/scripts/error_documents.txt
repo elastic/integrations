@@ -1,0 +1,118 @@
+# Error documents from the logged_on_user pipeline. Pipeline tests cannot hold
+# documents with error.message, so the outcomes are checked here with simulate:
+# 1. a collection error from the CEL program stops at the terminate processor
+#    and keeps its error fields, with no event.kind;
+# 2. a body that is not JSON, 3. JSON that is not an object, 4. a record
+#    without a machine ID and 5. a record without an account reach the
+#    pipeline-level on_failure handler and get event.kind: pipeline_error,
+#    with the raw record kept in event.original;
+# 6. a record with an invalid lastIpAddress, an unparseable lastSeen and a
+#    non-numeric logOnMachinesCount keeps event.kind: asset without those
+#    values, so the latest_user transform (event.kind: asset) still includes it;
+# 7. a record with an invalid collection_started keeps event.kind: asset with
+#    an error from date_collection_day (it gets no document ID);
+# 8. a record with a valid collection_started has no error, and the field is
+#    not indexed.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^8$'
+
+# 1. Collection error: error fields kept, no event.kind, no user fields.
+exec jq -s -r '.[0] | .error.code, (.event.kind // "none"), (has("microsoft_defender_endpoint") | tostring), (has("user") | tostring)' got.json
+stdout '^403$'
+stdout '^none$'
+stdout '^false$'
+! stdout '^true$'
+
+# 2-5. Pipeline errors.
+exec jq -s '[.[1:5][] | .event.kind == "pipeline_error"] | all' got.json
+stdout '^true$'
+exec jq -s '[.[1:5][] | (.event.original | length > 0) and (.tags | index("preserve_original_event") != null)] | all' got.json
+stdout '^true$'
+exec jq -s -r '.[1].error.message | tostring' got.json
+stdout 'with tag .json_event_original. in pipeline'
+exec jq -s -r '.[2].error.message | tostring' got.json
+stdout 'with tag .fail_json_not_object. in pipeline'
+exec jq -s -r '.[3].error.message | tostring' got.json
+stdout 'with tag .fail_missing_machine_id. in pipeline'
+exec jq -s -r '.[4].error.message | tostring' got.json
+stdout 'with tag .fail_missing_account. in pipeline'
+
+# 6. Field errors: still a user record, without the three bad values.
+exec jq -s -r '.[5] | .event.kind, .user.name, (.error.message | length | tostring)' got.json
+stdout '^asset$'
+stdout '^erin$'
+stdout '^3$'
+exec jq -s -r '.[5] | (.host | has("ip") | tostring), (.microsoft_defender_endpoint.logged_on_user | has("last_seen") | tostring), (.microsoft_defender_endpoint.logged_on_user | has("log_on_machines_count") | tostring)' got.json
+stdout '^false$'
+! stdout '^true$'
+exec jq -s -r '.[5].error.message[]' got.json
+stdout 'convert_machine_last_ip_address_to_ip'
+stdout 'date_last_seen'
+stdout 'convert_log_on_machines_count_to_long'
+
+# 7. Invalid collection_started: still a user record, with the error named.
+exec jq -s -r '.[6] | .event.kind, .user.name, (.error.message | tostring)' got.json
+stdout '^asset$'
+stdout '^frank$'
+stdout 'date_collection_day'
+
+# 8. Valid collection_started: no error, and nothing left of the field.
+exec jq -s -r '.[7] | .event.kind, .user.name, (has("error") | tostring), (del(.event.original) | tostring | contains("collection_started") | tostring)' got.json
+stdout '^asset$'
+stdout '^grace$'
+stdout '^false$'
+! stdout '^true$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"error": {
+		"code": "403",
+		"id": "403 Forbidden",
+		"message": "GET /api/machines/1e2d3c4b5a69788796a5b4c3d2e1f00112233445/logonusers: {\"error\":{\"code\":\"Forbidden\",\"message\":\"Missing application roles.\"}}"
+	}
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "this is not json"
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "[\"not\",\"an\",\"object\"]"
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "{\"id\":\"example\\\\erin\",\"accountName\":\"erin\",\"accountDomain\":\"example\",\"logonTypes\":\"Interactive\"}"
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "{\"logonTypes\":\"Interactive\",\"isDomainAdmin\":false,\"machine\":{\"id\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\"}}"
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "{\"id\":\"example\\\\erin\",\"accountName\":\"erin\",\"accountDomain\":\"example\",\"firstSeen\":\"2026-12-01T08:00:00Z\",\"lastSeen\":\"not a date\",\"logonTypes\":\"Interactive\",\"logOnMachinesCount\":\"many\",\"isDomainAdmin\":false,\"machine\":{\"id\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"computerDnsName\":\"ws-example-04.example.com\",\"lastIpAddress\":\"not-an-ip\"}}"
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "{\"id\":\"example\\\\frank\",\"accountName\":\"frank\",\"accountDomain\":\"example\",\"logonTypes\":\"Interactive\",\"collection_started\":\"yesterday\",\"machine\":{\"id\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\"}}"
+}
+{
+	"@timestamp": "2026-12-08T06:00:00.000Z",
+	"message": "{\"id\":\"example\\\\grace\",\"accountName\":\"grace\",\"accountDomain\":\"example\",\"logonTypes\":\"Interactive\",\"collection_started\":\"2026-12-07T23:59:30Z\",\"machine\":{\"id\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\"}}"
+}
