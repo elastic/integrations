@@ -105,9 +105,17 @@ program: |
                 "project_id": state.project_id,
                 "batch_size": state.batch_size,
                 "job_status_timeout": state.job_status_timeout,
+                ?"location": state.?location,
               }
             :
-              {}
+              {
+                "events": {
+                  "error": {
+                    "message": "POST " + state.url.trim_right("/") + "/bigquery/v2/projects/" + state.project_id + "/jobs: no jobReference in response: " + string(resp.Body),
+                  },
+                },
+                "want_more": false,
+              }
           )
         :
           {
@@ -148,6 +156,7 @@ program: |
                 "url": state.url,
                 "project_id": state.project_id,
                 "batch_size": state.batch_size,
+                ?"location": state.?location,
               }
             :
               // If job has errors
@@ -174,6 +183,9 @@ program: |
                   "want_more": string(now) <= string(state.expires),
                   "events": [{"message":"retry"}],
                   "range": state.range,
+                  "url": state.url,
+                  "project_id": state.project_id,
+                  ?"location": state.?location,
                 }
           )
         :
@@ -205,17 +217,22 @@ program: |
             ?"location": state.?location.optMap(v, [v]),
           }.format_query()
         ).do_request().as(status_resp, status_resp.StatusCode == 200 ?
-          status_resp.Body.decode_json().as(status_body, {
-            "next": {},
+          {
+            "events": {
+              "error": {
+                "message": "POST " + state.url.trim_right("/") + "/bigquery/v2/projects/" + state.project_id + "/jobs/" + state.next.job_id + "/cancel: job did not complete within job_status_timeout, cancellation requested",
+              },
+            },
             "want_more": false,
-          })
+            "next": {},
+          }
         :
           {
             "events": {
               "error": {
                 "code": string(status_resp.StatusCode),
                 "id": string(status_resp.Status),
-                "message": "POST " + state.url.trim_right("/") + "/v2/projects/" + state.project_id + "/jobs/" + state.next.job_id + "/cancel" + ": " + (
+                "message": "POST " + state.url.trim_right("/") + "/bigquery/v2/projects/" + state.project_id + "/jobs/" + state.next.job_id + "/cancel: " + (
                   size(status_resp.Body) != 0 ?
                     string(status_resp.Body)
                   :

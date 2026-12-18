@@ -1,0 +1,127 @@
+# The page 2 request always fails with a 400. Without the fix every later
+# window resends its token, so event 2 never arrives.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:openssl] skip 'Skipping test requiring absent openssl command'
+
+exec openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out key.pem
+exec jq -n --rawfile key key.pem --slurpfile creds credentials.json -f test_config.jq
+cp stdout test_config.yaml
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} gw-mock
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Two events and one error, steady over two more polls.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 25s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.event.id | select(. != null)] | sort | join(",")' got_docs.json
+stdout '^1,2$'
+
+exec jq '[.hits.hits[]._source | select(.error.code == "400")] | length' got_docs.json
+stdout '^1$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down gw-mock
+
+-- credentials.json --
+{
+  "type": "service_account",
+  "project_id": "script-tests",
+  "private_key_id": "a2ef9c637b4176ec994606cb08724a1b79bc0666",
+  "client_email": "sa@example.com",
+  "client_id": "007155790781103885639",
+  "token_uri": "http://svc-gw-mock:8080/token"
+}
+-- test_config.jq --
+{
+  "input": "cel",
+  "vars": {
+    "jwt_json": ($creds[0] | .private_key = $key | tojson),
+    "delegated_account": "test@example.com",
+    "api_host": "http://svc-gw-mock:8080",
+    "enable_request_tracer": false
+  },
+  "data_stream": {
+    "vars": {
+      "interval": "10s",
+      "lag_time": "3m",
+      "initial_interval": "1h",
+      "preserve_original_event": false
+    }
+  }
+}
+-- gw-mock/docker-compose.yml --
+version: '2.3'
+services:
+  gw-mock:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: gw-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- gw-mock/config.yml --
+rules:
+  - path: /token
+    methods: [POST]
+    query_params:
+      grant_type: urn:ietf:params:oauth:grant-type:jwt-bearer
+      assertion: "{assertion:.*}"
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"access_token":"1/fFAGRNJru1FTz70BzhT3Zg","expires_in":3920,"token_type":"Bearer","scope":"https://www.googleapis.com/auth/admin.reports.audit.readonly"}
+  # The token for page 2 is always rejected.
+  - path: /admin/reports/v1/activity/users/all/applications/calendar
+    methods: [GET]
+    query_params:
+      pageToken: p2
+      startTime: "{startTime:.*}"
+      endTime: "{endTime:.*}"
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 400
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":{"code":400,"message":"Invalid page token.","status":"INVALID_ARGUMENT"}}
+  # A request without a token gets page 1, then the last page of the next
+  # window, then nothing.
+  - path: /admin/reports/v1/activity/users/all/applications/calendar
+    methods: [GET]
+    query_params:
+      startTime: "{startTime:.*}"
+      endTime: "{endTime:.*}"
+    request_headers:
+      Authorization:
+        - "Bearer 1/fFAGRNJru1FTz70BzhT3Zg"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{"kind":"admin#reports#activities","nextPageToken":"p2","items":[{"kind":"admin#reports#activity","id":{"time":"2026-08-11T03:04:01.000Z","uniqueQualifier":"1","applicationName":"calendar","customerId":"C00test"},"actor":{"email":"user1@example.com","profileId":"1"},"ipAddress":"192.0.2.10","events":[{"type":"event_change","name":"create_event","parameters":[{"name":"event_id","value":"evt1"},{"name":"calendar_id","value":"user1@example.com"}]}]}]}{{ else if eq .req_num 2 }}{"kind":"admin#reports#activities","items":[{"kind":"admin#reports#activity","id":{"time":"2026-08-11T03:04:02.000Z","uniqueQualifier":"2","applicationName":"calendar","customerId":"C00test"},"actor":{"email":"user2@example.com","profileId":"2"},"ipAddress":"192.0.2.12","events":[{"type":"event_change","name":"create_event","parameters":[{"name":"event_id","value":"evt2"},{"name":"calendar_id","value":"user2@example.com"}]}]}]}{{ else }}{"kind":"admin#reports#activities"}{{ end }}
