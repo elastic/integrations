@@ -58,7 +58,6 @@ processors:
         def diagnosticArray = ctx.json.diagnostics;
         def cveIds = new HashSet();
         def importance = new HashSet();
-        def header = new HashSet();
         def summary = new HashSet();
         def ruleName = new HashSet();
         def ruleRef = new HashSet();
@@ -98,14 +97,9 @@ processors:
                   threatRef.add(solutionArray[j].value);
                 }
               }
-              ctx.json.diagnostics[i].remove('cveIds');
-              ctx.json.diagnostics[i].put('cve_ids', cveIdsArray);
             }
             if (diagnosticArray[i].importance != null){
               importance.add(diagnosticArray[i].importance);
-            }
-            if (diagnosticArray[i].header != null){
-              header.add(diagnosticArray[i].header);
             }
             if (diagnosticArray[i].summary != null){
               summary.add(diagnosticArray[i].summary);
@@ -119,8 +113,6 @@ processors:
         Collections.sort(cveIdsList);
         def importanceList = new ArrayList(importance);
         Collections.sort(importanceList);
-        def headerList = new ArrayList(header);
-        Collections.sort(headerList);
         def summaryList = new ArrayList(summary);
         Collections.sort(summaryList);
         def ruleNameList = new ArrayList(ruleName);
@@ -131,7 +123,6 @@ processors:
         Collections.sort(threatRefList);
         ctx.vulnerability.put('id', cveIdsList);
         ctx.vulnerability.put('severity', importanceList);
-        ctx.vulnerability.put('description', headerList);
         ctx.vulnerability.put('description', summaryList);
         ctx.rule.put('name', ruleNameList);
         ctx.rule.put('reference', ruleRefList);
