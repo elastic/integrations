@@ -1,4 +1,4 @@
-# Azure Monitor (OpenTelemetry)
+# Azure Monitor OpenTelemetry Input
 
 ## Overview
 
