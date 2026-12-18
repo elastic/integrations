@@ -470,8 +470,14 @@ processors:
           if (ctx.x509.is_valid != null) { ctx.tychon.x509.is_valid = ctx.x509.is_valid; ctx.x509.remove('is_valid'); }
           if (ctx.x509.version_number != null) { ctx.tychon.x509.version_number = ctx.x509.version_number; ctx.x509.remove('version_number'); }
           if (ctx.x509.validity != null && ctx.x509.validity instanceof Map) {
-            if (ctx.x509.validity.not_after != null) { ctx.tychon.x509.validity.not_after = ctx.x509.validity.not_after; ctx.x509.validity.remove('not_after'); }
-            if (ctx.x509.validity.not_before != null) { ctx.tychon.x509.validity.not_before = ctx.x509.validity.not_before; ctx.x509.validity.remove('not_before'); }
+            if (ctx.x509.validity.not_after != null) {
+              ctx.tychon.x509.validity.not_after = ctx.x509.validity.remove('not_after');
+              if (ctx.x509.not_after == null) { ctx.x509.not_after = ctx.tychon.x509.validity.not_after; }
+            }
+            if (ctx.x509.validity.not_before != null) {
+              ctx.tychon.x509.validity.not_before = ctx.x509.validity.remove('not_before');
+              if (ctx.x509.not_before == null) { ctx.x509.not_before = ctx.tychon.x509.validity.not_before; }
+            }
           }
           ctx.x509.remove('fingerprint_sha1');
           ctx.x509.remove('fingerprint_sha256');
@@ -1204,6 +1210,12 @@ processors:
           }
           ctx.remove(root);
         }
+
+  - set:
+      tag: normalize_legacy_crypto_library_type
+      field: tychon.type
+      value: library
+      if: ctx.tychon?.index == 'crypto-libraries' && ctx.tychon?.type == 'crypto_library'
 
   - set:
       tag: set_x509_signature_algorithm_from_tychon_certificate
