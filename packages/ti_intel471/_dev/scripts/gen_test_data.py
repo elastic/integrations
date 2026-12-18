@@ -1,18 +1,12 @@
 """Generate ti_intel471 test data from the redacted API fixtures.
 
-Reads indicators_fixtures.json, vulnerabilities_fixtures.json and
-credentials_fixtures.json (produced by the get_*_fixture.py scripts, values
+Reads indicators_fixtures.json (produced by get_indicators_fixture.py, values
 already redacted) and writes:
 
   * indicator pipeline test inputs, one file per indicator type, plus synthetic
     edge cases (revoked in several shapes; no expiration_ts so the fallback
     expiry applies; an ASN string the pipeline can't parse)
-  * vulnerability pipeline test inputs, plus CVSS edge cases (no 3.x score; no
-    score at all, with a name that isn't a CVE ID)
-  * credential pipeline test inputs as the CEL program emits them (plaintext
-    password dropped), plus one that still carries a plaintext password, which
-    the pipeline must remove along with event.original
-  * the mock API config used by the system tests: for each stream, three pages
+  * the mock API config used by the system tests: three pages
     served with cursor_next chaining, the last one short so the stream drains
 
 Usage:  python3 _dev/scripts/gen_test_data.py
@@ -25,21 +19,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / "indicators_fixtures.json"
-VULN_FIXTURE = HERE / "vulnerabilities_fixtures.json"
-CREDS_FIXTURE = HERE / "credentials_fixtures.json"
 PKG = HERE.parent.parent
 PIPELINE_DIR = PKG / "data_stream" / "indicator" / "_dev" / "test" / "pipeline"
-VULN_PIPELINE_DIR = PKG / "data_stream" / "vulnerability" / "_dev" / "test" / "pipeline"
-CREDS_PIPELINE_DIR = PKG / "data_stream" / "credential" / "_dev" / "test" / "pipeline"
 MOCK_CONFIG = PKG / "_dev" / "deploy" / "docker" / "files" / "config.yml"
 
-SYSTEM_TEST_PAGE_SIZE = 2  # must match each stream's _dev/test/system/test-default-config.yml
+SYSTEM_TEST_PAGE_SIZE = 2  # must match _dev/test/system/test-default-config.yml
 SYSTEM_TEST_PAGES = 3      # 2 + 2 + 1 items -> hit_count 5
 
-# (API path, response key) per stream, as the CEL programs request them.
+# (API path, response key), as the CEL program requests them.
 INDICATORS_API = ("/integrations/indicators/v1/indicators/stream", "indicators")
-VULNERABILITIES_API = ("/integrations/intel-report/v1/reports/vulnerability/stream", "reports")
-CREDENTIALS_API = ("/integrations/creds/v1/credentials/stream", "credentials")
 
 
 def write_events(name: str, items: list[dict], directory: Path = PIPELINE_DIR) -> None:
@@ -88,45 +76,6 @@ def pipeline_tests(indicators: list[dict]) -> None:
     write_events("asn-unparsed", [bad_asn])
 
 
-def vulnerability_pipeline_tests(reports: list[dict]) -> None:
-    VULN_PIPELINE_DIR.mkdir(parents=True, exist_ok=True)
-    clear_inputs(VULN_PIPELINE_DIR)
-    write_events("vulnerability", reports, VULN_PIPELINE_DIR)
-
-    # No CVSS 3.x score (-1 is the API's "not scored"): the base score falls back
-    # to 4.0 ahead of 2.0.
-    no_v3 = copy.deepcopy(reports[0])
-    no_v3["cvss"] = [{"version": "2.0", "score": 5.0}, {"version": "3.0", "score": -1.0},
-                     {"version": "3.1", "score": -1.0}, {"version": "4.0", "score": 7.3}]
-    # No score at all (the API's sentinel is -1), and a name that isn't a CVE ID:
-    # no score, no enumeration.
-    no_cvss = copy.deepcopy(reports[1])
-    no_cvss["cvss"] = [{"version": v, "score": -1.0} for v in ("2.0", "3.0", "3.1", "4.0")]
-    no_cvss["name"] = "Fixture vulnerability without CVE"
-    write_events("vulnerability-cvss-edge-cases", [no_v3, no_cvss], VULN_PIPELINE_DIR)
-
-
-def without_plaintext(credential: dict) -> dict:
-    """The credential as the CEL program emits it."""
-    c = copy.deepcopy(credential)
-    ((c.get("data") or {}).get("password") or {}).pop("password_plain", None)
-    return c
-
-
-def credential_pipeline_tests(credentials: list[dict]) -> None:
-    CREDS_PIPELINE_DIR.mkdir(parents=True, exist_ok=True)
-    clear_inputs(CREDS_PIPELINE_DIR)
-    write_events("credential", [without_plaintext(c) for c in credentials], CREDS_PIPELINE_DIR)
-    # Defence in depth: a plaintext password that reaches the pipeline anyway.
-    leaked = next(c for c in credentials if (c["data"].get("password") or {}).get("password_plain"))
-    write_events("credential-plaintext-password", [leaked], CREDS_PIPELINE_DIR)
-    # Stealer logs can report a machine IP that isn't an IP address; it must not
-    # reach the ip-typed fields (the latest transform would stop on it).
-    stolen = copy.deepcopy(next(c for c in credentials if (c["data"].get("info_stealer") or {}).get("ip")))
-    stolen["data"]["info_stealer"]["ip"] = stolen["data"]["info_stealer"]["ip"][:1] + ["10.18.1.999", "2001:db8::1", "unknown"]
-    write_events("credential-invalid-stealer-ip", [without_plaintext(stolen)], CREDS_PIPELINE_DIR)
-
-
 def mock_rules(api: tuple[str, str], items: list[dict]) -> list[str]:
     path, key = api
     sample = items[: SYSTEM_TEST_PAGE_SIZE * (SYSTEM_TEST_PAGES - 1) + 1]
@@ -160,30 +109,23 @@ def mock_rules(api: tuple[str, str], items: list[dict]) -> list[str]:
     return lines
 
 
-def mock_config(indicators: list[dict], reports: list[dict], credentials: list[dict]) -> None:
+def mock_config(indicators: list[dict]) -> None:
     lines = [
         "# Generated by _dev/scripts/gen_test_data.py - do not edit by hand.",
-        "# Mock Intel 471 API: for each stream, pages chained by cursor_next; the",
+        "# Mock Intel 471 API: pages chained by cursor_next; the",
         "# last page is short, which tells the integration the stream is drained.",
         "rules:",
     ]
     lines += mock_rules(INDICATORS_API, indicators)
-    lines += mock_rules(VULNERABILITIES_API, reports)
-    # Served with plaintext passwords, as the real API does; the CEL program drops them.
-    lines += mock_rules(CREDENTIALS_API, credentials)
     MOCK_CONFIG.write_text("\n".join(lines) + "\n")
 
 
 def main() -> None:
     indicators = json.loads(FIXTURE.read_text())
-    reports = json.loads(VULN_FIXTURE.read_text())
-    credentials = json.loads(CREDS_FIXTURE.read_text())
     PIPELINE_DIR.mkdir(parents=True, exist_ok=True)
     pipeline_tests(indicators)
-    vulnerability_pipeline_tests(reports)
-    credential_pipeline_tests(credentials)
-    mock_config(indicators, reports, credentials)
-    print(f"wrote pipeline tests for 3 data streams and {MOCK_CONFIG.relative_to(PKG)}")
+    mock_config(indicators)
+    print(f"wrote indicator pipeline tests and {MOCK_CONFIG.relative_to(PKG)}")
 
 
 if __name__ == "__main__":

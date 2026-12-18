@@ -6,8 +6,7 @@ format elastic-package and Kibana expect.
 
   python3 gen_dashboards.py test       # run every panel query against the stack (prints counts and column names only)
   python3 gen_dashboards.py import     # import the dashboards into the stack's Kibana
-  elastic-package export dashboards --id ti_intel471-overview --id ti_intel471-indicators \
-      --id ti_intel471-vulnerabilities --id ti_intel471-credentials
+  elastic-package export dashboards --id ti_intel471-overview --id ti_intel471-indicators
 
 Dashboards edited by hand in Kibana can be exported the same way; port the
 change back here if you want to keep generating them.
@@ -24,15 +23,11 @@ AUTH = "elastic:changeme"
 NS = uuid.UUID("5d6c1f4e-4f71-4c1a-9b47-1471a0000000")
 
 IND = "logs-ti_intel471_latest.indicator"
-VUL = "logs-ti_intel471_latest.vulnerability"
-CRED = "logs-ti_intel471_latest.credential"
 RAW = "logs-ti_intel471.*-*"
 
 DASH = {
     "overview": ("ti_intel471-overview", "[Logs Intel 471] Overview"),
     "indicator": ("ti_intel471-indicators", "[Logs Intel 471] Indicators"),
-    "vulnerability": ("ti_intel471-vulnerabilities", "[Logs Intel 471] Vulnerabilities"),
-    "credential": ("ti_intel471-credentials", "[Logs Intel 471] Credentials"),
 }
 
 
@@ -133,10 +128,6 @@ INDICATOR_PANELS = [
       {"Last seen": "date", "Indicators": "number"}, (0, 4, 48, 12), x="Last seen", y="Indicators"),
 ]
 
-# The latest (transform) indices only, not the raw data streams that hold every
-# update. Indicators have a label for it; the other two match the index name.
-LATEST_ONLY = {"alias": "Latest index only", "query": {"wildcard": {"_index": "logs-ti_intel471_latest.dest_*"}}}
-
 # Saved searches embedded in a dashboard: unlike an ES|QL table, a row expands
 # to show the whole document.
 SEARCHES = {
@@ -147,36 +138,9 @@ SEARCHES = {
         columns=["intel471.indicator.type", "threat.indicator.name", "threat.software.name",
                  "threat.indicator.confidence", "threat.tactic.name", "intel471.indicator.ioc_expired_at"],
         grid=(0, 16, 48, 24)),
-    "vulnerability": dict(
-        id="ti_intel471-vulnerability-reports", title="[Logs Intel 471] Vulnerability reports",
-        filters=[("data_stream.dataset", "ti_intel471.vulnerability"), LATEST_ONLY],
-        columns=["vulnerability.id", "intel471.vulnerability.vendor_name", "intel471.vulnerability.product_name",
-                 "vulnerability.severity", "vulnerability.score.base", "intel471.vulnerability.exploit_status",
-                 "intel471.vulnerability.patch_status", "intel471.vulnerability.status"],
-        grid=(0, 16, 48, 24)),
-    "credential": dict(
-        id="ti_intel471-compromised-credentials", title="[Logs Intel 471] Compromised credentials",
-        filters=[("data_stream.dataset", "ti_intel471.credential"), LATEST_ONLY],
-        columns=["user.email", "intel471.credential.data.affiliations", "intel471.credential.data.detection_domain",
-                 "url.domain", "intel471.credential.data.password.strength",
-                 "intel471.credential.data.credential_set_type", "intel471.credential.data.info_stealer.malware_family"],
-        grid=(0, 16, 48, 24)),
 }
 
-VULNERABILITY_PANELS = [
-    P("Reports by last updated", "bar",
-      f"FROM {VUL}\n| STATS Reports = COUNT(*) BY Updated = BUCKET(@timestamp, 60, ?_tstart, ?_tend)",
-      {"Updated": "date", "Reports": "number"}, (0, 4, 48, 12), x="Updated", y="Reports"),
-]
-
-CRED_PANELS = [
-    P("Credentials by last updated", "bar",
-      f"FROM {CRED}\n| STATS Credentials = COUNT(*) BY Updated = BUCKET(@timestamp, 60, ?_tstart, ?_tend)",
-      {"Updated": "date", "Credentials": "number"}, (0, 4, 48, 12), x="Updated", y="Credentials"),
-]
-
-PANELS = {"overview": OVERVIEW_PANELS, "indicator": INDICATOR_PANELS,
-          "vulnerability": VULNERABILITY_PANELS, "credential": CRED_PANELS}
+PANELS = {"overview": OVERVIEW_PANELS, "indicator": INDICATOR_PANELS}
 
 CONTROLS = {
     "overview": [],
@@ -188,34 +152,16 @@ CONTROLS = {
         ("threat.software.name", "Malware family"),
         ("threat.indicator.confidence", "Confidence"),
     ],
-    "vulnerability": [
-        ("vulnerability.id", "CVE", "wildcard"),
-        ("intel471.vulnerability.status", "Report status"),
-        ("vulnerability.severity", "Risk"),
-        ("intel471.vulnerability.exploit_status", "Exploit"),
-        ("intel471.vulnerability.vendor_name", "Vendor"),
-    ],
-    "credential": [
-        # The full login and, for an email address, the part before the @.
-        ("related.user", "Login", "wildcard"),
-        ("intel471.credential.data.affiliations", "Affiliation"),
-        ("intel471.credential.data.detection_domain", "Monitored domain"),
-        ("intel471.credential.data.password.strength", "Password strength"),
-    ],
 }
 
 DESCRIPTIONS = {
     "overview": "Health of the Intel 471 integration: per data stream, when it last ran, when data last arrived, how much arrived, and collection errors.",
     "indicator": "Active Intel 471 malware indicators (URLs, IPs, file hashes, domains, email addresses and YARA rules) from the latest IOC index, searchable by value.",
-    "vulnerability": "Intel 471 vulnerability reports, one per CVE, searchable by CVE and filterable by status, risk, exploitation and vendor.",
-    "credential": "Compromised credentials from Intel 471 that match your monitored domains, searchable by login.",
 }
 
 INTRO = {
     "overview": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. **Last run** is when the agent last ran the stream, whether or not it fetched anything; it comes from the agent's monitoring metrics, so with agent metrics monitoring off that panel shows an error, and it is empty if the stream hasn't run in 24 hours. A stream that hasn't run for longer than its interval, or has errors, needs a look.",
     "indicator": "Active malware indicators from the Intel 471 Indicators API, one row each; expired and revoked ones are removed automatically. The time picker filters on when an indicator was last seen. Find an indicator with the **Indicator** control, or type any value (including an MD5 or SHA-1 hash) in the search bar, in quotes. Expand a row to see the whole indicator.",
-    "vulnerability": "Vulnerability reports from the Intel 471 Reports API, one row per report. The time picker filters on when a report was last updated. Find a report with the **CVE** control; expand a row to read the whole report, including its summary, underground activity and countermeasures.",
-    "credential": "Compromised credentials from the Intel 471 Credentials API, one row per credential. The time picker filters on when a credential was last updated. Find one with the **Login** control; filter on **Affiliation** for your employees and VIP emails. Expand a row to see the whole credential. Plaintext passwords are never stored.",
 }
 
 
@@ -414,7 +360,7 @@ def dashboard(dash_key: str) -> dict:
         panels.append(sp)
         refs += srefs
     cg, crefs = controls(dash_key)
-    # The overview spans every stream and the agent metrics, so it has no
+    # The overview spans the raw data streams and the agent metrics, so it has no
     # dataset filter (validation.yml exempts it from SVR00002).
     filters = [] if dash_key == "overview" else [phrase_filter(
         "data_stream.dataset", f"ti_intel471.{dash_key}", "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index")]
