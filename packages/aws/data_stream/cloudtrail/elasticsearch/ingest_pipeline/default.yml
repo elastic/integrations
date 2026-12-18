@@ -1442,7 +1442,8 @@ processors:
         aws.cloudtrail.additional_eventdata and aws.cloudtrail.service_event_details. If
         _conf.keep_flattened_duplicates is true, also copy into aws.cloudtrail.flattened. Since
         aws.cloudtrail.flattened is optionally present, it MUST NEVER be used as an RHS in any
-        processor.
+        processor. Keys containing control characters, such as U+0000 which Elasticsearch reserves
+        in flattened fields, are replaced with underscores in a copy; ctx.json is not mutated.
         Assignments of json.requestParameters, json.responseElements, json.additionalEventData
         and json.serviceEventDetails to the corresponding flattened fields are shallow, so
         sub-fields of these fields MUST NEVER be renamed or otherwise mutated, that is, they
@@ -1450,6 +1451,71 @@ processors:
       lang: painless
       tag: script_duplicate_rules_fields
       source: |-
+        boolean hasControlChar(String s) {
+          for (int i = 0; i < s.length(); i++) {
+            if (Character.isISOControl(s.charAt(i))) {
+              return true;
+            }
+          }
+          return false;
+        }
+        boolean needsSanitizing(def v) {
+          if (v instanceof Map) {
+            for (def e : v.entrySet()) {
+              if (hasControlChar((String) e.getKey()) || needsSanitizing(e.getValue())) {
+                return true;
+              }
+            }
+          } else if (v instanceof List) {
+            for (def x : v) {
+              if (needsSanitizing(x)) {
+                return true;
+              }
+            }
+          }
+          return false;
+        }
+        def sanitizeKeys(def v) {
+          if (v instanceof Map) {
+            Map out = new LinkedHashMap();
+            List changed = new ArrayList();
+            Map nextSuffix = new HashMap();
+            for (def e : v.entrySet()) {
+              String k = (String) e.getKey();
+              if (hasControlChar(k)) {
+                changed.add(e);
+              } else {
+                out.put(k, sanitizeKeys(e.getValue()));
+              }
+            }
+            for (def e : changed) {
+              StringBuilder sb = new StringBuilder();
+              String k = (String) e.getKey();
+              for (int i = 0; i < k.length(); i++) {
+                char c = k.charAt(i);
+                sb.append(Character.isISOControl(c) ? (char) '_' : c);
+              }
+              String base = sb.toString();
+              String nk = nextSuffix.containsKey(base) ? (String) nextSuffix.get(base) + '_' : base;
+              while (out.containsKey(nk)) {
+                nk = nk + '_';
+              }
+              nextSuffix.put(base, nk);
+              out.put(nk, sanitizeKeys(e.getValue()));
+            }
+            return out;
+          } else if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) {
+              out.add(sanitizeKeys(x));
+            }
+            return out;
+          }
+          return v;
+        }
+        def flattenedValue(def v) {
+          return needsSanitizing(v) ? sanitizeKeys(v) : v;
+        }
         ctx._conf = ctx._conf ?: [:];
         ctx._conf.keep_flattened_duplicates = ctx._conf.retain == null ||
           ctx._conf.retain.contains('all') ||
@@ -1463,25 +1529,25 @@ processors:
         if (ctx.json?.requestParameters != null) {
           ctx.aws.cloudtrail.request_parameters = ctx.json.requestParameters.toString();
           if (ctx._conf.keep_flattened_duplicates && ctx.aws.cloudtrail.request_parameters.length() < 32766) {
-            ctx.aws.cloudtrail.flattened.request_parameters = ctx.json.requestParameters;
+            ctx.aws.cloudtrail.flattened.request_parameters = flattenedValue(ctx.json.requestParameters);
           }
         }
         if (ctx.json?.responseElements != null) {
           ctx.aws.cloudtrail.response_elements = ctx.json.responseElements.toString();
           if (ctx._conf.keep_flattened_duplicates && ctx.aws.cloudtrail.response_elements.length() < 32766) {
-            ctx.aws.cloudtrail.flattened.response_elements = ctx.json.responseElements;
+            ctx.aws.cloudtrail.flattened.response_elements = flattenedValue(ctx.json.responseElements);
           }
         }
         if (ctx.json?.additionalEventData != null) {
           ctx.aws.cloudtrail.additional_eventdata = ctx.json.additionalEventData.toString();
           if (ctx._conf.keep_flattened_duplicates && ctx.aws.cloudtrail.additional_eventdata.length() < 32766) {
-            ctx.aws.cloudtrail.flattened.additional_eventdata = ctx.json.additionalEventData;
+            ctx.aws.cloudtrail.flattened.additional_eventdata = flattenedValue(ctx.json.additionalEventData);
           }
         }
         if (ctx.json?.serviceEventDetails != null) {
           ctx.aws.cloudtrail.service_event_details = ctx.json.serviceEventDetails.toString();
           if (ctx._conf.keep_flattened_duplicates && ctx.aws.cloudtrail.service_event_details.length() < 32766) {
-            ctx.aws.cloudtrail.flattened.service_event_details = ctx.json.serviceEventDetails;
+            ctx.aws.cloudtrail.flattened.service_event_details = flattenedValue(ctx.json.serviceEventDetails);
           }
         }
       on_failure:
