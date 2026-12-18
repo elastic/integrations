@@ -1,0 +1,63 @@
+title: "Gunicorn access logs"
+type: logs
+streams:
+  - input: filestream
+    title: "Gunicorn access logs"
+    description: "Collect Gunicorn access logs"
+    template_path: filestream.yml.hbs
+    vars:
+      - name: paths
+        type: text
+        title: Paths
+        description: Paths to the Gunicorn access log files.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - /var/log/gunicorn/access.log*
+      - name: exclude_files
+        type: text
+        title: Exclude files
+        description: Regular expressions for files to ignore.
+        multi: true
+        required: false
+        show_user: false
+        default:
+          - \.gz$
+      - name: parsers
+        type: yaml
+        title: Parsers
+        description: >-
+          Filestream parsers applied before the pipeline. For Docker json-file logs use the `container` parser, see the README.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          #- container:
+          #    stream: all
+          #    format: docker
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event in `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - gunicorn-access
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the Elastic Agent before the logs are parsed.
+        multi: false
+        required: false
+        show_user: false
