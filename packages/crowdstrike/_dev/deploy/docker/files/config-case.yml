@@ -1,0 +1,1182 @@
+# Falcon Case Management mock.
+#
+# batch_size is 1. Case timestamps are a fixed offset from the test clock, so
+# they stay inside the 24-hour lookback. Repeated cases are stamped to the hour
+# so both reads share one timestamp. The first entity read is ahead of the
+# query clock, so that interval stops. The next poll returns cs-case-0002.
+# After its boundary reread, an offset-1 request returns cs-case-0004 because
+# cs-case-0002 moved. The scan excludes that id and receives cs-case-0003, then
+# cs-case-0004 and the updated cs-case-0001. After the scan commits
+# 000000005Z, further polls are empty.
+# A later offset-0 request that still uses the initial cursor is the
+# regression guard and returns extra cases.
+rules:
+  - path: /oauth2/token
+    methods: ['POST']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {{ minify_json `
+          {
+            "access_token": "xxxx",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "yyyy"
+          }
+          `}}
+  # The first entity read returns a timestamp ahead of the query clock. A scan
+  # that advances to that timestamp asks for 000000009Z and must not continue.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "{offset:.*}"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000009Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 0
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0009"
+            },
+            "resources": [],
+            "errors": []
+          }
+          `}}
+  # Scan finished. Cursor is the updated cs-case-0001 timestamp.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "{offset:.*}"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000005Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 0
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0011"
+            },
+            "resources": [],
+            "errors": []
+          }
+          `}}
+
+  # After cs-case-0004 is read at this timestamp, the next page excludes it.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000004Z.*cs-case-0004.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 2
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0007b"
+            },
+            "resources": [
+              "cs-case-0001"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # After cs-case-0003 is read at this timestamp, the next page excludes it.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000003Z.*cs-case-0003.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005b"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # cs-case-0002 moved after its boundary reread. Excluding its id returns
+  # cs-case-0003. An offset-1 request below returns cs-case-0004 instead.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000002Z.*cs-case-0002.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0003b"
+            },
+            "resources": [
+              "cs-case-0003"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Updated cs-case-0001, terminal page.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "1"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000004Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 1,
+                "total": 2
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0007"
+            },
+            "resources": [
+              "cs-case-0001"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Boundary read of cs-case-0004.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000004Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 2
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0006"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Page after cs-case-0003 returns cs-case-0004.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "1"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000003Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 1,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Boundary read of cs-case-0003.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000003Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0004"
+            },
+            "resources": [
+              "cs-case-0003"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # cs-case-0002 moved after the boundary reread, so offset 1 is cs-case-0004
+  # and cs-case-0003 would be skipped.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "1"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000002Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 1,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0003"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # Boundary read of cs-case-0002.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000002Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002b"
+            },
+            "resources": [
+              "cs-case-0002"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # cs-case-0001 moved later, so the next offset 0 page is cs-case-0002.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000001Z.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002a"
+            },
+            "resources": [
+              "cs-case-0002"
+            ],
+            "errors": []
+          }
+          `}}
+  # First page returns cs-case-0001. The next offset-0 request on this filter
+  # returns cs-case-0002, because cs-case-0001 moved later. A later request is
+  # the regression guard.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ if eq .req_num 1 }}
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002"
+            },
+            "resources": [
+              "cs-case-0001"
+            ],
+            "errors": []
+          }
+          `}}
+          {{ else if eq .req_num 2 }}
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 4
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0002c"
+            },
+            "resources": [
+              "cs-case-0002"
+            ],
+            "errors": []
+          }
+          `}}
+          {{ else }}
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0099"
+            },
+            "resources": [
+              "cs-case-9001",
+              "cs-case-9002",
+              "cs-case-9003"
+            ],
+            "errors": []
+          }
+          `}}
+          {{ end }}
+  - path: /cases/entities/cases/v2
+    methods: ['POST']
+    request_body: /cs-case-9001/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0098"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "assigned_to": null,
+                "cid": "11111111111111111111111111111111",
+                "consistency": {
+                  "consistent": true,
+                  "version": 1
+                },
+                "created_timestamp": "2026-04-01T12:00:00.000000001Z",
+                "creation_actor": {
+                  "type": ""
+                },
+                "description": "Synthetic regression guard case.",
+                "description_format": "markdown",
+                "end_timestamp": null,
+                "evidence": {
+                  "alerts": {
+                    "records": []
+                  },
+                  "events": {
+                    "records": []
+                  },
+                  "leads": {
+                    "records": []
+                  }
+                },
+                "id": "cs-case-9001",
+                "name": "Synthetic regression case 9001",
+                "read_only": {
+                  "is_read_only": false
+                },
+                "reference_id": "CASE-9001",
+                "severity": 10,
+                "severity_info": {
+                  "level": "Low"
+                },
+                "start_timestamp": "2026-04-01T12:00:00.000000001Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-regression"
+                ],
+                "update_actor": {
+                  "type": ""
+                },
+                "updated_timestamp": "2026-04-01T12:00:01.000000001Z",
+                "version": 1
+              },
+              {
+                "assigned_to": null,
+                "cid": "11111111111111111111111111111111",
+                "consistency": {
+                  "consistent": true,
+                  "version": 1
+                },
+                "created_timestamp": "2026-04-01T12:00:00.000000002Z",
+                "creation_actor": {
+                  "type": ""
+                },
+                "description": "Synthetic regression guard case.",
+                "description_format": "markdown",
+                "end_timestamp": null,
+                "evidence": {
+                  "alerts": {
+                    "records": []
+                  },
+                  "events": {
+                    "records": []
+                  },
+                  "leads": {
+                    "records": []
+                  }
+                },
+                "id": "cs-case-9002",
+                "name": "Synthetic regression case 9002",
+                "read_only": {
+                  "is_read_only": false
+                },
+                "reference_id": "CASE-9002",
+                "severity": 10,
+                "severity_info": {
+                  "level": "Low"
+                },
+                "start_timestamp": "2026-04-01T12:00:00.000000002Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-regression"
+                ],
+                "update_actor": {
+                  "type": ""
+                },
+                "updated_timestamp": "2026-04-01T12:00:01.000000002Z",
+                "version": 1
+              },
+              {
+                "assigned_to": null,
+                "cid": "11111111111111111111111111111111",
+                "consistency": {
+                  "consistent": true,
+                  "version": 1
+                },
+                "created_timestamp": "2026-04-01T12:00:00.000000003Z",
+                "creation_actor": {
+                  "type": ""
+                },
+                "description": "Synthetic regression guard case.",
+                "description_format": "markdown",
+                "end_timestamp": null,
+                "evidence": {
+                  "alerts": {
+                    "records": []
+                  },
+                  "events": {
+                    "records": []
+                  },
+                  "leads": {
+                    "records": []
+                  }
+                },
+                "id": "cs-case-9003",
+                "name": "Synthetic regression case 9003",
+                "read_only": {
+                  "is_read_only": false
+                },
+                "reference_id": "CASE-9003",
+                "severity": 10,
+                "severity_info": {
+                  "level": "Low"
+                },
+                "start_timestamp": "2026-04-01T12:00:00.000000003Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-regression"
+                ],
+                "update_actor": {
+                  "type": ""
+                },
+                "updated_timestamp": "2026-04-01T12:00:01.000000003Z",
+                "version": 1
+              }
+            ]
+          }
+          `}}
+  - path: /cases/entities/cases/v2
+    methods: ['POST']
+    request_body: /cs-case-0004/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json (print `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0007"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "assigned_to": {
+                  "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                  "email": "analyst@example.com",
+                  "full_name": "Alex Example"
+                },
+                "cid": "11111111111111111111111111111111",
+                "consistency": {
+                  "consistent": true,
+                  "version": 1
+                },
+                "created_by": {
+                  "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                  "email": "analyst@example.com",
+                  "full_name": "Alex Example"
+                },
+                "created_timestamp": "2026-03-01T11:30:00.000000004Z",
+                "creation_actor": {
+                  "type": "user",
+                  "user": {
+                    "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                    "email": "analyst@example.com",
+                    "full_name": "Alex Example"
+                  }
+                },
+                "description": "Synthetic case published on the cursor resume interval.",
+                "description_format": "markdown",
+                "end_timestamp": null,
+                "evidence": {
+                  "alerts": {
+                    "records": [
+                      {
+                        "id": "alert-0004",
+                        "selector": {
+                          "id": "selector-0004"
+                        }
+                      }
+                    ]
+                  },
+                  "events": {
+                    "records": []
+                  },
+                  "leads": {
+                    "records": []
+                  },
+                  "investigations": {
+                    "records": []
+                  },
+                  "users": {
+                    "records": []
+                  },
+                  "custom_evidence": {
+                    "records": []
+                  },
+                  "adversary_evidence": {
+                    "records": []
+                  },
+                  "report_evidence": {
+                    "records": []
+                  },
+                  "host_group_evidence": {
+                    "records": []
+                  },
+                  "host_evidence": {
+                    "records": []
+                  },
+                  "hash_evidence": {
+                    "records": []
+                  }
+                },
+                "analysis_results": {
+                  "data_domains": [
+                    "Endpoint"
+                  ],
+                  "events": {
+                    "records": []
+                  },
+                  "alerts": {
+                    "records": [
+                      {
+                        "id": "indicator-0004"
+                      }
+                    ]
+                  },
+                  "leads": {
+                    "records": []
+                  },
+                  "hosts": {
+                    "records": [
+                      {
+                        "aid": "aid-0004",
+                        "hostname": "host-example",
+                        "agent_ip": "203.0.113.14",
+                        "local_ip": "203.0.113.14",
+                        "device_ip": "203.0.113.14",
+                        "observed_ip": null,
+                        "cloud_instance_id": null,
+                        "host_id": null
+                      }
+                    ]
+                  },
+                  "users": {
+                    "records": [
+                      {
+                        "user_full_name": null,
+                        "username": "user.example",
+                        "email_addresses": [],
+                        "user_id": null,
+                        "user_principal_id": null,
+                        "user_token_key_id": null,
+                        "idp_user_id": null,
+                        "sid": "S-1-5-21-4"
+                      }
+                    ]
+                  },
+                  "files": {
+                    "records": [
+                      {
+                        "path": "C:\\Windows\\System32\\example.exe",
+                        "filename": "example.exe",
+                        "md5": null,
+                        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                      }
+                    ]
+                  },
+                  "cloud_assets": {
+                    "records": []
+                  },
+                  "hashes": {
+                    "records": []
+                  }
+                },
+                "id": "cs-case-0004",
+                "last_updated_by": {
+                  "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                  "email": "analyst@example.com",
+                  "full_name": "Alex Example"
+                },
+                "name": "Synthetic resumed case",
+                "read_only": {
+                  "is_read_only": false
+                },
+                "reference_id": "CASE-1004",
+                "severity": 60,
+                "severity_info": {
+                  "level": "Medium"
+                },
+                "start_timestamp": "2026-03-01T11:30:00.000000004Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-resume"
+                ],
+                "update_actor": {
+                  "type": "user",
+                  "user": {
+                    "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                    "email": "analyst@example.com",
+                    "full_name": "Alex Example"
+                  }
+                },
+                "updated_timestamp": "` ((now "-2h").Format "2006-01-02T15") `:00:00.000000004Z",
+                "version": 1
+              }
+            ]
+          }
+          `) }}
+  - path: /cases/entities/cases/v2
+    methods: ['POST']
+    request_body: /cs-case-0003/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json (print `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0006"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "cid": "11111111111111111111111111111111",
+                "created_timestamp": "2026-03-01T11:00:00.000000003Z",
+                "description": "Synthetic third case used to exercise pagination.",
+                "description_format": "markdown",
+                "id": "cs-case-0003",
+                "name": "Synthetic third case",
+                "reference_id": "CASE-1003",
+                "severity": 20,
+                "severity_info": {
+                  "level": "Low"
+                },
+                "start_timestamp": "2026-03-01T11:00:00.000000003Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-page-3"
+                ],
+                "updated_timestamp": "` ((now "-3h").Format "2006-01-02T15") `:00:00.000000003Z",
+                "version": 2
+              }
+            ]
+          }
+          `) }}
+  - path: /cases/entities/cases/v2
+    methods: ['POST']
+    request_body: /cs-case-0002/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json (print `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "assigned_to": null,
+                "cid": "11111111111111111111111111111111",
+                "consistency": {
+                  "consistent": true,
+                  "version": 5
+                },
+                "created_timestamp": "2026-03-01T10:30:00.000000002Z",
+                "creation_actor": {
+                  "type": ""
+                },
+                "description": "Synthetic closed case.",
+                "description_format": "markdown",
+                "end_timestamp": "2026-03-01T12:00:01.000000002Z",
+                "evidence": {
+                  "alerts": {
+                    "records": []
+                  },
+                  "events": {
+                    "records": []
+                  },
+                  "leads": {
+                    "records": []
+                  }
+                },
+                "id": "cs-case-0002",
+                "name": "Synthetic closed case",
+                "read_only": {
+                  "is_read_only": false
+                },
+                "reference_id": "CASE-1002",
+                "severity": 40,
+                "severity_info": {
+                  "level": "Medium"
+                },
+                "sla": {
+                  "id": "sla-0001",
+                  "name": "Example response SLA"
+                },
+                "start_timestamp": "2026-03-01T10:30:00.000000002Z",
+                "status": "closed",
+                "tags": [
+                  "synthetic-closed"
+                ],
+                "template": {
+                  "id": "tmpl-0001"
+                },
+                "templates": [
+                  {
+                    "id": "tmpl-0001"
+                  }
+                ],
+                "update_actor": {
+                  "type": ""
+                },
+                "updated_timestamp": "` ((now "-4h").Format "2006-01-02T15") `:00:00.000000002Z",
+                "version": 5
+              }
+            ]
+          }
+          `) }}
+  - path: /cases/entities/cases/v2
+    methods: ['POST']
+    request_body: /cs-case-0001/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ if eq .req_num 1 }}
+          {{ minify_json (print `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0001"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "assigned_to": {
+                  "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                  "email": "analyst@example.com",
+                  "full_name": "Alex Example"
+                },
+                "cid": "11111111111111111111111111111111",
+                "consistency": {
+                  "consistent": true,
+                  "version": 3
+                },
+                "created_by": {
+                  "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                  "email": "analyst@example.com",
+                  "full_name": "Alex Example"
+                },
+                "created_timestamp": "2026-03-01T10:00:00.000000001Z",
+                "creation_actor": {
+                  "type": "user",
+                  "user": {
+                    "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                    "email": "analyst@example.com",
+                    "full_name": "Alex Example"
+                  }
+                },
+                "description": "Synthetic open case.",
+                "description_format": "markdown",
+                "end_timestamp": null,
+                "evidence": {
+                  "alerts": {
+                    "records": [
+                      {
+                        "id": "alert-0001",
+                        "selector": {
+                          "id": "selector-0001"
+                        }
+                      }
+                    ]
+                  },
+                  "events": {
+                    "records": []
+                  },
+                  "leads": {
+                    "records": []
+                  },
+                  "investigations": {
+                    "records": []
+                  },
+                  "users": {
+                    "records": []
+                  },
+                  "custom_evidence": {
+                    "records": []
+                  },
+                  "adversary_evidence": {
+                    "records": []
+                  },
+                  "report_evidence": {
+                    "records": []
+                  },
+                  "host_group_evidence": {
+                    "records": []
+                  },
+                  "host_evidence": {
+                    "records": []
+                  },
+                  "hash_evidence": {
+                    "records": []
+                  }
+                },
+                "analysis_results": {
+                  "data_domains": [
+                    "Endpoint"
+                  ],
+                  "events": {
+                    "records": []
+                  },
+                  "alerts": {
+                    "records": [
+                      {
+                        "id": "indicator-0001"
+                      }
+                    ]
+                  },
+                  "leads": {
+                    "records": []
+                  },
+                  "hosts": {
+                    "records": [
+                      {
+                        "aid": "aid-0001",
+                        "hostname": "host-example",
+                        "agent_ip": "203.0.113.10",
+                        "local_ip": "203.0.113.10",
+                        "device_ip": "203.0.113.10",
+                        "observed_ip": null,
+                        "cloud_instance_id": null,
+                        "host_id": null
+                      }
+                    ]
+                  },
+                  "users": {
+                    "records": [
+                      {
+                        "user_full_name": null,
+                        "username": "user.example",
+                        "email_addresses": [],
+                        "user_id": null,
+                        "user_principal_id": null,
+                        "user_token_key_id": null,
+                        "idp_user_id": null,
+                        "sid": "S-1-5-21-1"
+                      }
+                    ]
+                  },
+                  "files": {
+                    "records": [
+                      {
+                        "path": "C:\\Windows\\System32\\example.exe",
+                        "filename": "example.exe",
+                        "md5": null,
+                        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      }
+                    ]
+                  },
+                  "cloud_assets": {
+                    "records": []
+                  },
+                  "hashes": {
+                    "records": []
+                  }
+                },
+                "id": "cs-case-0001",
+                "last_updated_by": {
+                  "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                  "email": "analyst@example.com",
+                  "full_name": "Alex Example"
+                },
+                "name": "Synthetic open case",
+                "read_only": {
+                  "is_read_only": false
+                },
+                "reference_id": "CASE-1001",
+                "severity": 80,
+                "severity_info": {
+                  "level": "Critical"
+                },
+                "start_timestamp": "2026-03-01T10:00:00.000000001Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-open",
+                  "example"
+                ],
+                "update_actor": {
+                  "type": "user",
+                  "user": {
+                    "uuid": "89a1d5c1-2b3e-4f67-8a9b-0c1d2e3f4a5b",
+                    "email": "analyst@example.com",
+                    "full_name": "Alex Example"
+                  }
+                },
+                "updated_timestamp": "` ((now "+2h").Format "2006-01-02T15:04:05") `.000000009Z",
+                "version": 3
+              }
+            ]
+          }
+          `) }}
+          {{ else }}
+          {{ minify_json (print `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0012"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "assigned_to": null,
+                "cid": "11111111111111111111111111111111",
+                "created_timestamp": "2026-03-01T10:00:00.000000001Z",
+                "creation_actor": {
+                  "type": ""
+                },
+                "description": "Synthetic open case updated during the poll.",
+                "description_format": "markdown",
+                "id": "cs-case-0001",
+                "name": "Synthetic open case",
+                "reference_id": "CASE-1001",
+                "severity": 80,
+                "severity_info": {
+                  "level": "Critical"
+                },
+                "start_timestamp": "2026-03-01T10:00:00.000000001Z",
+                "status": "in_progress",
+                "updated_timestamp": "` ((now "-30m").Format "2006-01-02T15:04:05") `.000000005Z",
+                "version": 4
+              }
+            ]
+          }
+          `) }}
+          {{ end }}

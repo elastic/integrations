@@ -1,0 +1,265 @@
+config_version: 2
+interval: {{interval}}
+max_executions: {{max_executions}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if proxy_headers}}
+resource.proxy_headers: {{proxy_headers}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: {{token_url}}
+state:
+  initial_interval: {{initial_interval}}
+  batch_size: {{batch_size}}
+  offset: 0
+  user_agent: Elastic-crowdstrike/{{#if _meta.package.version}}{{_meta.package.version}}{{else}}unknown{{/if}}
+{{#if query}}
+  query: {{query}}
+{{/if}}
+redact:
+  fields: ~
+program: |-
+  (now - duration("1m")).as(query_ceiling,
+    (
+      state.?want_more.orValue(false) ?
+        state.start_time
+      :
+        state.?cursor.last_timestamp.orValue(
+          (now - duration(state.initial_interval)).format(time_layout.RFC3339Nano)
+        )
+    ).as(start_time,
+      (
+        state.?want_more.orValue(false) ?
+          state.?tie_ids.orValue([])
+        :
+          state.?cursor.tie_ids.orValue([])
+      ).as(tie_ids,
+        (
+          // Cases already read at this timestamp stay out of the next page, and
+          // a case that has moved later still matches the first clause.
+          (size(tie_ids) == 0) ?
+            ("updated_timestamp:>='" + start_time + "'")
+          :
+            "((updated_timestamp:>'" + start_time + "'),(updated_timestamp:>='" + start_time + "'+updated_timestamp:<='" + start_time + "'+" + tie_ids.map(tie_id, "id:!'" + tie_id + "'").join("+") + "))"
+        ).as(time_filter,
+          state.with(
+            get_request(
+              state.url.trim_right("/") + "/cases/queries/cases/v1?" + {
+                "limit": [string(int(state.batch_size))],
+                "offset": ["0"],
+                "sort": ["updated_timestamp|asc"],
+                "filter": [
+                  [
+                    time_filter,
+                    ?state.?query.optMap(q, "(" + q + ")"),
+                  ].join("+"),
+                ],
+              }.format_query()
+            ).as(req,
+              req.with(
+                {
+                  "Header": req.Header.with({"User-Agent": [state.user_agent]}),
+                }
+              )
+            ).do_request().as(resp,
+              (resp.StatusCode == 200) ?
+                resp.Body.decode_json().as(body,
+                  (size(body.?errors.orValue([])) > 0) ?
+                    body.errors[0].as(error,
+                      {
+                        "ok": false,
+                        "events": {
+                          "error": {
+                            "code": string(error.code),
+                            "message": string(error.message),
+                          },
+                        },
+                        "offset": 0,
+                        "want_more": false,
+                      }
+                    )
+                  :
+                    {
+                      "ok": true,
+                      "ids": body.?resources.orValue([]),
+                      // want_more follows the ID query, not how many case records the entity POST returned.
+                      "more": size(body.?resources.orValue([])) < int(body.meta.pagination.total),
+                    }
+                )
+              :
+                {
+                  "ok": false,
+                  "events": {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "GET " + state.url.trim_right("/") + "/cases/queries/cases/v1: " + (
+                        (size(resp.Body) != 0) ?
+                          string(resp.Body)
+                        :
+                          string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                      ),
+                    },
+                  },
+                  "offset": 0,
+                  "want_more": false,
+                }
+            )
+          ).as(listed,
+            !listed.ok ?
+              listed
+            : (size(listed.ids) == 0) ?
+              state.with(
+                {
+                  "events": [],
+                  "start_time": start_time,
+                  "offset": 0,
+                  "tie_ids": tie_ids,
+                  "want_more": listed.more,
+                  "cursor": (size(tie_ids) == 0) ?
+                    {
+                      ?"last_timestamp": state.?cursor.last_timestamp,
+                    }
+                  :
+                    {
+                      "last_timestamp": start_time,
+                      "tie_ids": tie_ids,
+                    },
+                }
+              )
+            :
+              state.with(
+                post_request(
+                  state.url.trim_right("/") + "/cases/entities/cases/v2",
+                  "application/json",
+                  {"ids": listed.ids}.encode_json()
+                ).as(req,
+                  req.with(
+                    {
+                      "Header": req.Header.with({"User-Agent": [state.user_agent]}),
+                    }
+                  )
+                ).do_request().as(post_resp,
+                  (post_resp.StatusCode == 200) ?
+                    post_resp.Body.decode_json().as(body,
+                      (size(body.?errors.orValue([])) > 0) ?
+                        body.errors[0].as(error,
+                          {
+                            "events": {
+                              "error": {
+                                "code": string(error.code),
+                                "message": string(error.message),
+                              },
+                            },
+                            "offset": 0,
+                            "want_more": false,
+                          }
+                        )
+                      :
+                        body.?resources.orValue([]).as(resources,
+                          (size(resources) == 0) ?
+                            {
+                              "events": [],
+                              "start_time": start_time,
+                              "offset": 0,
+                              "want_more": false,
+                              "cursor": {
+                                ?"last_timestamp": state.?cursor.last_timestamp,
+                              },
+                            }
+                          :
+                            // Ignore timestamps later than the clock captured before this ID query.
+                            // A case updated between the query and this POST must not move the scan
+                            // past cases the query has not listed yet.
+                            resources.map(e, timestamp(e.updated_timestamp)).filter(t, t <= query_ceiling).as(bounded,
+                              ((size(bounded) > 0) ? bounded.max() : timestamp(start_time)).as(bound_max,
+                                bound_max.format(time_layout.RFC3339Nano).as(bound_text,
+                                  (size(bounded) > 0 && bound_max > timestamp(start_time)).as(advance,
+                                    (tie_ids + resources.filter(e, timestamp(e.updated_timestamp) == timestamp(start_time)).map(e, string(e.id))).as(page_ties,
+                                      // A moved case leaves its place in the listing. Keep this
+                                      // request at offset 0 and exclude the ids already read here.
+                                      ((advance || size(bounded) > 0 && !listed.more) ? [] : ((size(bounded) == 0) ? tie_ids : page_ties)).as(kept_ties,
+                                        {
+                                          "events": resources.map(e, {"message": e.encode_json()}),
+                                          "start_time": advance ?
+                                            bound_text
+                                          :
+                                            start_time,
+                                          "offset": 0,
+                                          "tie_ids": kept_ties,
+                                          "want_more": listed.more && (
+                                            advance || size(bounded) > 0
+                                          ),
+                                          "cursor": (size(kept_ties) == 0) ?
+                                            {
+                                              "last_timestamp": advance ?
+                                                bound_text
+                                              :
+                                                start_time,
+                                            }
+                                          :
+                                            {
+                                              "last_timestamp": start_time,
+                                              "tie_ids": kept_ties,
+                                            },
+                                        }
+                                      )
+                                    )
+                                  )
+                                )
+                              )
+                            )
+                        )
+                    )
+                  :
+                    {
+                      "events": {
+                        "error": {
+                          "code": string(post_resp.StatusCode),
+                          "id": string(post_resp.Status),
+                          "message": "POST " + state.url.trim_right("/") + "/cases/entities/cases/v2: " + (
+                            (size(post_resp.Body) != 0) ?
+                              string(post_resp.Body)
+                            :
+                              string(post_resp.Status) + " (" + string(post_resp.StatusCode) + ")"
+                          ),
+                        },
+                      },
+                      "offset": 0,
+                      "want_more": false,
+                    }
+                )
+              )
+          )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

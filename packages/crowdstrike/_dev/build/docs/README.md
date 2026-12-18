@@ -24,7 +24,7 @@ The integration collects data from multiple sources within CrowdStrike Falcon an
 
     Data from either method is indexed into the `falcon` dataset in Elasticsearch.
 
-2. **CrowdStrike REST API** — Pulls alerts, host inventory, and vulnerability data (indexed into the `alert`, `host`, and `vulnerability` datasets).
+2. **CrowdStrike REST API** — Pulls alerts, host inventory, vulnerability data, and Falcon Case Management cases (indexed into the `alert`, `host`, `vulnerability`, and `case` datasets).
 
     **Identity Protection (GraphQL)** — Additional datasets use the CrowdStrike Identity Protection **GraphQL** API (`/identity-protection/combined/graphql/v1`).
     - **Security assessments** (`identity_protection_assessment`) — Discovers domains, then ingests per-domain security assessment results.
@@ -43,6 +43,7 @@ The integration collects data from multiple sources within CrowdStrike Falcon an
 - **Alerts** (alert dataset)
 - **Hosts** (host dataset)
 - **Vulnerability** (vulnerability dataset)
+- **Cases** (case dataset)
 - **Identity Protection (GraphQL)**:
     - **Security assessments** (identity_protection_assessment dataset)
     - **Timeline** (identity_protection_timeline dataset)
@@ -129,6 +130,7 @@ The following parameters from your CrowdStrike instance are required:
     | Alert         | read:alert    |
     | Host          | read:host     |
     | Vulnerability | read:vulnerability |
+    | Cases | Cases: Read |
     | Identity protection assessment | read:Identity Protection Assessment, write:Identity Protection GraphQL |
     | Identity protection timeline | read:Identity Protection Timeline, write:Identity Protection GraphQL |
 
@@ -421,6 +423,16 @@ The **FDR Overview** dashboards include ES|QL visualizations that use `LOOKUP JO
 **What you can do:** Add an explicit `| LIMIT …` at the end of your ES|QL query when you need more rows than the default. Narrow the time range, filter hosts or indices, or clone a packaged visualization and tune the query for your environment.
 
 ## Logs
+
+### Cases
+
+This is the `case` dataset. It polls Falcon Case Management and indexes one document for each case snapshot. A later update of the same case is a new document. The case creation time is stored in `event.created`.
+
+The `latest_case` transform keeps the current document for each case in `logs-crowdstrike_latest.case`, sorted by the case update time. Dashboards use `labels.is_transform_source: false` to read that current case. The data stream keeps the full history.
+
+The API client needs the **Cases: Read** scope. Collection lists case IDs from `GET /cases/queries/cases/v1`, then reads the case records with `POST /cases/entities/cases/v2`.
+
+{{fields "case"}}
 
 ### Alert
 
