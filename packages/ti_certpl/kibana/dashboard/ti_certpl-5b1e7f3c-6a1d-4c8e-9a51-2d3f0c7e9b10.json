@@ -3,7 +3,30 @@
         "description": "Domains on the CERT Polska Warning List: current entries, newly added domains and unblocks.",
         "kibanaSavedObjectMeta": {
             "searchSourceJSON": {
-                "filter": [],
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "field": "data_stream.dataset",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "ti_certpl.warning_list"
+                            },
+                            "type": "phrase"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "ti_certpl.warning_list"
+                            }
+                        }
+                    }
+                ],
                 "query": {
                     "language": "kuery",
                     "query": ""
@@ -1049,6 +1072,11 @@
     "coreMigrationVersion": "8.8.0",
     "id": "ti_certpl-5b1e7f3c-6a1d-4c8e-9a51-2d3f0c7e9b10",
     "references": [
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        },
         {
             "id": "logs-*",
             "name": "09907d05-7027-55bd-aabe-c48f61305503:indexpattern-datasource-layer-b383570d-003b-5d88-ac48-d483b4527ff2",
