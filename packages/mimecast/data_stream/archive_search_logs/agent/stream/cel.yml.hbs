@@ -99,6 +99,11 @@ program: |
                       l[state.time_field].parse_time(["2006-01-02T15:04:05-0700", time_layout.RFC3339])
                     )
                   ).flatten().as(time_fields,
+                    has(state.?cursor.last) ?
+                      time_fields + [timestamp(state.cursor.last)]
+                    :
+                      time_fields
+                  ).as(time_fields,
                     (size(time_fields) > 0) ?
                       time_fields.max()
                     :
