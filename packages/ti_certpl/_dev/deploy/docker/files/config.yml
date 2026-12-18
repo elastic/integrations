@@ -1,0 +1,33 @@
+rules:
+  # Mock of https://hole.cert.pl/domains/v2/actions_<year>.log. The file has
+  # no trailing newline, like the real one. The first request of the agent
+  # reads the whole file; later requests start at its last byte and are
+  # answered as the end of the file. Files of other years do not exist (404).
+  - path: /domains/v2/actions_2026.log
+    methods: ["GET"]
+    request_headers:
+      Range: ["bytes=0-1048575"]
+    responses:
+      - status_code: 206
+        headers:
+          Content-Type: ["application/octet-stream"]
+          Content-Range: ["bytes 0-1718/1719"]
+        body: |-
+          {"RegisterPositionId": 753899, "DomainAddress": "ww-servicesz-go-ve.com", "ActionTime": "2026-12-18T07:31:14+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753900, "DomainAddress": "truly1-sapiente29.cfd", "ActionTime": "2026-12-18T07:35:22+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753901, "DomainAddress": "denudunsla.casa", "ActionTime": "2026-12-18T07:38:01+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753902, "DomainAddress": "truly8-eveniet9.cfd", "ActionTime": "2026-12-18T07:58:28+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753903, "DomainAddress": "solitary-wind-8e97.violetthompson734065gwkqgdl7-47e.workers.dev", "ActionTime": "2026-12-18T07:58:33+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753904, "DomainAddress": "papergasket.com", "ActionTime": "2026-12-18T07:58:35+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753905, "DomainAddress": "abbinorigl.casa", "ActionTime": "2026-12-18T07:58:38+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753906, "DomainAddress": "nontrargui.casa", "ActionTime": "2026-12-18T07:58:39+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753907, "DomainAddress": "rendiq.vip", "ActionTime": "2026-12-18T07:58:41+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 753908, "DomainAddress": "noticemeta-d8ab.noticealertstatus.workers.dev", "ActionTime": "2026-12-18T08:00:01+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 521944, "DomainAddress": "sub18.blocked-site-hole-cert.pl", "ActionTime": "2026-12-18T08:36:21+00:00", "ActionType": "block"}
+          {"RegisterPositionId": 521944, "DomainAddress": "sub18.blocked-site-hole-cert.pl", "ActionTime": "2026-12-18T08:36:21+00:00", "ActionType": "unblock"}
+  - path: /domains/v2/actions_2026.log
+    methods: ["GET"]
+    responses:
+      - status_code: 416
+        headers:
+          Content-Range: ["bytes */1719"]
