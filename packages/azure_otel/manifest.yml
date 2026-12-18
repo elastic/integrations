@@ -1,0 +1,149 @@
+format_version: "3.6.5"
+name: azure_otel
+title: "Azure (OpenTelemetry)"
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: >-
+  Collect Azure service metrics from Azure Monitor using the OTel Collector azure_monitor receiver. Each service is a separate data stream.
+type: integration
+categories:
+  - azure
+  - cloud
+  - observability
+  - opentelemetry
+conditions:
+  kibana:
+    version: "^9.5.0"
+  elastic:
+    subscription: basic
+icons:
+  - src: /img/azure_otel_logo.svg
+    title: Azure with OpenTelemetry
+    size: 32x32
+    type: image/svg+xml
+requires:
+  input:
+    - package: azure_monitor_input_otel
+      version: "0.1.0"
+# Authentication and subscription scope are package-level vars on
+# azure_monitor_input_otel. elastic-package only bundles an input package's
+# policy-template vars into a composable package, so they are declared here
+# (same definitions) and Fleet makes them available to the input template.
+vars:
+  - name: tenant_id
+    type: text
+    title: Tenant ID
+    description: Directory (tenant) ID of the Microsoft Entra tenant that owns the collected subscriptions.
+    required: true
+    show_user: true
+  - name: client_id
+    type: text
+    title: Client ID
+    description: >-
+      Application (client) ID. Required for a service principal or workload identity.
+    required: false
+    show_user: true
+  - name: managed_identity_client_id
+    type: text
+    title: Managed identity client ID
+    description: Client ID of the user-assigned managed identity attached to the Azure compute running the collector.
+    required: false
+    show_user: true
+  - name: client_secret
+    type: password
+    title: Client secret
+    description: Client secret for the Entra app registration.
+    required: false
+    show_user: true
+    secret: true
+  - name: client_certificate_path
+    type: text
+    title: Client certificate path
+    description: >-
+      Path on the collector to a PEM file containing the certificate and private key. The public certificate is uploaded to the Entra app registration.
+    required: false
+    show_user: true
+  - name: federated_token_file
+    type: text
+    title: Federated token file
+    description: >-
+      Path to the projected service-account token. On AKS this is the file named by AZURE_FEDERATED_TOKEN_FILE.
+    required: false
+    show_user: true
+  - name: subscription_ids
+    type: text
+    multi: true
+    title: Subscription IDs
+    description: Subscriptions to collect metrics from.
+    required: false
+    show_user: true
+var_groups:
+  - name: credential_type
+    required: true
+    title: Setup Access
+    selector_title: Preferred method
+    description: Select how the collector authenticates to Azure.
+    options:
+      - name: service_principal_secret
+        title: Service principal secret
+        description: Authenticate with a client secret on an Entra app registration.
+        vars: [client_id, client_secret]
+      - name: service_principal_certificate
+        title: Service principal certificate
+        description: Authenticate with a PEM certificate file on the collector host.
+        vars: [client_id, client_certificate_path]
+        hide_in_deployment_modes: [agentless]
+      - name: workload_identity
+        title: Workload identity
+        description: Exchange a short-lived JWT from a projected federated token file (for example, on AKS).
+        vars: [client_id, federated_token_file]
+        hide_in_deployment_modes: [agentless]
+      - name: managed_identity_system
+        title: Managed identity (system-assigned)
+        description: Use the system-assigned managed identity of the Azure compute running the collector.
+        vars: []
+        hide_in_deployment_modes: [agentless]
+      - name: managed_identity_user
+        title: Managed identity (user-assigned)
+        description: Use a user-assigned managed identity of the Azure compute running the collector.
+        vars: [managed_identity_client_id]
+        hide_in_deployment_modes: [agentless]
+  - name: subscription_scope
+    required: true
+    title: Subscription Scope
+    selector_title: Subscriptions
+    description: Choose whether to monitor specific subscriptions or automatically discover all subscriptions visible to the identity.
+    options:
+      - name: specific_subscriptions
+        title: Specific subscriptions
+        description: Collect metrics only from the listed Azure subscription IDs.
+        vars: [subscription_ids]
+      - name: discover_subscriptions
+        title: Discover all subscriptions
+        description: Collect metrics from every subscription visible to the identity in the tenant.
+        vars: []
+policy_templates:
+  - name: azure
+    title: Azure metrics
+    description: Collect Azure Monitor metrics for Azure services
+    data_streams:
+      - sql
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        is_default: true
+        release: beta
+        organization: observability
+        division: engineering
+        team: obs-signals-integrations-team
+    inputs:
+      - package: azure_monitor_input_otel
+        title: Azure Monitor
+        description: >-
+          Collect Azure service metrics using the OTel Collector azure_monitor receiver.
+owner:
+  type: elastic
+  github: elastic/obs-signals-integrations-team
