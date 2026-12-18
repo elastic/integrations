@@ -594,7 +594,14 @@ An example event for `machine_action` looks as following:
 | microsoft_defender_endpoint.machine_action.cancellation_comment | Comment that was written when canceling the action. | keyword |
 | microsoft_defender_endpoint.machine_action.cancellation_date_time_utc | The date and time when the action was canceled. | date |
 | microsoft_defender_endpoint.machine_action.cancellation_requestor | Identity of the person that canceled the action. | keyword |
-| microsoft_defender_endpoint.machine_action.commands | Commands to run. Allowed values are PutFile, RunScript, GetFile. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.command.params.key | Name of the command parameter. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.command.params.value | Value of the command parameter. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.command.type | Type of the command. Allowed values are PutFile, RunScript, GetFile. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.command_status | Status of the command. For example: Created, Completed, Failed. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.end_time | Date and time when the command finished running. | date |
+| microsoft_defender_endpoint.machine_action.commands.errors | Errors reported while the command ran. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.index | Position of the command within the machine action's command sequence. | long |
+| microsoft_defender_endpoint.machine_action.commands.start_time | Date and time when the command started running. | date |
 | microsoft_defender_endpoint.machine_action.computer_dns_name | Name of the machine on which the action was executed. | keyword |
 | microsoft_defender_endpoint.machine_action.creation_date_time_utc | The date and time when the action was created. | date |
 | microsoft_defender_endpoint.machine_action.error_h_result |  | long |
