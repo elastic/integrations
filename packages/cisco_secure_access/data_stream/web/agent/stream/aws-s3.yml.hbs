@@ -1,0 +1,135 @@
+{{#unless bucket_arn}}
+{{#if queue_url}}
+queue_url: {{queue_url}}
+{{/if}}
+{{/unless}}
+{{#unless queue_url}}
+{{#if bucket_arn}}
+bucket_arn: {{bucket_arn}}
+{{/if}}
+{{/unless}}
+{{#if bucket_list_prefix}}
+bucket_list_prefix: {{bucket_list_prefix}}/
+{{/if}}
+{{#if visibility_timeout}}
+visibility_timeout: {{visibility_timeout}}
+{{/if}}
+{{#if number_of_workers}}
+number_of_workers: {{number_of_workers}}
+{{/if}}
+{{#if bucket_list_interval}}
+bucket_list_interval: {{bucket_list_interval}}
+{{/if}}
+{{#if region}}
+region: {{region}}
+{{/if}}
+{{#if default_region}}
+default_region: {{default_region}}
+{{/if}}
+{{#if endpoint}}
+endpoint: {{endpoint}}
+{{/if}}
+{{#if fips_enabled}}
+fips_enabled: {{fips_enabled}}
+{{/if}}
+{{#if credential_profile_name}}
+credential_profile_name: {{credential_profile_name}}
+{{/if}}
+{{#if shared_credential_file}}
+shared_credential_file: {{shared_credential_file}}
+{{/if}}
+{{#if access_key_id}}
+access_key_id: {{access_key_id}}
+{{/if}}
+{{#if secret_access_key}}
+secret_access_key: {{secret_access_key}}
+{{/if}}
+{{#if session_token}}
+session_token: {{session_token}}
+{{/if}}
+{{#if role_arn}}
+role_arn: {{role_arn}}
+{{/if}}
+{{#if proxy_url}}
+proxy_url: {{proxy_url}}
+{{/if}}
+{{#if file_selectors}}
+file_selectors:
+{{file_selectors}}
+{{/if}}
+decoding.codec.csv:
+  enabled: true
+{{#unless optional_log_headers_in_s3_export}}
+  fields_names:
+    - timestamp
+    - policy_identity_label
+    - internal_client_ip
+    - external_client_ip
+    - destination_ip
+    - content_type
+    - action
+    - url
+    - referer
+    - user_agent
+    - status_code
+    - request_size
+    - response_size
+    - response_body_size
+    - sha256
+    - categories
+    - av_detections
+    - puas
+    - amp_disposition
+    - amp_malware_name
+    - amp_score
+    - policy_identity_type
+    - blocked_categories
+    - identities
+    - identity_types
+    - request_method
+    - dlp_status
+    - certificate_errors
+    - file_name
+    - ruleset_id
+    - rule_id
+    - destination_list_ids
+    - isolate_action
+    - file_action
+    - warn_status
+    - forwarding_method
+    - producer
+    - msp_organization_id
+    - geo_location_of_blocked_destination_countries
+    - application_ids
+    - hostname
+    - data_center
+    - egress
+    - server_name
+    - time_based_rule
+    - security_overridden
+    - detected_response_file_type
+    - warn_categories
+    - organization_id
+    - application_entity_name
+    - application_entity_category
+    - egress_ip
+    - ai_model_name
+    - ai_supply_chain_categories
+    - event_correlation_id
+    - isolation_profile_id
+    - source_country
+{{/unless}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
