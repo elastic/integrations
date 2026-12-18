@@ -59,7 +59,10 @@ program: |
         "filter_key": filter_key,
       }
     ).as(cur,
-      request(
+      // try() turns a transport failure (timeout, DNS, TLS, refused
+      // connection) into {"error": "<message>"} instead of failing the whole
+      // program, so it is handled like an HTTP error below.
+      try(request(
         "GET",
         state.url.trim_suffix("/") + "/integrations/indicators/v1/indicators/stream?" + (
           {
@@ -77,8 +80,20 @@ program: |
           "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()],
           "User-Agent": [state.user_agent],
         },
-      }).do_request().as(resp,
-        resp.StatusCode == 200 ?
+      }).do_request(), "error").as(resp,
+        has(resp.error) ?
+          // Same as the HTTP error branch: keep the cursor, so a first run's
+          // computed `from` survives until a request gets through.
+          state.with({
+            "cursor": cur,
+            "events": {
+              "error": {
+                "message": "GET /indicators/stream: " + string(resp.error),
+              },
+            },
+            "want_more": false,
+          })
+        : resp.StatusCode == 200 ?
           bytes(resp.Body).decode_json().as(body,
             (has(body.indicators) && body.indicators != null ? body.indicators : []).as(items, state.with({
               "events": items.map(i, {"message": i.encode_json()}),

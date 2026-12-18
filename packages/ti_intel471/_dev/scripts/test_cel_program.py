@@ -8,7 +8,8 @@ against a recording mock API and check the stream-following rules:
   * a drained page with the items key (`indicators`) absent yields no events
   * changing a filter discards the cursor and re-bootstraps
   * an HTTP error emits an error event and leaves the cursor untouched;
-    a failed first run stores its computed `from`, so the retry starts there
+    a failed first run stores its computed `from`, so the retry starts there,
+    whether it failed with an HTTP error or a transport error (refused connection)
   * Basic auth and the Intel471-Elastic/<version> User-Agent are sent
 
 Needs mito:  go install github.com/elastic/mito/cmd/mito@latest
@@ -18,6 +19,7 @@ import base64
 import json
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -197,6 +199,28 @@ def test_stream(stream: dict, port: int, version: str) -> None:
         REQUESTS.clear()
         time.sleep(0.01)  # a recomputed `from` would differ
         execs = run(work, next_cycle(execs[-1]) | {"client_secret": "secret"})
+        check(REQUESTS[0]["q"].get("from") == failed.get("from"), "retry sends the same `from`")
+        check(len(execs) == 3, "retry fetches every page")
+
+        print(f"{stream['name']} cycle 6: first run can't connect, retry keeps its start point")
+        REQUESTS.clear()
+        with socket.socket() as sock:  # a port nothing listens on
+            sock.bind(("127.0.0.1", 0))
+            closed = sock.getsockname()[1]
+        try:
+            execs = run(work, base | {"url": f"http://127.0.0.1:{closed}/"})
+        except subprocess.CalledProcessError as e:
+            check(False, f"transport error handled by the program (mito failed: {e.stderr.strip()[:200]})")
+            return
+        err = events(execs[-1])
+        check(len(err) == 1 and "GET /indicators/stream" in err[0].get("error", {}).get("message", ""),
+              "transport error surfaced as an error event")
+        failed = execs[-1].get("cursor") or {}
+        check("from" in failed and failed.get("next") is None, "computed `from` stored, no resume token")
+        check(execs[-1]["want_more"] is False, "no retry loop within the cycle")
+        REQUESTS.clear()
+        time.sleep(0.01)  # a recomputed `from` would differ
+        execs = run(work, next_cycle(execs[-1]) | {"url": base["url"]})
         check(REQUESTS[0]["q"].get("from") == failed.get("from"), "retry sends the same `from`")
         check(len(execs) == 3, "retry fetches every page")
 
