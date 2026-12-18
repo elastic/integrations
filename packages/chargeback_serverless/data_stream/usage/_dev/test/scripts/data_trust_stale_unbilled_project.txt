@@ -198,7 +198,7 @@ for tid in $(es_curl "${ES_HOST}/_transform/logs-chargeback_serverless.*,cb-e2e-
   curl -s -u "${ES_USER}:${ES_PASS}" --cacert "${CA_CERT}" -X POST "${ES_HOST}/_transform/${tid}/_stop?force=true&wait_for_completion=true" >/dev/null 2>&1 || true
   curl -s -u "${ES_USER}:${ES_PASS}" --cacert "${CA_CERT}" -X DELETE "${ES_HOST}/_transform/${tid}" >/dev/null 2>&1 || true
 done
-ALL_LOOKUP_INDICES="serverless_billing_cost_lookup-1,serverless_billing_cost_lookup-2,serverless_billing_realized_pool_lookup-1,serverless_billing_realized_pool_lookup-2,serverless_project_status_lookup-1,serverless_project_status_lookup-2,serverless_datastream_contribution_lookup-1,serverless_datastream_contribution_lookup-2,serverless_project_contribution_lookup-1,serverless_project_contribution_lookup-2,serverless_ai_model_contribution_lookup-1,serverless_ai_model_contribution_lookup-2,serverless_synthetics_monitor_contribution_lookup-1,serverless_synthetics_monitor_contribution_lookup-2,serverless_billing_credits_lines-1,serverless_billing_credits_lookup-1,serverless_chargeback_conf_lookup-1"
+ALL_LOOKUP_INDICES="serverless_billing_cost_lookup-1,serverless_billing_cost_lookup-2,serverless_billing_realized_pool_lookup-1,serverless_billing_realized_pool_lookup-2,serverless_project_status_lookup-1,serverless_project_status_lookup-2,serverless_datastream_contribution_lookup-1,serverless_datastream_contribution_lookup-2,serverless_project_contribution_lookup-1,serverless_project_contribution_lookup-2,serverless_ai_model_contribution_lookup-1,serverless_ai_model_contribution_lookup-2,serverless_synthetics_monitor_contribution_lookup-1,serverless_synthetics_monitor_contribution_lookup-2,serverless_billing_credits_lines-1,serverless_billing_credits_lookup-1,serverless_chargeback_conf_lookup-1,serverless_sub_attribution_lookup-1,serverless_sub_attribution_run_lookup-1"
 CB_E2E_INDICES="cb-e2e-src-conf,cb-e2e-src-credits,cb-e2e-src-credits-leg,cb-e2e-src-credits-250,cb-e2e-cred-stage1,cb-e2e-cred-leg-stage1,cb-e2e-cred-250-stage1,cb-e2e-cred-250-dest,cb-e2e-src-bill,cb-e2e-src-ds,cb-e2e-src-overlap,cb-e2e-ds-stage1,cb-e2e-v1-usage,cb-e2e-v2-usage,cb-e2e-cred-510-stage1,cb-e2e-cred-510-dest,cb-e2e-move-dest-1,cb-e2e-move-dest-2,cb-e2e-live-v2-bill,cb-e2e-live-v2-usage,cb-e2e-live-v2-bill-stage1,cb-e2e-live-v2-ds-stage1"
 es_curl -X DELETE "${ES_HOST}/${ALL_LOOKUP_INDICES},${CB_E2E_INDICES}?ignore_unavailable=true" >/dev/null
 if [ "$(es_curl "${ES_HOST}/serverless_*/_alias" | jq 'length')" -ne 0 ]; then
@@ -470,21 +470,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Phase A: Wait for all 10 0.2.0 continuous transforms to install and start, then trigger real
+# Phase A: Wait for all 12 continuous transforms to install and start, then trigger real
 # Checkpoint 1 execution across Stage 1 and Stage 2 so all 7 -2 indices materialise, vacate -1
 # aliases automatically, and carry over historical -1 records without manual PUT stubs.
 i=0
 while [ "$i" -lt 60 ]; do
   TR_STATS="$(es_curl "${ES_HOST}/_transform/logs-chargeback_serverless.*/_stats" 2>/dev/null || echo '{"count":0,"transforms":[]}')"
   STARTED_CNT="$(echo "${TR_STATS}" | jq '[.transforms[] | select(.state == "started")] | length')"
-  if [ "${STARTED_CNT}" -eq 10 ]; then
+  if [ "${STARTED_CNT}" -eq 12 ]; then
     break
   fi
   i=$((i + 1))
   sleep 1
 done
-if [ "${STARTED_CNT:-0}" -ne 10 ]; then
-  echo "Expected 10 started transforms, got ${STARTED_CNT:-0}" >&2
+if [ "${STARTED_CNT:-0}" -ne 12 ]; then
+  echo "Expected 12 started transforms, got ${STARTED_CNT:-0}" >&2
   exit 1
 fi
 
@@ -985,7 +985,7 @@ jq -s '
       has_src("project_status"; "serverless_project_status_lookup-1*") and
       has_src("ai_contrib"; "serverless_ai_model_contribution_lookup-1*") and
       has_src("synthetics_contrib"; "serverless_synthetics_monitor_contribution_lookup-1*") and
-      ([$full[] | ._meta.order] | map(select(. != null)) | unique | length) == 10
+      ([$full[] | ._meta.order] | map(select(. != null)) | unique | length) == 12
     ),
     mappings_ok: (
       prop_type("serverless_billing_cost_lookup-2"; "doc_type") == "keyword" and
@@ -1796,6 +1796,7 @@ for df in "${DATA_STREAM_ROOT}/../../kibana/dashboard"/*.json; do
     fi
   done
 done
+curl -sS --cacert "${CA_CERT}" -u "${ES_USER}:${ES_PASS}" -X PUT "${ES_HOST}/_data_stream/metrics-chargeback_serverless.attribution-default" >/dev/null || true
 for af in "${DATA_STREAM_ROOT}/../../kibana/alerting_rule_template"/*.json; do
   es_total=$((es_total + 1))
   raw_q="$(jq -r '.attributes.params.esqlQuery.esql' "${af}")"

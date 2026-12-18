@@ -1,9 +1,9 @@
 description: Aggregates daily allocatable ECU pools (indexing, query, storage, AI) per Serverless project into a single daily figure for LOOKUP JOIN attribution.
 source:
   index:
-  - serverless_billing_cost_lookup-2*
-  - serverless_billing_realized_pool_lookup-1*
-  - -serverless_billing_realized_pool_lookup-2*
+    - serverless_billing_cost_lookup-2*
+    - serverless_billing_realized_pool_lookup-1*
+    - -serverless_billing_realized_pool_lookup-2*
   runtime_mappings:
     cb_ing_ms:
       type: long
@@ -275,8 +275,8 @@ source:
 dest:
   index: serverless_billing_realized_pool_lookup-2
   aliases:
-  - alias: serverless_billing_realized_pool_lookup
-    move_on_creation: true
+    - alias: serverless_billing_realized_pool_lookup
+      move_on_creation: true
   pipeline: logs-chargeback_serverless.lookup-{{ ingestPipelineName "lookup_realized_pool" }}
 frequency: 5m
 sync:
@@ -351,13 +351,13 @@ pivot:
       filter:
         bool:
           must:
-          - term:
-              allocation_driver: synthetics
+            - term:
+                allocation_driver: synthetics
           must_not:
-          - wildcard:
-              sku:
-                value: '*ping*'
-                case_insensitive: true
+            - wildcard:
+                sku:
+                  value: '*ping*'
+                  case_insensitive: true
       aggs:
         val:
           sum:
@@ -370,8 +370,8 @@ pivot:
         field: cb_pool_meta_rec
         size: 20
         order:
-        - max_ing: desc
-        - _key: desc
+          - max_ing: desc
+          - _key: desc
       aggs:
         max_ing:
           max:
@@ -381,8 +381,8 @@ pivot:
         field: cb_v1_pool_rec
         size: 5
         order:
-        - max_ing: desc
-        - _key: desc
+          - max_ing: desc
+          - _key: desc
       aggs:
         max_ing:
           max:
@@ -393,5 +393,5 @@ settings:
 _meta:
   managed: true
   run_as_kibana_system: false
-  fleet_transform_version: 0.2.0
+  fleet_transform_version: 0.3.0
   order: 8

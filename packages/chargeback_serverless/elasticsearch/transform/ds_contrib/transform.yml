@@ -1,52 +1,54 @@
 description: Aggregates daily indexing time, query time, and dataset storage size per Serverless project and data stream across native Chargeback Serverless and legacy monitoring-indices sources without double-counting.
 source:
   index:
-  - metrics-chargeback_serverless.usage-*
-  - monitoring-indices*
-  - serverless_datastream_contribution_lookup-1*
-  - -monitoring-indices-chargeback*
-  - -serverless_datastream_contribution_lookup-2*
-  - -serverless_billing_cost_lookup*
-  - -serverless_billing_realized_pool_lookup*
-  - -serverless_project_status_lookup*
-  - -serverless_project_contribution_lookup*
-  - -serverless_ai_model_contribution_lookup*
-  - -serverless_synthetics_monitor_contribution_lookup*
-  - -serverless_chargeback_conf_lookup*
-  - -serverless_billing_credits*
+    - metrics-chargeback_serverless.usage-*
+    - monitoring-indices*
+    - serverless_datastream_contribution_lookup-1*
+    - -monitoring-indices-chargeback*
+    - -serverless_datastream_contribution_lookup-2*
+    - -serverless_billing_cost_lookup*
+    - -serverless_billing_realized_pool_lookup*
+    - -serverless_project_status_lookup*
+    - -serverless_project_contribution_lookup*
+    - -serverless_ai_model_contribution_lookup*
+    - -serverless_synthetics_monitor_contribution_lookup*
+    - -serverless_chargeback_conf_lookup*
+    - -serverless_sub_attribution_lookup*
+    - -serverless_sub_attribution_run_lookup*
+    - -serverless_billing_credits*
   query:
     bool:
       minimum_should_match: 1
       should:
-      - bool:
-          filter:
-          - term:
-              _index: serverless_datastream_contribution_lookup-1
-          must_not:
-          - wildcard:
-              datastream: '*chargeback_serverless.*'
-          - wildcard:
-              datastream: '*chargeback.*'
-          - wildcard:
-              datastream: 'serverless_*_lookup*'
-          - wildcard:
-              datastream: 'serverless_billing_credits_lines*'
-          - wildcard:
-              datastream: 'chargeback_lookup.*'
-          - wildcard:
-              datastream: 'monitoring-indices*'
-      - bool:
-          must_not:
-          - term:
-              _index: serverless_datastream_contribution_lookup-1
-          - terms:
-              doc_type:
-              - config_snapshot
-              - ai_model
-              - project_status
-              - synthetics_monitor
-          - term:
-              cb_excluded_index: true
+        - bool:
+            filter:
+              - term:
+                  _index: serverless_datastream_contribution_lookup-1
+            must_not:
+              - wildcard:
+                  datastream: '*chargeback_serverless.*'
+              - wildcard:
+                  datastream: '*chargeback.*'
+              - wildcard:
+                  datastream: 'serverless_*_lookup*'
+              - wildcard:
+                  datastream: 'serverless_billing_credits_lines*'
+              - wildcard:
+                  datastream: 'chargeback_lookup.*'
+              - wildcard:
+                  datastream: 'monitoring-indices*'
+        - bool:
+            must_not:
+              - term:
+                  _index: serverless_datastream_contribution_lookup-1
+              - terms:
+                  doc_type:
+                    - config_snapshot
+                    - ai_model
+                    - project_status
+                    - synthetics_monitor
+              - term:
+                  cb_excluded_index: true
   runtime_mappings:
     cb_sync_ts:
       type: date
@@ -742,8 +744,8 @@ source:
 dest:
   index: serverless_datastream_contribution_lookup-2
   aliases:
-  - alias: serverless_datastream_contribution_lookup
-    move_on_creation: true
+    - alias: serverless_datastream_contribution_lookup
+      move_on_creation: true
   pipeline: logs-chargeback_serverless.lookup-{{ ingestPipelineName "lookup_usage" }}
 frequency: 5m
 sync:
@@ -880,5 +882,5 @@ settings:
 _meta:
   managed: true
   run_as_kibana_system: false
-  fleet_transform_version: 0.2.0
+  fleet_transform_version: 0.3.0
   order: 4
