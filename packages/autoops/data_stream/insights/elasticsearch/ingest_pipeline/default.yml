@@ -178,35 +178,36 @@ processors:
       tag: append_event_type_info
       value: info
       if: ctx.event?.id != null
-  - append:
-      field: event.type
-      tag: append_event_type_start
-      value: start
-      if: ctx.event?.id != null && ctx.event?.end == null
-  - append:
-      field: event.type
-      tag: append_event_type_end
-      value: end
-      if: ctx.event?.end != null
   - script:
       lang: painless
       tag: stringify_arrays_for_logsdb
       description: >-
         LogsDB flattens arrays of objects and sorts each array on its own.
         Store every array as JSON text. The latest pipeline restores the arrays
-        in autoops-insights.
+        in autoops-insights. ECS fields that are defined as arrays stay arrays,
+        because their order does not matter.
+      params:
+        ecs_arrays:
+          - event.category
+          - event.type
+          - related.hosts
+          - service.entity.type
+          - tags
       source: |-
-        void stringifyLists(Map source) {
+        void stringifyLists(Map source, String prefix, List keep) {
           for (def key : new ArrayList(source.keySet())) {
             def value = source.get(key);
+            String path = prefix + key;
             if (value instanceof List) {
-              source.put(key, Json.dump(value));
+              if (!keep.contains(path)) {
+                source.put(key, Json.dump(value));
+              }
             } else if (value instanceof Map) {
-              stringifyLists(value);
+              stringifyLists(value, path + '.', keep);
             }
           }
         }
-        stringifyLists(ctx);
+        stringifyLists(ctx, '', params.ecs_arrays);
 
 on_failure:
   - append:
