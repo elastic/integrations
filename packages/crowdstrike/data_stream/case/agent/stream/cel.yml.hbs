@@ -54,7 +54,7 @@ program: |-
           (size(tie_ids) == 0) ?
             ("updated_timestamp:>='" + start_time + "'")
           :
-            "(updated_timestamp:>'" + start_time + "'),(updated_timestamp:>='" + start_time + "'+updated_timestamp:<='" + start_time + "'+" + tie_ids.map(tie_id, "id:!'" + tie_id + "'").join("+") + ")"
+            "((updated_timestamp:>'" + start_time + "'),(updated_timestamp:>='" + start_time + "'+updated_timestamp:<='" + start_time + "'+" + tie_ids.map(tie_id, "id:!'" + tie_id + "'").join("+") + "))"
         ).as(time_filter,
           state.with(
             get_request(
