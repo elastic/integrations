@@ -1,4 +1,119 @@
 rules:
+  # Look-back re-read, page 2 — activity_01MOCKlate02 became visible after newer activities were already read; activity_01MOCKr2p1a is a duplicate.
+  - path: /v1/compliance/activities
+    methods: ["GET"]
+    query_params:
+      limit: "5000"
+      order: asc
+      created_at.gte: "{created_at_gte:.*}"
+      after_id: activity_01MOCKpage01b
+    request_headers:
+      x-api-key:
+        - "test-api-key-12345"
+      anthropic-version:
+        - "2023-06-01"
+      Accept:
+        - "application/json"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "data": [
+              {
+                "id": "activity_01MOCKlate02",
+                "created_at": "2026-05-22T10:45:00Z",
+                "organization_id": "org_01EXAMPLEabcdef123456789",
+                "organization_uuid": "91011112-1314-4151-6171-8191a1b1c1d1",
+                "type": "admin_api_key_created",
+                "actor": {
+                  "type": "user_actor",
+                  "email_address": "bob.smith@example.com",
+                  "user_id": "user_01EXAMPLEbob01",
+                  "ip_address": "192.0.2.34",
+                  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+                }
+              },
+              {
+                "id": "activity_01MOCKr2p1a",
+                "created_at": "2026-05-22T11:05:00Z",
+                "organization_id": "org_01EXAMPLEabcdef123456789",
+                "organization_uuid": "91011112-1314-4151-6171-8191a1b1c1d1",
+                "type": "sso_login_succeeded",
+                "actor": {
+                  "type": "user_actor",
+                  "email_address": "bob.smith@example.com",
+                  "user_id": "user_01EXAMPLEbob01",
+                  "ip_address": "192.0.2.34",
+                  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+                }
+              }
+            ],
+            "first_id": "activity_01MOCKlate02",
+            "last_id": "activity_01MOCKr2p1a",
+            "has_more": false
+          }
+          ` }}
+  # Look-back re-read, page 1 — only served to the look-back request (order=asc). activity_01MOCKlate01 is older than the forward cursor, activity_01MOCKpage01b is a duplicate.
+  - path: /v1/compliance/activities
+    methods: ["GET"]
+    query_params:
+      limit: "5000"
+      order: asc
+      created_at.gte: "{created_at_gte:.*}"
+    request_headers:
+      x-api-key:
+        - "test-api-key-12345"
+      anthropic-version:
+        - "2023-06-01"
+      Accept:
+        - "application/json"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "data": [
+              {
+                "id": "activity_01MOCKlate01",
+                "created_at": "2026-05-22T09:45:00Z",
+                "organization_id": "org_01EXAMPLEabcdef123456789",
+                "organization_uuid": "91011112-1314-4151-6171-8191a1b1c1d1",
+                "type": "sso_login_succeeded",
+                "actor": {
+                  "type": "user_actor",
+                  "email_address": "bob.smith@example.com",
+                  "user_id": "user_01EXAMPLEbob01",
+                  "ip_address": "192.0.2.34",
+                  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+                }
+              },
+              {
+                "id": "activity_01MOCKpage01b",
+                "created_at": "2026-05-22T10:30:00Z",
+                "organization_id": "org_01EXAMPLEabcdef123456789",
+                "organization_uuid": "91011112-1314-4151-6171-8191a1b1c1d1",
+                "type": "sso_login_succeeded",
+                "actor": {
+                  "type": "user_actor",
+                  "email_address": "bob.smith@example.com",
+                  "user_id": "user_01EXAMPLEbob01",
+                  "ip_address": "192.0.2.34",
+                  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+                }
+              }
+            ],
+            "first_id": "activity_01MOCKlate01",
+            "last_id": "activity_01MOCKpage01b",
+            "has_more": true
+          }
+          ` }}
   # Round 2, page 1 — first page of multi-page forward tail.
   # Cursor after round 1 is activity_01MOCKnewest01. New events arrive newest-first.
   - path: /v1/compliance/activities
