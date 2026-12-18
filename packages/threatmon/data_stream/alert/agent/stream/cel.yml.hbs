@@ -1,0 +1,340 @@
+interval: {{interval}}
+resource.url: {{url}}
+resource.timeout: {{http_client_timeout}}
+# The External API allows 10 requests per 10 seconds per key and sends no Retry-After. The five
+# ThreatMon data streams share that budget: alert 0.3, asset 0.4, risk, vulnerability and sandbox
+# 0.1 requests per second each by default (Request Rate setting; MSSP policies that share a key
+# divide it).
+resource.rate_limit.limit: {{rate_limit}}
+resource.rate_limit.burst: 1
+resource.retry.max_attempts: 5
+resource.retry.wait_min: 2s
+resource.retry.wait_max: 60s
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+max_executions: {{max_executions}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
+{{#if customer_name}}
+fields_under_root: true
+fields:
+  _conf:
+    customer_name: {{escape_string customer_name}}
+{{/if}}
+redact:
+  fields:
+    - api_key
+state:
+  url: {{url}}
+  api_key: {{escape_string api_key}}
+{{#if customer_name}}
+  customer_name: {{escape_string customer_name}}
+{{/if}}
+  initial_interval: {{initial_interval}}
+  lookback: {{lookback}}
+  mask_secrets: {{mask_secrets}}
+  user_agent: "Elastic-threatmon/0.1.0"
+{{#if severities}}
+  severities:
+{{#each severities as |s|}}
+    - {{escape_string s}}
+{{/each}}
+{{/if}}
+{{#if categories}}
+  categories:
+{{#each categories as |c|}}
+    - {{escape_string c}}
+{{/each}}
+{{/if}}
+{{#if exclude_categories}}
+  exclude_categories:
+{{#each exclude_categories as |c|}}
+    - {{escape_string c}}
+{{/each}}
+{{/if}}
+{{#if subcategories}}
+  subcategories:
+{{#each subcategories as |c|}}
+    - {{escape_string c}}
+{{/each}}
+{{/if}}
+{{#if statuses}}
+  statuses:
+{{#each statuses as |c|}}
+    - {{escape_string c}}
+{{/each}}
+{{/if}}
+# How it works
+# - GET /v1/vulnerabilities/0 with lastUpdateStartDate and afterAlarmCode is a keyset
+#   cursor: the API returns the alarms changed strictly after the pair
+#   (lastUpdateDate, alarmCode), ordered by that pair, 10 per page.
+# - A run starts `lookback` before the newest lastUpdateDate seen so far (cursor.hw),
+#   because ThreatMon makes changes visible to this query 1 to 6 minutes late and not in
+#   change order. Inside a run the cursor moves with the last row of each page
+#   (cursor.scan). cursor.hw never moves back, and dates in the future count as now.
+# - A page without alarms publishes one placeholder event (dropped by the processor
+#   above), so the cursor is saved.
+# - The category, subcategory and status filters run here, on the rows of each page: an
+#   unknown subCategory makes the API answer 500, and the cursor must still move over the
+#   rows that are filtered out. Names compare case-insensitively, statuses letters-only.
+# - Secrets in findings are masked here, before the event leaves the agent.
+program: |-
+  state.?cursor.scan.orValue({}).as(sc,
+    has(sc.date) ?
+      sc
+    :
+      {
+        "date": string(
+          timestamp("1970-01-01T00:00:00Z") + duration(
+            string(int((state.?cursor.hw.optMap(h, timestamp(h) - duration(state.lookback))).orValue(now - duration(state.initial_interval)))) + "s"
+          )
+        ).substring(0, 19) + ".000000Z",
+      }
+  ).as(pos,
+    request(
+      "GET",
+      state.url.trim_right("/") + "/v1/vulnerabilities/0?" + {
+        "lastUpdateStartDate": [pos.date],
+        ?"afterAlarmCode": has(pos.code) ? optional.of([string(int(pos.code))]) : optional.none(),
+        ?"customerName": (state.?customer_name.orValue("") != "") ? optional.of([state.customer_name]) : optional.none(),
+        ?"severities": (state.?severities.orValue([]).size() > 0) ? optional.of([state.severities.join(",")]) : optional.none(),
+      }.format_query()
+    ).with(
+      {
+        "Header": {
+          "X-COMPANY-API-KEY": [state.api_key],
+          "Accept": ["application/json"],
+          "User-Agent": [state.user_agent],
+        },
+      }
+    ).do_request().as(resp,
+      (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          {
+            "rows": body.?data.orValue([]).filter(r,
+              (state.?categories.orValue([]).size() == 0 || state.categories.exists(c, c.to_lower() == string(r.?category.orValue("")).to_lower())) &&
+              !state.?exclude_categories.orValue([]).exists(c, c.to_lower() == string(r.?category.orValue("")).to_lower()) &&
+              (state.?subcategories.orValue([]).size() == 0 || state.subcategories.exists(c, c.to_lower() == string(r.?subCategory.orValue("")).to_lower())) &&
+              (
+                state.?statuses.orValue([]).size() == 0 || state.statuses.exists(c,
+                  c.to_lower().replace_all(" ", "").replace_all("_", "") == string(r.?status.orValue("")).to_lower().replace_all(" ", "").replace_all("_", "")
+                )
+              )
+            ),
+            "all": body.?data.orValue([]),
+            // Rows with a change date, and their dates capped at now.
+            "dated": body.?data.orValue([]).filter(r,
+              type(r.?lastUpdateDate.orValue(null)) == string && r.lastUpdateDate != ""
+            ),
+            "dates": body.?data.orValue([]).map(r,
+              type(r.?lastUpdateDate.orValue(null)) == string && r.lastUpdateDate != "",
+              timestamp((r.lastUpdateDate.endsWith("Z") || r.lastUpdateDate.matches("[+-][0-9]{2}:[0-9]{2}$")) ? r.lastUpdateDate : (r.lastUpdateDate + "Z"))
+            ).map(t, (t > now) ? now : t),
+          }.as(d,
+            state.with(
+              {
+                "events": (d.rows.size() == 0) ?
+                  dyn([{"retry": true}])
+                :
+                  dyn(
+                    d.rows.map(r,
+                      {
+                        "message": (
+                          state.mask_secrets ?
+                            r.with(
+                              {
+                                // details: one map per finding (a single map is accepted too).
+                                ?"details": has(r.details) ?
+                                  optional.of(
+                                    (type(r.details) == map || type(r.details) == list) ?
+                                      ((type(r.details) == map) ? [r.details] : r.details).map(f,
+                                        (type(f) == map) ?
+                                          (
+                                            zip(
+                                              f.keys(),
+                                              f.keys().map(k,
+                                                (
+                                                  f[k] != null && type(f[k]) != map &&
+                                                  type(f[k]) != list && dyn(k).matches("(?i)(pass(word|wd)?|pwd|secret|token|cookie|session|api.?key|cvv|card.?number)")
+                                                ) ?
+                                                  (
+                                                    dyn(k).matches("(?i)card.?number") ?
+                                                      (
+                                                        "************" + (
+                                                          (size((type(f[k]) == string) ? dyn(f[k]) : string(f[k])) > 4) ?
+                                                            (
+                                                              ((type(f[k]) == string) ? dyn(f[k]) : string(f[k])).substring(
+                                                                size((type(f[k]) == string) ? dyn(f[k]) : string(f[k])) - 4,
+                                                                size((type(f[k]) == string) ? dyn(f[k]) : string(f[k]))
+                                                              )
+                                                            )
+                                                          :
+                                                            ""
+                                                        )
+                                                      )
+                                                    :
+                                                      (
+                                                        (size((type(f[k]) == string) ? dyn(f[k]) : string(f[k])) > 2) ?
+                                                          (((type(f[k]) == string) ? dyn(f[k]) : string(f[k])).substring(0, 2))
+                                                        :
+                                                          ""
+                                                      ) + "******"
+                                                  )
+                                                :
+                                                  f[k]
+                                              )
+                                            )
+                                          )
+                                        :
+                                          f
+                                      )
+                                    :
+                                      r.details
+                                  )
+                                :
+                                  optional.none(),
+                                // items: groups of {key, value} pairs (a single group or pair is accepted too).
+                                ?"items": has(r.items) ?
+                                  optional.of(
+                                    (type(r.items) == map || type(r.items) == list) ?
+                                      ((type(r.items) == map) ? [[r.items]] : r.items).map(g,
+                                        (type(g) == map || type(g) == list) ?
+                                          ((type(g) == map) ? [g] : g).map(kv,
+                                            (
+                                              type(kv) == map && type(kv.?key.orValue(null)) == string &&
+                                              kv.?value.orValue(null) != null &&
+                                              type(kv.value) != map && type(kv.value) != list &&
+                                              dyn(kv.key).matches("(?i)(pass(word|wd)?|pwd|secret|token|cookie|session|api.?key|cvv|card.?number)")
+                                            ) ?
+                                              kv.with(
+                                                {
+                                                  "value": dyn(kv.key).matches("(?i)card.?number") ?
+                                                    (
+                                                      "************" + (
+                                                        (size((type(kv.value) == string) ? dyn(kv.value) : string(kv.value)) > 4) ?
+                                                          (
+                                                            ((type(kv.value) == string) ? dyn(kv.value) : string(kv.value)).substring(
+                                                              size((type(kv.value) == string) ? dyn(kv.value) : string(kv.value)) - 4,
+                                                              size((type(kv.value) == string) ? dyn(kv.value) : string(kv.value))
+                                                            )
+                                                          )
+                                                        :
+                                                          ""
+                                                      )
+                                                    )
+                                                  :
+                                                    (
+                                                      (size((type(kv.value) == string) ? dyn(kv.value) : string(kv.value)) > 2) ?
+                                                        (((type(kv.value) == string) ? dyn(kv.value) : string(kv.value)).substring(0, 2))
+                                                      :
+                                                        ""
+                                                    ) + "******",
+                                                }
+                                              )
+                                            :
+                                              kv
+                                          )
+                                        :
+                                          g
+                                      )
+                                    :
+                                      r.items
+                                  )
+                                :
+                                  optional.none(),
+                              }
+                            )
+                          :
+                            r
+                        ).encode_json(),
+                      }
+                    )
+                  ),
+                "cursor": {
+                  ?"hw": (d.dates.size() > 0) ?
+                    optional.of(
+                      state.?cursor.hw.optMap(h, timestamp(h)).orValue(d.dates.max()).as(old,
+                        string(
+                          timestamp("1970-01-01T00:00:00Z") + duration(
+                            string(int((old > d.dates.max()) ? old : d.dates.max())) + "s"
+                          )
+                        )
+                      )
+                    )
+                  :
+                    state.?cursor.hw,
+                  // The keyset position is the last row of a full page.
+                  ?"scan": (d.all.size() >= 10 && d.dated.size() > 0) ?
+                    optional.of(
+                      {
+                        "date": d.dated[d.dated.size() - 1].lastUpdateDate,
+                        "code": d.dated[d.dated.size() - 1].alarmCode,
+                      }
+                    )
+                  :
+                    optional.none(),
+                },
+                "want_more": d.all.size() >= 10 && d.dated.size() > 0,
+              }
+            )
+          )
+        )
+      :
+        state.with(
+          {
+            "events": [
+              {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /v1/vulnerabilities/0: " + (
+                    (resp.StatusCode == 403 && string(resp.Body).contains("<title>403 Forbidden</title>")) ?
+                      "the public IP address of this agent is not allowlisted for the ThreatMon External API: send it to support@threatmonit.io. "
+                    : (resp.StatusCode == 403 && string(resp.Body).contains("1010")) ?
+                      "the request was blocked by Cloudflare (error 1010). If a proxy rewrites requests, let it pass them unchanged, otherwise contact support@threatmonit.io. "
+                    : (resp.StatusCode == 403) ?
+                      ((
+                        (state.?customer_name.orValue("") != "") ?
+                          "the External API Key was rejected, or the Customer Name is not a customer of this account (it is case-sensitive). "
+                        :
+                          "the External API Key was rejected. "
+                      ) + "Check the key in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the IOC/Feed API Key). ")
+                    : (resp.StatusCode == 401) ?
+                      "unknown path or missing key: the External API URL must not end with /v1. "
+                    :
+                      ""
+                  ) + (
+                    (size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status)
+                  ),
+                },
+              },
+            ],
+            "want_more": false,
+          }
+        )
+    )
+  )

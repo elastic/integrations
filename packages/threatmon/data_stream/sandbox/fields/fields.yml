@@ -1,0 +1,93 @@
+- name: threatmon
+  type: group
+  fields:
+    - name: sandbox
+      type: group
+      description: A file analysed by the ThreatMon sandbox.
+      fields:
+        - name: customer_name
+          type: keyword
+          description: MSSP accounts, the customer (sub company) of the submission.
+        - name: rating
+          type: keyword
+          description: The rating of the analysed file (Clean, Suspicious, Malicious), else of the submission.
+        - name: submission
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: The ID of the submission.
+            - name: sid
+              type: keyword
+              description: The sandbox ID of the submission, used for its results.
+            - name: file_name
+              type: keyword
+              description: The name of the submitted file.
+            - name: file_size
+              type: long
+              description: The size of the submitted file in bytes.
+            - name: status
+              type: keyword
+              description: The analysis status of the submission (2 is completed).
+            - name: total_jobs
+              type: long
+              description: The number of files analysed for the submission (an archive has several).
+            - name: overall_rating
+              type: keyword
+              description: The rating of the whole submission.
+            - name: created_at
+              type: date
+              description: When the file was submitted.
+            - name: updated_at
+              type: date
+              description: When the submission last changed.
+        - name: result
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: The ID of the analysis result.
+            - name: rating
+              type: keyword
+              description: The rating of the analysed file.
+            - name: score
+              type: long
+              description: The score of the analysed file.
+            - name: malware_name
+              type: keyword
+              description: The malware name, when one was found.
+            - name: rating_source
+              type: keyword
+              description: The engine that gave the rating, for example `AV Scan Engine` or `Dynamic Scan (Cloud)`.
+            - name: file_type
+              type: keyword
+              description: The type of the analysed file.
+            - name: created_at
+              type: date
+              description: When the analysis finished.
+        - name: verdict
+          type: group
+          fields:
+            - name: score
+              type: long
+              description: The verdict score.
+            - name: ai_score
+              type: long
+              description: The AI verdict score.
+            - name: category
+              type: keyword
+              description: The verdict category, for example `CLEAN` or `MALICIOUS`.
+            - name: severity
+              type: keyword
+              description: The verdict severity.
+            - name: recommended_action
+              type: keyword
+              description: The recommended action, for example `MONITOR` or `BLOCK`.
+            - name: is_malicious
+              type: boolean
+              description: Whether the sandbox judged the file malicious.
+        - name: behavior
+          type: flattened
+          ignore_above: 1024
+          description: >-
+            The behaviour analysis (meta, verdict, rating override, file, indicators, MITRE techniques, network nodes, threat summary and AI summary), without the process, file and registry operation lists.

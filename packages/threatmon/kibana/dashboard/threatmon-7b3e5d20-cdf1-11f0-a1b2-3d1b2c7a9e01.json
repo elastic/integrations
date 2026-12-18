@@ -1,0 +1,1874 @@
+{
+    "attributes": {
+        "description": "ThreatMon risk posture: the company risk score and grade, the score of every ThreatMon module, the alarm totals, and how the scores change over time.",
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "threatmon.risk"
+                            },
+                            "type": "phrase",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "threatmon.risk"
+                            }
+                        }
+                    }
+                ],
+                "query": {
+                    "language": "kuery",
+                    "query": ""
+                }
+            }
+        },
+        "optionsJSON": {
+            "hidePanelTitles": false,
+            "syncColors": false,
+            "syncCursor": true,
+            "syncTooltips": false,
+            "useMargins": true
+        },
+        "panelsJSON": [
+            {
+                "type": "lens",
+                "title": "Risk score",
+                "panelIndex": "score",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "score",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-score",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "score": {
+                                            "columnOrder": [
+                                                "score-m"
+                                            ],
+                                            "columns": {
+                                                "score-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Risk score",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "score",
+                                "layerType": "data",
+                                "metricAccessor": "score-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Grade",
+                "panelIndex": "grade",
+                "gridData": {
+                    "x": 8,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "grade",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-grade",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "grade": {
+                                            "columnOrder": [
+                                                "grade-m"
+                                            ],
+                                            "columns": {
+                                                "grade-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Grade",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.grade\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.risk.grade"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "grade",
+                                "layerType": "data",
+                                "metricAccessor": "grade-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Alarms",
+                "panelIndex": "total",
+                "gridData": {
+                    "x": 16,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "total",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-total",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "total": {
+                                            "columnOrder": [
+                                                "total-m"
+                                            ],
+                                            "columns": {
+                                                "total-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Alarms",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.alarms.total\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.total"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "total",
+                                "layerType": "data",
+                                "metricAccessor": "total-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Open alarms",
+                "panelIndex": "open",
+                "gridData": {
+                    "x": 24,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "open",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-open",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "open": {
+                                            "columnOrder": [
+                                                "open-m"
+                                            ],
+                                            "columns": {
+                                                "open-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Open alarms",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.alarms.open\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.open"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "open",
+                                "layerType": "data",
+                                "metricAccessor": "open-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Critical findings",
+                "panelIndex": "crit",
+                "gridData": {
+                    "x": 32,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "crit",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-crit",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "crit": {
+                                            "columnOrder": [
+                                                "crit-m"
+                                            ],
+                                            "columns": {
+                                                "crit-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Critical findings",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.alarms.critical_findings\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.critical_findings"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "crit",
+                                "layerType": "data",
+                                "metricAccessor": "crit-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Confidence",
+                "panelIndex": "conf",
+                "gridData": {
+                    "x": 40,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "conf",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-conf",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "conf": {
+                                            "columnOrder": [
+                                                "conf-m"
+                                            ],
+                                            "columns": {
+                                                "conf-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Confidence",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.confidence_level_text\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.risk.confidence_level_text"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "conf",
+                                "layerType": "data",
+                                "metricAccessor": "conf-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Attack surface",
+                "panelIndex": "m-attack_surface",
+                "gridData": {
+                    "x": 0,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-attack_surface",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-attack_surface",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-attack_surface": {
+                                            "columnOrder": [
+                                                "m-attack_surface-m"
+                                            ],
+                                            "columns": {
+                                                "m-attack_surface-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Attack surface",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.attack_surface.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.attack_surface.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-attack_surface",
+                                "layerType": "data",
+                                "metricAccessor": "m-attack_surface-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Dark web",
+                "panelIndex": "m-dark_web",
+                "gridData": {
+                    "x": 6,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-dark_web",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-dark_web",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-dark_web": {
+                                            "columnOrder": [
+                                                "m-dark_web-m"
+                                            ],
+                                            "columns": {
+                                                "m-dark_web-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Dark web",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.dark_web.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.dark_web.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-dark_web",
+                                "layerType": "data",
+                                "metricAccessor": "m-dark_web-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Supply chain",
+                "panelIndex": "m-supply_chain",
+                "gridData": {
+                    "x": 12,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-supply_chain",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-supply_chain",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-supply_chain": {
+                                            "columnOrder": [
+                                                "m-supply_chain-m"
+                                            ],
+                                            "columns": {
+                                                "m-supply_chain-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Supply chain",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.supply_chain.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.supply_chain.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-supply_chain",
+                                "layerType": "data",
+                                "metricAccessor": "m-supply_chain-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Brand",
+                "panelIndex": "m-brand",
+                "gridData": {
+                    "x": 18,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-brand",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-brand",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-brand": {
+                                            "columnOrder": [
+                                                "m-brand-m"
+                                            ],
+                                            "columns": {
+                                                "m-brand-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Brand",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.brand.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.brand.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-brand",
+                                "layerType": "data",
+                                "metricAccessor": "m-brand-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "GRC",
+                "panelIndex": "m-grc",
+                "gridData": {
+                    "x": 24,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-grc",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-grc",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-grc": {
+                                            "columnOrder": [
+                                                "m-grc-m"
+                                            ],
+                                            "columns": {
+                                                "m-grc-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "GRC",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.grc.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.grc.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-grc",
+                                "layerType": "data",
+                                "metricAccessor": "m-grc-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Threat intelligence",
+                "panelIndex": "m-threat_intel",
+                "gridData": {
+                    "x": 30,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-threat_intel",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-threat_intel",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-threat_intel": {
+                                            "columnOrder": [
+                                                "m-threat_intel-m"
+                                            ],
+                                            "columns": {
+                                                "m-threat_intel-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Threat intelligence",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.threat_intel.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.threat_intel.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-threat_intel",
+                                "layerType": "data",
+                                "metricAccessor": "m-threat_intel-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Fraud",
+                "panelIndex": "m-fraud",
+                "gridData": {
+                    "x": 36,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-fraud",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-fraud",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-fraud": {
+                                            "columnOrder": [
+                                                "m-fraud-m"
+                                            ],
+                                            "columns": {
+                                                "m-fraud-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Fraud",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.fraud.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.fraud.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-fraud",
+                                "layerType": "data",
+                                "metricAccessor": "m-fraud-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Surface web",
+                "panelIndex": "m-surface_web",
+                "gridData": {
+                    "x": 42,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6,
+                    "i": "m-surface_web",
+                    "sectionId": "s-now"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-m-surface_web",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "m-surface_web": {
+                                            "columnOrder": [
+                                                "m-surface_web-m"
+                                            ],
+                                            "columns": {
+                                                "m-surface_web-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Surface web",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.risk.modules.surface_web.score\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.surface_web.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "m-surface_web",
+                                "layerType": "data",
+                                "metricAccessor": "m-surface_web-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Risk score and module scores",
+                "panelIndex": "t-score",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 14,
+                    "i": "t-score",
+                    "sectionId": "s-trend"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-t-score",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "t-score": {
+                                            "columnOrder": [
+                                                "t-score-x",
+                                                "t-score-y0",
+                                                "t-score-y1",
+                                                "t-score-y2",
+                                                "t-score-y3",
+                                                "t-score-y4",
+                                                "t-score-y5",
+                                                "t-score-y6"
+                                            ],
+                                            "columns": {
+                                                "t-score-x": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": true,
+                                                    "label": "Date",
+                                                    "operationType": "date_histogram",
+                                                    "params": {
+                                                        "includeEmptyRows": true,
+                                                        "interval": "auto"
+                                                    },
+                                                    "scale": "interval",
+                                                    "sourceField": "@timestamp"
+                                                },
+                                                "t-score-y0": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Risk score",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.score"
+                                                },
+                                                "t-score-y1": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Attack surface",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.attack_surface.score"
+                                                },
+                                                "t-score-y2": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Dark web",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.dark_web.score"
+                                                },
+                                                "t-score-y3": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Supply chain",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.supply_chain.score"
+                                                },
+                                                "t-score-y4": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Brand",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.brand.score"
+                                                },
+                                                "t-score-y5": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "GRC",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.grc.score"
+                                                },
+                                                "t-score-y6": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Threat intelligence",
+                                                    "operationType": "average",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.modules.threat_intel.score"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "line",
+                                "legend": {
+                                    "isVisible": true,
+                                    "position": "right"
+                                },
+                                "valueLabels": "hide",
+                                "fittingFunction": "Linear",
+                                "pointVisibility": "always",
+                                "yTitle": "Score",
+                                "xTitle": "",
+                                "axisTitlesVisibilitySettings": {
+                                    "x": false,
+                                    "yLeft": true,
+                                    "yRight": true
+                                },
+                                "layers": [
+                                    {
+                                        "layerId": "t-score",
+                                        "layerType": "data",
+                                        "seriesType": "line",
+                                        "xAccessor": "t-score-x",
+                                        "accessors": [
+                                            "t-score-y0",
+                                            "t-score-y1",
+                                            "t-score-y2",
+                                            "t-score-y3",
+                                            "t-score-y4",
+                                            "t-score-y5",
+                                            "t-score-y6"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Alarms by status",
+                "panelIndex": "t-alarms",
+                "gridData": {
+                    "x": 0,
+                    "y": 14,
+                    "w": 24,
+                    "h": 12,
+                    "i": "t-alarms",
+                    "sectionId": "s-trend"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-t-alarms",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "t-alarms": {
+                                            "columnOrder": [
+                                                "t-alarms-x",
+                                                "t-alarms-y0",
+                                                "t-alarms-y1",
+                                                "t-alarms-y2",
+                                                "t-alarms-y3",
+                                                "t-alarms-y4"
+                                            ],
+                                            "columns": {
+                                                "t-alarms-x": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": true,
+                                                    "label": "Date",
+                                                    "operationType": "date_histogram",
+                                                    "params": {
+                                                        "includeEmptyRows": true,
+                                                        "interval": "auto"
+                                                    },
+                                                    "scale": "interval",
+                                                    "sourceField": "@timestamp"
+                                                },
+                                                "t-alarms-y0": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Open",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_status.open"
+                                                },
+                                                "t-alarms-y1": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "In Progress",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_status.in_progress"
+                                                },
+                                                "t-alarms-y2": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Resolved",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_status.resolved"
+                                                },
+                                                "t-alarms-y3": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "False Positive",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_status.false_positive"
+                                                },
+                                                "t-alarms-y4": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Ignore",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_status.ignore"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "line",
+                                "legend": {
+                                    "isVisible": true,
+                                    "position": "right"
+                                },
+                                "valueLabels": "hide",
+                                "fittingFunction": "Linear",
+                                "pointVisibility": "always",
+                                "yTitle": "Alarms",
+                                "xTitle": "",
+                                "axisTitlesVisibilitySettings": {
+                                    "x": false,
+                                    "yLeft": true,
+                                    "yRight": true
+                                },
+                                "layers": [
+                                    {
+                                        "layerId": "t-alarms",
+                                        "layerType": "data",
+                                        "seriesType": "line",
+                                        "xAccessor": "t-alarms-x",
+                                        "accessors": [
+                                            "t-alarms-y0",
+                                            "t-alarms-y1",
+                                            "t-alarms-y2",
+                                            "t-alarms-y3",
+                                            "t-alarms-y4"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Alarms by severity",
+                "panelIndex": "t-sev",
+                "gridData": {
+                    "x": 24,
+                    "y": 14,
+                    "w": 24,
+                    "h": 12,
+                    "i": "t-sev",
+                    "sectionId": "s-trend"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-t-sev",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "t-sev": {
+                                            "columnOrder": [
+                                                "t-sev-x",
+                                                "t-sev-y0",
+                                                "t-sev-y1",
+                                                "t-sev-y2",
+                                                "t-sev-y3",
+                                                "t-sev-y4"
+                                            ],
+                                            "columns": {
+                                                "t-sev-x": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": true,
+                                                    "label": "Date",
+                                                    "operationType": "date_histogram",
+                                                    "params": {
+                                                        "includeEmptyRows": true,
+                                                        "interval": "auto"
+                                                    },
+                                                    "scale": "interval",
+                                                    "sourceField": "@timestamp"
+                                                },
+                                                "t-sev-y0": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Critical",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_severity.critical"
+                                                },
+                                                "t-sev-y1": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "High",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_severity.high"
+                                                },
+                                                "t-sev-y2": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Medium",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_severity.medium"
+                                                },
+                                                "t-sev-y3": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Low",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_severity.low"
+                                                },
+                                                "t-sev-y4": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Information",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.risk.alarms.by_severity.information"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "line",
+                                "legend": {
+                                    "isVisible": true,
+                                    "position": "right"
+                                },
+                                "valueLabels": "hide",
+                                "fittingFunction": "Linear",
+                                "pointVisibility": "always",
+                                "yTitle": "Alarms",
+                                "xTitle": "",
+                                "axisTitlesVisibilitySettings": {
+                                    "x": false,
+                                    "yLeft": true,
+                                    "yRight": true
+                                },
+                                "layers": [
+                                    {
+                                        "layerId": "t-sev",
+                                        "layerType": "data",
+                                        "seriesType": "line",
+                                        "xAccessor": "t-sev-x",
+                                        "accessors": [
+                                            "t-sev-y0",
+                                            "t-sev-y1",
+                                            "t-sev-y2",
+                                            "t-sev-y3",
+                                            "t-sev-y4"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "search",
+                "title": "Risk snapshots: select a row to see every module and alarm count",
+                "panelIndex": "list",
+                "panelRefName": "panel_list",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 14,
+                    "i": "list",
+                    "sectionId": "s-all"
+                },
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    }
+                }
+            },
+            {
+                "type": "search",
+                "title": "Requests to ThreatMon that failed (empty while the integration works)",
+                "panelIndex": "errors",
+                "panelRefName": "panel_errors",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 10,
+                    "i": "errors",
+                    "sectionId": "s-errors"
+                },
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    }
+                }
+            }
+        ],
+        "sections": [
+            {
+                "title": "Current posture",
+                "collapsed": false,
+                "gridData": {
+                    "y": 0,
+                    "i": "s-now"
+                }
+            },
+            {
+                "title": "Over time",
+                "collapsed": false,
+                "gridData": {
+                    "y": 1,
+                    "i": "s-trend"
+                }
+            },
+            {
+                "title": "Snapshots",
+                "collapsed": false,
+                "gridData": {
+                    "y": 2,
+                    "i": "s-all"
+                }
+            },
+            {
+                "title": "Collection errors",
+                "collapsed": false,
+                "gridData": {
+                    "y": 3,
+                    "i": "s-errors"
+                }
+            }
+        ],
+        "controlGroupInput": {
+            "chainingSystem": "HIERARCHICAL",
+            "controlStyle": "oneLine",
+            "ignoreParentSettingsJSON": "{\"ignoreFilters\": false, \"ignoreQuery\": false, \"ignoreTimerange\": false, \"ignoreValidations\": false}",
+            "panelsJSON": "{\"c-cust\": {\"order\": 0, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-cust\", \"fieldName\": \"threatmon.risk.customer_name\", \"title\": \"Customer\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-grade\": {\"order\": 1, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-grade\", \"fieldName\": \"threatmon.risk.grade\", \"title\": \"Grade\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-conf\": {\"order\": 2, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-conf\", \"fieldName\": \"threatmon.risk.confidence_level_text\", \"title\": \"Confidence\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}}",
+            "showApplySelections": false
+        },
+        "timeRestore": true,
+        "timeFrom": "now-30d",
+        "timeTo": "now",
+        "title": "[Logs ThreatMon] Risk Posture",
+        "version": 3
+    },
+    "coreMigrationVersion": "8.8.0",
+    "id": "threatmon-7b3e5d20-cdf1-11f0-a1b2-3d1b2c7a9e01",
+    "references": [
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "score:indexpattern-datasource-layer-score",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "grade:indexpattern-datasource-layer-grade",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "total:indexpattern-datasource-layer-total",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "open:indexpattern-datasource-layer-open",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "crit:indexpattern-datasource-layer-crit",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "conf:indexpattern-datasource-layer-conf",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-attack_surface:indexpattern-datasource-layer-m-attack_surface",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-dark_web:indexpattern-datasource-layer-m-dark_web",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-supply_chain:indexpattern-datasource-layer-m-supply_chain",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-brand:indexpattern-datasource-layer-m-brand",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-grc:indexpattern-datasource-layer-m-grc",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-threat_intel:indexpattern-datasource-layer-m-threat_intel",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-fraud:indexpattern-datasource-layer-m-fraud",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "m-surface_web:indexpattern-datasource-layer-m-surface_web",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "t-score:indexpattern-datasource-layer-t-score",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "t-alarms:indexpattern-datasource-layer-t-alarms",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "t-sev:indexpattern-datasource-layer-t-sev",
+            "type": "index-pattern"
+        },
+        {
+            "id": "threatmon-7e4a0c60-d4f1-11f0-b3c4-3d1b2c7a9e01",
+            "name": "list:panel_list",
+            "type": "search"
+        },
+        {
+            "id": "threatmon-c39f50b0-d5a1-11f0-b3c4-3d1b2c7a9e01",
+            "name": "errors:panel_errors",
+            "type": "search"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-cust:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-grade:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-conf:optionsListDataView",
+            "type": "index-pattern"
+        }
+    ],
+    "type": "dashboard",
+    "typeMigrationVersion": "10.2.0"
+}
