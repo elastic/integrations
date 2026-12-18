@@ -1,0 +1,32 @@
+input: aws-s3
+vars:
+  region: us-west-1
+  bucket_list_prefix: 1234567_0123456789abcdef0123456789abcdef01234567
+  access_key_id: test_access_key_id
+  secret_access_key: test_secret_access_key
+  session_token: test_session_token
+  role_arn: arn:aws:iam::123456789012:role/test-role
+  credential_profile_name: test-profile
+  shared_credential_file: /etc/elastic-agent/aws/credentials
+  endpoint: https://vpce-0123456789abcdef0-example.s3.us-west-1.vpce.amazonaws.com
+  default_region: us-west-1
+  fips_enabled: true
+  optional_log_headers_in_s3_export: true
+  proxy_url: http://proxy.example.com:8080
+data_stream:
+  vars:
+    queue_url: https://sqs.us-west-1.amazonaws.com/123456789012/test-queue
+    visibility_timeout: 600s
+    number_of_workers: 1
+    bucket_list_interval: 10m
+    file_selectors: |
+      - regex: "intrusionlogs/.+"
+    tags:
+      - cisco-secure-access
+      - forwarded
+    preserve_original_event: true
+    processors: |
+      - add_fields:
+          target: ''
+          fields:
+            test: policy-test

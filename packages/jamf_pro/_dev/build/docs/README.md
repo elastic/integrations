@@ -20,6 +20,8 @@ This data stream requires opening a port on the Elastic Agent host.
 
 - **`change_management`** Receives Jamf Pro Log Stream change management logs. These arrive on the `access` input and are rerouted to this data stream by ingest routing rules; no separate input is configured.
 
+- **`mdm_command`** Collects Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from `GET /api/v2/mdm/commands`. Each document records the command type, state, when it was sent, and when the device acknowledged it. When issuer resolution is enabled, computer erase and lock commands also record who sent them.
+
 
 ## Requirements
 
@@ -40,6 +42,14 @@ A port for incoming connections (`9202` by default) will be set during policy co
 Please refer to the Jamf Pro documentation about [Setting up webhooks](https://learn.jamf.com/en-US/bundle/jamf-pro-documentation-current/page/Webhooks.html).  
 **NOTE**: For HTTPS usage, a valid, trusted certificate is essential; Jamf Pro webhooks cannot accept a self-signed certificate. If necessary, the HTTP protocol may serve as a fallback option. Although Jamf Pro webhooks do not require HTTPS, its use is strongly recommended for security reasons.
 
+#### MDM commands
+
+- **Jamf Pro API privilege**  
+The API role needs **View MDM command information in Jamf Pro API**. Without it, `GET /api/v2/mdm/commands` returns HTTP 403. Issuer lookup also uses **Read Computers**. Resolving an API client display name uses **Read API Integrations**.
+
+- **Do not grant send privileges**  
+Do not add any **Send ... Command** privilege to this role. `POST /api/v2/mdm/commands` is the call that locks or erases a device. This data stream only reads commands.
+
 
 ## Setup
 
@@ -50,6 +60,8 @@ To create a connection to Jamf Pro, an [application must be created](https://lea
 **Permissions required by the Jamf Pro application**:  
 - **Read Computer Inventory Collection**: Access to read inventory data from the computer collection.
 - **Read Computers**: Allows the application to access and read data from computers.
+- **View MDM command information in Jamf Pro API**: Required for the `mdm_command` data stream.
+- **Read API Integrations**: Required only when `mdm_command` resolves API client display names. Do not grant any Send command privilege.
 
 **Jamf Pro API Credentials**  
 - **`client_id`** is an app specific ID generated during app creation, and is available in the app settings.
@@ -199,6 +211,23 @@ Documents from the change management data stream can be found with the filter
 The following non-ECS fields are used in change management documents:
 
 {{fields "change_management"}}
+
+### MDM commands
+
+The mdm_command data stream collects Jamf Pro MDM commands such as Erase Device,
+Device Lock, and Lost Mode from `GET /api/v2/mdm/commands`. Each document records
+the command type, its state, when it was sent, and when the device acknowledged
+it. For computer erase and lock commands, the stream can also record who sent
+the command.
+
+Documents from the mdm_command data stream can be found with the filter
+`event.dataset: "jamf_pro.mdm_command"`.
+
+{{event "mdm_command"}}
+
+The following non-ECS fields are used in MDM command documents:
+
+{{fields "mdm_command"}}
 
 ### Dashboards
 
