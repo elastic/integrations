@@ -41,6 +41,30 @@ processors:
       field: event.category
       value:
         - configuration
+      if: ctx.panw?.panos?.sub_type != 'auth'
+  # Management-plane logins (auth-fail, auth-success, ...) are authentication events.
+  - append:
+      tag: append_event_category_auth_5d1f0a7e
+      field: event.category
+      value:
+        - authentication
+      if: ctx.panw?.panos?.sub_type == 'auth'
+  - append:
+      tag: append_event_type_auth_9a3c2b64
+      field: event.type
+      value:
+        - start
+      if: ctx.panw?.panos?.sub_type == 'auth'
+  - set:
+      tag: set_event_outcome_failure_2e7b6c10
+      field: event.outcome
+      value: failure
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.panw?.panos?.event?.id instanceof String && ctx.panw.panos.event.id.contains('fail')
+  - set:
+      tag: set_event_outcome_success_c41d8f93
+      field: event.outcome
+      value: success
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.panw?.panos?.event?.id instanceof String && ctx.panw.panos.event.id.contains('success')
 
   # Set custom fields to ECS fields
   - set:
