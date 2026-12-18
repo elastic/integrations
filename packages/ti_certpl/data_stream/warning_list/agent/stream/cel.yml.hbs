@@ -62,7 +62,9 @@ program: |
       (year < now().getFullYear() && now() >= timestamp(string(year + 1) + "-01-01T00:00:00Z") + duration(state.year_grace_period)).as(year_complete,
         request("GET", log_url).with({
           "Header": {
-            "Range": ["bytes=" + string(start) + "-" + string(offset + int(state.batch_size) - 1)],
+            // Batches smaller than 1 KiB are raised to 1 KiB, as an action is
+            // about 200 bytes and a batch must hold at least one whole action.
+            "Range": ["bytes=" + string(start) + "-" + string(offset + (int(state.batch_size) < 1024 ? 1024 : int(state.batch_size)) - 1)],
           // Identifies the integration to CERT Polska in its server logs.
           "User-Agent": [state.user_agent],
           },
