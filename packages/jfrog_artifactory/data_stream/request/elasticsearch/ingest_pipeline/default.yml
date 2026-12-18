@@ -1,0 +1,309 @@
+---
+description: Pipeline for processing JFrog Artifactory Request logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- dissect:
+    field: event.original
+    pattern: '%{jfrog_artifactory.request.timestamp}|%{jfrog_artifactory.request.trace_id}|%{jfrog_artifactory.request.remote_address}|%{jfrog_artifactory.request.username}|%{jfrog_artifactory.request.method}|%{jfrog_artifactory.request.url}|%{jfrog_artifactory.request.status_code}|%{jfrog_artifactory.request.request_content_length}|%{jfrog_artifactory.request.response_content_length}|%{jfrog_artifactory.request.duration_ms}|%{jfrog_artifactory.request.user_agent}'
+    tag: dissect_event_original_51726acf
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_dissect_event_original_51726acf_711b4486
+- convert:
+    field: jfrog_artifactory.request.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_jfrog_artifactory_request_status_code_abdd7cde
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_jfrog_artifactory_request_status_code_a_246e2668
+- convert:
+    field: jfrog_artifactory.request.request_content_length
+    type: long
+    ignore_missing: true
+    tag: convert_jfrog_artifactory_request_request_content_length_7f5f6e24
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_jfrog_artifactory_request_request_conte_b56ec123
+- convert:
+    field: jfrog_artifactory.request.response_content_length
+    type: long
+    ignore_missing: true
+    tag: convert_jfrog_artifactory_request_response_content_length_9fca7b62
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_jfrog_artifactory_request_response_cont_9ccd1052
+- convert:
+    field: jfrog_artifactory.request.duration_ms
+    type: long
+    ignore_missing: true
+    tag: convert_jfrog_artifactory_request_duration_ms_5dfe2fef
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_jfrog_artifactory_request_duration_ms_5_89600b76
+- date:
+    field: jfrog_artifactory.request.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.jfrog_artifactory?.request?.timestamp != null
+    tag: date_jfrog_artifactory_request_timestamp_df4269eb
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_jfrog_artifactory_request_timestamp_df4269_37257a63
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: web
+    allow_duplicates: false
+    tag: append_event_category_b5ec0bc9
+- append:
+    field: event.type
+    value: access
+    allow_duplicates: false
+    tag: append_event_type_d3b74f03
+- set:
+    field: trace.id
+    copy_from: jfrog_artifactory.request.trace_id
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.trace_id != null
+    tag: set_trace_id_8301dfd7
+- convert:
+    field: trace.id
+    type: string
+    ignore_missing: true
+    tag: convert_trace_id_325a7762
+    on_failure:
+    - remove:
+        field: trace.id
+        ignore_missing: true
+        tag: remove_bad_trace_id_6db98b95
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_trace_id_325a7762_d4cb0e6e
+- set:
+    field: source.ip
+    copy_from: jfrog_artifactory.request.remote_address
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.remote_address != null
+    tag: set_source_ip_b57cf039
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user.name
+    copy_from: jfrog_artifactory.request.username
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.username != null
+    tag: set_user_name_3ff1627e
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: http.request.method
+    copy_from: jfrog_artifactory.request.method
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.method != null
+    tag: set_http_request_method_6d2ed144
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: url.original
+    copy_from: jfrog_artifactory.request.url
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.url != null
+    tag: set_url_original_7d336c4e
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: url.path
+    copy_from: jfrog_artifactory.request.url
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.url != null
+    tag: set_url_path_d920494b
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: http.response.status_code
+    copy_from: jfrog_artifactory.request.status_code
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.status_code != null
+    tag: set_http_response_status_code_875cccd1
+- set:
+    field: user_agent.original
+    copy_from: jfrog_artifactory.request.user_agent
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.request?.user_agent != null
+    tag: set_user_agent_original_f6826355
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+    tag: set_event_outcome_331b80a7
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+    tag: set_event_outcome_208fe59a
+- set:
+    field: http.request.body.bytes
+    copy_from: jfrog_artifactory.request.request_content_length
+    if: ctx.jfrog_artifactory?.request?.request_content_length != null && ctx.jfrog_artifactory.request.request_content_length >= 0
+    tag: set_http_request_body_bytes_17bac4b3
+- set:
+    field: http.response.body.bytes
+    copy_from: jfrog_artifactory.request.response_content_length
+    if: ctx.jfrog_artifactory?.request?.response_content_length != null && ctx.jfrog_artifactory.request.response_content_length >= 0
+    tag: set_http_response_body_bytes_3266f175
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_request_90136f7f
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_request_bfcd5fc6
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_request_f12a24a6
