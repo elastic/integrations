@@ -174,6 +174,7 @@ The `results` data stream provides SCAP and STIG compliance scan results from SC
 | resource.type | Resource type identifier (`host`). | keyword |
 | result.evaluation | Standardized evaluation result (`passed`, `failed`, or `unknown`). | keyword |
 | result.evidence.current_value | Diagnostic details or observed state captured during the STIG rule evaluation. | text |
+| rule.benchmark.id | Identifier of the compliance benchmark. | keyword |
 | rule.benchmark.name | Name of the compliance benchmark. | keyword |
 | rule.benchmark.rule_number | Rule identifier or DISA STIG Vulnerability ID within the benchmark. | keyword |
 | rule.benchmark.version | Version of the compliance benchmark. | keyword |
@@ -408,6 +409,7 @@ An example event for `results` looks as following:
 | resource.type | Resource type identifier (`host`). | keyword |
 | result.evaluation | Standardized evaluation result (`passed`, `failed`, or `unknown`). | keyword |
 | result.evidence.current_value | Diagnostic details or observed state captured during the STIG rule evaluation. | text |
+| rule.benchmark.id | Identifier of the compliance benchmark. | keyword |
 | rule.benchmark.name | Name of the compliance benchmark. | keyword |
 | rule.benchmark.rule_number | Rule identifier or DISA STIG Vulnerability ID within the benchmark. | keyword |
 | rule.benchmark.version | Version of the compliance benchmark. | keyword |

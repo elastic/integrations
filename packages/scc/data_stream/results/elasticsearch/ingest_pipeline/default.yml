@@ -549,6 +549,14 @@ processors:
         ctx.scc?.document_type == 'rule_result' &&
         ctx.scc?.benchmark?.profile != null && ctx.scc.benchmark.profile != ''
   - set:
+      field: rule.benchmark.id
+      copy_from: scc.benchmark.id
+      ignore_empty_value: true
+      tag: set_rule_benchmark_id
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.id != null && ctx.scc.benchmark.id != ''
+  - set:
       field: rule.benchmark.name
       copy_from: scc.benchmark.id
       ignore_empty_value: true
@@ -558,11 +566,21 @@ processors:
         ctx.scc?.benchmark?.id != null && ctx.scc.benchmark.id != ''
   - set:
       field: rule.benchmark.version
+      value: 'v{{{scc.benchmark.version}}}'
+      tag: set_rule_benchmark_version_prefixed
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.version != null && ctx.scc.benchmark.version != '' &&
+        !(ctx.scc.benchmark.version instanceof String && ctx.scc.benchmark.version.startsWith('v'))
+  - set:
+      field: rule.benchmark.version
       copy_from: scc.benchmark.version
+      override: false
       ignore_empty_value: true
       tag: set_rule_benchmark_version
       if: >-
         ctx.scc?.document_type == 'rule_result' &&
+        ctx.rule?.benchmark?.version == null &&
         ctx.scc?.benchmark?.version != null && ctx.scc.benchmark.version != ''
   - set:
       field: rule.benchmark.rule_number
