@@ -1,0 +1,33 @@
+input: cel
+service: attribution_mock
+wait_for_data_timeout: 2m
+vars:
+  organization_id: "1111"
+  cloud_api_key: "test-stall-cloud-api-key"
+  currency_unit: "USD"
+  currency_symbol: "$"
+  unit_rate: "1.0"
+  cloud_api_base: "http://{{{Hostname}}}:{{{Port}}}/stall"
+  enable_request_tracer: true
+data_stream:
+  vars:
+    default_tenant_field: "organization.id"
+    shared_namespaces:
+      - "default"
+    interval: "2s"
+    lookbehind: 1
+assert:
+  # 3 retrying error docs + 1 terminal 403 error doc (error.id: proj-stall-a) from proj-stall-a
+  # + 1 recovered attribution doc from proj-stall-b (tenant-healthy=10) = 5 documents.
+  hit_count: 5
+  fields_present:
+    - doc_type
+    - project_id
+    - datastream
+    - tenant_id
+    - attribution_source
+    - ingest_doc_count
+    - stream_total_docs
+    - error.code
+    - error.id
+    - error.message
