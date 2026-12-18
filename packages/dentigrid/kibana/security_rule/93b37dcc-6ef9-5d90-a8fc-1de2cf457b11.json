@@ -1,0 +1,74 @@
+{
+  "attributes": {
+    "enabled": false,
+    "author": [
+      "DECTRAX"
+    ],
+    "description": "Detects remote service installation or WMI execution attempts directed at emulated DentiGrid Windows Server decoys.",
+    "false_positives": [
+      "Authorized vulnerability scanning or red-team exercises targeting deception decoy subnets."
+    ],
+    "from": "now-3m",
+    "index": [
+      "logs-dentigrid.threat-*"
+    ],
+    "interval": "2m",
+    "language": "kuery",
+    "license": "Apache License v2.0",
+    "name": "DentiGrid Deception: Remote Service Creation (PsExec Style) on Decoy Host",
+    "note": "Review `source.ip`, `destination.port`, `network.protocol`, `user.name`, and `dentigrid.deception.raw_payload` to isolate the interacting host and block unauthorized access.",
+    "query": "event.dataset: \"dentigrid.threat\" and threat.technique.id: \"T1569.002\"",
+    "references": [
+      "https://dectrax.com/docs"
+    ],
+    "related_integrations": [
+      {
+        "package": "dentigrid",
+        "version": "^1.0.0"
+      }
+    ],
+    "required_fields": [
+      {
+        "ecs": true,
+        "name": "event.dataset",
+        "type": "constant_keyword"
+      },
+      {
+        "ecs": true,
+        "name": "threat.technique.id",
+        "type": "keyword"
+      }
+    ],
+    "risk_score": 95,
+    "rule_id": "93b37dcc-6ef9-5d90-a8fc-1de2cf457b11",
+    "setup": "Configure the DentiGrid integration and ensure events are flowing to `logs-dentigrid.threat-*` before enabling this rule.",
+    "severity": "critical",
+    "tags": [
+      "Data Source: DentiGrid",
+      "Use Case: Threat Detection",
+      "Tactic: Execution"
+    ],
+    "threat": [
+      {
+        "framework": "MITRE ATT&CK",
+        "tactic": {
+          "id": "TA0002",
+          "name": "Execution",
+          "reference": "https://attack.mitre.org/tactics/TA0002/"
+        },
+        "technique": [
+          {
+            "id": "T1569.002",
+            "name": "Service Execution",
+            "reference": "https://attack.mitre.org/techniques/T1569/002/"
+          }
+        ]
+      }
+    ],
+    "timestamp_override": "event.ingested",
+    "type": "query",
+    "version": 1
+  },
+  "id": "93b37dcc-6ef9-5d90-a8fc-1de2cf457b11",
+  "type": "security-rule"
+}
