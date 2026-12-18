@@ -39,13 +39,12 @@ To collect data from CrowdStrike Falcon Intelligence, the following parameters f
 2. Client Secret
 3. Token url
 4. API Endpoint url
-5. Required scopes for each data stream :
+5. Required scopes for each data stream:
 
-    | Data Stream   | Scope                 |
-    | ------------- | --------------------- |
-    | Intel         | read:intel            |
-    | IOC           | read:iocs             |
-    |               | read:ioc-management   |
+    | Data Stream | Scope                                   |
+    | ----------- | --------------------------------------- |
+    | Intel       | `Indicators (Falcon Intelligence): read` |
+    | IOC         | `IOC Management: read`                  |
 
 Follow the [documentation](https://www.crowdstrike.com/blog/tech-center/consume-ioc-and-threat-feeds/) for enabling the scopes from the CrowdStrike console.
 
