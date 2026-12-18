@@ -1,0 +1,281 @@
+---
+description: Pipeline for processing NinjaOne Activities.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: ninjaone.activity
+    if: ctx.event?.original != null
+    tag: json_event_original_57fa066e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_57fa066e_d9899e02
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: ninjaone
+      ds: activity
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: ninjaone.activity.activity_time
+    target_field: '@timestamp'
+    formats:
+    - UNIX
+    if: ctx.ninjaone?.activity?.activity_time != null
+    tag: date_ninjaone_activity_activity_time_e8332ec4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_ninjaone_activity_activity_time_e8332ec4_d5755015
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: ninjaone.activity.id
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.id != null
+    tag: set_event_id_c2ba7832
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: message
+    copy_from: ninjaone.activity.message
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.message != null
+    tag: set_message_c0e639a7
+- set:
+    field: event.action
+    copy_from: ninjaone.activity.status_code
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.status_code != null
+    tag: set_event_action_35fe3749
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.provider
+    copy_from: ninjaone.activity.activity_type
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.activity_type != null
+    tag: set_event_provider_b062d4e5
+- convert:
+    field: event.provider
+    type: string
+    ignore_missing: true
+    tag: convert_event_provider_5cb196e9
+    on_failure:
+    - remove:
+        field: event.provider
+        ignore_missing: true
+        tag: remove_bad_event_provider_bc775998
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_provider_5cb196e9_9f74ca08
+- set:
+    field: host.id
+    copy_from: ninjaone.activity.device_id
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.device_id != null
+    tag: set_host_id_ef5e8be5
+- convert:
+    field: host.id
+    type: string
+    ignore_missing: true
+    tag: convert_host_id_cfb16c00
+    on_failure:
+    - remove:
+        field: host.id
+        ignore_missing: true
+        tag: remove_bad_host_id_fcc00e10
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_id_cfb16c00_e0ed1cdc
+- set:
+    field: user.id
+    copy_from: ninjaone.activity.user_id
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.user_id != null
+    tag: set_user_id_670dcc2c
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: rule.name
+    copy_from: ninjaone.activity.source_name
+    ignore_empty_value: true
+    if: ctx.ninjaone?.activity?.source_name != null
+    tag: set_rule_name_5b09cbd0
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- set:
+    field: event.kind
+    value: alert
+    if: ctx.ninjaone?.activity?.activity_type == 'CONDITION' && ctx.ninjaone.activity.status == 'TRIGGERED'
+    tag: set_event_kind_2379fb99
+- append:
+    field: event.category
+    value: host
+    if: ctx.ninjaone?.activity?.device_id != null
+    tag: append_event_category_bff19693
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.action == 'user_logged_in'
+    tag: append_event_category_d167394d
+- append:
+    field: event.type
+    value: info
+    tag: append_event_type_27ceee4c
+- fingerprint:
+    fields:
+    - ninjaone.activity.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_ninjaone_activity_id_052f210d
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.ninjaone?.activity?.activity_result == 'SUCCESS'
+    tag: set_event_outcome_ad0fd417
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.ninjaone?.activity?.activity_result == 'FAILURE'
+    tag: set_event_outcome_281d7f01
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_activity_7bc671ce
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_activity_2f66884e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_activity_e2117f02

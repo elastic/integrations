@@ -1,0 +1,40 @@
+rules:
+- path: /ws/oauth/token
+  methods:
+  - POST
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 3600\n}"
+- path: /v2/activities
+  methods:
+  - GET
+  query_params:
+    olderThan: '812345002'
+    pageSize: '2'
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"lastActivityId\": 812345001,\n  \"activities\": [\n    {\n      \"id\": 812345001,\n      \"activityTime\": 1796119200.0,\n      \"deviceId\": 2077,\n      \"severity\": \"NONE\",\n      \"priority\": \"NONE\",\n      \"activityType\": \"SYSTEM\",\n      \"statusCode\": \"USER_LOGGED_IN\",\n      \"status\": \"USER_LOGGED_IN\",\n      \"userId\": 77,\n      \"message\": \"User jane.doe@example.com logged in\",\n      \"type\": \"System\"\n    }\n  ]\n}"
+- path: /v2/activities
+  methods:
+  - GET
+  query_params:
+    pageSize: '2'
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"lastActivityId\": 812345002,\n  \"activities\": [\n    {\n      \"id\": 812345003,\n      \"activityTime\": 1796119500.123,\n      \"deviceId\": 1042,\n      \"severity\": \"MAJOR\",\n      \"priority\": \"HIGH\",\n      \"seriesUid\": \"c1b2a3d4-0000-4000-8000-000000000003\",\n      \"activityType\": \"CONDITION\",\n      \"statusCode\": \"TRIGGERED\",\n      \"status\": \"TRIGGERED\",\n      \"sourceName\": \"Disk usage\",\n      \"subject\": \"Disk C: above 95%\",\n      \"message\": \"Condition 'Disk usage' triggered on SRV-FILE-01\",\n      \"type\": \"Condition\"\n    },\n    {\n      \"id\": 812345002,\n      \"activityTime\": 1796119380.0,\n      \"deviceId\": 1042,\n      \"severity\": \"NONE\",\n      \"priority\": \"NONE\",\n      \"activityType\": \"ACTION\",\n      \"statusCode\": \"START_REQUESTED\",\n      \"status\": \"START_REQUESTED\",\n      \"activityResult\": \"SUCCESS\",\n      \"sourceName\": \"Remote shell\",\n      \"userId\": 77,\n      \"subject\"\
+      : \"Remote shell session\",\n      \"message\": \"Remote shell session started by jane.doe@example.com\",\n      \"type\": \"Action\",\n      \"data\": {\n        \"message\": {\n          \"code\": \"remote_shell\",\n          \"params\": {\n            \"appUserName\": \"jane.doe@example.com\"\n          }\n        }\n      }\n    }\n  ]\n}"
