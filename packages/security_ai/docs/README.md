@@ -220,7 +220,7 @@ The string-encoding and word-obfuscation models score the input messages and the
 1. **Add preconfigured anomaly detection jobs**: In **Stack Management -> Anomaly Detection Jobs**, you will see **Select data view or saved search**. Select the data view created in the previous step. Under `Use preconfigured jobs`, each card creates all of its jobs:
 
     - `Security for AI: Agent tool usage` creates the three ASI02 jobs. It appears only for AWS Bedrock invocation data views. Keep the job IDs unchanged, because the detection rules refer to them.
-    - `Security for AI: LLM token volume` creates the LLM10 job. It appears for any data view with `user.id`, a `gen_ai.usage.input_tokens` value above zero, and a mapped `gen_ai.usage.output_tokens`, including AWS Bedrock. The datafeed cannot start unless both token fields are mapped as numbers, although individual events can omit output tokens.
+    - `Security for AI: LLM token volume` creates the LLM10 job. It appears for any data view, including AWS Bedrock, that holds at least one event with `user.id`, a `gen_ai.usage.input_tokens` value above zero, and a `gen_ai.usage.output_tokens` value, so a data view whose events all lack output tokens does not show it. Separately, the datafeed cannot start unless both token fields are mapped as numbers. Once it runs, individual events can omit output tokens.
 
     None of the jobs need the pipeline, mapping, or rollover steps above.
 
@@ -407,7 +407,18 @@ The jobs flag unusual tool requests by AI agents (OWASP ASI02, Tool Misuse and E
 
 The `security_ai_genai_llm10_token_volume` job flags unbounded consumption (OWASP LLM10), also called denial of wallet or cost harvesting (MITRE ATLAS AML.T0034): a stolen or shared API key, an agent stuck in a loop, or prompts stuffed with large documents. Four detectors, each partitioned by `user.id`, model input tokens, output tokens, call count, and mean input tokens per call. The job analyzes documents with `user.id` and a `gen_ai.usage.input_tokens` value above zero, so requests that a gateway rejected before calling a model, such as LiteLLM's expired-key and unknown-model rejections, do not count as calls. Failed calls that consumed tokens still count. Allow a day of history before relying on its scores, because a new caller's first hours can score high while the job learns.
 
-The job learns a separate baseline for each exact `user.id` value. The AWS Bedrock integration keeps the full caller ARN in `user.id`, including the session name of an assumed role, so a role that starts a new session name for each run looks like a new caller each time, with no history, even when the role has called for days. To baseline across sessions, use a stable identity: an IAM user, a role with a fixed session name, or a cloned job partitioned on `user.name`, which holds the role name. The same applies to the ASI02 jobs.
+The job learns a separate baseline for each exact `user.id` value. The AWS Bedrock integration keeps the full caller ARN in `user.id`, including the session name of an assumed role, so a role that starts a new session name for each run looks like a new caller each time, with no history, even when the role has called for days. To baseline across sessions, use a stable identity: an IAM user, a role with a fixed session name, or a cloned job partitioned on a runtime field that drops the session name from `user.id`. Do not partition on `user.name`, because the AWS Bedrock integration sets it to the bare role name, so roles with the same name in different AWS accounts would share one baseline. The following datafeed runtime field keeps the account and role, and leaves IAM user ARNs and other IDs unchanged. Set the cloned job's `partition_field_name` to it. The same applies to the ASI02 jobs.
+
+```json
+"runtime_mappings": {
+  "security_ai.caller_id": {
+    "type": "keyword",
+    "script": {
+      "source": "if (doc['user.id'].size() == 0) { return; } String id = doc['user.id'].value; int i = id.lastIndexOf('/'); emit(id.contains(':assumed-role/') && i > id.indexOf(':assumed-role/') + 13 ? id.substring(0, i) : id);"
+    }
+  }
+}
+```
 
 Two influencers point an anomaly to the model and the session behind it. The datafeed defines them as runtime fields, so the job also starts on data streams that map neither source field:
 
