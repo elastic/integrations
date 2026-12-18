@@ -362,10 +362,15 @@ def dashboard(dash_key: str) -> dict:
     cg, crefs = controls(dash_key)
     # The overview spans the raw data streams and the agent metrics, so it has no
     # dataset filter (validation.yml exempts it from SVR00002).
-    filters = [] if dash_key == "overview" else [phrase_filter(
-        "data_stream.dataset", f"ti_intel471.{dash_key}", "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index")]
-    frefs = [{"type": "index-pattern", "id": "logs-*",
-              "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index"}] if filters else []
+    filters = [] if dash_key == "overview" else [("data_stream.dataset", f"ti_intel471.{dash_key}")]
+    if dash_key == "indicator":
+        # The controls read logs-*, which also holds the raw data stream (every
+        # received version, including revoked and expired ones). Limit them, like
+        # the panels, to the latest IOC index.
+        filters.append(("labels.is_ioc_transform_source", "false"))
+    ref = "kibanaSavedObjectMeta.searchSourceJSON.filter[{}].meta.index"
+    filters = [phrase_filter(field, value, ref.format(n)) for n, (field, value) in enumerate(filters)]
+    frefs = [{"type": "index-pattern", "id": "logs-*", "name": ref.format(n)} for n in range(len(filters))]
     return {
         "type": "dashboard", "id": dash_id,
         "coreMigrationVersion": "8.8.0", "typeMigrationVersion": "10.2.0",
