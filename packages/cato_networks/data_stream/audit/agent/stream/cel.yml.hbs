@@ -72,10 +72,9 @@ program: |
               },
             }.encode_json(),
           }
-        ).do_request().as(resp,
-          // HTTP 429 is retried by the client's default resource.retry before CEL sees a failed status. HTTP 200 with a null auditFeed (not retried by the client) returns an error object so the input retries at the next interval without advancing the cursor.
-          (resp.StatusCode == 200) ?
+        ).do_request().as(resp, (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
+            // HTTP 429 is retried by the client's default resource.retry before CEL sees a failed status. HTTP 200 with a null auditFeed (not retried by the client) returns an error object so the input retries at the next interval without advancing the cursor.
             (body.?data.auditFeed.orValue(null) != null) ?
               {
                 "events": (body.data.auditFeed.?accounts.orValue(null) != null) ?
