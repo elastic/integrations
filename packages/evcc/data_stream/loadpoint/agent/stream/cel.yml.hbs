@@ -85,8 +85,11 @@ program: |-
                   "effective_min_current": lp.?effectiveMinCurrent.orValue(null),
                   "effective_max_current": lp.?effectiveMaxCurrent.orValue(null),
                   "charger_status_reason": lp.?chargerStatusReason.orValue(null),
-                  "last_24h_energy": lp.?last24hEnergy.orValue(null),
-                  "last_7d_energy": lp.?last7dEnergy.orValue(null),
+                  // evcc 0.320.0 replaced last24hEnergy and last7dEnergy with the objects last24h
+                  // and last7d. Their energy value is still in Wh. Read the new key first and fall
+                  // back to the old one for earlier releases.
+                  "last_24h_energy": lp.?last24h.energy.orValue(lp.?last24hEnergy.orValue(null)),
+                  "last_7d_energy": lp.?last7d.energy.orValue(lp.?last7dEnergy.orValue(null)),
                   "vehicle_id": lp.?vehicleName.orValue(null),
                   "vehicle_name": lp.?vehicleTitle.orValue(null),
                   "vehicle_soc": lp.?vehicleSoc.orValue(null),
