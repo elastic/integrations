@@ -4,14 +4,14 @@ ilm_policy: logs-ti_certpl.warning_list-default_policy
 streams:
   - input: cel
     title: Warning List domains
-    description: Collect domains blocked and unblocked on the CERT Polska Warning List from the yearly actions logs.
+    description: Collect domains blocked and unblocked on the CERT Polska Warning List.
     template_path: cel.yml.hbs
     enabled: true
     vars:
       - name: interval
         type: text
         title: Interval
-        description: Duration between polls of the actions log. CERT Polska asks for the list to be refreshed every 5 minutes, and each poll downloads only the actions added since the previous one. Supported units are h/m/s.
+        description: Time between polls. CERT Polska recommends 5 minutes. Supported units are h/m/s.
         multi: false
         required: true
         show_user: true
@@ -19,7 +19,7 @@ streams:
       - name: initial_interval
         type: text
         title: Initial Interval
-        description: How far back to collect actions on the first run. Domains stay on the list for 6 months, so the default of 184d loads every entry that can still be active. Supported units are d/h/m/s.
+        description: How far back to collect on the first run. The default covers the 6 months a domain stays on the list. Supported units are d/h/m/s.
         multi: false
         required: true
         show_user: true
@@ -27,7 +27,7 @@ streams:
       - name: ioc_expiration_duration
         type: text
         title: IOC Expiration Duration
-        description: A blocked domain leaves the latest index when CERT Polska removes it from the list, which is 6 calendar months after it was added or when it is unblocked. Set a duration shorter than 6 months to expire domains earlier; longer durations have no effect. Supported units are d/h/m.
+        description: Removes a domain from the latest index this long after it was listed. Domains always leave when they are unblocked or after 6 months, so only shorter durations have an effect. Supported units are d/h/m.
         multi: false
         required: true
         show_user: true
@@ -35,7 +35,7 @@ streams:
       - name: batch_size
         type: integer
         title: Batch Size
-        description: Maximum number of bytes of the actions log requested at once. Each action is about 140 bytes, so the default of 1048576 (1 MiB) reads about 7000 actions per request.
+        description: Maximum number of bytes of the actions log requested at once. The default of 1 MiB holds about 7000 actions.
         multi: false
         required: true
         show_user: false

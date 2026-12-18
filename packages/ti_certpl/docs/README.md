@@ -1,6 +1,6 @@
 # CERT Polska Warning List Integration
 
-The CERT Polska Warning List integration ingests the [Warning List](https://cert.pl/en/warning-list/) (Lista Ostrzeżeń) published by CERT Polska at `hole.cert.pl` into Elasticsearch. The Warning List holds domains that CERT Polska found phishing for personal data or credentials, or otherwise defrauding internet users in Poland. It is maintained 24 hours a day and is used by Polish telecommunication operators, DNS providers and organizations to block these domains. Indicators ingested with this integration can be explored in [Intelligence > Indicators](https://www.elastic.co/guide/en/security/current/indicators-of-compromise.html) in Kibana and matched against your own events with indicator match rules.
+The CERT Polska Warning List integration ingests the [Warning List](https://cert.pl/en/warning-list/) (Lista Ostrzeżeń) published by CERT Polska at `hole.cert.pl` into Elasticsearch. The Warning List holds domains that CERT Polska found phishing for personal data or credentials, or otherwise defrauding internet users in Poland. It is maintained 24 hours a day and is used by Polish telecommunication operators, DNS providers and organizations to block these domains. Indicators ingested with this integration can be explored in [**Intelligence** → **Indicators**](https://www.elastic.co/guide/en/security/current/indicators-of-compromise.html) in Kibana and matched against your own events with indicator match rules.
 
 This integration is not affiliated with, or endorsed by, NASK-PIB or CERT Polska.
 
@@ -25,7 +25,7 @@ The integration collects one data stream:
 
 - `warning_list`: block and unblock actions of the Warning List. Each document holds the domain (`threat.indicator.url.domain`), its registered domain, top-level domain and subdomain, the identifier of the list entry (`certpl.warning_list.register_position_id`), the action (`event.action`, `block` or `unblock`) and its time (`@timestamp`). For blocks, `threat.indicator.first_seen` is the time the domain was added to the list.
 
-The list is public and may be used for any purpose, so indicators are marked `TLP:CLEAR`.
+The list is public and can be used for any purpose, so indicators are marked `TLP:CLEAR`.
 
 ### Supported use cases
 
@@ -55,7 +55,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 ### Onboard and configure
 
-1. In Kibana, go to **Management > Integrations** and search for **CERT Polska Warning List**.
+1. In Kibana, go to **Management** → **Integrations** and search for **CERT Polska Warning List**.
 2. Click **Add CERT Polska Warning List**.
 3. Adjust the settings if needed. The defaults follow the recommendations of CERT Polska.
 4. Save the integration and add it to an agent policy, or choose agentless deployment.
@@ -64,7 +64,7 @@ The settings are:
 
 - **Interval**: time between polls, `5m` by default. CERT Polska asks for the list to be refreshed every 5 minutes. Each poll downloads only the new actions, typically a few kilobytes.
 - **Initial Interval**: how far back to collect actions on the first run, `184d` by default. The first run reads the actions log of the current year, and of the previous year when the interval reaches into it, about 35 MB per year, in requests of **Batch Size** bytes.
-- **IOC Expiration Duration**: how long after it was added a blocked domain stays in the latest index. A domain never stays longer than it is on the list, 6 calendar months, so the default of `184d` follows the list exactly; set a shorter duration to expire domains earlier.
+- **IOC Expiration Duration**: how long after it was added a blocked domain stays in the latest index. A domain never stays longer than it is on the list, 6 calendar months, so the default of `184d` follows the list exactly. Set a shorter duration to expire domains earlier.
 
 Advanced settings hold the Warning List URL, the batch size, proxy and SSL options, and the request tracer.
 
@@ -92,7 +92,7 @@ CERT Polska asks for a listed domain and all its subdomains to be blocked, but n
 
 Subdomains of a listed domain that is not a registered domain, such as `x.a.example.com` for `a.example.com`, are not matched by either mapping.
 
-Point the rules at the `logs-ti_certpl_latest.warning_list` alias, and do not limit the indicator query by time: a domain stays on the list for 6 months, so a filter such as `@timestamp >= "now-30d/d"`, which the prebuilt indicator match rules use, only matches domains added in the last 30 days. Its documents carry `labels.is_ioc_transform_source: false`; the documents in the source data stream carry `true`.
+Point the rules at the `logs-ti_certpl_latest.warning_list` alias, and do not limit the indicator query by time. A domain stays on the list for 6 months, so a filter such as `@timestamp >= "now-30d/d"`, which the prebuilt indicator match rules use, only matches domains added in the last 30 days. Its documents carry `labels.is_ioc_transform_source: false`, and the documents in the source data stream carry `true`.
 
 ### IOC expiration
 
@@ -111,7 +111,7 @@ Every action is collected once, and the latest transform keeps the current state
 
 The transform destination index is not affected by either. To keep the history of actions for longer:
 
-- Self-managed and Elastic Cloud Hosted: edit the ILM policy in Kibana under **Stack Management > Index Lifecycle Policies**, or with `PUT _ilm/policy/<policy name>`. A package upgrade reinstalls the package's ILM policies, so check your change after upgrading.
+- Self-managed and Elastic Cloud Hosted: edit the ILM policy in Kibana under **Stack Management** → **Index Lifecycle Policies**, or with `PUT _ilm/policy/<policy name>`. A package upgrade reinstalls the package's ILM policies, so check your change after upgrading.
 - Serverless: set the retention on the data stream, for example `PUT _data_stream/logs-ti_certpl.warning_list-default/_lifecycle` with the body `{"data_retention": "365d"}`. Replace `default` with your namespace.
 
 To view only Warning List indicators in the Intelligence page, filter with:
@@ -122,7 +122,7 @@ threat.feed.name: "CERT Polska Warning List"
 
 ### Terms of use
 
-According to CERT Polska, the Warning List may be used by anyone for any purpose, including commercial purposes, without any representation or warranty as to its completeness, accuracy or the malicious nature of the domains on it. Users decide whether to block a domain at their own risk. The owner of a listed domain can object to the listing with the President of the Office of Electronic Communications (UKE). See the [Warning List page](https://cert.pl/en/warning-list/) for the full data usage policy.
+According to CERT Polska, the Warning List can be used by anyone for any purpose, including commercial purposes, without any representation or warranty as to its completeness, accuracy or the malicious nature of the domains on it. Users decide whether to block a domain at their own risk. The owner of a listed domain can object to the listing with the President of the Office of Electronic Communications (UKE). See the [Warning List page](https://cert.pl/en/warning-list/) for the full data usage policy.
 
 ### Warning List
 
