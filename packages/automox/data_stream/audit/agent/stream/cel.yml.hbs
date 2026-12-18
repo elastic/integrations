@@ -1,0 +1,75 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  org_uuid: {{escape_string org_uuid}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  state.?cursor.date.orValue((now - duration(state.initial_interval)).format("2006-01-02")).as(day,
+    request("GET", state.url.trim_right("/") + "/api/audit-service/v1/orgs/" + state.org_uuid + "/events?" + {
+      "date": [day],
+      "limit": [string(state.page_size)],
+      ?"cursor": (state.?cursor.last_id.orValue(null) != null) ? optional.of([string(state.cursor.last_id)]) : optional.none(),
+    }.format_query()).with({"Header": {
+      "Authorization": ["Bearer " + state.api_key],
+      "x-ax-organization-uuid": [state.org_uuid],
+    }}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body, ((type(body) == list) ? body : body.?data.orValue([])).as(data,
+        (size(data) >= int(state.page_size)).as(full,
+          (day < now.format("2006-01-02")).as(past, state.with({
+            "events": data.map(e, {"message": e.encode_json()}),
+            "want_more": full || past,
+            "cursor": full ?
+              {"date": day, "last_id": data[size(data) - 1].metadata.uid}
+            : past ?
+              {"date": (timestamp(day + "T00:00:00Z") + duration("24h")).format("2006-01-02"), "last_id": null}
+            :
+              {"date": day, "last_id": (size(data) > 0) ? dyn(data[size(data) - 1].metadata.uid) : state.?cursor.last_id.orValue(null)},
+          }))
+        )
+      ))
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/audit-service/v1/orgs/{org}/events: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+      })
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
