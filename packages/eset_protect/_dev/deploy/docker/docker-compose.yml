@@ -20,6 +20,36 @@ services:
       - --config=/files/detection-config.yml
       - --tls-cert=/files/shared-certificate.crt
       - --tls-key=/files/shared-private.key
+  eset_protect-incident:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: xx.incident-management.eset.systems
+    ports:
+      - 443
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: "443"
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/files/incident-config.yml
+      - --tls-cert=/files/shared-certificate.crt
+      - --tls-key=/files/shared-private.key
+  eset_protect-indicator:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: xx.incident-management.eset.systems
+    ports:
+      - 443
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: "443"
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/files/indicator-config.yml
+      - --tls-cert=/files/shared-certificate.crt
+      - --tls-key=/files/shared-private.key
   eset_protect-device_task:
     image: docker.elastic.co/observability/stream:v0.18.0
     hostname: xx.automation.eset.systems

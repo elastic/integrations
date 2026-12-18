@@ -1,0 +1,180 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.rate_limit:
+  limit: 5
+  burst: 1
+resource.headers:
+  3rd-integration:
+    - Elastic
+resource.url: https://{{region}}.incident-management.eset.systems
+auth.oauth2:
+  user: {{escape_string username}}
+  password: {{escape_string password}}
+  token_url: https://{{region}}.business-account.iam.eset.systems/oauth/token
+state:
+  initial_interval: {{initial_interval}}
+  batch_size: {{batch_size}}
+redact:
+  fields: ~
+{{#if max_executions}}
+max_executions: {{max_executions}}
+{{/if}}
+program: |-
+  (
+    // Collects incidents in two steps:
+    // 1. List incidents changed since the cursor, oldest first, with
+    // filter=incident.update_time >= timestamp("<start>")&orderBy=update_time.
+    // 2. Fetch each listed incident with GET /v3/incidents/{uuid}.
+    // One page of uuids is held in state.todo and fetched one per execution.
+    // The window start is frozen for the whole pagination so page tokens stay
+    // valid. The cursor moves to the newest list updateTime of a page only
+    // after every incident on that page was fetched, so a failure part-way
+    // through a page resumes from the previous page.
+    // The API does not return an incident whose updateTime equals the >=
+    // filter value, so the window starts 1us before the cursor. That refetches
+    // the boundary incident and any incidents tied with it; the ingest pipeline
+    // deduplicates them by uuid and updateTime.
+    state.?want_more.orValue(false) ?
+      state
+    :
+      state.with(
+        {
+          "start": state.?cursor.last_update_time.hasValue() ?
+            (timestamp(state.cursor.last_update_time) - duration("1us")).format(time_layout.RFC3339Nano)
+          :
+            state.?start.orValue((now - duration(state.initial_interval)).format(time_layout.RFC3339)),
+          "todo": [],
+          "page_token": "",
+          "page_max": "",
+          "response_id": "",
+        }
+      )
+  ).as(state,
+    (
+      (size(state.todo) > 0) ?
+        {"path": "/v3/incidents/" + state.todo[0], "query": ""}
+      :
+        {
+          "path": "/v3/incidents",
+          "query": "?" + {
+            "pageSize": [string(int(state.batch_size))],
+            "filter": ["incident.update_time >= timestamp(\"" + state.start + "\")"],
+            "orderBy": ["update_time"],
+            ?"pageToken": (state.page_token != "") ? optional.of([state.page_token]) : optional.none(),
+          }.format_query(),
+        }
+    ).as(req,
+      request("GET", state.url.trim_right("/") + req.path + req.query).with(
+        {
+          "Header": {
+            ?"Response-Id": (state.response_id != "") ? optional.of([state.response_id]) : optional.none(),
+          },
+        }
+      ).do_request().as(resp,
+        (resp.StatusCode == 202 && resp.Header[?"Response-Id"][0].orValue("") != "") ?
+          // The result is not ready yet; resend the same request with its Response-Id.
+          state.with(
+            {
+              "events": [{"retry": true}],
+              "response_id": resp.Header["Response-Id"][0],
+              "want_more": true,
+            }
+          )
+        : (resp.StatusCode == 404 && state.response_id != "") ?
+          // The Response-Id expired or was already used; resend without it.
+          state.with(
+            {
+              "events": [{"retry": true}],
+              "response_id": "",
+              "want_more": true,
+            }
+          )
+        : (size(state.todo) > 0 && (resp.StatusCode == 200 || resp.StatusCode == 404)) ?
+          // A 404 means the incident was deleted after it was listed; skip it.
+          state.with(
+            {
+              "events": (resp.StatusCode == 200) ?
+                dyn([{"message": resp.Body.decode_json().as(body, body.?incident.orValue(body)).encode_json()}])
+              :
+                dyn([{"retry": true}]),
+              "todo": tail(state.todo),
+              "response_id": "",
+              ?"cursor": (size(state.todo) == 1 && state.page_max != "") ?
+                optional.of({"last_update_time": state.page_max})
+              :
+                optional.none(),
+              "want_more": size(state.todo) > 1 || state.page_token != "",
+            }
+          )
+        : (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            {
+              "todo": body.?incidents.orValue([]).map(e, has(e.uuid), string(e.uuid)),
+              "page_token": string(body.?nextPageToken.orValue("")),
+              // Compared as timestamps: the number of fractional digits varies.
+              "page_max": body.?incidents.orValue([]).map(e, has(e.updateTime), timestamp(e.updateTime)).as(times,
+                (size(times) > 0) ? string(times.max()) : ""
+              ),
+            }
+          ).as(page,
+            state.with(page).with(
+              {
+                "events": (size(page.todo) > 0 || page.page_token != "") ? [{"retry": true}] : [],
+                "response_id": "",
+                "want_more": size(page.todo) > 0 || page.page_token != "",
+              }
+            )
+          )
+        :
+          // Error responses have an empty body; the X-Request-Id identifies the
+          // request to ESET support.
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET " + state.url.trim_right("/") + req.path + ": " + (
+                    (size(resp.Body) != 0) ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                  ) + (resp.Header[?"X-Request-Id"][0].optMap(id, ", X-Request-Id " + id)).orValue(""),
+                },
+              },
+              "want_more": false,
+            }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event:
+    when:
+      equals:
+        retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
