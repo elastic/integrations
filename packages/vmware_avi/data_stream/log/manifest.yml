@@ -1,0 +1,104 @@
+title: VMware NSX Advanced Load Balancer (Avi) Logs
+type: logs
+streams:
+- input: udp
+  title: VMware NSX Advanced Load Balancer (Avi) Logs (UDP)
+  description: Collect VMware NSX Advanced Load Balancer (Avi) logs.
+  template_path: udp.yml.hbs
+  vars:
+  - name: listen_address
+    type: text
+    title: Listen Address
+    description: The bind address to listen for syslog. Set to `0.0.0.0` to bind to all available interfaces.
+    multi: false
+    required: true
+    show_user: true
+    default: localhost
+  - name: listen_port
+    type: integer
+    title: Listen Port
+    description: The UDP port to listen for syslog.
+    multi: false
+    required: true
+    show_user: true
+    default: 9026
+  - name: udp_options
+    type: yaml
+    title: Custom UDP Options
+    description: Specify custom configuration options for the UDP input.
+    multi: false
+    required: false
+    show_user: false
+    default: '#read_buffer: 100MiB
+
+      #max_message_size: 50KiB
+
+      #timeout: 300s
+
+      '
+  - &id001
+    name: tags
+    type: text
+    title: Tags
+    description: Tags for the events.
+    multi: true
+    required: false
+    show_user: true
+    default:
+    - forwarded
+    - vmware_avi-log
+  - &id002
+    name: preserve_original_event
+    type: bool
+    title: Preserve original event
+    description: Preserves a raw copy of the original event, added to the field `event.original`.
+    multi: false
+    required: true
+    show_user: true
+    default: false
+  - &id003
+    name: processors
+    type: yaml
+    title: Processors
+    description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+    multi: false
+    required: false
+    show_user: false
+- input: tcp
+  title: VMware NSX Advanced Load Balancer (Avi) Logs (TCP)
+  description: Collect VMware NSX Advanced Load Balancer (Avi) logs.
+  template_path: tcp.yml.hbs
+  vars:
+  - name: listen_address
+    type: text
+    title: Listen Address
+    description: The bind address to listen for syslog. Set to `0.0.0.0` to bind to all available interfaces.
+    multi: false
+    required: true
+    show_user: true
+    default: localhost
+  - name: listen_port
+    type: integer
+    title: Listen Port
+    description: The TCP port to listen for syslog.
+    multi: false
+    required: true
+    show_user: true
+    default: 9026
+  - name: tcp_options
+    type: yaml
+    title: Custom TCP Options
+    description: Specify custom configuration options for the TCP input.
+    multi: false
+    required: false
+    show_user: false
+    default: '#max_connections: 1
+
+      #framing: delimiter
+
+      #line_delimiter: "\n"
+
+      '
+  - *id001
+  - *id002
+  - *id003
