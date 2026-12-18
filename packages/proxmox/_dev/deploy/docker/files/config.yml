@@ -1,0 +1,27 @@
+rules:
+- path: /api2/json/cluster/tasks
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - PVEAPIToken=elastic@pve!agent=11111111-2222-3333-4444-555555555555
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"upid\": \"UPID:pve1:00001234:0005ABCD:692D6B20:vzdump::root@pam:\",\n      \"node\": \"pve1\",\n      \"pid\": 4660,\n      \"pstart\": 371661,\n      \"starttime\": 1796119200,\n      \"endtime\": 1796119500,\n      \"type\": \"vzdump\",\n      \"id\": \"\",\n      \"user\": \"root@pam\",\n      \"status\": \"OK\"\n    },\n    {\n      \"upid\": \"UPID:pve2:00004321:0005DCBA:692D6C4C:qmstop:105:admin@pve!automation:\",\n      \"node\": \"pve2\",\n      \"pid\": 17185,\n      \"pstart\": 380001,\n      \"starttime\": 1796119500,\n      \"endtime\": 1796119503,\n      \"type\": \"qmstop\",\n      \"id\": \"105\",\n      \"user\": \"admin@pve\",\n      \"tokenid\": \"automation\",\n      \"status\": \"command 'qm stop 105' failed: VM is locked (backup)\"\n    }\n  ]\n}"
+- path: /api2/json/cluster/log
+  methods:
+  - GET
+  query_params:
+    max: '500'
+  request_headers:
+    Authorization:
+    - PVEAPIToken=elastic@pve!agent=11111111-2222-3333-4444-555555555555
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"uid\": 2101,\n      \"time\": 1796119210,\n      \"pri\": 6,\n      \"tag\": \"pvedaemon\",\n      \"pid\": 2211,\n      \"node\": \"pve1\",\n      \"user\": \"root@pam\",\n      \"msg\": \"successful auth for user 'root@pam'\"\n    },\n    {\n      \"uid\": 2102,\n      \"time\": 1796119275,\n      \"pri\": 3,\n      \"tag\": \"pvedaemon\",\n      \"pid\": 2211,\n      \"node\": \"pve1\",\n      \"user\": \"root@pam\",\n      \"msg\": \"authentication failure; rhost=::ffff:203.0.113.66 user=admin@pve msg=no such user ('admin@pve')\"\n    },\n    {\n      \"uid\": 2103,\n      \"time\": 1796119300,\n      \"pri\": 6,\n      \"tag\": \"pvedaemon\",\n      \"pid\": 2212,\n      \"node\": \"pve2\",\n      \"user\": \"root@pam\",\n      \"msg\": \"<root@pam> starting task UPID:pve2:00004321:0005DCBA:692D6C4C:qmstop:105:root@pam:\"\n    }\n  ]\n}"
