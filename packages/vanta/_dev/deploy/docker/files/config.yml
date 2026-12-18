@@ -1,0 +1,65 @@
+rules:
+- path: /oauth/token
+  methods:
+  - POST
+  request_body: /client_credentials/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"vanta-tok-1\",\n  \"token_type\": \"Bearer\",\n  \"expires_in\": 3599\n}"
+- path: /v1/tests
+  methods:
+  - GET
+  query_params:
+    pageCursor: t-2
+  request_headers:
+    Authorization:
+    - Bearer vanta-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"results\": {\n    \"data\": [\n      {\n        \"id\": \"aws-mfa-root-account\",\n        \"name\": \"MFA enabled on cloud root accounts\",\n        \"status\": \"OK\",\n        \"category\": \"Identity\",\n        \"description\": \"Verifies that the root account uses multi-factor authentication.\",\n        \"lastTestRunDate\": \"2026-12-01T06:00:00.000Z\",\n        \"latestFlipDate\": \"2026-09-02T06:00:00.000Z\",\n        \"integrations\": [\n          \"aws\"\n        ],\n        \"deactivatedStatusInfo\": {\n          \"isDeactivated\": false\n        },\n        \"remediationStatusInfo\": {\n          \"status\": \"COMPLETED\",\n          \"itemCount\": 0\n        },\n        \"owner\": {\n          \"id\": \"64ab1c2d3e4f5a6b7c8d9e10\",\n          \"displayName\": \"Sam Ops\",\n          \"emailAddress\": \"sam@example.com\"\n        }\n      }\n    ],\n    \"pageInfo\": {\n      \"hasNextPage\": false,\n      \"endCursor\": null\n    }\n  }\n}"
+- path: /v1/tests
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer vanta-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"results\": {\n    \"data\": [\n      {\n        \"id\": \"github-repo-dependabot-enabled\",\n        \"name\": \"Dependabot alerts enabled on repositories\",\n        \"status\": \"NEEDS_ATTENTION\",\n        \"category\": \"Engineering\",\n        \"description\": \"Verifies that vulnerability alerts are enabled on code repositories.\",\n        \"failureDescription\": \"3 repositories do not have Dependabot alerts enabled.\",\n        \"remediationDescription\": \"Enable Dependabot alerts in each repository's security settings.\",\n        \"lastTestRunDate\": \"2026-12-01T06:00:00.000Z\",\n        \"latestFlipDate\": \"2026-11-20T06:00:00.000Z\",\n        \"integrations\": [\n          \"github\"\n        ],\n        \"deactivatedStatusInfo\": {\n          \"isDeactivated\": false,\n          \"deactivatedReason\": null,\n          \"lastUpdatedDate\": null\n        },\n        \"remediationStatusInfo\": {\n          \"status\": \"OVERDUE\",\n          \"soonestRemediateByDate\"\
+      : \"2026-12-10T00:00:00.000Z\",\n          \"itemCount\": 3\n        },\n        \"owner\": {\n          \"id\": \"64ab1c2d3e4f5a6b7c8d9e0f\",\n          \"displayName\": \"Jane Doe\",\n          \"emailAddress\": \"jane@example.com\"\n        }\n      }\n    ],\n    \"pageInfo\": {\n      \"hasNextPage\": true,\n      \"endCursor\": \"t-2\"\n    }\n  }\n}"
+- path: /v1/vulnerabilities
+  methods:
+  - GET
+  query_params:
+    pageCursor: v-2
+  request_headers:
+    Authorization:
+    - Bearer vanta-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"results\": {\n    \"data\": [\n      {\n        \"id\": \"6566a1b2c3d4e5f6a7b8c9d1\",\n        \"name\": \"CVE-2026-23456\",\n        \"description\": \"Prototype pollution in example package.\",\n        \"integrationId\": \"snyk\",\n        \"packageIdentifier\": \"lodash@4.17.20\",\n        \"vulnerabilityType\": \"COMMON\",\n        \"targetId\": \"repo-frontend\",\n        \"firstDetectedDate\": \"2026-11-15T04:00:00.000Z\",\n        \"lastDetectedDate\": \"2026-12-01T04:00:00.000Z\",\n        \"severity\": \"CRITICAL\",\n        \"cvssSeverityScore\": 9.1,\n        \"isFixable\": true,\n        \"remediateByDate\": \"2026-12-15T00:00:00.000Z\",\n        \"relatedVulns\": [],\n        \"relatedUrls\": []\n      }\n    ],\n    \"pageInfo\": {\n      \"hasNextPage\": false,\n      \"endCursor\": null\n    }\n  }\n}"
+- path: /v1/vulnerabilities
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer vanta-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"results\": {\n    \"data\": [\n      {\n        \"id\": \"6566a1b2c3d4e5f6a7b8c9d0\",\n        \"name\": \"CVE-2026-12345\",\n        \"description\": \"Heap overflow in example library.\",\n        \"integrationId\": \"inspector\",\n        \"packageIdentifier\": \"openssl@3.0.2\",\n        \"vulnerabilityType\": \"COMMON\",\n        \"targetId\": \"i-0abc12345def67890\",\n        \"firstDetectedDate\": \"2026-11-01T04:00:00.000Z\",\n        \"sourceDetectedDate\": \"2026-10-31T22:00:00.000Z\",\n        \"lastDetectedDate\": \"2026-12-01T04:00:00.000Z\",\n        \"severity\": \"HIGH\",\n        \"cvssSeverityScore\": 7.5,\n        \"isFixable\": true,\n        \"remediateByDate\": \"2026-12-31T00:00:00.000Z\",\n        \"relatedVulns\": [\n          \"GHSA-aaaa-bbbb-cccc\"\n        ],\n        \"relatedUrls\": [\n          \"https://nvd.nist.gov/vuln/detail/CVE-2026-12345\"\n        ],\n        \"externalURL\": \"https://scanner.example.com/findings/123\"\n      }\n \
+      \   ],\n    \"pageInfo\": {\n      \"hasNextPage\": true,\n      \"endCursor\": \"v-2\"\n    }\n  }\n}"
