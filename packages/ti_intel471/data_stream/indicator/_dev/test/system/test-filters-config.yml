@@ -6,7 +6,8 @@ vars:
   client_secret: test-secret
 data_stream:
   vars:
-    # Filters set, so the template renders escaped filter values.
+    # Filters set: the template must render them and the program must send
+    # them as threat_type, type and confidence on every page.
     threat_type: malware
     indicator_type: domain
     confidence: high
@@ -15,5 +16,7 @@ data_stream:
     preserve_original_event: true
     enable_request_tracer: true
 assert:
-  # Three pages (2 + 2 + 1) chained by cursor_next; see _dev/scripts/gen_test_data.py.
-  hit_count: 5
+  # The mock only serves these two (a full page, then an empty one) to requests
+  # that carry all three filters; without them it serves five others. See
+  # _dev/scripts/gen_test_data.py.
+  hit_count: 2
