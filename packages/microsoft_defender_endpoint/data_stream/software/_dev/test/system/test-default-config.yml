@@ -1,0 +1,20 @@
+input: cel
+service: microsoft-defender-endpoint-software-cel
+wait_for_data_timeout: 1m
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  login_url: http://{{Hostname}}:{{Port}}
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-id
+data_stream:
+  vars:
+    interval: 2s
+    page_size: 2
+    preserve_original_event: true
+    enable_request_tracer: true
+# Round 1: 5 CPE rows (3 pages) + 3 non-CPE rows (2 pages).
+# Round 2 (next interval, from page 1 of the CPE endpoint): 1 CPE row + 1 non-CPE row.
+# Later rounds: empty snapshots (placeholder events only, dropped by the agent).
+assert:
+  hit_count: 10

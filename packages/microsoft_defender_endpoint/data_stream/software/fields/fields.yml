@@ -1,0 +1,57 @@
+- name: microsoft_defender_endpoint
+  type: group
+  fields:
+    - name: software
+      type: group
+      fields:
+        - name: disk_paths
+          type: keyword
+          normalize:
+            - array
+          description: Disk evidence that the product is installed on the device. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: end_of_support_date
+          type: date
+          description: The date on which support for this software has ended or will end. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: end_of_support_status
+          type: keyword
+          description: End of support status. Can be None, EOS Version, Upcoming EOS Version, EOS Software, or Upcoming EOS Software. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: number_of_weaknesses
+          type: long
+          description: Number of weaknesses (CVEs) on this software on this device. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: rbac_group_id
+          type: keyword
+          description: The role-based access control (RBAC) group ID. The APIs return it as a number; it is stored as a string.
+        - name: rbac_group_name
+          type: keyword
+          description: The role-based access control (RBAC) group. Unassigned if the device is not assigned to any group, None if the organization has no RBAC groups.
+        - name: registry_path
+          type: keyword
+          description: Evidence that the product is installed on the device. On Windows it is a registry path; on Linux and macOS it can be the command that Microsoft Defender for Endpoint used to detect the package, for example a dpkg-query command. Only returned by the SoftwareInventoryNoProductCodeByMachine endpoint.
+        - name: registry_paths
+          type: keyword
+          normalize:
+            - array
+          description: Registry evidence that the product is installed on the device. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: software_first_seen_timestamp
+          type: date
+          description: The first time this software was seen on the device (not the install time). Microsoft returns it without a time zone; it is read as UTC. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: software_last_seen_timestamp
+          type: date
+          description: The last time this software was seen on the device. Microsoft returns it without a time zone; it is read as UTC. Only returned by the SoftwareInventoryNoProductCodeByMachine endpoint.
+        - name: software_name
+          type: keyword
+          description: Name of the software product. Also stored in package.name.
+        - name: software_tags
+          type: keyword
+          normalize:
+            - array
+          description: Tags that Microsoft Defender for Endpoint assigns to the software. The API returns this field but does not document it. Only returned by the SoftwareInventoryByMachine endpoint.
+        - name: software_vendor
+          type: keyword
+          description: Name of the software vendor.
+        - name: software_version
+          type: keyword
+          description: Version number of the software product. Also stored in package.version.
+        - name: source_endpoint
+          type: keyword
+          description: API endpoint the record was collected from, SoftwareInventoryByMachine (software with a CPE) or SoftwareInventoryNoProductCodeByMachine (software without a CPE). Added by the collector, not part of the API response.

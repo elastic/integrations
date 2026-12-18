@@ -1,0 +1,92 @@
+# Current software inventory per device.
+#
+# The software data stream reads the full Microsoft Defender for Endpoint
+# inventory snapshot on every run, because the inventory APIs have no
+# incremental filter, and normally indexes it once per UTC day. This transform keeps
+# one document per software vendor, name, and version on each device: the
+# copy from the most recently indexed snapshot. Software that no longer
+# appears in the snapshot (uninstalled or updated to another version) stops
+# being refreshed and is deleted by the retention policy below.
+#
+# The retention policy and the source time range depend on the collection
+# interval of the software data stream (default 24h). At a 24h interval, a
+# single failed run normally stays within the 50h window. If collection
+# fails for longer, for example after several failed runs or a failed run
+# soon after an agent restart, software drops out of the destination index
+# until the next successful run restores it. The daily history in the
+# software data stream is not affected. Keep the interval at 24h or less, or
+# raise both values to more than twice the interval.
+#
+# The retention policy runs only when the transform processes new source
+# data. If the software data stream stops indexing documents altogether, for
+# example because the agent is offline, the stream is disabled, or both
+# inventory APIs return no software, the destination index keeps its last
+# state until collection resumes. The Software Overview dashboard filters on
+# the last 50 hours, so it does not show that outdated state.
+source:
+  index:
+    # Use of "*" to read all namespaces.
+    - "logs-microsoft_defender_endpoint.software-*"
+  query:
+    bool:
+      filter:
+        # Only recent snapshots are relevant to the current state. This also
+        # keeps a transform reset from reading older snapshots.
+        - range:
+            "@timestamp":
+              gte: "now-50h"
+        # Only inventory records. Collection errors have no event.kind and
+        # pipeline errors have event.kind: pipeline_error. A record with a
+        # field that could not be parsed, such as an invalid end-of-support
+        # date, keeps event.kind: asset and is included without that field.
+        - term:
+            event.kind: asset
+      must_not:
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  index: "logs-microsoft_defender_endpoint_latest.dest_software-1"
+  aliases:
+    - alias: "logs-microsoft_defender_endpoint_latest.software"
+      move_on_creation: true
+latest:
+  # Microsoft returns one record per unique combination of device, vendor,
+  # name and version. The namespace keeps integration policies in different
+  # namespaces apart.
+  unique_key:
+    - data_stream.namespace
+    - host.id
+    - microsoft_defender_endpoint.software.software_vendor
+    - microsoft_defender_endpoint.software.software_name
+    - microsoft_defender_endpoint.software.software_version
+  # @timestamp is the collection time, so the newest copy is from the most
+  # recent run.
+  sort: "@timestamp"
+description: >-
+  Latest Microsoft Defender for Endpoint software inventory. Keeps one document per software vendor, name, and version on each device, from the most recently indexed snapshot, and deletes software that has not been reported for 50 hours.
+frequency: 5m
+settings:
+  # This is required to prevent the transform from clobbering the Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "event.ingested"
+    # 120s because of the refresh delay in Serverless. With the default 60s,
+    # the transform could miss documents.
+    delay: 120s
+retention_policy:
+  time:
+    # Deletes software whose most recent copy was collected more than 50h
+    # ago. At a 24h interval, this is normally software missing from the
+    # last two daily snapshots.
+    field: "@timestamp"
+    max_age: 50h
+_meta:
+  managed: false
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation. A bump is needed for any change in this file.
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false
