@@ -9,7 +9,8 @@ The audit ingest pipeline carries hand-maintained copies of the
   move scalars / mixed lists at object paths and object-shaped values at leaf
   paths to ``change.omitted`` before convert/date processors run;
 * ``strip_scalar_change_group_fields`` -> ``params.array_paths`` (leaf paths that
-  ``convert_object_to_array`` turns from numeric-key maps into arrays) and
+  ``convert_object_to_array`` turns from numeric-key maps into arrays),
+  ``params.array_group_paths`` (group paths it turns into arrays of objects), and
   ``params.aliases`` (camelCase After keys whose convert ``target_field`` leaf
   differs from ``camelToSnake(key)``);
 * ``sanitize_polymorphic_change_fields`` -> ``params.types`` (same after map) and
@@ -155,6 +156,11 @@ def expected_array_paths(pipeline, types: dict[str, str]) -> list[str]:
     return sorted({p for p in convert_object_paths(pipeline) if types.get(p) == "value"})
 
 
+def expected_array_group_paths(pipeline, types: dict[str, str]) -> list[str]:
+    """Group (object) paths among convert_object_to_array targets."""
+    return sorted({p for p in convert_object_paths(pipeline) if types.get(p) == "object"})
+
+
 def expected_aliases(pipeline, types: dict[str, str]) -> dict[str, str]:
     """After convert target_field leaves that camelToSnake(source leaf) does not match.
 
@@ -188,6 +194,8 @@ def pipeline_maps(pipeline):
         dict(late["types"]),
         dict(late["before_types"]),
         list(early["array_paths"]),
+        list(early["array_group_paths"]),
+        list(late["array_group_paths"]),
         dict(early["aliases"]),
     )
 
@@ -215,10 +223,17 @@ def _diff(label, expected, actual):
 def main() -> int:
     exp_groups, exp_types, exp_before = expected_maps()
     pipeline = load_pipeline()
-    early_types, late_types, pipe_before, early_array_paths, early_aliases = pipeline_maps(
-        pipeline
-    )
+    (
+        early_types,
+        late_types,
+        pipe_before,
+        early_array_paths,
+        early_array_group_paths,
+        late_array_group_paths,
+        early_aliases,
+    ) = pipeline_maps(pipeline)
     exp_array_paths = expected_array_paths(pipeline, exp_types)
+    exp_array_group_paths = expected_array_group_paths(pipeline, exp_types)
     exp_aliases = expected_aliases(pipeline, exp_types)
 
     problems = []
@@ -229,6 +244,16 @@ def main() -> int:
         "strip_scalar_change_group_fields.array_paths",
         exp_array_paths,
         sorted(early_array_paths),
+    )
+    problems += _diff(
+        "strip_scalar_change_group_fields.array_group_paths",
+        exp_array_group_paths,
+        sorted(early_array_group_paths),
+    )
+    problems += _diff(
+        "sanitize_polymorphic_change_fields.array_group_paths",
+        exp_array_group_paths,
+        sorted(late_array_group_paths),
     )
     problems += _diff(
         "strip_scalar_change_group_fields.aliases",
@@ -258,6 +283,7 @@ def main() -> int:
     print(
         f"OK: early types ({len(early_types)}), late types ({len(late_types)}), "
         f"before_types ({len(pipe_before)}), array_paths ({len(early_array_paths)}), "
+        f"array_group_paths ({len(early_array_group_paths)}), "
         f"aliases ({len(early_aliases)}) match fields.yml / converters."
     )
     return 0

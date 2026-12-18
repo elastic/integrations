@@ -198,6 +198,29 @@ processors:
           - sockets_settings.primary.supported_migrations.possible_platform
           - sockets_settings.primary.type.links
           - sockets_settings.primary.type.possible_platform
+        # Group (object) paths that convert_object_to_array turns into arrays of objects.
+        # Homogeneous object lists at other group paths are quarantined — downstream
+        # processors read those fields as a single object (model, role, siteProfile, …).
+        # Kept in sync by _dev/scripts/check_change_type_maps.py (derived from convert_object_to_array).
+        array_group_paths:
+          - admin_roles
+          - allowed_items
+          - allowed_updatable_items
+          - from
+          - permissions
+          - socket_connection_configuration.socket_interfaces
+          - socket_connection_configuration.socket_interfaces.metadata.supported_destinations
+          - socket_connection_configuration.sockets_settings.primary.links
+          - socket_connection_configuration.sockets_settings.primary.links.metadata.supported_destinations
+          - socket_connection_configuration.sockets_settings.primary.supported_add_ons
+          - socket_connection_configuration.sockets_settings.primary.supported_migrations
+          - socket_connection_configuration.sockets_settings.primary.supported_migrations.possible_add_ons
+          - socket_interface.metadata.supported_destinations
+          - sockets_settings.primary.links
+          - sockets_settings.primary.links.metadata.supported_destinations
+          - sockets_settings.primary.supported_add_ons
+          - sockets_settings.primary.supported_migrations
+          - sockets_settings.primary.supported_migrations.possible_add_ons
         # types maps every path under change.after in fields.yml to `object` (group) or `value`
         # (leaf). Used to strip scalar/mixed lists at object paths and to quarantine
         # object-shaped values at leaf paths before convert/date processors. Keep in sync with
@@ -734,23 +757,23 @@ processors:
           }
           return childPath;
         }
-        void walkList(List list, String path, Map types, Map aliases, List arrayPaths, Map sink) {
+        void walkList(List list, String path, Map types, Map aliases, List arrayPaths, List arrayGroupPaths, Map sink) {
           for (def item : list) {
             if (item instanceof Map) {
-              walkMap(item, path, types, aliases, arrayPaths, sink);
+              walkMap(item, path, types, aliases, arrayPaths, arrayGroupPaths, sink);
             } else if (item instanceof List) {
-              walkList(item, path, types, aliases, arrayPaths, sink);
+              walkList(item, path, types, aliases, arrayPaths, arrayGroupPaths, sink);
             }
           }
         }
-        void walkMap(Map node, String path, Map types, Map aliases, List arrayPaths, Map sink) {
+        void walkMap(Map node, String path, Map types, Map aliases, List arrayPaths, List arrayGroupPaths, Map sink) {
           for (String key : new ArrayList(node.keySet())) {
             def value = node.get(key);
             if (isDigits(key)) {
               if (value instanceof Map) {
-                walkMap(value, path, types, aliases, arrayPaths, sink);
+                walkMap(value, path, types, aliases, arrayPaths, arrayGroupPaths, sink);
               } else if (value instanceof List) {
-                walkList(value, path, types, aliases, arrayPaths, sink);
+                walkList(value, path, types, aliases, arrayPaths, arrayGroupPaths, sink);
               } else if (types.get(path) == 'object') {
                 // Scalar under a numeric key at a group path (fieldsMap index flattening).
                 putOmitted(sink, path, value);
@@ -764,18 +787,19 @@ processors:
               if (value instanceof Map) {
                 if (isNumericKeyMap(value)) {
                   // fieldsMap may flatten a list of scalars into {"0":"..."}. Only descend
-                  // when every non-null element is an object (or nested object list).
-                  if (listIsHomogeneousObjectList(new ArrayList(value.values()))) {
-                    walkMap(value, childPath, types, aliases, arrayPaths, sink);
+                  // when every non-null element is an object (or nested object list) and
+                  // convert_object_to_array later treats this path as an array of objects.
+                  if (listIsHomogeneousObjectList(new ArrayList(value.values())) && arrayGroupPaths.contains(childPath)) {
+                    walkMap(value, childPath, types, aliases, arrayPaths, arrayGroupPaths, sink);
                   } else {
                     putOmitted(sink, childPath, value);
                     node.remove(key);
                   }
                 } else {
-                  walkMap(value, childPath, types, aliases, arrayPaths, sink);
+                  walkMap(value, childPath, types, aliases, arrayPaths, arrayGroupPaths, sink);
                 }
-              } else if (value instanceof List && listIsHomogeneousObjectList(value)) {
-                walkList(value, childPath, types, aliases, arrayPaths, sink);
+              } else if (value instanceof List && listIsHomogeneousObjectList(value) && arrayGroupPaths.contains(childPath)) {
+                walkList(value, childPath, types, aliases, arrayPaths, arrayGroupPaths, sink);
               } else {
                 putOmitted(sink, childPath, value);
                 node.remove(key);
@@ -804,7 +828,7 @@ processors:
               def after = change.get('After');
               if (after instanceof Map) {
                 Map afterSink = [:];
-                walkMap(after, '', params.types, params.aliases, params.array_paths, afterSink);
+                walkMap(after, '', params.types, params.aliases, params.array_paths, params.array_group_paths, afterSink);
                 mergeOmitted(change, 'after', afterSink);
               }
             }
@@ -3585,6 +3609,27 @@ processors:
         cannot be stored in the mapped field onto cato_networks.audit.change.omitted, so the
         document is indexed instead of being rejected by the mapper.
       params:
+        # Same set as strip_scalar_change_group_fields.array_group_paths.
+        # Kept in sync by _dev/scripts/check_change_type_maps.py.
+        array_group_paths:
+          - admin_roles
+          - allowed_items
+          - allowed_updatable_items
+          - from
+          - permissions
+          - socket_connection_configuration.socket_interfaces
+          - socket_connection_configuration.socket_interfaces.metadata.supported_destinations
+          - socket_connection_configuration.sockets_settings.primary.links
+          - socket_connection_configuration.sockets_settings.primary.links.metadata.supported_destinations
+          - socket_connection_configuration.sockets_settings.primary.supported_add_ons
+          - socket_connection_configuration.sockets_settings.primary.supported_migrations
+          - socket_connection_configuration.sockets_settings.primary.supported_migrations.possible_add_ons
+          - socket_interface.metadata.supported_destinations
+          - sockets_settings.primary.links
+          - sockets_settings.primary.links.metadata.supported_destinations
+          - sockets_settings.primary.supported_add_ons
+          - sockets_settings.primary.supported_migrations
+          - sockets_settings.primary.supported_migrations.possible_add_ons
         # types maps every path under change.after in fields.yml to `object` (group) or `value`
         # (leaf). Regenerate it (and strip_scalar_change_group_fields' params.types) whenever
         # change.after fields change in fields.yml; a path missing here is moved to change.omitted.
@@ -4076,12 +4121,12 @@ processors:
             putOmitted(sideMap, entry.getKey(), entry.getValue());
           }
         }
-        void walkList(List list, String path, Map types, Map sink) {
+        void walkList(List list, String path, Map types, List arrayGroupPaths, Map sink) {
           for (def item : list) {
             if (item instanceof Map) {
-              walkMap(item, path, types, sink);
+              walkMap(item, path, types, arrayGroupPaths, sink);
             } else if (item instanceof List) {
-              walkList(item, path, types, sink);
+              walkList(item, path, types, arrayGroupPaths, sink);
             }
           }
         }
@@ -4096,18 +4141,16 @@ processors:
           }
           return true;
         }
-        void walkMap(Map node, String path, Map types, Map sink) {
+        void walkMap(Map node, String path, Map types, List arrayGroupPaths, Map sink) {
           for (String key : new ArrayList(node.keySet())) {
             def value = node.get(key);
             if (isDigits(key)) {
-              if (value instanceof Map) {
-                walkMap(value, path, types, sink);
-              } else if (value instanceof List) {
-                walkList(value, path, types, sink);
-              } else if (types.get(path) == 'object') {
-                putOmitted(sink, path, value);
-                node.remove(key);
-              }
+              // convert_object_to_array has already run; leftover numeric keys are unknown
+              // (e.g. change.after.0 or change.after.0.name) and must not skip the
+              // unknown-field fallback.
+              String omitPath = path.isEmpty() ? key : path + '.' + key;
+              putOmitted(sink, omitPath, value);
+              node.remove(key);
               continue;
             }
             String childPath = path.isEmpty() ? key : path + '.' + key;
@@ -4120,10 +4163,10 @@ processors:
                   putOmitted(sink, childPath, value);
                   node.remove(key);
                 } else {
-                  walkMap(value, childPath, types, sink);
+                  walkMap(value, childPath, types, arrayGroupPaths, sink);
                 }
-              } else if (value instanceof List && listIsHomogeneousObjectList(value)) {
-                walkList(value, childPath, types, sink);
+              } else if (value instanceof List && listIsHomogeneousObjectList(value) && arrayGroupPaths.contains(childPath)) {
+                walkList(value, childPath, types, arrayGroupPaths, sink);
               } else {
                 putOmitted(sink, childPath, value);
                 node.remove(key);
@@ -4151,13 +4194,13 @@ processors:
               def after = change.get('after');
               if (after instanceof Map) {
                 Map afterSink = [:];
-                walkMap(after, '', params.types, afterSink);
+                walkMap(after, '', params.types, params.array_group_paths, afterSink);
                 mergeOmitted(change, 'after', afterSink);
               }
               def before = change.get('before');
               if (before instanceof Map) {
                 Map beforeSink = [:];
-                walkMap(before, '', params.before_types, beforeSink);
+                walkMap(before, '', params.before_types, params.array_group_paths, beforeSink);
                 mergeOmitted(change, 'before', beforeSink);
               }
             }
