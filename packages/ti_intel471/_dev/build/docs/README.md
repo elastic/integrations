@@ -23,7 +23,7 @@ indicators usually include geolocation and autonomous system (ASN) details.
 
 ## Requirements
 
-- Elastic Agent, and Kibana 8.19+ or 9.1+.
+- Elastic Agent, and Kibana 9.4 or later.
 - An Intel 471 **Client ID** and **Client Secret** with access to the Indicators
   API, issued by the
   [Intel 471 Developer Portal](https://developer.intel471.com/).
