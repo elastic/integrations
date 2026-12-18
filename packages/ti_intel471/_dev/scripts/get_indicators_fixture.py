@@ -14,6 +14,9 @@ applied to *every* string in the indicator, so ``data`` and ``pattern`` (and
     data.domain = "acme.com"   pattern = "[domain-name:value = 'acme.com']"
  -> data.domain = "domain-1.example"   pattern = "[domain-name:value = 'domain-1.example']"
 
+STIX patterns escape ``\\`` and ``'`` inside string literals, so each value is
+also replaced, and checked for, in that escaped spelling.
+
 The same real value always maps to the same fake one across the whole fixture.
 Intel 471 object IDs (indicator, malware, malware family) are replaced too.
 
@@ -49,6 +52,11 @@ def fetch(session: requests.Session, threat_type: str, ind_type: str, size: int)
         if indicators := resp.json().get("indicators"):
             return indicators
     return []
+
+
+def stix_escape(value: str) -> str:
+    """A value as it appears inside a STIX pattern string literal."""
+    return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
 class Redactor:
@@ -183,8 +191,15 @@ class Redactor:
             self._fake(f"id:{prefix}", v,
                        lambda n, prefix=prefix: f"{prefix}--00000000-0000-5000-8000-{n:012d}")
 
+    def _pairs(self) -> list[tuple[str, str]]:
+        """(original, fake) for every value, raw and STIX-escaped, longest first."""
+        pairs = dict(self.mapping)
+        for original, fake in self.mapping.items():
+            pairs.setdefault(stix_escape(original), stix_escape(fake))
+        return sorted(pairs.items(), key=lambda kv: len(kv[0]), reverse=True)
+
     def apply(self, obj):
-        """Replace every known original value in every string of ``obj``."""
+        """Replace every known original value, raw or STIX-escaped, in every string of ``obj``."""
         if isinstance(obj, dict):
             return {k: self.apply(v) for k, v in obj.items()}
         if isinstance(obj, list):
@@ -193,15 +208,16 @@ class Redactor:
             if obj in self.mapping:
                 return self.mapping[obj]
             # longest first, so a URL is replaced before the domain inside it
-            for original in sorted(self.mapping, key=len, reverse=True):
+            for original, fake in self._pairs():
                 if original in obj:
-                    obj = obj.replace(original, self.mapping[original])
+                    obj = obj.replace(original, fake)
             return obj
         return obj
 
     def leaks(self, obj) -> list[str]:
         dumped = json.dumps(obj)
-        return [o for o in self.mapping if json.dumps(o)[1:-1] in dumped]
+        return [o for o in self.mapping
+                if any(json.dumps(form)[1:-1] in dumped for form in {o, stix_escape(o)})]
 
 
 def main(per_combo: int = 2) -> None:
