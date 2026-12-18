@@ -24,6 +24,7 @@ processors:
       tag: set_event_created_e3f09e3b
       field: event.created
       copy_from: "@timestamp"
+      ignore_empty_value: true
   - set:
       tag: set_event_kind_de80643c
       field: event.kind
@@ -149,7 +150,20 @@ processors:
       formats:
         - EEE, d MMM yyyy HH:mm:ss Z
         - d MMM yyyy HH:mm:ss Z
+        - EEE, d MMM yyyy HH:mm:ss Z '('z')'
+        - EEE, d MMM yyyy HH:mm:ss z
+        - EEE MMM d hh:mm:ss a z yyyy
+        - EEE MMM  d hh:mm:ss a z yyyy
+        - EEE MMM d HH:mm:ss z yyyy
+        - EEE MMM  d HH:mm:ss z yyyy
       if: ctx.zeek.smtp.date != null
+      # The Date header is free-form text from the sender. Drop it when it
+      # can not be parsed, it would otherwise be rejected by the date mapping.
+      on_failure:
+        - remove:
+            tag: remove_zeek_smtp_date_unparsable_3a9c1d52
+            field: zeek.smtp.date
+            ignore_missing: true
   - geoip:
       tag: geoip_destination_ip_to_destination_geo_ab5e2968
       field: destination.ip
