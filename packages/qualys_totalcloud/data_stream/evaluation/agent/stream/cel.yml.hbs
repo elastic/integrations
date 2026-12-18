@@ -1,0 +1,75 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  username: {{escape_string username}}
+  password: {{escape_string password}}
+  filter: {{escape_string filter}}
+  page_size: {{page_size}}
+  providers:
+{{#each providers as |p|}}
+    - {{p}}
+{{/each}}
+redact:
+  fields:
+    - password
+program: |-
+  int(state.?idx.orValue(0)).as(idx, state.providers[idx].as(cloud,
+    request("GET", state.url.trim_right("/") + "/cloudview-api/rest/v1/" + cloud + "/evaluations/resources?" + {
+      "pageNo": [string(((state.?next_page.orValue(null) != null) ? state.next_page : 0))],
+      "pageSize": [string(state.page_size)],
+      ?"filter": (state.?filter.orValue("") != "") ? optional.of([state.filter]) : optional.none(),
+    }.format_query()).with({"Header": {
+      "Authorization": ["Basic " + base64(state.username + ":" + state.password)],
+      "Accept": ["application/json"],
+    }}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body, (!body.?last.orValue(true) && size(body.?content.orValue([])) > 0).as(more,
+        state.with({
+          "events": body.?content.orValue([]).map(e, {"message": e.with({"cloud": cloud}).encode_json()}),
+          "want_more": more || idx + 1 < size(state.providers),
+          "next_page": more ? dyn(int(((state.?next_page.orValue(null) != null) ? state.next_page : 0)) + 1) : null,
+          "idx": more ? idx : ((idx + 1 < size(state.providers)) ? idx + 1 : 0),
+        })
+      ))
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /cloudview-api/rest/v1/{cloud}/evaluations/resources: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "idx": 0,
+      })
+    )
+  ))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

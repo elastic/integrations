@@ -1,0 +1,277 @@
+---
+description: Pipeline for processing Qualys TotalCloud CSPM Control evaluations.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: qualys_totalcloud.evaluation
+    if: ctx.event?.original != null
+    tag: json_event_original_9aab0f4c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_9aab0f4c_0d6d3697
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: qualys_totalcloud
+      ds: evaluation
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: qualys_totalcloud.evaluation.evaluated_on
+    target_field: '@timestamp'
+    formats:
+    - yyyy-MM-dd'T'HH:mm:ss.SSSZ
+    - ISO8601
+    if: ctx.qualys_totalcloud?.evaluation?.evaluated_on != null
+    tag: date_qualys_totalcloud_evaluation_evaluated_on_4db2690d
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_qualys_totalcloud_evaluation_evaluated_on__0ae3f651
+- set:
+    field: event.kind
+    value: state
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: rule.id
+    copy_from: qualys_totalcloud.evaluation.control_id
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.control_id != null
+    tag: set_rule_id_916b263d
+- convert:
+    field: rule.id
+    type: string
+    ignore_missing: true
+    tag: convert_rule_id_d8585dbf
+    on_failure:
+    - remove:
+        field: rule.id
+        ignore_missing: true
+        tag: remove_bad_rule_id_3647b9d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_id_d8585dbf_f787fe69
+- set:
+    field: rule.name
+    copy_from: qualys_totalcloud.evaluation.control_name
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.control_name != null
+    tag: set_rule_name_13f76b63
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: cloud.account.id
+    copy_from: qualys_totalcloud.evaluation.account_id
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.account_id != null
+    tag: set_cloud_account_id_e86b1ada
+- convert:
+    field: cloud.account.id
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_account_id_293068b9
+    on_failure:
+    - remove:
+        field: cloud.account.id
+        ignore_missing: true
+        tag: remove_bad_cloud_account_id_2ca97198
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_account_id_293068b9_c3c73921
+- set:
+    field: cloud.region
+    copy_from: qualys_totalcloud.evaluation.region
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.region != null
+    tag: set_cloud_region_7722607a
+- convert:
+    field: cloud.region
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_region_0201fe79
+    on_failure:
+    - remove:
+        field: cloud.region
+        ignore_missing: true
+        tag: remove_bad_cloud_region_117db09f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_region_0201fe79_525ce52e
+- set:
+    field: cloud.provider
+    copy_from: qualys_totalcloud.evaluation.cloud
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.cloud != null
+    tag: set_cloud_provider_a6101876
+- convert:
+    field: cloud.provider
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_provider_b0274284
+    on_failure:
+    - remove:
+        field: cloud.provider
+        ignore_missing: true
+        tag: remove_bad_cloud_provider_1d1b65c9
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_provider_b0274284_2f2b8e06
+- set:
+    field: resource.id
+    copy_from: qualys_totalcloud.evaluation.resource_id
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.resource_id != null
+    tag: set_resource_id_8ceb635e
+- set:
+    field: resource.type
+    copy_from: qualys_totalcloud.evaluation.resource_type
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.resource_type != null
+    tag: set_resource_type_43bf3230
+- set:
+    field: result.evaluation
+    copy_from: qualys_totalcloud.evaluation.result
+    ignore_empty_value: true
+    if: ctx.qualys_totalcloud?.evaluation?.result != null
+    tag: set_result_evaluation_580f08e3
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.qualys_totalcloud?.evaluation?.result == 'FAIL'
+    tag: set_event_outcome_0a23c60b
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.qualys_totalcloud?.evaluation?.result == 'PASS'
+    tag: set_event_outcome_56f65777
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.qualys_totalcloud?.evaluation?.criticality == 'HIGH'
+    tag: set_event_severity_7ce8346c
+- set:
+    field: event.severity
+    value: 47
+    if: ctx.qualys_totalcloud?.evaluation?.criticality == 'MEDIUM'
+    tag: set_event_severity_6b62abf2
+- set:
+    field: event.severity
+    value: 21
+    if: ctx.qualys_totalcloud?.evaluation?.criticality == 'LOW'
+    tag: set_event_severity_0f9bc0d5
+- set:
+    field: message
+    value: '{{{qualys_totalcloud.evaluation.result}}}: {{{qualys_totalcloud.evaluation.control_name}}}'
+    if: ctx.qualys_totalcloud?.evaluation?.control_name != null
+    tag: set_message_81801db3
+- fingerprint:
+    fields:
+    - qualys_totalcloud.evaluation.control_id
+    - qualys_totalcloud.evaluation.resource_id
+    - qualys_totalcloud.evaluation.evaluated_on
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_qualys_totalcloud_evaluation_control_id_qualys_t_c1fb830d
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_evaluation_e8bad581
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_evaluation_58b13088
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_evaluation_60daf3e1
