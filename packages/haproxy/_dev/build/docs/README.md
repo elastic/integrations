@@ -2,7 +2,12 @@
 
 This integration periodically fetches logs and metrics from [HAProxy](https://www.haproxy.org/) servers.
 
-The Integration can collect metrics in two datastreams from HAProxy: `info` and `stat`. `info` is not available when using the stats page. For more information, refer to the [HAProxy module](https://www.elastic.co/docs/reference/beats/metricbeat/metricbeat-module-haproxy).
+The Integration can collect metrics in two datastreams from HAProxy: `info` and `stat`. The data collection protocol is selected by the scheme of the `hosts` setting:
+
+* `tcp://` or `unix://`: the integration connects to the HAProxy stats socket (for example `tcp://127.0.0.1:14567`). Both `info` and `stat` are available.
+* `http://` or `https://`: the integration reads the HAProxy stats page (for example `http://127.0.0.1:14567/stats`). Only `stat` is available, because the stats page doesn't expose the `info` data. When using the stats page, disable the `info` data stream in the integration policy.
+
+To collect `info` metrics, configure `hosts` with a TCP or Unix socket address, and enable the stats socket in HAProxy, for example `stats socket ipv4@127.0.0.1:14567` in the `global` section. For more information, refer to the [HAProxy module](https://www.elastic.co/docs/reference/beats/metricbeat/metricbeat-module-haproxy).
 
 ## Compatibility
 
