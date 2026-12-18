@@ -42,13 +42,38 @@ def clear_inputs(directory: Path) -> None:
             old.unlink()
 
 
+def field_paths(obj, prefix: str = "") -> frozenset[str]:
+    """Every leaf path in obj (list items share their list's path), with
+    empty values marked, so two records with equal results take the same
+    mapping paths through the pipeline."""
+    if isinstance(obj, dict) and obj:
+        return frozenset().union(*(field_paths(v, f"{prefix}.{k}" if prefix else k) for k, v in obj.items()))
+    if isinstance(obj, list) and obj:
+        return frozenset().union(*(field_paths(v, prefix + "[]") for v in obj))
+    return frozenset({prefix + (":empty" if obj in ("", None, [], {}) else "")})
+
+
+def distinct(items: list[dict]) -> list[dict]:
+    """The first record of each distinct set of field paths: the others add
+    expected output without adding coverage."""
+    seen, kept = set(), []
+    for i in items:
+        if (sig := field_paths(i)) not in seen:
+            seen.add(sig)
+            kept.append(i)
+    return kept
+
+
 def pipeline_tests(indicators: list[dict]) -> None:
     clear_inputs(PIPELINE_DIR)
     by_type = defaultdict(list)
     for i in indicators:
         by_type[f"{i['threat']['type'].replace('_', '-')}-{i['type']}"].append(i)
+    # One file per indicator type, trimmed to records that take different
+    # mapping paths. (The fixture itself keeps every record: the mock API and
+    # the CEL and lifecycle checks use them.)
     for name, items in sorted(by_type.items()):
-        write_events(name, items)
+        write_events(name, distinct(items))
 
     base = next(i for i in indicators if i["type"] == "domain")
     revoked = copy.deepcopy(base)
