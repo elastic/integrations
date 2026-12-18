@@ -386,6 +386,22 @@ processors:
       type: boolean
       ignore_missing: true
       description: The spec says boolean; also accept "true"/"false" strings.
+  - script:
+      tag: script_received_at_2f4a6c8e
+      description: >-
+        Records when this version was ingested, to the microsecond, so the latest
+        IOC transform keeps the most recent version. event.ingested has only
+        second precision, so a live copy and its revocation from the same page
+        would tie on it. A revoked version gets one more nanosecond, so it also
+        wins a tie within the same microsecond.
+      lang: painless
+      source: |
+        ZonedDateTime now = metadata().now.withZoneSameInstant(ZoneOffset.UTC);
+        ZonedDateTime t = now.withNano((now.getNano() / 1000) * 1000);
+        if (ctx.intel471.indicator.revocation?.revoked == true) {
+          t = t.plusNanos(1);
+        }
+        ctx.intel471.indicator.received_at = t.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSS'Z'"));
   - set:
       tag: set_ioc_expired_at_revoked_4a6c8e0f
       field: intel471.indicator.ioc_expired_at

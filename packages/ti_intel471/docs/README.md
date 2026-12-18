@@ -99,7 +99,8 @@ from it when `intel471.indicator.ioc_expired_at` passes:
 `intel471.indicator.ioc_expiration_reason` records which rule applied. The
 transform runs every 30 seconds and waits 2 minutes for late-arriving data, so
 an expired or revoked indicator leaves the latest index within about 3 minutes.
-When an indicator is received again, its most recently received version wins.
+When an indicator is received again, its most recently received version wins,
+even within the same page: a revocation always replaces the live copy it follows.
 
 ### Data retention
 
@@ -303,6 +304,7 @@ An example event for `indicator` looks as following:
 | intel471.indicator.pattern | Detection pattern for the indicator (a STIX 2.1 pattern, or a YARA rule). | keyword |
 | intel471.indicator.pattern_type | Pattern language, `stix` or `yara`. | keyword |
 | intel471.indicator.pattern_version | Version of the pattern language. | keyword |
+| intel471.indicator.received_at | When this version of the indicator was ingested, to the microsecond (plus one nanosecond for a revoked version). The latest IOC index keeps the version with the highest value. | date_nanos |
 | intel471.indicator.revocation.revoked | Whether the indicator has been revoked. | boolean |
 | intel471.indicator.threat.data.bulletproof_hosting.provider | Bulletproof hosting provider. | keyword |
 | intel471.indicator.threat.data.malware.component | Malware component. | keyword |

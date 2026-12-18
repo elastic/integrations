@@ -26,9 +26,11 @@ latest:
   unique_key:
     # Namespace deliberately excluded: indicators are global.
     - event.id
-  # Most recently received version wins. (@timestamp is last_seen, which a
-  # revocation may leave unchanged, so it can't break the tie.)
-  sort: "event.ingested"
+  # Most recently received version wins. received_at is the ingest time to the
+  # microsecond, with a revoked version one nanosecond later: event.ingested
+  # has second precision, so a live copy and its revocation from the same
+  # page would tie on it, and @timestamp (last seen) may not change at all.
+  sort: "intel471.indicator.received_at"
 description: Latest Intel 471 IOC data
 frequency: 30s
 sync:
@@ -41,7 +43,7 @@ retention_policy:
     max_age: 1m
 _meta:
   managed: true
-  fleet_transform_version: 0.1.2
+  fleet_transform_version: 0.1.3
 settings:
   # Keeps running through transient failures, and while the source data
   # stream doesn't exist yet.

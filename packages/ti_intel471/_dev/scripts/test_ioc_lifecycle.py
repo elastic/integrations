@@ -8,6 +8,9 @@ ingest pipeline) and watches the latest IOC index the transform maintains:
   3. an indicator whose expiration_ts has passed does not stay there
   4. the same indicator re-sent as revoked, with last_seen unchanged, is
      accepted (new _id) and removed from the latest index
+  5. a new indicator and its revocation sent in one bulk request (same
+     event.ingested second) end with the revocation winning: the indicator
+     never stays in the latest index
 
 Prereqs: `elastic-package stack up -d` and `elastic-package install` in
 the package directory. Takes a few minutes: the transform runs every 30s and
@@ -56,6 +59,21 @@ def ingest(indicator: dict) -> int:
     if code not in (201, 409):
         sys.exit(f"unexpected {code} indexing: {body}")
     return code
+
+
+def ingest_together(indicators: list[dict]) -> list[int]:
+    """Index several versions in one bulk request, in order, like one page of the stream."""
+    lines = []
+    for indicator in indicators:
+        doc = {"message": json.dumps(indicator, sort_keys=True), "_conf": {"ioc_expiration_duration": "90d"},
+               "tags": ["forwarded", "intel471-indicator"]}
+        lines += [json.dumps({"create": {}}), json.dumps(doc)]
+    req = urllib.request.Request(f"{ES}/{SOURCE}/_bulk?refresh=true", method="POST",
+                                 data=("\n".join(lines) + "\n").encode(),
+                                 headers={"Authorization": AUTH, "Content-Type": "application/x-ndjson"})
+    with urllib.request.urlopen(req, context=CTX) as r:
+        body = json.loads(r.read())
+    return [item["create"]["status"] for item in body["items"]]
 
 
 def count(index: str, indicator_id: str) -> int:
@@ -137,6 +155,32 @@ def main() -> None:
     print(f"  {'ok  ' if both else 'FAIL'} source data stream holds both versions")
     ok &= both
     ok &= wait_for("revoked indicator removed from latest index", lambda: in_latest(live["id"]) == 0)
+
+    print("step 4: live copy and its revocation in one bulk request")
+    pair = copy.deepcopy(live)
+    pair["id"] = f"malware-indicator--lifecycle-pair-{run}"
+    pair_revoked = copy.deepcopy(pair)
+    pair_revoked["revocation"] = {"revoked": True}
+    codes = ingest_together([pair, pair_revoked])
+    print(f"  {'ok  ' if codes == [201, 201] else 'FAIL'} both versions accepted (HTTP {codes})")
+    ok &= codes == [201, 201]
+    _, hits = es("POST", f"/{SOURCE}/_search", {"query": {"term": {"event.id": pair["id"]}},
+                                                "_source": ["event.ingested", "intel471.indicator.received_at"]})
+    seconds = {h["_source"]["event"]["ingested"] for h in hits["hits"]["hits"]}
+    print(f"  {'ok  ' if len(seconds) == 1 else 'note'} same event.ingested for both: {sorted(seconds)}")
+    # Once a checkpoint covers the pair, the latest index holds whichever
+    # version won: the live copy would stay (it expires in 30 days), the
+    # revocation is deleted by the retention policy.
+    sent = int(time.time() * 1000)
+
+    def covered() -> bool:
+        last = es("GET", f"/_transform/{TRANSFORM}/_stats")[1]["transforms"][0]["checkpointing"].get("last", {})
+        return last.get("time_upper_bound_millis", 0) >= sent
+
+    ok &= wait_for("a transform checkpoint covers the pair", covered)
+    absent = in_latest(pair["id"]) == 0
+    print(f"  {'ok  ' if absent else 'FAIL'} revocation won: pair absent from latest index")
+    ok &= absent
 
     sys.exit(0 if ok else 1)
 

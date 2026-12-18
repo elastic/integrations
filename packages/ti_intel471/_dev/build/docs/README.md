@@ -99,7 +99,8 @@ from it when `intel471.indicator.ioc_expired_at` passes:
 `intel471.indicator.ioc_expiration_reason` records which rule applied. The
 transform runs every 30 seconds and waits 2 minutes for late-arriving data, so
 an expired or revoked indicator leaves the latest index within about 3 minutes.
-When an indicator is received again, its most recently received version wins.
+When an indicator is received again, its most recently received version wins,
+even within the same page: a revocation always replaces the live copy it follows.
 
 ### Data retention
 
