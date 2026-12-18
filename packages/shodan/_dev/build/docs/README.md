@@ -140,9 +140,11 @@ The `domain` data stream provides certificate transparency records for a configu
 
 ### Latest host indicator state
 
-The raw `host` data stream is append-only, so re-detecting the same `ip:port` doesn't update the existing document. For a current, deduplicated view, this integration installs a transform that rolls the raw stream up into a "latest state" index keyed by IP and port, dropping indicators not re-confirmed within 7 days. Query it at `logs-shodan_latest.host`.
+The raw `host` data stream is append-only, so re-detecting the same `ip:port` doesn't update the existing document. For a current, deduplicated view, this integration installs a transform that rolls the raw stream up into a "latest state" index keyed by IP, port and transport, dropping indicators not re-confirmed within 7 days. Query it at `logs-shodan_latest.host`.
 
 ### Latest certificate indicator state
 
 The raw `domain` data stream is append-only in the same way — re-observing the same certificate doesn't update the existing document. This integration installs an equivalent transform that rolls the raw stream up into a "latest state" index keyed by certificate hash, dropping certificates not re-confirmed within 7 days. Query it at `logs-shodan_latest.domain`.
+
+The `labels.is_ioc_transform_source` field is `"true"` on the raw source data streams and `"false"` on the latest-state indices. Elastic's built-in Threat Intel Indicator Match rules use it to skip raw source documents; filter on `labels.is_ioc_transform_source: "false"` to query only current indicators.
 {{ transform }}
