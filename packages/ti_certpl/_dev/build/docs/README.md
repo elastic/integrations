@@ -78,7 +78,7 @@ Advanced settings hold the Warning List URL, the batch size, proxy and SSL optio
 ## Troubleshooting
 
 - Documents with `error.id: range_not_supported` mean that a proxy between the agent and `hole.cert.pl` removed the `Range` header. Allow the header, or connect directly.
-- Documents with `error.id: cursor_reset` mean that CERT Polska rewrote the actions log of the year, so the agent read it again from the start. Actions that were already collected are not indexed twice. No action is needed.
+- Documents with `error.id: cursor_reset` mean that CERT Polska rewrote the actions log of the year, so the agent read it again from the start. The latest index is not affected, because it has one document per list entry. Actions that were already collected can appear again in the source data stream when they were stored in an earlier backing index, so count unblocks by `certpl.warning_list.register_position_id`. No action is needed.
 - Documents with `event.kind: pipeline_error` carry the cause in `error.message`, and keep the raw action in `event.original`.
 
 ## Reference
@@ -109,7 +109,7 @@ Every action is collected once, and the latest transform keeps the current state
 |---|---|---|
 | `logs-ti_certpl.warning_list-*` | `logs-ti_certpl.warning_list-default_policy`: roll over after 1d, delete 7d after rollover | delete after 7d |
 
-The transform destination index is not affected by either. To keep the history of actions for longer:
+The transform destination index is not affected by either. The agent does not collect an action again, so if the transform is stopped for longer than the retention, the actions that were deleted before it processed them are lost. Restart the transform within the retention, or extend the retention first. To keep the history of actions for longer:
 
 - Self-managed and Elastic Cloud Hosted: edit the ILM policy in Kibana under **Stack Management** → **Index Lifecycle Policies**, or with `PUT _ilm/policy/<policy name>`. A package upgrade reinstalls the package's ILM policies, so check your change after upgrading.
 - Serverless: set the retention on the data stream, for example `PUT _data_stream/logs-ti_certpl.warning_list-default/_lifecycle` with the body `{"data_retention": "365d"}`. Replace `default` with your namespace.

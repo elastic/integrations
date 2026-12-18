@@ -22,7 +22,7 @@ processors:
       value: '8.17.0'
   - drop:
       tag: drop_empty_message
-      if: ctx.message == null || ctx.message == ''
+      if: (ctx.message == null || ctx.message == '') && (ctx.event?.original == null || ctx.event.original == '')
       description: Drop events without content.
   - rename:
       tag: rename_message_to_event_original
@@ -202,7 +202,7 @@ processors:
           } else if (!(ctx.error.message instanceof List)) {
             ctx.error.message = new ArrayList([ctx.error.message]);
           }
-          ctx.error.message.add('invalid ioc_expiration_duration ' + dur + ': using the 6 months of the list');
+          ctx.error.message.add('invalid ioc_expiration_duration ' + dur + ': expected a number followed by d, h or m. The action is left out of the latest index');
         }
         ctx.certpl.warning_list.deleted_at = expiry.isBefore(listExpiry) ? expiry : listExpiry;
   - date:
