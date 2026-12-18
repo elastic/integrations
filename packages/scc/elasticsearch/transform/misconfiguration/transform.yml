@@ -1,0 +1,47 @@
+description: Latest SCAP and STIG compliance misconfiguration findings from NIWC SCC.
+source:
+  index:
+    - "logs-scc.results-*"
+  query:
+    bool:
+      filter:
+        - term:
+            event.kind: state
+        - term:
+            scc.document_type: rule_result
+        - range:
+            "@timestamp":
+              gte: "now-90d"
+      must_not:
+        - exists:
+            field: error.message
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  index: "security_solution-scc.misconfiguration_latest-v1"
+  aliases:
+    - alias: "security_solution-scc.misconfiguration_latest"
+      move_on_creation: true
+latest:
+  unique_key:
+    - resource.id
+    - rule.uuid
+    - data_stream.namespace
+  sort: "@timestamp"
+frequency: 5m
+sync:
+  time:
+    field: event.ingested
+    delay: 60s
+retention_policy:
+  time:
+    field: "@timestamp"
+    max_age: 90d
+settings:
+  unattended: true
+_meta:
+  managed: true
+  # Bump this version to delete, reinstall, and restart the transform during package upgrade.
+  fleet_transform_version: "0.1.0"
