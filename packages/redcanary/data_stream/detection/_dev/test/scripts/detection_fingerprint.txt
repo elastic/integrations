@@ -1,0 +1,64 @@
+# Replaying an older confirmed detection must conflict only within its portal.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+exec sh verify.sh
+
+-- verify.sh --
+#!/bin/sh
+set -eu
+ES="https://localhost:9200"
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+DS="logs-redcanary.detection-test_fp_$(date +%s)_$$"
+es() {
+    curl -fsS -u elastic:changeme --cacert "$CA" "$@"
+}
+
+# A name collision must fail before any write or cleanup of an existing stream.
+es -X PUT "$ES/_data_stream/$DS" >/dev/null
+trap 'es -X DELETE "$ES/_data_stream/$DS" >/dev/null' EXIT
+
+jq -nc -f bulk.jq > bulk.ndjson
+es -H 'Content-Type: application/x-ndjson' --data-binary @bulk.ndjson \
+    "$ES/$DS/_bulk?refresh=true" > bulk.json
+
+# The third create replays the first ID as a string, after a newer detection.
+jq -e '
+    [.items[].create] |
+    map(.status) == [201, 201, 409, 201, 201, 201, 201, 201] and
+    .[2].error.type == "version_conflict_engine_exception" and
+    .[2]._id == .[0]._id and
+    ([.[0,1,3]._id, "unchanged"] | unique | length == 4) and
+    (.[4:] | map(._id) == ["null-time", "blank-time", "no-host", "no-id"])
+' bulk.json
+
+es "$ES/$DS/_search" > search.json
+jq -e '
+    .hits.hits | length == 7 and
+    all(._source | .event.kind == "alert" and (has("error") | not))
+' search.json
+
+-- bulk.jq --
+def detection($host; $id; $confirmed; $sentinel):
+  {create: {_id: $sentinel}},
+  {
+    "@timestamp": "2024-06-01T14:02:00Z",
+    redcanary: {detection: {portal_host: $host}},
+    message: ({type: "Detection", id: $id, attributes: {confirmed_at: $confirmed}} | tojson)
+  };
+
+"tenant-a.example.com" as $portal |
+"2024-06-01T14:00:00Z" as $time |
+detection($portal; 101; $time; "unchanged"),
+detection($portal; 102; "2024-06-01T14:01:00Z"; "unchanged"),
+detection($portal; "101"; $time; "unchanged"),
+detection("tenant-b.example.com"; 101; $time; "unchanged"),
+detection($portal; 101; null; "null-time"),
+detection($portal; 101; ""; "blank-time"),
+detection(null; 101; $time; "no-host"),
+detection($portal; null; $time; "no-id")
