@@ -1,0 +1,110 @@
+# Test that a GraphQL error returned with HTTP 200 is reported, and that the
+# page cursor from the failed query is not sent with the next interval's query.
+#
+# The mock serves page 1 (entry a1) with the cursor c1, and answers every
+# request that carries c1 with HTTP 200, a GraphQL error and no data. A
+# request without a cursor gets page 1 the first time, then a last page with
+# entry a2, then empty pages.
+#
+# Expected outcome: entries a1 and a2 and one error document.
+# Expected failure without the fix: the GraphQL error is treated as an empty
+# page, and every later interval sends c1 again, so a2 never arrives and no
+# error is reported.
+#
+# This cannot be a system test: the error marks the input as Degraded, which
+# the system test agent log check rejects.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} wiz-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# The input polls every 10s, so the confirm wait covers two more intervals.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 25s -timeout 3m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.event.id | select(. != null)] | sort | join(",")' got_docs.json
+stdout '^a1,a2$'
+
+exec jq '[.hits.hits[]._source | select(.error.code == "graphql")] | length' got_docs.json
+stdout '^1$'
+
+exec jq -r '.hits.hits[]._source | select(.error.code == "graphql") | .error.message' got_docs.json
+stdout 'cursor is not valid'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down wiz-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://wiz-mock:8080
+  client_id: xxxx
+  client_secret: xxxx
+  token_url: http://wiz-mock:8080/oauth/token
+data_stream:
+  vars:
+    interval: 10s
+    batch_size: 1
+    preserve_original_event: false
+-- wiz-mock/docker-compose.yml --
+version: '2.3'
+services:
+  wiz-mock:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    hostname: wiz-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- wiz-mock/config.yml --
+rules:
+  - path: /oauth/token
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"access_token":"xxxx","expires_in":3600,"token_type":"Bearer"}
+  # The page 2 cursor is always rejected with a GraphQL error.
+  - path: /graphql
+    methods: [POST]
+    request_headers:
+      Authorization:
+        - Bearer xxxx
+    request_body: /.*"after":"c1".*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"errors":[{"message":"cursor is not valid for this query","extensions":{"code":"BAD_USER_INPUT"}}],"data":null}
+  # A request without a cursor gets page 1, then the last page of the next
+  # interval, then nothing.
+  - path: /graphql
+    methods: [POST]
+    request_headers:
+      Authorization:
+        - Bearer xxxx
+    request_body: /.*"after":null.*/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ if eq .req_num 1 }}{"data":{"auditLogEntries":{"nodes":[{"id":"a1","action":"Login","requestId":"r1","status":"SUCCESS","timestamp":"2026-12-01T00:00:01Z","actionParameters":{},"userAgent":"test","sourceIP":"192.0.2.10","serviceAccount":null,"user":{"id":"u1","name":"user1@example.com"}}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}{{ else if eq .req_num 2 }}{"data":{"auditLogEntries":{"nodes":[{"id":"a2","action":"Login","requestId":"r2","status":"SUCCESS","timestamp":"2026-12-01T00:00:02Z","actionParameters":{},"userAgent":"test","sourceIP":"192.0.2.11","serviceAccount":null,"user":{"id":"u2","name":"user2@example.com"}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}{{ else }}{"data":{"auditLogEntries":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}{{ end }}
