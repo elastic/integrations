@@ -1,0 +1,580 @@
+---
+description: Pipeline for processing Authentic8 Silo Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: authentic8_silo.log
+    if: ctx.event?.original != null
+    tag: json_event_original_51ae0f03
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_51ae0f03_ce6391ad
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: authentic8_silo
+      ds: log
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: authentic8_silo.log.create_ts
+    target_field: '@timestamp'
+    formats:
+    - UNIX
+    if: ctx.authentic8_silo?.log?.create_ts != null
+    tag: date_authentic8_silo_log_create_ts_22345c78
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_authentic8_silo_log_create_ts_22345c78_a0b5f974
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: authentic8_silo.log.seq_id
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.seq_id != null
+    tag: set_event_id_6c74a69d
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.name
+    copy_from: authentic8_silo.log.username
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.username != null
+    tag: set_user_name_17579d2f
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: user.id
+    copy_from: authentic8_silo.log.user_id
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.user_id != null
+    tag: set_user_id_b7e08cd1
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: source.ip
+    copy_from: authentic8_silo.log.client_ip
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.client_ip != null
+    tag: set_source_ip_d143ebba
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: url.original
+    copy_from: authentic8_silo.log.url
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.url != null
+    tag: set_url_original_86e80f40
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: url.domain
+    copy_from: authentic8_silo.log.domain
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.domain != null
+    tag: set_url_domain_73af1b21
+- convert:
+    field: url.domain
+    type: string
+    ignore_missing: true
+    tag: convert_url_domain_f93be1c6
+    on_failure:
+    - remove:
+        field: url.domain
+        ignore_missing: true
+        tag: remove_bad_url_domain_691b87f6
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_domain_f93be1c6_7cc6fe3c
+- set:
+    field: url.scheme
+    copy_from: authentic8_silo.log.scheme
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.scheme != null
+    tag: set_url_scheme_0114fab1
+- convert:
+    field: url.scheme
+    type: string
+    ignore_missing: true
+    tag: convert_url_scheme_a02d082f
+    on_failure:
+    - remove:
+        field: url.scheme
+        ignore_missing: true
+        tag: remove_bad_url_scheme_0ade7b24
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_scheme_a02d082f_236283dd
+- set:
+    field: url.port
+    copy_from: authentic8_silo.log.port
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.port != null
+    tag: set_url_port_58d795f2
+- convert:
+    field: url.port
+    type: long
+    ignore_missing: true
+    tag: convert_url_port_1e1115c7
+    on_failure:
+    - remove:
+        field: url.port
+        ignore_missing: true
+        tag: remove_bad_url_port_b5189ba4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_port_1e1115c7_8f313d33
+- set:
+    field: url.path
+    copy_from: authentic8_silo.log.path
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.path != null
+    tag: set_url_path_67a4e3a5
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: http.request.method
+    copy_from: authentic8_silo.log.method
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.method != null
+    tag: set_http_request_method_b904dc63
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: http.response.status_code
+    copy_from: authentic8_silo.log.status
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.status != null
+    tag: set_http_response_status_code_968b9462
+- convert:
+    field: http.response.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_http_response_status_code_ac5b3e66
+    on_failure:
+    - remove:
+        field: http.response.status_code
+        ignore_missing: true
+        tag: remove_bad_http_response_status_code_9c1ae35d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_response_status_code_ac5b3e66_dae904ae
+- set:
+    field: file.path
+    copy_from: authentic8_silo.log.target
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.target != null
+    tag: set_file_path_a1195b97
+- convert:
+    field: file.path
+    type: string
+    ignore_missing: true
+    tag: convert_file_path_cc30618d
+    on_failure:
+    - remove:
+        field: file.path
+        ignore_missing: true
+        tag: remove_bad_file_path_b10fca90
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_path_cc30618d_192095a6
+- set:
+    field: file.size
+    copy_from: authentic8_silo.log.bytes
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.bytes != null
+    tag: set_file_size_4713401d
+- convert:
+    field: file.size
+    type: long
+    ignore_missing: true
+    tag: convert_file_size_ee523cf1
+    on_failure:
+    - remove:
+        field: file.size
+        ignore_missing: true
+        tag: remove_bad_file_size_dd445258
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_size_ee523cf1_abb55216
+- set:
+    field: file.mime_type
+    copy_from: authentic8_silo.log.content_type
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.content_type != null
+    tag: set_file_mime_type_7b9d3a70
+- convert:
+    field: file.mime_type
+    type: string
+    ignore_missing: true
+    tag: convert_file_mime_type_dbcfff35
+    on_failure:
+    - remove:
+        field: file.mime_type
+        ignore_missing: true
+        tag: remove_bad_file_mime_type_a8d91571
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_mime_type_dbcfff35_f1b95d70
+- set:
+    field: file.hash.sha256
+    copy_from: authentic8_silo.log.hash
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.hash != null
+    tag: set_file_hash_sha256_afe62a50
+- convert:
+    field: file.hash.sha256
+    type: string
+    ignore_missing: true
+    tag: convert_file_hash_sha256_60c3bfae
+    on_failure:
+    - remove:
+        field: file.hash.sha256
+        ignore_missing: true
+        tag: remove_bad_file_hash_sha256_deb70a0c
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_hash_sha256_60c3bfae_cbf5fe69
+- set:
+    field: event.reason
+    copy_from: authentic8_silo.log.reason
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.reason != null
+    tag: set_event_reason_f119f80c
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: message
+    copy_from: authentic8_silo.log.message
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.message != null
+    tag: set_message_2b9dc8c8
+- set:
+    field: organization.id
+    copy_from: authentic8_silo.log.org_id
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.org_id != null
+    tag: set_organization_id_8732a667
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: organization.name
+    copy_from: authentic8_silo.log.org_name
+    ignore_empty_value: true
+    if: ctx.authentic8_silo?.log?.org_name != null
+    tag: set_organization_name_a5d57548
+- convert:
+    field: organization.name
+    type: string
+    ignore_missing: true
+    tag: convert_organization_name_edb8d25a
+    on_failure:
+    - remove:
+        field: organization.name
+        ignore_missing: true
+        tag: remove_bad_organization_name_e59e117d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_name_edb8d25a_694467a4
+- set:
+    field: event.action
+    copy_from: authentic8_silo.log.type
+    if: ctx.authentic8_silo?.log?.type != null
+    tag: set_event_action_6cce4820
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.authentic8_silo?.log?.type == 'AUTH'
+    tag: append_event_category_c8edd387
+- append:
+    field: event.type
+    value: start
+    if: ctx.authentic8_silo?.log?.type == 'AUTH'
+    tag: append_event_type_fef5041a
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.authentic8_silo?.log?.type == 'AUTH' && ctx.authentic8_silo.log.result == 'success'
+    tag: set_event_outcome_88134314
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.authentic8_silo?.log?.type == 'AUTH' && ctx.authentic8_silo.log.result == 'failure'
+    tag: set_event_outcome_5ff1c0c4
+- append:
+    field: event.category
+    value: web
+    if: ctx.authentic8_silo?.log?.type == 'URL' || ctx.authentic8_silo?.log?.type == 'BLOCKED URL'
+    tag: append_event_category_ed11ed45
+- append:
+    field: event.type
+    value: access
+    if: ctx.authentic8_silo?.log?.type == 'URL'
+    tag: append_event_type_204f7616
+- append:
+    field: event.type
+    value: denied
+    if: ctx.authentic8_silo?.log?.type == 'BLOCKED URL'
+    tag: append_event_type_9f2f4783
+- append:
+    field: event.category
+    value: file
+    if: ctx.authentic8_silo?.log?.type == 'DOWNLOAD' || ctx.authentic8_silo?.log?.type == 'UPLOAD' || ctx.authentic8_silo?.log?.type == 'A8SS'
+    tag: append_event_category_d7d2c040
+- append:
+    field: event.type
+    value: creation
+    if: ctx.authentic8_silo?.log?.type == 'DOWNLOAD'
+    tag: append_event_type_bde8c7f3
+- append:
+    field: event.type
+    value: access
+    if: ctx.authentic8_silo?.log?.type == 'UPLOAD' || ctx.authentic8_silo?.log?.type == 'A8SS'
+    tag: append_event_type_40122ac6
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.authentic8_silo?.log?.type == 'ADMIN_AUDIT'
+    tag: append_event_category_c8b7fd05
+- append:
+    field: event.type
+    value: change
+    if: ctx.authentic8_silo?.log?.type == 'ADMIN_AUDIT'
+    tag: append_event_type_0ea73de5
+- append:
+    field: event.category
+    value: session
+    if: ctx.event?.category == null
+    tag: append_event_category_14447b8c
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_a15c5937
+- fingerprint:
+    fields:
+    - authentic8_silo.log.seq_id
+    - authentic8_silo.log.org_id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_authentic8_silo_log_seq_id_authentic8_silo_log_o_64bda8bf
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.hash
+    value: '{{{file.hash.sha256}}}'
+    allow_duplicates: false
+    if: ctx.file?.hash?.sha256 != null
+    tag: append_related_hash_b64bb1d1
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
