@@ -78,9 +78,11 @@ The data stream follows the API stream with an opaque cursor:
 - Requests are retried with backoff on HTTP 429 and 5xx. Other errors, or retries
   running out, are reported as `error.message` documents and the cursor is left
   unchanged, so the next interval tries the same request again. If the very
-  first request fails (for example with wrong credentials), its start point is
-  kept too: once the error is fixed, collection starts from *now − Initial
-  Interval* as of that first attempt, so nothing in between is skipped.
+  first request fails (for example with wrong credentials), no start point is
+  stored yet: each later attempt starts again from *now − Initial Interval*.
+  Indicators that changed only between the first attempt's start point and the
+  one that finally succeeds aren't collected; if that matters, raise the
+  Initial Interval to cover the delay before fixing the error.
 
 Requests identify themselves with the `User-Agent` `Intel471-Elastic/<version>`.
 

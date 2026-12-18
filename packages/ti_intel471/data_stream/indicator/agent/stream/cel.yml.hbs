@@ -82,10 +82,8 @@ program: |
         },
       }).do_request(), "error").as(resp,
         has(resp.error) ?
-          // Same as the HTTP error branch: keep the cursor, so a first run's
-          // computed `from` survives until a request gets through.
+          // Reported like an HTTP error (see below).
           state.with({
-            "cursor": cur,
             "events": {
               "error": {
                 "message": "GET /indicators/stream: " + string(resp.error),
@@ -108,12 +106,11 @@ program: |
             }))
           )
         :
-          // Keep the cursor so the next run replays this request. On a first
-          // run (or after a filter change) that stores the freshly computed
-          // `from`, so a retry starts where this attempt did instead of one
-          // interval later; an existing cursor is stored unchanged.
+          // A single error object: the input reports itself degraded and keeps
+          // the last cursor it stored, so the next interval replays this
+          // request. On a first run (or after a filter change) there is no
+          // such cursor, and the next attempt computes `from` again.
           state.with({
-            "cursor": cur,
             "events": {
               "error": {
                 "code": string(resp.StatusCode),

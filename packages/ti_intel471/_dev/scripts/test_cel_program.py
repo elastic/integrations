@@ -7,9 +7,10 @@ against a recording mock API and check the stream-following rules:
   * the next polling cycle resumes from that cursor, same `from`
   * a drained page with the items key (`indicators`) absent yields no events
   * changing a filter discards the cursor and re-bootstraps
-  * an HTTP error emits an error event and leaves the cursor untouched;
-    a failed first run stores its computed `from`, so the retry starts there,
-    whether it failed with an HTTP error or a transport error (refused connection)
+  * an HTTP error emits a single error event, so the input keeps the cursor
+    it stored last; a failed first run has none, so the retry computes `from`
+    again, whether it failed with an HTTP error or a transport error (refused
+    connection)
   * Basic auth and the Intel471-Elastic/<version> User-Agent are sent
 
 Needs mito:  go install github.com/elastic/mito/cmd/mito@latest
@@ -114,9 +115,20 @@ def events(execution: dict) -> list:
     return ev if isinstance(ev, list) else [ev]
 
 
-def next_cycle(last: dict) -> dict:
-    """What Elastic Agent carries into the next interval: state minus events."""
-    return {k: v for k, v in last.items() if k not in ("events", "want_more")}
+def next_cycle(last: dict, before: dict | None = None) -> dict:
+    """What Elastic Agent carries into the next interval: state minus events.
+
+    For a single error object (events is a map, not a list), the CEL input
+    discards whatever cursor the program returned and puts back the last one
+    it stored, which is the cursor of `before`, the state the run started from
+    (none on a first run). mito doesn't do this, so the test does it here.
+    """
+    nxt = {k: v for k, v in last.items() if k not in ("events", "want_more")}
+    if isinstance(last.get("events"), dict):
+        nxt.pop("cursor", None)
+        if before is not None and "cursor" in before:
+            nxt["cursor"] = before["cursor"]
+    return nxt
 
 
 def check(cond: bool, msg: str) -> None:
@@ -187,43 +199,43 @@ def test_stream(stream: dict, port: int, version: str) -> None:
         execs = run(work, broken)
         err = events(execs[-1])
         check(len(err) == 1 and err[0].get("error", {}).get("code") == "403", "error event with status 403")
-        check(execs[-1]["cursor"] == broken["cursor"], "cursor untouched on error")
+        check(next_cycle(execs[-1], broken).get("cursor") == broken["cursor"], "next interval keeps the stored cursor")
         check(execs[-1]["want_more"] is False, "no retry loop within the cycle")
 
-        print(f"{stream['name']} cycle 5: first run fails, retry keeps its start point")
+        print(f"{stream['name']} cycle 5: first run fails, retry starts afresh")
         REQUESTS.clear()
-        execs = run(work, base | {"client_secret": "wrong"})
-        check(events(execs[-1])[0]["error"]["code"] == "401", "401 surfaced as an error event")
-        failed = execs[-1].get("cursor") or {}
-        check("from" in failed and failed.get("next") is None, "computed `from` stored, no resume token")
+        wrong = base | {"client_secret": "wrong"}
+        execs = run(work, wrong)
+        check(events(execs[-1])[0]["error"]["code"] == "401", "401 surfaced as a single error event")
+        failed_from = REQUESTS[0]["q"].get("from")
+        nxt = next_cycle(execs[-1], wrong)
+        check("cursor" not in nxt, "no cursor stored after a failed first run")
         REQUESTS.clear()
-        time.sleep(0.01)  # a recomputed `from` would differ
-        execs = run(work, next_cycle(execs[-1]) | {"client_secret": "secret"})
-        check(REQUESTS[0]["q"].get("from") == failed.get("from"), "retry sends the same `from`")
+        time.sleep(1.1)  # `from` has second resolution; a recomputed one must differ
+        execs = run(work, nxt | {"client_secret": "secret"})
+        check(int(REQUESTS[0]["q"].get("from")) > int(failed_from), "retry computes `from` again")
         check(len(execs) == 3, "retry fetches every page")
 
-        print(f"{stream['name']} cycle 6: first run can't connect, retry keeps its start point")
+        print(f"{stream['name']} cycle 6: first run can't connect, retry starts afresh")
         REQUESTS.clear()
         with socket.socket() as sock:  # a port nothing listens on
             sock.bind(("127.0.0.1", 0))
             closed = sock.getsockname()[1]
+        unreachable = base | {"url": f"http://127.0.0.1:{closed}/"}
         try:
-            execs = run(work, base | {"url": f"http://127.0.0.1:{closed}/"})
+            execs = run(work, unreachable)
         except subprocess.CalledProcessError as e:
             check(False, f"transport error handled by the program (mito failed: {e.stderr.strip()[:200]})")
             return
         err = events(execs[-1])
-        check(len(err) == 1 and "GET /indicators/stream" in err[0].get("error", {}).get("message", ""),
-              "transport error surfaced as an error event")
-        failed = execs[-1].get("cursor") or {}
-        check("from" in failed and failed.get("next") is None, "computed `from` stored, no resume token")
+        check(isinstance(execs[-1]["events"], dict) and "GET /indicators/stream" in err[0].get("error", {}).get("message", ""),
+              "transport error surfaced as a single error event")
         check(execs[-1]["want_more"] is False, "no retry loop within the cycle")
+        nxt = next_cycle(execs[-1], unreachable)
+        check("cursor" not in nxt, "no cursor stored after a failed first run")
         REQUESTS.clear()
-        time.sleep(0.01)  # a recomputed `from` would differ
-        execs = run(work, next_cycle(execs[-1]) | {"url": base["url"]})
-        check(REQUESTS[0]["q"].get("from") == failed.get("from"), "retry sends the same `from`")
+        execs = run(work, nxt | {"url": base["url"]})
         check(len(execs) == 3, "retry fetches every page")
-
 
 
 def main() -> None:
