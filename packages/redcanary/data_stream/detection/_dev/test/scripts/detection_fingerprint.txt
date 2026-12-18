@@ -38,9 +38,12 @@ jq -e '
 ' bulk.json
 
 es "$ES/$DS/_search" > search.json
+# With subobjects disabled, synthetic _source can return dotted keys instead of nested objects.
 jq -e '
     .hits.hits | length == 7 and
-    all(._source | .event.kind == "alert" and (has("error") | not))
+    all(._source |
+        (.event.kind // .["event.kind"]) == "alert" and
+        (any(keys[]; . == "error" or startswith("error.")) | not))
 ' search.json
 
 -- bulk.jq --
