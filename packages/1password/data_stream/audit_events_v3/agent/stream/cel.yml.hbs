@@ -58,19 +58,31 @@ program: |-
           "_transport_error"
         ).as(resp,
           resp.?_transport_error.hasValue() ?
-            {
-              "events": {
-                "error": {
-                  "message": (
-                    string(resp._transport_error).contains("oauth2") || string(resp._transport_error).contains("/v1/oauth/token")
-                  ) ?
-                    ("POST /v1/oauth/token: " + string(resp._transport_error) + "; check the client ID, client secret and API URL (region)")
-                  :
-                    "GET /v3/accounts/-/audit-events: " + string(resp._transport_error),
-                },
-              },
-              "want_more": false,
-            }
+            (
+              (string(resp._transport_error).contains("oauth2") || string(resp._transport_error).contains("/v1/oauth/token")) ?
+                // Token errors are usually a wrong client ID or secret. An error in an
+                // events list keeps the last cursor without marking the input degraded.
+                {
+                  "events": [
+                    {
+                      "error": {
+                        "message": "POST /v1/oauth/token: " + string(resp._transport_error) + "; check the client ID, client secret and API URL (region)",
+                      },
+                    },
+                  ],
+                  "want_more": false,
+                }
+              :
+                // Network errors keep the last cursor and retry the same request.
+                {
+                  "events": {
+                    "error": {
+                      "message": "GET /v3/accounts/-/audit-events: " + string(resp._transport_error),
+                    },
+                  },
+                  "want_more": false,
+                }
+            )
           : (resp.StatusCode == 200) ?
             try(resp.Body.decode_json()).as(body,
               (
@@ -79,11 +91,13 @@ program: |-
                 size(body) > 0 && !has(body.results) && !has(body.next_page_token)
               ) ?
                 {
-                  "events": {
-                    "error": {
-                      "message": "GET /v3/accounts/-/audit-events: response is not a JSON object with a results list",
+                  "events": [
+                    {
+                      "error": {
+                        "message": "GET /v3/accounts/-/audit-events: response is not a JSON object with a results list",
+                      },
                     },
-                  },
+                  ],
                   "want_more": false,
                 }
               :
@@ -133,8 +147,15 @@ program: |-
                     },
                     "want_more": false,
                   }
+                : (resp.StatusCode in [401, 403]) ?
+                  // Credential and permission errors keep the last cursor without
+                  // marking the input degraded.
+                  {
+                    "events": [{"error": err}],
+                    "want_more": false,
+                  }
                 :
-                  // Other errors keep the last cursor and retry the same request.
+                  // Rate limits and server errors keep the last cursor and retry the same request.
                   {
                     "events": {"error": err},
                     "want_more": false,

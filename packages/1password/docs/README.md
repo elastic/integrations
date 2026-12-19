@@ -50,7 +50,7 @@ Enter the URL without a trailing slash; the API paths are added automatically. E
 
 ### Which events are collected
 
-The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. After that, it continues from the last event it collected, including after an Elastic Agent restart partway through collecting a batch of events. The document ID of each event is derived from its 1Password event ID (`event.id`), so an event collected more than once is stored only once.
+The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. The Events API keeps events for 120 days, but the first run is limited to 30 days to keep its volume manageable. After that, it continues from the last event it collected, including after an Elastic Agent restart partway through collecting a batch of events. The document ID of each event is derived from its 1Password event ID (`event.id`), so an event collected more than once is stored only once.
 
 While both the v3 and the legacy options are turned on, events are collected twice, once by each option, and appear on both sets of dashboards. Turn the legacy option off once events from v3 are arriving.
 
