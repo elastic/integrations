@@ -47,7 +47,12 @@ processors:
         SYSLOG_END: "(?:(:|\\s)\\s+)"
         # exactly match the syntax for firepower management logs
         PROCESS_HOST: "(?:%{PROCESS:process.name}:\\s%{SYSLOGHOST:host.name})"
-        HOST_PROCESS: "(?:%{SYSLOGHOST:host.hostname}:?\\s+)?(?:%{PROCESS:process.name}?(?:\\[%{POSINT:process.pid:long}\\])?)?"
+        HOST_PROCESS: "(?:%{SYSLOGHOST:host.hostname}:?\\s+)?(?:%{PROCESS:process.name}?(?:\\[(?:%{POSINT:process.pid:long}|%{BRACKET_DATE:_temp_.bracket_date})\\])?)?"
+        # Same shapes as FTD_DATE, with their own capture names so a leading timestamp is not captured twice.
+        # ISO needs the "T" separator here: the date processor does not accept a space.
+        BRACKET_DATE: "(?:%{BRACKET_ISO}|%{BRACKET_ASA})"
+        BRACKET_ISO: "%{YEAR}-%{MONTHNUM}-%{MONTHDAY}T%{HOUR}:?%{MINUTE}(?::?%{SECOND})?%{ISO8601_TIMEZONE:_temp_.bracket_tz}?"
+        BRACKET_ASA: "(?:%{DAY} )?%{MONTH}  *%{MONTHDAY}(?: %{YEAR})? %{TIME}(?: %{TZ:_temp_.bracket_tz})?"
   - grok:
       field: _temp_.full_message
       tag: grok_extra_timestamp
@@ -58,6 +63,24 @@ processors:
       pattern_definitions:
         ASA_DATE: "(?:%{DAY} )?%{MONTH}  *%{MONTHDAY}(?: %{YEAR})? %{TIME}(?: %{TZ:_temp_.tz})?"
         TZ: "[A-Z]{1,7}([+-]\\d{1,2}|[+-]\\d{2}:\\d{2})?"
+  # A timestamp in the process brackets is the last resort: it is used only when neither the header
+  # nor the message starts with a timestamp, and then its offset goes with it.
+  - set:
+      tag: set__temp__tz_bracket
+      field: _temp_.tz
+      copy_from: _temp_.bracket_tz
+      if: ctx._temp_?.raw_date == null && ctx._temp_?.bracket_date != null && ctx._temp_?.bracket_tz != null
+  - set:
+      tag: set__temp__raw_date_bracket
+      field: _temp_.raw_date
+      copy_from: _temp_.bracket_date
+      if: ctx._temp_?.raw_date == null && ctx._temp_?.bracket_date != null
+  - remove:
+      tag: remove__temp__bracket
+      field:
+        - _temp_.bracket_date
+        - _temp_.bracket_tz
+      ignore_missing: true
   - script:
       lang: painless
       tag: script_log_syslog
