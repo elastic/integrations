@@ -284,6 +284,10 @@ def phrase_filter(field: str, value: str, ref: str) -> dict:
             "query": {"match_phrase": {field: value}}}
 
 
+OVERVIEW_FILTER = {"alias": "Intel 471 data streams",
+                   "query": {"prefix": {"data_stream.dataset": "ti_intel471."}}}
+
+
 def custom_filter(f: dict, ref: str) -> dict:
     return {"$state": {"store": "appState"},
             "meta": {"alias": f["alias"], "disabled": False, "negate": False, "type": "custom", "key": "query",
@@ -334,16 +338,18 @@ def dashboard(dash_key: str) -> dict:
         panels.append(sp)
         refs += srefs
     cg, crefs = controls(dash_key)
-    # The overview spans the raw data streams and the agent metrics, so it has no
-    # dataset filter (validation.yml exempts it from SVR00002).
-    filters = [] if dash_key == "overview" else [("data_stream.dataset", f"ti_intel471.{dash_key}")]
+    # Mandatory dataset filter (SVR00002). The overview reads the package's raw
+    # data streams, so it matches every ti_intel471 dataset by prefix; the
+    # indicators dashboard is limited to its own dataset.
+    filters = [OVERVIEW_FILTER] if dash_key == "overview" else [("data_stream.dataset", "ti_intel471.indicator")]
     if dash_key == "indicator":
         # The controls read logs-*, which also holds the raw data stream (every
         # received version, including revoked and expired ones). Limit them, like
         # the panels, to the latest IOC index.
         filters.append(("labels.is_ioc_transform_source", "false"))
     ref = "kibanaSavedObjectMeta.searchSourceJSON.filter[{}].meta.index"
-    filters = [phrase_filter(field, value, ref.format(n)) for n, (field, value) in enumerate(filters)]
+    filters = [custom_filter(f, ref.format(n)) if isinstance(f, dict) else phrase_filter(*f, ref.format(n))
+               for n, f in enumerate(filters)]
     frefs = [{"type": "index-pattern", "id": "logs-*", "name": ref.format(n)} for n in range(len(filters))]
     return {
         "type": "dashboard", "id": dash_id,
