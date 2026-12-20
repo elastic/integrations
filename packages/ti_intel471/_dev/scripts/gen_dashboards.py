@@ -55,13 +55,14 @@ def P(title, kind, q, cols, grid, time="@timestamp", **kw):
     return dict(title=title, kind=kind, q=q, cols=cols, grid=grid, time=time, **kw)
 
 
-AGENT = "metrics-elastic_agent.filebeat_input-*"
 
 # The overview always shows the current state and ignores the time picker.
 OVERVIEW_PANELS = [
     # What each stream received and its errors, from the raw data streams (kept
-    # about 5 days). This panel reads only the package's own indices, so it works
-    # whether or not agent monitoring is on.
+    # about 5 days). It reads only the package's own indices, so it works whether
+    # or not agent monitoring is on. (A "Last run" panel from the agent's input
+    # metrics was removed: on 9.x the CEL input runs in the OTel collector and its
+    # metrics carry no run counter, filebeat_input.cel_executions.)
     P("Collection health", "table",
       f"""
 FROM {RAW}
@@ -78,36 +79,9 @@ FROM {RAW}
 """,
       {"Stream": "string", "Last data received": "date", "Received (1h)": "number",
        "Received (24h)": "number", "Received (5 days)": "number", "Errors (24h)": "number"},
-      (0, 4, 34, 8), time=None,
+      (0, 4, 48, 8), time=None,
       order=["Stream", "Last data received", "Received (1h)", "Received (24h)",
              "Received (5 days)", "Errors (24h)"]),
-    # When each stream last ran, whether or not it fetched anything, from the
-    # agent's input metrics (sampled every minute; needs agent monitoring with
-    # metrics on, otherwise this panel alone shows an error).
-    # filebeat_input.cel_executions goes up on every run, so the first sample
-    # with a counter's latest value is the last run, to the minute. The counter
-    # restarts with the agent, so it is followed per agent and per agent process
-    # (agent.ephemeral_id changes on restart). A process that started within the
-    # window (more than 10 minutes in, to allow for gaps in the samples) with a
-    # non-zero counter ran when it started, even with a single value; one that was
-    # already running when the window starts needs a change of value to show a
-    # run. Runs are looked for in the last 24 hours.
-    P("Last run", "table",
-      f"""
-FROM {AGENT}
-| WHERE @timestamp >= NOW() - 24 hours AND filebeat_input.id LIKE "cel-ti_intel471.*"
-| EVAL Stream = REPLACE(filebeat_input.id, "^cel-ti_intel471[.]([a-z]+)-.*", "$1"),
-       run = TO_LONG(filebeat_input.cel_executions),
-       life = CONCAT(elastic_agent.id, "/", agent.ephemeral_id, "/", filebeat_input.id)
-| STATS since = MIN(@timestamp) BY Stream, life, run
-| STATS last_change = MAX(since), first_sample = MIN(since), runs = MAX(run) BY Stream, life
-| EVAL ran = CASE(runs > 0 AND (last_change > first_sample OR first_sample > NOW() - 24 hours + 10 minutes),
-                  last_change, null)
-| STATS `Last run` = MAX(ran) BY Stream
-| SORT Stream
-""",
-      {"Stream": "string", "Last run": "date"},
-      (34, 4, 14, 8), time=None, order=["Stream", "Last run"]),
     P("Collection errors (last 5 days)", "table",
       f"""
 FROM {RAW}
@@ -155,12 +129,12 @@ CONTROLS = {
 }
 
 DESCRIPTIONS = {
-    "overview": "Health of the Intel 471 integration: per data stream, when it last ran, when data last arrived, how much arrived, and collection errors.",
+    "overview": "Health of the Intel 471 integration: per data stream, when data last arrived, how much arrived, and collection errors.",
     "indicator": "Active Intel 471 malware indicators (URLs, IPs, file hashes, domains, email addresses and YARA rules) from the latest IOC index, searchable by value.",
 }
 
 INTRO = {
-    "overview": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. **Last run** is when the agent last ran the stream, whether or not it fetched anything; it comes from the agent's monitoring metrics, so with agent metrics monitoring off that panel shows an error, and it is empty if the stream hasn't run in 24 hours. A stream that hasn't run for longer than its interval, or has errors, needs a look.",
+    "overview": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. A run only brings data when indicators have changed, so a quiet hour is normal; errors, or no data for much longer than usual, need a look. Whether the stream is running is shown by the agent's status in Fleet.",
     "indicator": "Active malware indicators from the Intel 471 Indicators API, one row each; expired and revoked ones are removed automatically. The time picker filters on when an indicator was last seen. Find an indicator with the **Indicator** control, or type any value (including an MD5 or SHA-1 hash) in the search bar, in quotes. Expand a row to see the whole indicator.",
 }
 

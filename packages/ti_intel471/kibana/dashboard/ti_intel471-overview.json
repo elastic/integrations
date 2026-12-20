@@ -12,7 +12,7 @@
             "panelsJSON": {},
             "showApplySelections": false
         },
-        "description": "Health of the Intel 471 integration: per data stream, when it last ran, when data last arrived, how much arrived, and collection errors.",
+        "description": "Health of the Intel 471 integration: per data stream, when data last arrived, how much arrived, and collection errors.",
         "kibanaSavedObjectMeta": {
             "searchSourceJSON": {
                 "filter": [],
@@ -97,7 +97,7 @@
                         "description": "",
                         "params": {
                             "fontSize": 11,
-                            "markdown": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. **Last run** is when the agent last ran the stream, whether or not it fetched anything; it comes from the agent's monitoring metrics, so with agent metrics monitoring off that panel shows an error, and it is empty if the stream hasn't run in 24 hours. A stream that hasn't run for longer than its interval, or has errors, needs a look.",
+                            "markdown": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. A run only brings data when indicators have changed, so a quiet hour is normal; errors, or no data for much longer than usual, need a look. Whether the stream is running is shown by the agent's status in Fleet.",
                             "openLinksInNewTab": false
                         },
                         "title": "",
@@ -268,121 +268,12 @@
                 "gridData": {
                     "h": 8,
                     "i": "1076bb2d-cdec-5e5f-bfec-aa86e166b088",
-                    "w": 34,
+                    "w": 48,
                     "x": 0,
                     "y": 4
                 },
                 "panelIndex": "1076bb2d-cdec-5e5f-bfec-aa86e166b088",
                 "title": "Collection health",
-                "type": "lens"
-            },
-            {
-                "embeddableConfig": {
-                    "attributes": {
-                        "references": [],
-                        "state": {
-                            "adHocDataViews": {
-                                "ebde71854cb2c285a11bafe7a41c2375599b08c976a7cdcc8f1857e0f0fe1e8a": {
-                                    "allowHidden": false,
-                                    "allowNoIndex": false,
-                                    "fieldFormats": {},
-                                    "id": "ebde71854cb2c285a11bafe7a41c2375599b08c976a7cdcc8f1857e0f0fe1e8a",
-                                    "name": "metrics-elastic_agent.filebeat_input-*",
-                                    "runtimeFieldMap": {},
-                                    "sourceFilters": [],
-                                    "title": "metrics-elastic_agent.filebeat_input-*",
-                                    "type": "esql"
-                                }
-                            },
-                            "datasourceStates": {
-                                "textBased": {
-                                    "indexPatternRefs": [
-                                        {
-                                            "id": "ebde71854cb2c285a11bafe7a41c2375599b08c976a7cdcc8f1857e0f0fe1e8a",
-                                            "title": "metrics-elastic_agent.filebeat_input-*"
-                                        }
-                                    ],
-                                    "layers": {
-                                        "ea8d0ec1-69a6-5338-9833-9588ac895825": {
-                                            "columns": [
-                                                {
-                                                    "columnId": "Stream",
-                                                    "customLabel": false,
-                                                    "fieldName": "Stream",
-                                                    "label": "Stream",
-                                                    "meta": {
-                                                        "type": "string"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Last run",
-                                                    "customLabel": false,
-                                                    "fieldName": "Last run",
-                                                    "label": "Last run",
-                                                    "meta": {
-                                                        "type": "date"
-                                                    }
-                                                }
-                                            ],
-                                            "index": "ebde71854cb2c285a11bafe7a41c2375599b08c976a7cdcc8f1857e0f0fe1e8a",
-                                            "query": {
-                                                "esql": "FROM metrics-elastic_agent.filebeat_input-*\n| WHERE @timestamp \u003e= NOW() - 24 hours AND filebeat_input.id LIKE \"cel-ti_intel471.*\"\n| EVAL Stream = REPLACE(filebeat_input.id, \"^cel-ti_intel471[.]([a-z]+)-.*\", \"$1\"),\n       run = TO_LONG(filebeat_input.cel_executions),\n       life = CONCAT(elastic_agent.id, \"/\", agent.ephemeral_id, \"/\", filebeat_input.id)\n| STATS since = MIN(@timestamp) BY Stream, life, run\n| STATS last_change = MAX(since), first_sample = MIN(since), runs = MAX(run) BY Stream, life\n| EVAL ran = CASE(runs \u003e 0 AND (last_change \u003e first_sample OR first_sample \u003e NOW() - 24 hours + 10 minutes),\n                  last_change, null)\n| STATS `Last run` = MAX(ran) BY Stream\n| SORT Stream"
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            "filters": [],
-                            "internalReferences": [],
-                            "needsRefresh": false,
-                            "query": {
-                                "esql": "FROM metrics-elastic_agent.filebeat_input-*\n| WHERE @timestamp \u003e= NOW() - 24 hours AND filebeat_input.id LIKE \"cel-ti_intel471.*\"\n| EVAL Stream = REPLACE(filebeat_input.id, \"^cel-ti_intel471[.]([a-z]+)-.*\", \"$1\"),\n       run = TO_LONG(filebeat_input.cel_executions),\n       life = CONCAT(elastic_agent.id, \"/\", agent.ephemeral_id, \"/\", filebeat_input.id)\n| STATS since = MIN(@timestamp) BY Stream, life, run\n| STATS last_change = MAX(since), first_sample = MIN(since), runs = MAX(run) BY Stream, life\n| EVAL ran = CASE(runs \u003e 0 AND (last_change \u003e first_sample OR first_sample \u003e NOW() - 24 hours + 10 minutes),\n                  last_change, null)\n| STATS `Last run` = MAX(ran) BY Stream\n| SORT Stream"
-                            },
-                            "visualization": {
-                                "columns": [
-                                    {
-                                        "columnId": "Stream",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Last run",
-                                        "isTransposed": false
-                                    }
-                                ],
-                                "layerId": "ea8d0ec1-69a6-5338-9833-9588ac895825",
-                                "layerType": "data",
-                                "paging": {
-                                    "enabled": true,
-                                    "size": 10
-                                }
-                            }
-                        },
-                        "title": "Last run",
-                        "type": "lens",
-                        "visualizationType": "lnsDatatable"
-                    },
-                    "enhancements": {
-                        "dynamicActions": {
-                            "events": []
-                        }
-                    },
-                    "filters": [],
-                    "query": {
-                        "esql": "FROM metrics-elastic_agent.filebeat_input-*\n| WHERE @timestamp \u003e= NOW() - 24 hours AND filebeat_input.id LIKE \"cel-ti_intel471.*\"\n| EVAL Stream = REPLACE(filebeat_input.id, \"^cel-ti_intel471[.]([a-z]+)-.*\", \"$1\"),\n       run = TO_LONG(filebeat_input.cel_executions),\n       life = CONCAT(elastic_agent.id, \"/\", agent.ephemeral_id, \"/\", filebeat_input.id)\n| STATS since = MIN(@timestamp) BY Stream, life, run\n| STATS last_change = MAX(since), first_sample = MIN(since), runs = MAX(run) BY Stream, life\n| EVAL ran = CASE(runs \u003e 0 AND (last_change \u003e first_sample OR first_sample \u003e NOW() - 24 hours + 10 minutes),\n                  last_change, null)\n| STATS `Last run` = MAX(ran) BY Stream\n| SORT Stream"
-                    },
-                    "syncColors": false,
-                    "syncCursor": true,
-                    "syncTooltips": false
-                },
-                "gridData": {
-                    "h": 8,
-                    "i": "683b7d5d-954e-59d2-a4f5-09a073937b32",
-                    "w": 14,
-                    "x": 34,
-                    "y": 4
-                },
-                "panelIndex": "683b7d5d-954e-59d2-a4f5-09a073937b32",
-                "title": "Last run",
                 "type": "lens"
             },
             {

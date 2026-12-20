@@ -63,9 +63,11 @@ The data stream follows the API stream with an opaque cursor:
   page size, then stores the last cursor and waits for the next interval.
 - The cursor is saved only after the page's events are published, so a failure
   re-fetches the page (at-least-once delivery). The document ID is a hash of the
-  item exactly as received, so a re-fetched copy is rejected as a duplicate,
-  while any change (a revocation, new expiry or new sighting) is indexed as a
-  new document.
+  item exactly as received, so a copy re-fetched before the data stream rolls
+  over (daily) is rejected as a duplicate, while any change (a revocation, new
+  expiry or new sighting) is indexed as a new document. A copy re-fetched after
+  a rollover is stored again in the raw data stream; the latest IOC index still
+  keeps one copy of each indicator.
 - Changing a filter discards the cursor and starts the stream again from
   *now − Initial Interval*. Changing only the Initial Interval has no effect once
   the first run has happened.
@@ -116,10 +118,9 @@ The latest index holds the current state.
 The package has two dashboards, linked to each other:
 
 - **[Logs Intel 471] Overview**: the health of the integration, as of now: when
-  it last ran, whether or not it fetched anything (from the
-  agent's monitoring metrics, so only with agent monitoring on), when data last
-  arrived, how much arrived in the last hour, 24 hours and 5 days, and errors in
-  the last 24 hours; below, the collection errors of the last 5 days.
+  data last arrived, how much arrived in the last hour, 24 hours and 5 days, and
+  errors in the last 24 hours; below, the collection errors of the last 5 days.
+  Whether the stream is running is shown by the agent's status in Fleet.
 - **[Logs Intel 471] Indicators**: active indicators over time and the list of
   them, filtered by type, malware family, confidence or the indicator value.
   Expand a row to see the whole indicator.
@@ -138,8 +139,10 @@ time picker.
   larger Initial Interval; the new integration starts with a fresh cursor.
 - Indicators missing after the input was disabled and re-enabled: re-enabling
   starts from *now − Initial Interval*. Before re-enabling, raise the Initial
-  Interval to cover the pause; indicators that are already indexed are rejected
-  as duplicates, so only the missed ones are added. To pause collection without
+  Interval to cover the pause. Indicators fetched again are stored once more in
+  the raw data stream (duplicates are only rejected within the current daily
+  index), but the latest IOC index keeps one copy of each, so only the missed
+  indicators change what the dashboards show. To pause collection without
   losing the cursor, stop the agent instead of disabling the input.
 - Nothing in Discover for recent runs: `@timestamp` is the indicator's last seen
   time, not when it was ingested, so a short time range can be empty. Filter on `event.ingested` instead.

@@ -32,10 +32,12 @@ processors:
         - event.original
       target_field: _id
       description: >-
-        The _id is a hash of the indicator exactly as the API sent it. Data streams reject a second
-        document with the same _id, so a re-delivered page (at-least-once) is dropped as a duplicate,
-        while any real change to the indicator (revocation, new expiry, new last seen) hashes to a
-        new _id and is indexed.
+        The _id is a hash of the indicator exactly as the API sent it. A second document with the
+        same _id is rejected within the current backing index, so a page re-delivered right away
+        (at-least-once) is dropped as a duplicate, while any real change to the indicator
+        (revocation, new expiry, new last seen) hashes to a new _id and is indexed. After a
+        rollover (daily) an identical copy is indexed again; the latest transform still keeps one
+        document per indicator.
 
   ####################
   # Event ECS fields #
