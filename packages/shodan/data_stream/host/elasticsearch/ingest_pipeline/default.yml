@@ -44,45 +44,73 @@ processors:
     description: >-
       On a cloud-hosted Agent, cloud.* describes the collector; clear it so
       cloud.* (set below) describes only the Shodan-discovered target.
-- set:
-    tag: set_indicator_ip
-    field: threat.indicator.ip
-    copy_from: json.ip_str
-    if: ctx.json?.ip_str != null
+- convert:
+    tag: convert_ip_str_to_indicator_ip
+    field: json.ip_str
+    target_field: threat.indicator.ip
+    type: ip
+    ignore_missing: true
+    on_failure:
+    - append:
+        field: error.message
+        value: >-
+          Processor '{{{ _ingest.on_failure_processor_type }}}'
+          with tag '{{{ _ingest.on_failure_processor_tag }}}'
+          in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+          failed with message '{{{ _ingest.on_failure_message }}}'
 - set:
     tag: set_indicator_type_ipv4
     field: threat.indicator.type
     value: ipv4-addr
-    if: ctx.json?.ip_str != null && !ctx.json.ip_str.contains(':')
+    if: ctx.threat?.indicator?.ip != null && !ctx.json.ip_str.contains(':')
 - set:
     tag: set_indicator_type_ipv6
     field: threat.indicator.type
     value: ipv6-addr
-    if: ctx.json?.ip_str != null && ctx.json.ip_str.contains(':')
+    if: ctx.threat?.indicator?.ip != null && ctx.json.ip_str.contains(':')
 - set:
     tag: set_indicator_provider
     field: threat.indicator.provider
     value: shodan
-    if: ctx.json?.ip_str != null
+    if: ctx.threat?.indicator?.ip != null
 - set:
     tag: set_indicator_marking_tlp
     field: threat.indicator.marking.tlp
     value: WHITE
-    if: ctx.json?.ip_str != null
-- set:
-    tag: set_indicator_last_seen
-    field: threat.indicator.last_seen
-    copy_from: json.timestamp
-    if: ctx.json?.timestamp != null
+    if: ctx.threat?.indicator?.ip != null
+- date:
+    tag: date_timestamp_to_indicator_last_seen
+    field: json.timestamp
+    target_field: threat.indicator.last_seen
+    formats:
+      - ISO8601
+    if: ctx.json?.timestamp instanceof String && ctx.json.timestamp != ''
     description: >-
       json.timestamp is when Shodan's crawler last observed this banner,
       not a first-observed time, so it maps to last_seen. Host Search gives
       no genuine first-observed value, so first_seen is intentionally unset.
-- set:
-    tag: set_indicator_port
-    field: threat.indicator.port
-    copy_from: json.port
-    if: ctx.json?.port != null
+    on_failure:
+    - append:
+        field: error.message
+        value: >-
+          Processor '{{{ _ingest.on_failure_processor_type }}}'
+          with tag '{{{ _ingest.on_failure_processor_tag }}}'
+          in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+          failed with message '{{{ _ingest.on_failure_message }}}'
+- convert:
+    tag: convert_port_to_indicator_port
+    field: json.port
+    target_field: threat.indicator.port
+    type: long
+    ignore_missing: true
+    on_failure:
+    - append:
+        field: error.message
+        value: >-
+          Processor '{{{ _ingest.on_failure_processor_type }}}'
+          with tag '{{{ _ingest.on_failure_processor_tag }}}'
+          in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+          failed with message '{{{ _ingest.on_failure_message }}}'
 - set:
     tag: set_indicator_geo_country_name
     field: threat.indicator.geo.country_name
@@ -132,7 +160,7 @@ processors:
     tag: set_shodan_host_tags
     field: shodan.host.tags
     copy_from: json.tags
-    if: ctx.json?.tags != null && ctx.json.tags.size() > 0
+    if: ctx.json?.tags instanceof List && !ctx.json.tags.isEmpty()
 - set:
     tag: set_shodan_host_module
     field: shodan.host.module
@@ -142,7 +170,7 @@ processors:
     tag: set_shodan_host_cpe23
     field: shodan.host.cpe23
     copy_from: json.cpe23
-    if: ctx.json?.cpe23 != null && ctx.json.cpe23.size() > 0
+    if: ctx.json?.cpe23 instanceof List && !ctx.json.cpe23.isEmpty()
 - set:
     tag: set_event_id
     field: event.id
@@ -218,9 +246,9 @@ processors:
 - append:
     tag: append_related_ip
     field: related.ip
-    value: "{{{json.ip_str}}}"
+    value: "{{{threat.indicator.ip}}}"
     allow_duplicates: false
-    if: ctx.json?.ip_str != null
+    if: ctx.threat?.indicator?.ip != null
 - foreach:
     tag: foreach_hostnames_to_related_hosts
     field: json.hostnames
@@ -242,7 +270,7 @@ processors:
 - script:
     tag: map_shodan_host_fields
     lang: painless
-    if: ctx.json != null
+    if: ctx.json instanceof Map
     description: >-
       Converting a vulns map's keys into a list, and validating/parsing the ASN string
       into ECS's numeric as.number

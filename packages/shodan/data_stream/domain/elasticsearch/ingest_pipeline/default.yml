@@ -45,18 +45,18 @@ processors:
     tag: set_indicator_type
     field: threat.indicator.type
     value: x509-certificate
-    if: ctx.ctl?.hash != null
+    if: ctx.ctl?.hash instanceof String
 - set:
     tag: set_indicator_provider
     field: threat.indicator.provider
     value: shodan
-    if: ctx.ctl?.hash != null
+    if: ctx.ctl?.hash instanceof String
 - set:
     tag: set_indicator_last_seen
     field: threat.indicator.last_seen
     copy_from: '@timestamp'
     ignore_empty_value: true
-    if: ctx.ctl?.hash != null
+    if: ctx.ctl?.hash instanceof String
 - append:
     tag: append_x509_subject_common_name
     field: threat.indicator.x509.subject.common_name
@@ -73,12 +73,12 @@ processors:
     tag: set_x509_alternative_names
     field: threat.indicator.x509.alternative_names
     copy_from: ctl.san_dns_names
-    if: ctx.ctl?.san_dns_names != null && ctx.ctl.san_dns_names.size() > 0
+    if: ctx.ctl?.san_dns_names instanceof List && !ctx.ctl.san_dns_names.isEmpty()
 - set:
     tag: set_indicator_reference
     field: threat.indicator.reference
     value: "https://crt.sh/?sha256={{{ctl.hash}}}"
-    if: ctx.ctl?.hash != null
+    if: ctx.ctl?.hash instanceof String
 - set:
     tag: set_feed_name
     field: threat.feed.name
@@ -135,19 +135,19 @@ processors:
     field: related.hosts
     value: "{{{ctl.subject_cn}}}"
     allow_duplicates: false
-    if: ctx.ctl?.subject_cn != null && ctx.ctl.subject_cn != ''
+    if: ctx.ctl?.subject_cn instanceof String && ctx.ctl.subject_cn != ''
 - script:
     tag: set_indicator_description
     lang: painless
-    if: ctx.ctl?.hash != null
+    if: ctx.ctl?.hash instanceof String
     description: >-
       Conditional string concatenation isn't a single-processor job.
     source: |
       String desc = 'Certificate transparency record';
-      if (ctx.ctl.subject_cn != null) {
+      if (ctx.ctl.subject_cn instanceof String) {
         desc += ' for ' + ctx.ctl.subject_cn;
       }
-      if (ctx.ctl.issuer_cn != null) {
+      if (ctx.ctl.issuer_cn instanceof String) {
         desc += ', issued by ' + ctx.ctl.issuer_cn;
       }
       ctx.threat.indicator.description = desc;

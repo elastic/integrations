@@ -459,7 +459,9 @@ The raw `host` data stream is append-only, so re-detecting the same `ip:port` do
 
 The raw `domain` data stream is append-only in the same way — re-observing the same certificate doesn't update the existing document. This integration installs an equivalent transform that rolls the raw stream up into a "latest state" index keyed by certificate hash, dropping certificates not re-confirmed within 7 days. Query it at `logs-shodan_latest.domain`.
 
-The `labels.is_ioc_transform_source` field is `"true"` on the raw source data streams and `"false"` on the latest-state indices. Elastic's built-in Threat Intel Indicator Match rules use it to skip raw source documents; filter on `labels.is_ioc_transform_source: "false"` to query only current indicators.
+The `labels.is_ioc_transform_source` field is `"true"` on the raw source data streams and `"false"` on the latest-state indices. Filter on `labels.is_ioc_transform_source: "false"` to query only current indicators.
+
+The latest-state indices do not match Elastic Security's default threat-intelligence index pattern, `logs-ti_*`. In Kibana Advanced Settings, add `logs-shodan_latest.host` and `logs-shodan_latest.domain` to `securitySolution:defaultThreatIndex`, keeping any existing entries you need. Also configure the **Indicator index patterns** in your indicator-match rules to include the appropriate latest-state aliases; the label filter alone does not include these indices.
 
 ### Transforms used
 
