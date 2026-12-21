@@ -1653,6 +1653,36 @@ processors:
       field: email.delivery_timestamp
       copy_from: checkpoint.delivery_time
       if: "ctx?.checkpoint?.delivery_time != null"
+  - rename:
+      tag: rename_checkpoint_start_time_to_event_start
+      field: checkpoint.start_time
+      target_field: event.start
+      ignore_missing: true
+  - rename:
+      tag: rename_checkpoint_first_detection_to_event_start
+      field: checkpoint.first_detection
+      target_field: event.start
+      ignore_missing: true
+  - rename:
+      tag: rename_checkpoint_last_detection_to_event_end
+      field: checkpoint.last_detection
+      target_field: event.end
+      ignore_missing: true
+  - rename:
+      tag: rename_checkpoint_first_hit_time_to_event_start
+      field: checkpoint.first_hit_time
+      target_field: event.start
+      ignore_missing: true
+  - rename:
+      tag: rename_checkpoint_last_hit_time_to_event_end
+      field: checkpoint.last_hit_time
+      target_field: event.end
+      ignore_missing: true
+  - rename:
+      tag: rename_checkpoint_last_detection_to_event_end
+      field: checkpoint.last_detection
+      target_field: event.start
+      ignore_missing: true
   - set:
       tag: set_checkpoint_time_to_end_time
       field: event.end
@@ -1677,12 +1707,6 @@ processors:
       copy_from: checkpoint.creation_time
       override: true
       if: "ctx.checkpoint?.creation_time != null"
-  - set:
-      tag: set_checkpoint_arrival_time_to_event_start
-      field: event.start
-      copy_from: checkpoint.arrival_time
-      override: true
-      if: "ctx.checkpoint?.arrival_time != null"
   - set:
       tag: set_checkpoint_delivery_time_to_event_end
       field: event.end
