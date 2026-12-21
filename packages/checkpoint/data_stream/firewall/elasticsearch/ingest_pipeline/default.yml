@@ -1648,6 +1648,7 @@ processors:
       field: checkpoint._temp_unixms
       target_field: "@timestamp"
       ignore_missing: true
+
   - set:
       tag: set_email_delivery_timestamp_6f69b5fb
       field: email.delivery_timestamp
@@ -1696,18 +1697,11 @@ processors:
       copy_from: checkpoint.lastupdatetime
       override: true
       if: "ctx.checkpoint?.lastupdatetime != null && ( ctx.checkpoint.packet_capture_time != null || ctx.checkpoint.packet_capture_time != null)"
-  - set:
-      tag: set_checkpoint_creation_time_to_event_start
-      field: event.start
-      copy_from: checkpoint.creation_time
-      override: true
-      if: "ctx.checkpoint?.creation_time != null"
-  - set:
-      tag: set_checkpoint_delivery_time_to_event_end
-      field: event.end
-      copy_from: checkpoint.delivery_time
-      override: true
-      if: "ctx.checkpoint?.delivery_time != null"
+  - rename:
+      tag: rename_checkpoint_creation_time_to_event_start
+      field: checkpoint.creation_time
+      target_field: event.start
+      ignore_missing: true
   - rename:
       tag: rename_checkpoint_duration_to_event_duration_f53d9a8c
       field: checkpoint.duration
