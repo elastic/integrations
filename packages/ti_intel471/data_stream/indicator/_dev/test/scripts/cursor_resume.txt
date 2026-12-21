@@ -18,16 +18,18 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 
 # First interval: p1a, p1b (no cursor), p2a, p2b (c1), p3 (c2, short page).
 # Next intervals resend c3 (the drained page has no cursor_next): x, then y.
+# The mock keeps answering c3 with x and y, and every fetch is stored (the
+# document ID includes the fetch time), so check the distinct items.
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 7 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
-exec jq -r '[.hits.hits[]._source.threat.indicator.description | split(" ")[0]] | sort | join(",")' got_docs.json
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | split(" ")[0]] | unique | join(",")' got_docs.json
 stdout '^p1a,p1b,p2a,p2b,p3,x,y$'
 
 # received_at (set by the input: the page's fetch time plus the item's
 # position) follows the stream's order, within a page and across pages and
 # intervals. The fraction is padded to compare the values as text.
-exec jq -r '[.hits.hits[]._source | {d: (.threat.indicator.description | split(" ")[0]), r: (.intel471.indicator.received_at | capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") | .s + "." + ((.f // "") + "000000000")[0:9])}] | sort_by(.r) | map(.d) | join(",")' got_docs.json
+exec jq -r '[.hits.hits[]._source | {d: (.threat.indicator.description | split(" ")[0]), r: (.intel471.indicator.received_at | capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") | .s + "." + ((.f // "") + "000000000")[0:9])}] | sort_by(.r) | map(.d) | .[0:7] | join(",")' got_docs.json
 stdout '^p1a,p1b,p2a,p2b,p3,x,y$'
 
 # Never started over: the restart response of the no-cursor rule was not served.

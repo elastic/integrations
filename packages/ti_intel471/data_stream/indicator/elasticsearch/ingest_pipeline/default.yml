@@ -30,14 +30,17 @@ processors:
       tag: fingerprint_indicator_5f7b9d1e
       fields:
         - event.original
+        - _received_at
+      ignore_missing: true
       target_field: _id
       description: >-
-        The _id is a hash of the indicator exactly as the API sent it. A second document with the
-        same _id is rejected within the current backing index, so a page re-delivered right away
-        (at-least-once) is dropped as a duplicate, while any real change to the indicator
-        (revocation, new expiry, new last seen) hashes to a new _id and is indexed. After a
-        rollover (daily) an identical copy is indexed again; the latest transform still keeps one
-        document per indicator.
+        The _id is a hash of the indicator exactly as the API sent it and of the input's
+        _received_at (fetch time plus position in the page). An output retry resends the same
+        event, so within the current backing index it is rejected as a duplicate. A page fetched
+        again after a failed publish gets new _received_at values and is indexed again, so the
+        latest transform orders that fetch's versions as the stream sent them: a revocation
+        stored by the earlier fetch can't be overtaken by a live copy from the re-fetch. Any real
+        change to the indicator also hashes to a new _id.
 
   ####################
   # Event ECS fields #

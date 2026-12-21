@@ -6,7 +6,10 @@
 #   3. the same indicator re-sent as revoked, with last_seen unchanged, is
 #      indexed as a new document and leaves the latest index;
 #   4. a live copy resent after its revocation (an output retry) does not
-#      win over it: the CEL input's _received_at orders them, not ingest time.
+#      win over it: the CEL input's _received_at orders them, not ingest time;
+#   5. neither does a live copy from a re-fetch of the page, after only the
+#      revocation was published: the re-fetched revocation is not rejected
+#      as a duplicate, while a resent copy (same _received_at) still is.
 # The transform runs every 30s and waits 120s for late data, so this takes a
 # few minutes.
 
@@ -29,6 +32,7 @@ stdout '^step 1 ok$'
 stdout '^step 2 ok$'
 stdout '^step 3 ok$'
 stdout '^step 4 ok$'
+stdout '^step 5 ok$'
 
 -- reset.sh --
 #!/bin/sh
@@ -100,6 +104,7 @@ wait_until() {
 LIVE_ID="malware-indicator--lifecycle-live-$RUN"
 EXPIRED_ID="malware-indicator--lifecycle-expired-$RUN"
 PAIR_ID="malware-indicator--lifecycle-pair-$RUN"
+REFETCH_ID="malware-indicator--lifecycle-refetch-$RUN"
 LIVE=$(indicator "$LIVE_ID" "$EXP_FUTURE" false)
 
 # 1. Live and already-expired indicators.
@@ -132,11 +137,30 @@ FETCHED=$(jq -n -r 'now | floor | todate | sub("Z$"; "")')
 } | curl -sS -u elastic:changeme --cacert "$CA" -H 'Content-Type: application/x-ndjson' \
   -X POST "$ES/$SRC/_bulk?refresh=true" --data-binary @- > bulk.json
 [ "$(jq -c '[.items[].create.status]' bulk.json)" = '[201,201]' ] || fail "bulk: $(cat bulk.json)"
+
+# 5. The same page, fetched first at FETCHED and again a second later after a
+#    failed publish: the first fetch only got the revocation indexed.
+REFETCHED=$(jq -n -r 'now + 1 | floor | todate | sub("Z$"; "")')
+REVOKED=$(indicator "$REFETCH_ID" "$EXP_FUTURE" true)
+[ "$(doc "$REVOKED" "${FETCHED}.000000001Z" | es -o /dev/null -w '%{http_code}' -X POST "$ES/$SRC/_doc?refresh=true&op_type=create" --data-binary @-)" = 201 ] \
+  || fail "first fetch's revocation not indexed"
+# An output retry of it resends the same event: rejected as a duplicate.
+[ "$(doc "$REVOKED" "${FETCHED}.000000001Z" | es -o /dev/null -w '%{http_code}' -X POST "$ES/$SRC/_doc?refresh=true&op_type=create" --data-binary @-)" = 409 ] \
+  || fail "resent revocation not rejected as a duplicate"
+{
+  echo '{"create":{}}'; doc "$(indicator "$REFETCH_ID" "$EXP_FUTURE" false)" "${REFETCHED}.000000000Z"
+  echo '{"create":{}}'; doc "$REVOKED" "${REFETCHED}.000000001Z"
+} | curl -sS -u elastic:changeme --cacert "$CA" -H 'Content-Type: application/x-ndjson' \
+  -X POST "$ES/$SRC/_bulk?refresh=true" --data-binary @- > refetch.json
+[ "$(jq -c '[.items[].create.status]' refetch.json)" = '[201,201]' ] || fail "re-fetch bulk: $(cat refetch.json)"
+
 SENT=$(jq -n 'now * 1000 | floor')
-# Once a checkpoint covers the pair, the latest index holds whichever version
-# won: the live copy would stay (it expires in 30 days), the revocation is
+# Once a checkpoint covers steps 4 and 5, the latest index holds whichever
+# version won: a live copy would stay (it expires in 30 days), a revocation is
 # deleted by the retention policy.
-wait_until "a transform checkpoint covers the pair" \
+wait_until "a transform checkpoint covers steps 4 and 5" \
   '[ "$(es "$ES/_transform/${TID}/_stats" | jq ".transforms[0].checkpointing.last.time_upper_bound_millis // 0")" -ge "$SENT" ]'
 [ "$(latest "$PAIR_ID")" = 0 ] || fail "resent live copy won over its revocation"
 echo "step 4 ok"
+[ "$(latest "$REFETCH_ID")" = 0 ] || fail "re-fetched live copy won over the earlier revocation"
+echo "step 5 ok"

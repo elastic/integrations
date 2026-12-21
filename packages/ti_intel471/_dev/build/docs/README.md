@@ -28,11 +28,10 @@ of every active indicator in a separate index for detection rules.
   page size, then stores the last cursor and waits for the next interval.
 - The cursor is saved only after the page's events are published, so a failure
   re-fetches the page (at-least-once delivery). The document ID is a hash of the
-  item exactly as received, so a copy re-fetched before the data stream rolls
-  over (daily) is rejected as a duplicate, while any change (a revocation, new
-  expiry or new sighting) is indexed as a new document. A copy re-fetched after
-  a rollover is stored again in the raw data stream; the latest IOC index still
-  keeps one copy of each indicator.
+  item exactly as received and of when it was fetched: a copy the agent resends
+  is rejected as a duplicate, while a re-fetched page is stored again in the raw
+  data stream, so its versions keep the stream's order. The latest IOC index
+  still keeps one copy of each indicator.
 - Changing a filter discards the cursor and starts the stream again from
   *now − Initial Interval*. Changing only the Initial Interval has no effect once
   the first run has happened.
@@ -185,9 +184,8 @@ shows the current state and ignores the time picker.
 - Indicators missing after the input was disabled and re-enabled: re-enabling
   starts from *now − Initial Interval*. Before re-enabling, raise the Initial
   Interval to cover the pause. Indicators fetched again are stored once more in
-  the raw data stream (duplicates are only rejected within the current daily
-  index), but the latest IOC index keeps one copy of each, so only the missed
-  indicators change what the dashboards show. To pause collection without
+  the raw data stream, but the latest IOC index keeps one copy of each, so only
+  the missed indicators change what the dashboards show. To pause collection without
   losing the cursor, stop the agent instead of disabling the input.
 - An indicator is in the raw data stream but not in the latest IOC index: check
   its `error.message`. Indicators with a value the pipeline couldn't parse are
