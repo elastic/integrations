@@ -139,7 +139,7 @@ For example:
 - The query `event.module: ti_google_threat_intelligence and labels.is_ioc_transform_source: "true"` indicates that the logs originate from the **source index**.
 - The query `_index: logs-ti_google_threat_intelligence_latest.file_ioc` returns the latest transformed **File IOC** data. Use the corresponding moving destination alias for other latest transform data, such as `logs-ti_google_threat_intelligence_latest.ip_ioc`, `logs-ti_google_threat_intelligence_latest.url_ioc`, `logs-ti_google_threat_intelligence_latest.domain_ioc`, `logs-ti_google_threat_intelligence_latest.vulnerability`, or the `_ioc_st` aliases.
 
-A **retention policy** is used to remove data older than the default retention period. For more details, refer to the [Retention Policy Documentation](https://www.elastic.co/docs/api/elasticsearch/operation/operation-transform-put-transform#operation-transform-put-transform-body-application-json-retention_policy).
+A **retention policy** is used to remove data older than the default retention period. For more details, refer to the [Retention Policy Documentation](https://www.elastic.co/docs/api/elasticsearch/operation/operation-transform-put-transform#req-retention_policy).
 
 In this integration, the transform destination indices have a **retention period of 30 days**. This does not apply to the File Feed source data stream (`logs-ti_google_threat_intelligence.file_feed-*`), which is kept for about **7 days** - see the [File Feed](#file-feed) section for how to extend it.
 

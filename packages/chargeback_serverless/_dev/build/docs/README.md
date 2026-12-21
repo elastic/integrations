@@ -231,5 +231,5 @@ Create alerting rules from the 6 packaged rule templates directly from **Managem
 ## Reference
 
 - [Elastic Cloud Billing API documentation](https://www.elastic.co/docs/api/cloud-billing)
-- [Elastic Cloud Serverless Projects API documentation](https://www.elastic.co/docs/api/cloud)
+- [Elastic Cloud Serverless Projects API documentation](https://www.elastic.co/docs/api/cloud-serverless)
 - [ES|QL `LOOKUP JOIN` documentation](https://www.elastic.co/docs/reference/query-languages/esql/esql-commands#esql-lookup-join)
