@@ -14,6 +14,31 @@ For step-by-step instructions on how to ingest opentelemetry data using the Open
 
 ## Assets
 
+### Dashboards
+
+#### Hexagon maps on the Nodes and Pods dashboards
+
+The **Nodes** and **Pods** dashboards include a hexagon map in a collapsible section, above the table of nodes or pods. Each hexagon is one node or pod, ordered worst first. Hover a hexagon for its details and a sparkline of the selected metric, and click it to open its details dashboard or to view its metrics in Discover.
+
+Use **Color by** to switch the metric and, for utilization metrics, **Aggregation** to choose Min, Max, Avg or Last over the dashboard time range.
+
+| Dashboard | Color by | Colors |
+|-----------|----------|--------|
+| Nodes | Condition | Green: ready. Yellow: memory, disk or PID pressure. Red: not ready. Light blue: unknown. |
+| Nodes | CPU % and Memory % (of allocatable) | Green below 60%, yellow from 60% to 84%, red from 85%. |
+| Nodes | Pod count | Green below 80, yellow from 80 to 99, red from 100. |
+| Pods | Phase | Green: running. Blue: succeeded. Yellow: pending. Red: failed. Light blue: unknown. |
+| Pods | Restarts (1h) | Green: none. Yellow: 1 to 4. Red: 5 or more. |
+| Pods | CPU limit % and Memory limit % | Green below 60%, yellow from 60% to 84%, red from 85%. Light blue when the pod has no limit. |
+
+Notes:
+
+* The Condition view reads the `Ready`, `MemoryPressure`, `DiskPressure` and `PIDPressure` node conditions. Only the conditions that the `k8s_cluster` receiver is configured to report (`node_conditions_to_report`) can influence the color.
+* The CPU and Memory limit views need the `k8s.pod.cpu_limit_utilization` and `k8s.pod.memory_limit_utilization` metrics to be enabled on the `kubeletstats` receiver.
+* Restarts (1h) is counted over the hour before the end of the selected time range, regardless of the time range width.
+* Each hexagon is one node or pod of one cluster, so the same name in two clusters (or the same pod name in two namespaces) shows as separate hexagons. This relies on the `k8s.cluster.name` resource attribute being set on the metrics, and the details and Discover links filter on it.
+* Hover sparklines are loaded for at most 10,000 rows (about 250 entities at 40 points each). With more nodes or pods than that, hexagons beyond the limit show "Sparkline unavailable" instead of a chart. The hexagon colors and values are not affected.
+
 ### Alert rule templates
 
 Alert rule templates provide pre-defined configurations for creating alert rules in Kibana.
