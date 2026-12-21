@@ -7,7 +7,7 @@ The Zeek integration for Elastic enables you to collect and analyze high-fidelit
 
 ### Compatibility
 
-This integration has been tested against Zeek version 2.6.1, which was the primary version used during development. However, it's expected to work with all later versions, including the latest LTS releases.
+This integration has been tested against Zeek version 2.6.1, which was the primary version used during development. However, it's expected to work with all later versions, including the latest LTS releases. The `redis` data stream requires Zeek 8.0 or later and has been tested with Zeek 8.0 and 9.0.
 
 For the integration to parse data correctly, you must configure Zeek with the `json-logs` policy.
 
@@ -45,6 +45,7 @@ The Zeek integration collects log messages of the following types:
 *   `pe`: Metadata for Portable Executable (PE) files transferred over the network.
 *   `radius`: RADIUS authentication, authorization, and accounting activity.
 *   `rdp`: Remote Desktop Protocol session metadata, including keyboard layout and cookie information.
+*   `redis`: Redis commands and server replies, including authentication attempts and errors. Requires Zeek 8.0 or later.
 *   `rfb`: Remote Frame Buffer (VNC) session activity.
 *   `signature`: Traffic matching defined Zeek signatures for threat detection.
 *   `sip`: Session Initiation Protocol (VoIP) traffic metadata.
@@ -167,6 +168,7 @@ To set up the integration in Kibana:
     *   **Filename of pe log file**: `['pe.log']`
     *   **Filename of radius log file**: `['radius.log']`
     *   **Filename of rdp log file**: `['rdp.log']`
+    *   **Filename of redis log file**: `['redis.log']`
     *   **Filename of rfb log file**: `['rfb.log']`
     *   **Filename of signature log**: `['signature.log']`
     *   **Filename of sip log file**: `['sip.log']`
@@ -556,6 +558,22 @@ The `rdp` data stream provides events from Zeek rdp logs, documenting Remote Des
 ##### Rdp sample event
 
 {{ event "rdp" }}
+
+#### Redis
+
+The `redis` data stream provides events from Zeek redis logs, documenting the commands that clients send to Redis servers and the server replies. Each event contains the command name and, for commands that are known to take them, the key and value. Zeek does not log the arguments of the `AUTH` command, so Redis passwords are not collected. Command values (`zeek.redis.cmd.value`) and replies (`zeek.redis.reply.value`) are logged as seen on the wire and may contain application data such as session tokens or personal data.
+
+Zeek ships the Redis analyzer from version 8.0 onwards. It is loaded by default and analyzes traffic on port 6379/tcp; you can add more ports by redefining `Redis::ports` in your `local.zeek`. Zeek 9.0 and later truncate command and reply values to `Redis::max_value_size` bytes, 250 by default.
+
+The data stream maps the Redis command to `event.action` (lowercased, for example `set`), the reply status to `event.outcome`, and the Redis error prefix of failed commands (for example `WRONGPASS`, `NOAUTH` or `NOPERM`) to `error.code`. `AUTH` commands are additionally categorized as `authentication` events.
+
+##### Redis fields
+
+{{ fields "redis" }}
+
+##### Redis sample event
+
+{{ event "redis" }}
 
 #### Rfb
 
