@@ -4,12 +4,12 @@
 # recovers it and the record is collected. System tests reject every DEGRADED
 # transition, so this path can only be exercised here.
 #
-# HTTP 403 is used rather than 429: Filebeat's CEL/HTTP client transparently
-# retries 429 (and 5xx) until it gets a 2xx, so a 429 never reaches the
-# program's non-200 error branch and never degrades the input. 403 is not
-# retried, so it exercises the exact same non-200 branch the issue cares about
-# (error.code/error.id/error.message). Honoring the new gateway's HTTP 429 +
-# Retry-After semantics is tracked separately in elastic/integrations#22954.
+# HTTP 403 is used rather than 429. With default config a 429 is retried
+# resource.retry.max_attempts times before the client returns it to the
+# program; 403 is not retried, so it reaches the non-200 error branch on the
+# first attempt and exercises error.code/error.id/error.message. Honoring the
+# new gateway's HTTP 429 + Retry-After semantics is tracked separately in
+# elastic/integrations#22954.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
