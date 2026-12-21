@@ -92,11 +92,7 @@ program: |
                 "cursor": body.data.auditFeed.?hasMore.orValue(false) ?
                   {
                     // Keep the previous marker when the response marker is empty or null.
-                    ?"marker": body.data.auditFeed.?marker.orValue("").as(m, (type(m) == string && m != "") ?
-                      optional.of(m)
-                    :
-                      state.?cursor.marker
-                    ),
+                    ?"marker": body.data.auditFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).or(state.?cursor.marker),
                     "last_timestamp": window_from,
                     "window_to": window_to,
                   }
@@ -114,7 +110,7 @@ program: |
                   },
                 // End the page cycle when hasMore is true but there is no usable next marker,
                 // so an empty/null marker fallback cannot re-send the same request in a loop.
-                "want_more": body.data.auditFeed.?hasMore.orValue(false) && body.data.auditFeed.?marker.orValue("").as(m, type(m) == string && m != ""),
+                "want_more": body.data.auditFeed.?hasMore.orValue(false) && body.data.auditFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).hasValue(),
               }
             :
               {
