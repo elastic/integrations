@@ -291,9 +291,22 @@ program: |-
                   "want_more": size(req.resource_tail) > 0 || size(req.discover_tail) > 0,
                   "cursor": req.skip_cursor,
                 }
-              : (resp.StatusCode == 403) ?
+              // 401 and 429 affect the whole organization and stop the poll. Any other failure skips
+              // this resource or list so the rest of the organization is still collected.
+              : (resp.StatusCode != 401 && resp.StatusCode != 429) ?
                 {
-                  "events": [{"retry": true}],
+                  "events": (resp.StatusCode == 403) ?
+                    dyn([{"retry": true}])
+                  :
+                    dyn(
+                      {
+                        "error": {
+                          "code": string(resp.StatusCode),
+                          "id": string(resp.Status),
+                          "message": req.method + " " + req.path + ": " + ((size(resp.Body) != 0) ? string(resp.Body) : string(resp.Status)),
+                        },
+                      }
+                    ),
                   "want_more": (req.method == "GET") ?
                     (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0)
                   :
