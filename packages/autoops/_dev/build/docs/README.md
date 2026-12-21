@@ -76,7 +76,7 @@ This integration installs:
 
 ## Reference
 
-AutoOps insights are stored in `autoops-insights`. The document `_id` is `event.id`, so a later poll replaces that document. An open insight omits `event.end`. A closed insight is removed 365 days after `event.end`. Whether an insight was open during a window is `event.start` at or before the window end, and `event.end` absent or at or after the window start. Every poll is also appended to `logs-autoops.insights-*`. A denied call is not stored. A failed poll is not stored either. It is reported on the integration status and in the Elastic Agent logs. A pipeline failure on an insight stays in `logs-autoops.insights-*`. The insights transform ignores it.
+AutoOps insights are stored in `autoops-insights`. The document `_id` is `event.id`, so a later poll replaces that document. An open insight omits `event.end`. A closed insight is removed 365 days after `event.end`. Whether an insight was open during a window is `event.start` at or before the window end, and `event.end` absent or at or after the window start. Every poll is also appended to `logs-autoops.insights-*`, which keeps documents for 365 days. Resetting the transform or reinstalling the package rebuilds `autoops-insights` from that data stream. A denied call is not stored. A failed poll is not stored either. It is reported on the integration status and in the Elastic Agent logs. A pipeline failure on an insight stays in `logs-autoops.insights-*`. The insights transform ignores it.
 
 Until the API returns `service.entity.type` and `service.entity.sub_type`, the ingest pipeline sets them from the insight URL. A value sent by the API is kept.
 
