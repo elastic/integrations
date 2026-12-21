@@ -1,0 +1,485 @@
+---
+description: 'Chargeback Serverless: Materialize per-driver sub-data-stream tenant and service attribution lookup rows.'
+processors:
+  - drop:
+      if: "ctx.sub_rollup == null"
+      tag: drop_missing_sub_rollup
+  - script:
+      lang: painless
+      tag: extract_sub_attribution_runs
+      source: |
+        long readL(Map m, String k) {
+          def v = m.get(k);
+          if (v instanceof Number) { return Math.round(((Number)v).doubleValue()); }
+          if (v instanceof Map && ((Map)v).get('value') instanceof Number) { return Math.round(((Number)((Map)v).get('value')).doubleValue()); }
+          return 0L;
+        }
+        double readD(Map m, String k) {
+          def v = m.get(k);
+          if (v instanceof Number) { return ((Number)v).doubleValue(); }
+          if (v instanceof Map && ((Map)v).get('value') instanceof Number) { return ((Number)((Map)v).get('value')).doubleValue(); }
+          return 0.0;
+        }
+        List iterBuckets(Map m) {
+          List out = new ArrayList();
+          if (m == null) { return out; }
+          if (m.get('buckets') instanceof List) {
+            for (def bObj : (List)m.get('buckets')) {
+              if (bObj instanceof Map && ((Map)bObj).get('key') != null) {
+                out.add([((Map)bObj).get('key').toString(), bObj]);
+              }
+            }
+          } else {
+            for (def eObj : m.entrySet()) {
+              Map.Entry e = (Map.Entry)eObj;
+              if (e.getKey() != null) { out.add([e.getKey().toString(), e.getValue()]); }
+            }
+          }
+          return out;
+        }
+        List splitSep(String s, String d) {
+          List parts = new ArrayList();
+          int pStart = 0;
+          while (true) {
+            int pIdx = s.indexOf(d, pStart);
+            if (pIdx < 0) { parts.add(s.substring(pStart)); break; }
+            parts.add(s.substring(pStart, pIdx));
+            pStart = pIdx + 1;
+          }
+          return parts;
+        }
+
+        String sep = Character.toString((char)31);
+        Map sr = (ctx.sub_rollup instanceof Map) ? (Map)ctx.sub_rollup : null;
+        Map byPass = (sr != null && sr.get('by_pass') instanceof Map) ? (Map)sr.get('by_pass') : null;
+        Map byCollection = new HashMap();
+        Map colMaxTs = new HashMap();
+        Map colPName = new HashMap();
+        Map colPType = new HashMap();
+
+        for (def passPairObj : iterBuckets(byPass)) {
+          List passPair = (List)passPairObj;
+          String dp = passPair.get(0).toString();
+          if (!(passPair.get(1) instanceof Map)) { continue; }
+          Map passMap = (Map)passPair.get(1);
+          Map runsMap = (passMap.get('runs') instanceof Map) ? (Map)passMap.get('runs') : null;
+          for (def runPairObj : iterBuckets(runsMap)) {
+            List runPair = (List)runPairObj;
+            if (!(runPair.get(1) instanceof Map)) { continue; }
+            Map rm = (Map)runPair.get(1);
+            long ingTs = readL(rm, 'max_ing');
+            String runId = '_default_';
+            String baseRunId = '_default_';
+            String attrField = '';
+            String attrSrc = 'field';
+            String wMetric = 'doc_count';
+            String sizeField = '';
+            String stoSrc = 'rolling_hub';
+            String qrySrc = 'blend';
+            String rawKind = 'tenant';
+            boolean isFb = false;
+            boolean stoComp = false;
+            String pName = '';
+            String pType = '';
+            if (rm.get('meta') instanceof Map) {
+              for (def mPairObj : iterBuckets((Map)rm.get('meta'))) {
+                String mStr = ((List)mPairObj).get(0).toString();
+                List mp = splitSep(mStr, sep);
+                if (mp.size() < 13) { continue; }
+                if (mp.get(0).toString() != '') { baseRunId = mp.get(0).toString(); }
+                if (mp.get(1).toString() != '') { runId = mp.get(1).toString(); }
+                if (attrField == '' && mp.get(2).toString() != '') { attrField = mp.get(2).toString(); }
+                String ms = mp.get(3).toString();
+                if ('overflow'.equals(ms) || 'field_unmapped'.equals(ms)) { attrSrc = ms; }
+                else if (attrSrc == 'field' && ms != '') { attrSrc = ms; }
+                if (mp.get(4).toString() != '') { wMetric = mp.get(4).toString(); }
+                if (sizeField == '' && mp.get(5).toString() != '') { sizeField = mp.get(5).toString(); }
+                if (mp.get(6).toString() != '') { stoSrc = mp.get(6).toString(); }
+                if (mp.get(7).toString() != '') { qrySrc = mp.get(7).toString(); }
+                String mrk = mp.get(8).toString();
+                if ('empty_day'.equals(mrk)) { rawKind = 'empty_day'; }
+                else if (rawKind == 'tenant' && mrk != '') { rawKind = mrk; }
+                if ('true'.equals(mp.get(9).toString())) { isFb = true; }
+                if ('true'.equals(mp.get(10).toString())) { stoComp = true; }
+                if (pName == '' && mp.get(11).toString() != '') { pName = mp.get(11).toString(); }
+                if (pType == '' && mp.get(12).toString() != '') { pType = mp.get(12).toString(); }
+              }
+            }
+            if (pName != '') { colPName.put(baseRunId, pName); }
+            if (pType != '') { colPType.put(baseRunId, pType); }
+
+            Map cand = new HashMap();
+            cand.put('pass', dp);
+            cand.put('run_id', runId);
+            cand.put('base_run_id', baseRunId);
+            cand.put('ing_ts', ingTs);
+            cand.put('ing_docs', readL(rm, 'ing_docs'));
+            cand.put('ing_bytes', readD(rm, 'ing_bytes'));
+            cand.put('sto_docs', readL(rm, 'sto_docs'));
+            cand.put('sto_bytes', readD(rm, 'sto_bytes'));
+            cand.put('tot_docs', readL(rm, 'tot_docs'));
+            cand.put('tot_bytes', readD(rm, 'tot_bytes'));
+            cand.put('prior_docs', readL(rm, 'prior_docs'));
+            cand.put('prior_bytes', readD(rm, 'prior_bytes'));
+            cand.put('ing_stream_docs', readL(rm, 'ing_stream_docs'));
+            cand.put('ing_stream_bytes', readD(rm, 'ing_stream_bytes'));
+            cand.put('sto_stream_docs', readL(rm, 'sto_stream_docs'));
+            cand.put('sto_stream_bytes', readD(rm, 'sto_stream_bytes'));
+            cand.put('pre_ing', readD(rm, 'pre_ing'));
+            cand.put('pre_sto', readD(rm, 'pre_sto'));
+            cand.put('pre_qry', readD(rm, 'pre_qry'));
+            cand.put('attr_field', attrField);
+            cand.put('attr_src', attrSrc);
+            cand.put('w_metric', wMetric);
+            cand.put('size_field', sizeField);
+            cand.put('sto_src', stoSrc);
+            cand.put('qry_src', qrySrc);
+            cand.put('raw_kind', rawKind);
+            cand.put('is_fb', isFb);
+            cand.put('sto_complete', stoComp);
+
+            Map colPasses = (Map)byCollection.get(baseRunId);
+            if (colPasses == null) {
+              colPasses = new HashMap();
+              byCollection.put(baseRunId, colPasses);
+            }
+            Map prevInPass = (Map)colPasses.get(dp);
+            if (prevInPass == null) {
+              colPasses.put(dp, cand);
+            } else {
+              long cTs = ((Number)prevInPass.get('ing_ts')).longValue();
+              String cId = prevInPass.get('run_id').toString();
+              if (ingTs > cTs || (ingTs == cTs && runId.compareTo(cId) > 0)) {
+                colPasses.put(dp, cand);
+              }
+            }
+            Long prevColTs = (Long)colMaxTs.get(baseRunId);
+            if (prevColTs == null || ingTs > prevColTs.longValue()) {
+              colMaxTs.put(baseRunId, ingTs);
+            }
+          }
+        }
+        String winColKey = '';
+        long winColTs = -1L;
+        for (def eObj : colMaxTs.entrySet()) {
+          Map.Entry e = (Map.Entry)eObj;
+          String ck = e.getKey().toString();
+          long cts = ((Number)e.getValue()).longValue();
+          if (winColKey == '' || cts > winColTs || (cts == winColTs && ck.compareTo(winColKey) > 0)) {
+            winColTs = cts;
+            winColKey = ck;
+          }
+        }
+        Map bestByPass = (winColKey != '' && byCollection.get(winColKey) instanceof Map) ? (Map)byCollection.get(winColKey) : new HashMap();
+        ctx._cb_best_by_pass = bestByPass;
+        ctx._cb_pname = (winColKey != '' && colPName.get(winColKey) != null) ? colPName.get(winColKey).toString() : '';
+        ctx._cb_ptype = (winColKey != '' && colPType.get(winColKey) != null) ? colPType.get(winColKey).toString() : '';
+        ctx.remove('sub_rollup');
+  - script:
+      lang: painless
+      tag: compute_sub_attribution_shares
+      source: |
+        Map bestByPass = (ctx._cb_best_by_pass instanceof Map) ? (Map)ctx._cb_best_by_pass : new HashMap();
+        Map ptRun = (Map)bestByPass.get('passthrough');
+        Map ingRun = (Map)bestByPass.get('ingest');
+        Map stoLiveRun = (Map)bestByPass.get('storage');
+        Map stoPriorRun = (Map)bestByPass.get('storage_prior');
+
+        Map latestActiveRun = ingRun;
+        for (Map cand : [stoLiveRun, stoPriorRun]) {
+          if (cand == null) { continue; }
+          if (latestActiveRun == null) {
+            latestActiveRun = cand;
+          } else {
+            long cTs = ((Number)cand.get('ing_ts')).longValue();
+            long aTs = ((Number)latestActiveRun.get('ing_ts')).longValue();
+            String cId = cand.get('run_id') != null ? cand.get('run_id').toString() : '';
+            String aId = latestActiveRun.get('run_id') != null ? latestActiveRun.get('run_id').toString() : '';
+            if (cTs > aTs || (cTs == aTs && cId.compareTo(aId) > 0)) {
+              latestActiveRun = cand;
+            }
+          }
+        }
+
+        boolean usePassthrough = false;
+        if (ptRun != null && latestActiveRun == null) {
+          usePassthrough = true;
+        } else if (ptRun != null && latestActiveRun != null) {
+          long ptTs = ((Number)ptRun.get('ing_ts')).longValue();
+          long acTs = ((Number)latestActiveRun.get('ing_ts')).longValue();
+          String ptId = ptRun.get('run_id') != null ? ptRun.get('run_id').toString() : '';
+          String acId = latestActiveRun.get('run_id') != null ? latestActiveRun.get('run_id').toString() : '';
+          if (ptTs > acTs || (ptTs == acTs && ptId.compareTo(acId) > 0)) {
+            usePassthrough = true;
+          }
+        }
+        Map metaRun = usePassthrough ? ptRun : (ingRun != null ? ingRun : latestActiveRun);
+        if (metaRun == null) {
+          ctx._cb_drop_row = true;
+          return;
+        }
+
+        Map effStoLiveRun = stoLiveRun;
+        if (effStoLiveRun != null && ingRun != null) {
+          String lvBase = effStoLiveRun.get('base_run_id') != null ? effStoLiveRun.get('base_run_id').toString() : '';
+          String inBase = ingRun.get('base_run_id') != null ? ingRun.get('base_run_id').toString() : '';
+          long lvTs = ((Number)effStoLiveRun.get('ing_ts')).longValue();
+          long inTs = ((Number)ingRun.get('ing_ts')).longValue();
+          if (!lvBase.equals(inBase) && lvTs <= inTs) { effStoLiveRun = null; }
+        }
+        Map effStoPriorRun = stoPriorRun;
+        if (effStoPriorRun != null && ingRun != null) {
+          String prBase = effStoPriorRun.get('base_run_id') != null ? effStoPriorRun.get('base_run_id').toString() : '';
+          String inBase = ingRun.get('base_run_id') != null ? ingRun.get('base_run_id').toString() : '';
+          long prTs = ((Number)effStoPriorRun.get('ing_ts')).longValue();
+          long inTs = ((Number)ingRun.get('ing_ts')).longValue();
+          if (!prBase.equals(inBase) && prTs <= inTs) { effStoPriorRun = null; }
+        }
+
+        boolean liveStoMode = false;
+        if (effStoLiveRun != null && effStoPriorRun != null) {
+          long lvTs = ((Number)effStoLiveRun.get('ing_ts')).longValue();
+          long prTs = ((Number)effStoPriorRun.get('ing_ts')).longValue();
+          String lvBase = effStoLiveRun.get('base_run_id') != null ? effStoLiveRun.get('base_run_id').toString() : '';
+          String prBase = effStoPriorRun.get('base_run_id') != null ? effStoPriorRun.get('base_run_id').toString() : '';
+          if (lvTs > prTs || (lvTs == prTs && lvBase.compareTo(prBase) >= 0)) {
+            liveStoMode = true;
+            effStoPriorRun = null;
+          } else {
+            effStoLiveRun = null;
+          }
+        } else if (effStoLiveRun != null) {
+          liveStoMode = true;
+        } else if (effStoPriorRun == null && ingRun != null && 'live_open'.equals(ingRun.get('sto_src'))) {
+          liveStoMode = true;
+        }
+
+        String attrField = metaRun.get('attr_field') != null ? metaRun.get('attr_field').toString() : '';
+        String attrSrc = metaRun.get('attr_src') != null ? metaRun.get('attr_src').toString() : 'field';
+        String wMetric = metaRun.get('w_metric') != null ? metaRun.get('w_metric').toString() : 'doc_count';
+        String sField = metaRun.get('size_field') != null ? metaRun.get('size_field').toString() : '';
+        String stoSrc = (!usePassthrough && liveStoMode) ? 'live_open' : (metaRun.get('sto_src') != null ? metaRun.get('sto_src').toString() : 'rolling_hub');
+        String qrySrc = metaRun.get('qry_src') != null ? metaRun.get('qry_src').toString() : 'blend';
+        boolean isFb = Boolean.TRUE.equals(metaRun.get('is_fb'));
+
+        long outIngDocs = (!usePassthrough && ingRun != null) ? ((Number)ingRun.get('ing_docs')).longValue() : 0L;
+        double outIngBytes = (!usePassthrough && ingRun != null) ? ((Number)ingRun.get('ing_bytes')).doubleValue() : 0.0;
+        long outStoDocs = 0L;
+        double outStoBytes = 0.0;
+        double ingShare = 0.0;
+        double stoShare = 0.0;
+        double qryShare = 0.0;
+
+        if (usePassthrough) {
+          outStoDocs = ((Number)ptRun.get('sto_docs')).longValue();
+          outStoBytes = ((Number)ptRun.get('sto_bytes')).doubleValue();
+          ingShare = ((Number)ptRun.get('pre_ing')).doubleValue();
+          stoShare = ((Number)ptRun.get('pre_sto')).doubleValue();
+          qryShare = ((Number)ptRun.get('pre_qry')).doubleValue();
+          attrSrc = 'ds_namespace_passthrough';
+          wMetric = 'passthrough';
+        } else if ('field_unmapped'.equals(attrSrc)) {
+          ingShare = 1.0;
+          stoShare = 1.0;
+          qryShare = 1.0;
+          isFb = true;
+        } else {
+          boolean ingUseBytes = (ingRun != null && 'bytes'.equals(ingRun.get('w_metric')) && ((Number)ingRun.get('tot_bytes')).doubleValue() > 0.0);
+          double ingDenom = (ingRun != null) ? (ingUseBytes ? ((Number)ingRun.get('tot_bytes')).doubleValue() : (double)((Number)ingRun.get('tot_docs')).longValue()) : 0.0;
+          boolean isEmptyIngFallback = (ingRun != null && 'empty_day'.equals(ingRun.get('raw_kind')) && ingDenom <= 0.0);
+          if (ingDenom > 0.0) {
+            double ingNum = ingUseBytes ? outIngBytes : (double)outIngDocs;
+            ingShare = ingNum / ingDenom;
+          } else if (isEmptyIngFallback) {
+            ingShare = 1.0;
+          }
+
+          boolean hasStoSignal = false;
+          if (liveStoMode) {
+            if (effStoLiveRun != null) {
+              outStoDocs = ((Number)effStoLiveRun.get('sto_docs')).longValue();
+              outStoBytes = ((Number)effStoLiveRun.get('sto_bytes')).doubleValue();
+              boolean stoUseBytes = ('bytes'.equals(effStoLiveRun.get('w_metric')) && ((Number)effStoLiveRun.get('tot_bytes')).doubleValue() > 0.0);
+              double stoDenom = stoUseBytes ? ((Number)effStoLiveRun.get('tot_bytes')).doubleValue() : (double)((Number)effStoLiveRun.get('tot_docs')).longValue();
+              if (stoDenom > 0.0) {
+                double stoNum = stoUseBytes ? outStoBytes : (double)outStoDocs;
+                stoShare = stoNum / stoDenom;
+                hasStoSignal = true;
+              } else if ('empty_day'.equals(effStoLiveRun.get('raw_kind'))) {
+                stoShare = 1.0;
+                hasStoSignal = true;
+              }
+            } else {
+              long ingStoSD = (ingRun != null && ingRun.get('sto_stream_docs') instanceof Number) ? ((Number)ingRun.get('sto_stream_docs')).longValue() : 0L;
+              double ingStoSB = (ingRun != null && ingRun.get('sto_stream_bytes') instanceof Number) ? ((Number)ingRun.get('sto_stream_bytes')).doubleValue() : 0.0;
+              boolean liveCompletedWithTotals = (ingRun != null && Boolean.TRUE.equals(ingRun.get('sto_complete'))
+                && (ingStoSD > 0L || ingStoSB > 0.0));
+              if (liveCompletedWithTotals) {
+                outStoDocs = 0L;
+                outStoBytes = 0.0;
+                stoShare = 0.0;
+                hasStoSignal = true;
+              }
+            }
+          } else {
+            boolean priorPassComplete = (effStoPriorRun != null) || (ingRun != null && Boolean.TRUE.equals(ingRun.get('sto_complete')));
+            long priorDocs = effStoPriorRun != null ? ((Number)effStoPriorRun.get('sto_docs')).longValue() : 0L;
+            double priorBytes = effStoPriorRun != null ? ((Number)effStoPriorRun.get('sto_bytes')).doubleValue() : 0.0;
+            outStoDocs = outIngDocs + priorDocs;
+            outStoBytes = outIngBytes + priorBytes;
+            long totTodayD = ingRun != null ? ((Number)ingRun.get('tot_docs')).longValue() : (effStoPriorRun != null ? ((Number)effStoPriorRun.get('tot_docs')).longValue() : 0L);
+            double totTodayB = ingRun != null ? ((Number)ingRun.get('tot_bytes')).doubleValue() : (effStoPriorRun != null ? ((Number)effStoPriorRun.get('tot_bytes')).doubleValue() : 0.0);
+            long totPriorD = effStoPriorRun != null ? ((Number)effStoPriorRun.get('prior_docs')).longValue() : (priorPassComplete && ingRun != null ? ((Number)ingRun.get('prior_docs')).longValue() : 0L);
+            double totPriorB = effStoPriorRun != null ? ((Number)effStoPriorRun.get('prior_bytes')).doubleValue() : (priorPassComplete && ingRun != null ? ((Number)ingRun.get('prior_bytes')).doubleValue() : 0.0);
+            boolean combUseBytes = (wMetric.equals('bytes') && (totTodayB + totPriorB) > 0.0 && (totTodayD <= 0L || totTodayB > 0.0) && (totPriorD <= 0L || totPriorB > 0.0));
+            double combDenom = combUseBytes ? (totTodayB + totPriorB) : (double)(totTodayD + totPriorD);
+            if (combDenom > 0.0) {
+              double combNum = combUseBytes ? outStoBytes : (double)outStoDocs;
+              stoShare = combNum / combDenom;
+              hasStoSignal = true;
+            } else if (isEmptyIngFallback) {
+              stoShare = 1.0;
+              hasStoSignal = true;
+            }
+          }
+
+          boolean streamHadIngest = (ingDenom > 0.0)
+            || (effStoPriorRun != null && (((Number)effStoPriorRun.get('tot_docs')).longValue() > 0L || ((Number)effStoPriorRun.get('tot_bytes')).doubleValue() > 0.0))
+            || (liveStoMode && effStoLiveRun != null && (((Number)effStoLiveRun.get('ing_stream_docs')).longValue() > 0L || ((Number)effStoLiveRun.get('ing_stream_bytes')).doubleValue() > 0.0));
+          boolean hasIngSignal = (streamHadIngest || isEmptyIngFallback);
+          if (!hasIngSignal && hasStoSignal) { ingShare = stoShare; }
+          if (!hasStoSignal && hasIngSignal) { stoShare = ingShare; }
+          if ('ingest'.equals(qrySrc)) {
+            qryShare = (hasIngSignal || !hasStoSignal) ? ingShare : stoShare;
+          } else if ('storage'.equals(qrySrc)) {
+            qryShare = hasStoSignal ? stoShare : ingShare;
+          } else {
+            qryShare = (hasIngSignal && hasStoSignal) ? (0.5 * ingShare + 0.5 * stoShare) : (hasStoSignal ? stoShare : ingShare);
+          }
+        }
+
+        if (ingShare < 0.0) { ingShare = 0.0; }
+        if (ingShare > 1.0) { ingShare = 1.0; }
+        if (stoShare < 0.0) { stoShare = 0.0; }
+        if (stoShare > 1.0) { stoShare = 1.0; }
+        if (qryShare < 0.0) { qryShare = 0.0; }
+        if (qryShare > 1.0) { qryShare = 1.0; }
+
+        if (attrField != '') { ctx.attribution_field = attrField; }
+        ctx.attribution_source = attrSrc;
+        ctx.weight_metric = wMetric;
+        if (sField != '') { ctx.size_field = sField; }
+        ctx.ingest_doc_count = outIngDocs >= 0L ? outIngDocs : 0L;
+        ctx.ingest_bytes = outIngBytes >= 0.0 ? outIngBytes : 0.0;
+        ctx.storage_doc_count = outStoDocs >= 0L ? outStoDocs : 0L;
+        ctx.storage_bytes = outStoBytes >= 0.0 ? outStoBytes : 0.0;
+        ctx.ingest_share_pct = ingShare;
+        ctx.storage_share_pct = stoShare;
+        ctx.query_share_pct = qryShare;
+        ctx.storage_share_source = stoSrc;
+        ctx.query_share_source = qrySrc;
+        ctx.is_fallback_bucket = isFb;
+        String colKey = metaRun.get('base_run_id') != null ? metaRun.get('base_run_id').toString().trim() : '';
+        if (colKey != '') { ctx.collection_key = colKey; }
+        if (ctx._cb_pname != null && ctx._cb_pname.toString() != '') {
+          ctx.project_name = ctx._cb_pname.toString();
+        } else if ((ctx.project_name == null || ctx.project_name == '') && ctx.project_id != null) {
+          ctx.project_name = ctx.project_id.toString();
+        }
+        if (ctx._cb_ptype != null && ctx._cb_ptype.toString() != '') {
+          ctx.project_type = ctx._cb_ptype.toString();
+        }
+  - drop:
+      if: "ctx._cb_drop_row == true"
+      tag: drop_empty_sub_attribution_row
+  - remove:
+      field:
+        - _cb_best_by_pass
+        - _cb_pname
+        - _cb_ptype
+        - _cb_drop_row
+      ignore_missing: true
+      tag: remove_transient_sub_attribution_fields
+  - script:
+      lang: painless
+      tag: finalize_sub_attribution_keys
+      source: |
+        if (ctx.datastream != null && ctx.datastream.toString() != '') {
+          String rawDs = ctx.datastream.toString().trim();
+          def dsPattern = /^(?:partial-|restored-|shrink-.{4}-|downsample-[^-]+-)*\.ds-(.+?)(?:-\d{4}\.\d{2}(?:\.\d{2})?)?(?:-\d+)?$/;
+          def m = dsPattern.matcher(rawDs);
+          if (m.matches()) {
+            rawDs = m.group(1);
+            ctx.datastream = rawDs;
+          }
+          if (rawDs.startsWith('.') || rawDs == 'system') {
+            ctx.ds_type = 'system';
+            ctx.ds_dataset = 'system';
+            ctx.ds_namespace = 'system';
+          } else {
+            def parts = rawDs.splitOnToken('-');
+            if (parts.length >= 3 && (parts[0] == 'logs' || parts[0] == 'metrics' || parts[0] == 'traces' || parts[0] == 'synthetics' || parts[0] == 'profiling')) {
+              ctx.ds_type = parts[0];
+              ctx.ds_dataset = parts[1];
+              def nsParts = new ArrayList();
+              for (int i = 2; i < parts.length; i++) {
+                nsParts.add(parts[i]);
+              }
+              ctx.ds_namespace = String.join('-', nsParts);
+            } else {
+              ctx.ds_type = 'index';
+              ctx.ds_dataset = rawDs;
+              ctx.ds_namespace = 'default';
+            }
+          }
+        }
+
+        if (ctx['@timestamp'] != null && ctx.project_id != null) {
+          def rawTs = ctx['@timestamp'];
+          String date = null;
+          if (rawTs instanceof Number) {
+            date = Instant.ofEpochMilli(((Number)rawTs).longValue()).atZone(ZoneOffset.UTC).toLocalDate().toString();
+          } else {
+            String tsStr = rawTs.toString().trim();
+            try {
+              date = ZonedDateTime.parse(tsStr).toInstant().atZone(ZoneOffset.UTC).toLocalDate().toString();
+            } catch (Exception e) {
+              try {
+                date = LocalDate.parse(tsStr).toString();
+              } catch (Exception e2) {}
+            }
+          }
+          if (date != null) {
+            ctx.composite_key = date + '_' + ctx.project_id;
+            if (ctx.datastream != null) {
+              ctx.composite_datastream_key = ctx.composite_key + '_' + ctx.datastream;
+            }
+          }
+        }
+  - set:
+      field: event.ingested
+      value: "{{{_ingest.timestamp}}}"
+      tag: set_event_ingested
+  - pipeline:
+      tag: custom_lookup_pipeline
+      description: '[Fleet] Pipeline for Chargeback Serverless lookup destination rows'
+      ignore_missing_pipeline: true
+      name: logs-chargeback_serverless.lookup@custom
+  - pipeline:
+      tag: custom_sub_attribution_lookup_pipeline
+      description: '[Fleet] Pipeline for Chargeback Serverless sub-attribution lookup destination rows'
+      ignore_missing_pipeline: true
+      name: logs-chargeback_serverless.lookup-lookup_sub_attribution@custom
+on_failure:
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: "pipeline_error"
+  - append:
+      tag: append_pipeline_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
