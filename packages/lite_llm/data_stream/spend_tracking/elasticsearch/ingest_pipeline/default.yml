@@ -2041,6 +2041,61 @@ processors:
       pattern: '(sk-\S{6,}|AKIA[0-9A-Z]{16}\S*|AIza[0-9A-Za-z_-]{20,}|Bearer\s+\S+)'
       replacement: 'REDACTED'
       ignore_missing: true
+  - script:
+      description: >-
+        Normalise guardrail_information entries so that every documented LiteLLM shape can be indexed.
+        A single entry object is wrapped in a list. Free-form fields that are not an object or a list
+        of objects, such as the REDACTED_BY_LITELM redaction marker, are wrapped as {"value": ...} for
+        their flattened mappings. An object-valued guardrail_mode is moved to guardrail_mode_config.
+      tag: script_normalise_metadata_guardrail_information
+      lang: painless
+      if: ctx.lite_llm?.spend_tracking?.metadata?.guardrail_information != null
+      params:
+        flattened_fields:
+          - classification
+          - guardrail_request
+          - guardrail_response
+          - match_details
+      source: |-
+        def metadata = ctx.lite_llm.spend_tracking.metadata;
+        if (metadata.guardrail_information instanceof Map) {
+          metadata.guardrail_information = [metadata.guardrail_information];
+        }
+        if (!(metadata.guardrail_information instanceof List)) {
+          return;
+        }
+        for (def entry : metadata.guardrail_information) {
+          if (!(entry instanceof Map)) {
+            continue;
+          }
+          for (def field : params.flattened_fields) {
+            def value = entry[field];
+            if (value == null || value instanceof Map) {
+              continue;
+            }
+            if (value instanceof List) {
+              boolean objects = true;
+              for (def item : value) {
+                if (!(item instanceof Map)) {
+                  objects = false;
+                  break;
+                }
+              }
+              if (objects) {
+                continue;
+              }
+            }
+            entry[field] = ['value': value];
+          }
+          if (entry.guardrail_mode instanceof Map) {
+            entry.guardrail_mode_config = entry.remove('guardrail_mode');
+          }
+        }
+      on_failure:
+        - append:
+            tag: append_normalise_metadata_guardrail_information_error
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - foreach:
       field: lite_llm.spend_tracking.metadata.guardrail_information
       tag: foreach_metadata_guardrail_information_guardrail_name
@@ -2051,26 +2106,6 @@ processors:
           tag: append_metadata_guardrail_information_guardrail_name_into_rule_name
           value: '{{{_ingest._value.guardrail_name}}}'
           allow_duplicates: false
-  - foreach:
-      field: lite_llm.spend_tracking.metadata.guardrail_information
-      tag: foreach_metadata_guardrail_information_guardrail_response_flagged
-      if: ctx.lite_llm?.spend_tracking?.metadata?.guardrail_information instanceof List
-      processor:
-        convert:
-          field: _ingest._value.guardrail_response.flagged
-          tag: convert_metadata_guardrail_information_guardrail_response_flagged_to_boolean
-          type: boolean
-          ignore_missing: true
-          on_failure:
-            - remove:
-                tag: remove_guardrail_response_flagged_on_convert_failure
-                field:
-                  - _ingest._value.guardrail_response.flagged
-                ignore_missing: true
-            - append:
-                tag: append_convert_guardrail_response_flagged_error
-                field: error.message
-                value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: lite_llm.spend_tracking.metadata.litellm_overhead_time_ms
       tag: convert_metadata_litellm_overhead_time_ms_to_double
