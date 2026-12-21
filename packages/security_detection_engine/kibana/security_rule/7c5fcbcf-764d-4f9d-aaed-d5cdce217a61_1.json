@@ -1,0 +1,140 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Detects file transfer utilities on macOS that are started with a remote target or from an unusual parent. Attackers use scp, sftp, ftp, and rsync to pull tools from a remote host or push collected data out, including `rsync -r user@host:remote local` and `rsync -r local user@host:remote`. The rule matches when one of these utilities is given a `user@host` operand or a transfer URL, or when it is started by a script-like parent or by an untrusted or unsigned parent running from a user-writable path. Each matching process start produces one signal with full process context for correlation.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "File Transfer Utility Launched with Remote Target or Unusual Parent on macOS",
+        "query": "process where host.os.type == \"macos\" and event.type == \"start\" and event.action == \"exec\" and\n  process.name in (\"scp\", \"ftp\", \"sftp\", \"sftp-server\", \"rsync\") and\n  (\n    /* remote operand: user@host:path on any utility, user@host on sftp or ftp, or a transfer URL */\n    process.args like (\"?*@?*:*\", \"rsync://*\", \"scp://*\", \"sftp://*\", \"ftp://*\") or\n    (process.name in (\"sftp\", \"ftp\") and process.args like \"?*@?*\") or\n    (process.name in (\"scp\", \"rsync\") and process.args like (\"?*:/*\", \"?*:~*\", \"?*:.*\")) or\n    /* script-like parent, or untrusted parent in a user-writable path */\n    (\n      process.parent.name in (\"osascript\", \"node\", \"perl\", \"ruby\") or\n      process.parent.name like (\n        \"python*\", \".*\", \"*.sh\", \"*.command\", \"*.scpt\", \"*.py\", \"*.rb\", \"*.pl\", \"*.lua*\", \"*.php*\", \"*.js\"\n      ) or\n      (\n        process.parent.executable like (\n          \"/tmp/*\", \"/private/tmp/*\", \"/var/tmp/*\", \"/private/var/tmp/*\", \"/var/folders/*\",\n          \"/private/var/folders/*\", \"/Users/Shared/*\", \"/Users/*/Downloads/*\", \"/Users/*/Library/*\",\n          \"/Users/*/.*\", \"/var/root/*\", \"/private/var/root/*\", \"/Library/WebServer/*\"\n        ) and\n        not (process.parent.code_signature.trusted == true and process.parent.code_signature.team_id != null)\n      )\n    )\n  )\n",
+        "references": [
+            "https://unit42.paloaltonetworks.com/unique-popular-techniques-lateral-movement-macos/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.code_signature.team_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.code_signature.trusted",
+                "type": "boolean"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "7c5fcbcf-764d-4f9d-aaed-d5cdce217a61",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Exfiltration",
+            "Tactic: Command and Control",
+            "Tactic: Lateral Movement",
+            "Data Source: Elastic Defend",
+            "Rule Type: BBR",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0010",
+                    "name": "Exfiltration",
+                    "reference": "https://attack.mitre.org/tactics/TA0010/"
+                },
+                "technique": [
+                    {
+                        "id": "T1048",
+                        "name": "Exfiltration Over Alternative Protocol",
+                        "reference": "https://attack.mitre.org/techniques/T1048/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1105",
+                        "name": "Ingress Tool Transfer",
+                        "reference": "https://attack.mitre.org/techniques/T1105/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0008",
+                    "name": "Lateral Movement",
+                    "reference": "https://attack.mitre.org/tactics/TA0008/"
+                },
+                "technique": [
+                    {
+                        "id": "T1570",
+                        "name": "Lateral Tool Transfer",
+                        "reference": "https://attack.mitre.org/techniques/T1570/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "7c5fcbcf-764d-4f9d-aaed-d5cdce217a61_1",
+    "type": "security-rule"
+}

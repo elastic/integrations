@@ -16,7 +16,7 @@ This integration is compatible with the Upwind Management REST API v1 list endpo
 
 ### How it works
 
-This integration periodically queries the Upwind Management API using OAuth2 client credentials. Each data stream polls its own list endpoint. Threat detections use a time bookmark on `last_seen_time` and page through each window with `page` and `per-page`. Vulnerability findings and configuration findings page through the full current list with a page token. Configuration findings run on a fixed 24-hour interval and collect the complete posture, including passed and failed checks.
+This integration periodically queries the Upwind Management API using OAuth2 client credentials. Each data stream polls its own list endpoint. Threat detections use a time bookmark on `last_seen_time` and page through each window with `page` and `per-page`. Vulnerability findings and configuration findings page through the full current list with a page token. Configuration findings run on a fixed 24-hour interval and collect the complete posture, including passed and failed checks. One interval collects at most Maximum Pages Per Interval × Batch Size findings (10 million by default). If that cap is reached, the CEL input keeps `next_token` in state so the next interval continues where the last one stopped. An error response from the API (for example HTTP 429 or 5xx) or an agent or input restart resets pagination to page 1.
 
 ## What data does this integration collect?
 
@@ -29,6 +29,29 @@ The Upwind integration collects log messages of the following types:
 ### Supported use cases
 
 Use threat detections to investigate runtime and cloud-control-plane alerts in Elastic Security. Use vulnerability findings to prioritize CVEs that are present on running workloads. Use configuration findings to review the current cloud configuration posture, including passed and failed checks and the frameworks they map to.
+
+Vulnerability findings appear on the Elastic Security [Vulnerabilities Findings page](https://www.elastic.co/docs/solutions/security/cloud/findings-page-3) and in vulnerability Insights on the Alert and Entity details flyouts. Configuration findings appear on the [Misconfigurations Findings page](https://www.elastic.co/docs/solutions/security/cloud/findings-page) and in misconfiguration Insights.
+
+### Transforms
+
+The Upwind integration creates latest transforms that copy current findings into destination indexes used by Elastic Security CDR workflows:
+
+| Data stream | Transform destination alias |
+| --- | --- |
+| `logs-upwind.vulnerability_findings-*` | `security_solution-upwind.vulnerability_latest` |
+| `logs-upwind.configuration_findings-*` | `security_solution-upwind.misconfiguration_latest` |
+
+The source data streams keep historical events. The aliased transform destinations hold the latest finding per unique key so the Findings pages and flyouts show current posture. Vulnerability findings are retained for 90 days. Configuration findings are a full 24-hour posture sync and are retained for 26 hours.
+
+The transforms sync on `event.ingested`. Fleet-managed Elastic Agents add this field automatically.
+
+Using these transforms requires:
+
+- [Elastic Security](https://www.elastic.co/docs/solutions/security)
+- at least one [transform node](https://www.elastic.co/docs/deploy-manage/distributed-architecture/clusters-nodes-shards/node-roles#transform-node-role)
+- privileges to use transforms and to read the source and destination indexes
+
+See [Transform setup](https://www.elastic.co/docs/explore-analyze/transforms/transform-setup) for details. Because the latest copy of each finding is stored in both the source data stream and the destination index, plan storage accordingly.
 
 ## What do I need to use this integration?
 
@@ -81,13 +104,14 @@ Use the values collected in [From Upwind](#from-upwind).
 - 401 Unauthorized: The client ID, client secret, or token URL is wrong, or the token audience does not match the API URL region. US credentials cannot call the EU, ME, or AU API.
 - 403 Forbidden: The API credential does not have read access to that finding type. Update the credential roles in Settings → Credentials.
 - 429 Rate limit exceeded: Upwind returned HTTP 429. Increase the polling interval for the affected data stream.
+- 400 Bad Request: Batch Size is greater than 10000. The Upwind API allows at most 10,000 findings per page (`per-page`); a larger value returns HTTP 400. The default Batch Size is 1000.
 - No threat detections: Confirm detections exist in the lookback window (Initial interval). The list is filtered by last seen time.
-- No vulnerability findings: The vulnerability list has no documented time filter and returns pages until the Link header has no rel="next". Confirm the credential can read vulnerabilities and that findings exist in the organization.
-- No configuration findings: Confirm the credential can read configuration findings and that posture checks exist in the organization. Each run lists all current PASS and FAIL findings.
+- No vulnerability findings: Each page is a JSON array and can be HTTP 200 or HTTP 206. Pages continue while the Link header advertises a next page. Confirm the credential can read vulnerabilities and that findings exist in the organization.
+- No configuration findings: Each page is a JSON array paged by the Link header. An envelope with resourceFindings and pagination is also accepted. Pages can be HTTP 200 or HTTP 206. Confirm the credential can read configuration findings and that posture checks exist in the organization. Each run lists all current PASS and FAIL findings.
 
 ## Performance and scaling
 
-Threat detections are collected with a time window and page-based pagination (`page`, `per-page`, default 100). Vulnerability findings and configuration findings page with `per-page` (default 100). Configuration findings re-list the full posture every 24 hours. Prefer a shorter interval for threat detections than for a full vulnerability or configuration posture sync. Tokens last 24 hours and are refreshed on each poll.
+Threat detections are collected with a time window and page-based pagination (`page`, `per-page`, default 100). Vulnerability findings and configuration findings page with `per-page` (default 1000). One interval collects at most Maximum Pages Per Interval × Batch Size findings (10 million by default: 10,000 pages × 1,000 findings per page). If that cap is reached before pagination finishes, the CEL input keeps `next_token` in state so the next interval continues where the last one stopped, not from page 1. An error response from the API (for example HTTP 429 or 5xx) or an agent or input restart resets pagination to page 1. Configuration findings re-list the full posture every 24 hours. The 26-hour misconfiguration-latest retention assumes that sweep finishes in one interval; if the cap is reached, raise Batch Size or Maximum Pages Per Interval so a full sweep completes within 24 hours.
 
 For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.
 
