@@ -2144,15 +2144,6 @@ processors:
         CISCO_SGT: (, *(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME}|%{CISCO_SGT_TAG}))|(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME})
         CISCO_SGT_TAG: (%{NUMBER:_temp_.cisco.source_user_security_group_tag})
         CISCO_SGT_NAME: (%{WORD:_temp_.cisco.source_user_security_group_tag_name})
-  # Parse Source without User only containing SGT
-  - grok:
-      field: "_temp_.cisco.source_sgt"
-      tag: "grok_cisco_source_sgt"
-      if: 'ctx?._temp_?.cisco?.source_sgt != null'
-      patterns:
-        - '%{CISCO_SGT}'
-      pattern_definitions:
-        CISCO_SGT: (, *)?(%{NUMBER:_temp_.cisco.source_user_security_group_tag})?:?%{WORD:_temp_.cisco.source_user_security_group_tag_name}?
   - convert:
       field: _temp_.cisco.source_user_security_group_tag
       tag: convert_source_user_security_group_tag
@@ -2172,15 +2163,6 @@ processors:
         CISCO_SGT: (, *(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME}|%{CISCO_SGT_TAG}))|(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME})
         CISCO_SGT_TAG: (%{NUMBER:_temp_.cisco.destination_user_security_group_tag})
         CISCO_SGT_NAME: (%{WORD:_temp_.cisco.destination_user_security_group_tag_name})
-  # Parse Destination without User only containing SGT
-  - grok:
-      field: "_temp_.cisco.destination_sgt"
-      tag: "grok_cisco_destination_sgt"
-      if: 'ctx?._temp_?.cisco?.destination_sgt != null'
-      patterns:
-        - '%{CISCO_SGT}'
-      pattern_definitions:
-        CISCO_SGT: (, *)?(%{NUMBER:_temp_.cisco.destination_user_security_group_tag})?:?%{WORD:_temp_.cisco.destination_user_security_group_tag_name}?
   - convert:
       field: _temp_.cisco.destination_user_security_group_tag
       tag: convert_destination_user_security_group_tag
@@ -2219,7 +2201,6 @@ processors:
       patterns:
         - (%{CISCO_DOMAIN})?%{CISCO_USER_EMAIL:source.user.email}
         - (%{CISCO_DOMAIN})?%{CISCO_USER}
-        - \*+
       pattern_definitions:
         USERNAME: "[^@$]+"
         CISCO_USER_EMAIL: "%{CISCO_USER}@%{HOSTNAME:source.user.domain}"
