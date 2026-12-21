@@ -7,8 +7,9 @@ processors:
       lang: painless
       tag: restore_arrays_from_logsdb
       description: >-
-        The logs data stream stores arrays as JSON text. Restore them before
-        indexing autoops-insights.
+        The logs data stream stores the arrays under autoops as JSON text.
+        Restore them before indexing autoops-insights.
+      if: ctx.autoops instanceof Map
       source: |-
         void restoreLists(Map source) {
           for (def key : new ArrayList(source.keySet())) {
@@ -27,7 +28,7 @@ processors:
             }
           }
         }
-        restoreLists(ctx);
+        restoreLists(ctx.autoops);
   - set:
       field: _id
       tag: set_document_id

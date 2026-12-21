@@ -161,6 +161,23 @@ program: |-
                 )
               :
                 dyn({"bookmark": walk.to, "known": walk.?known.orValue([])}),
+              // A skipped resource leaves known, so its next successful search backfills the lookback.
+              "skip_cursor": (partial.method == "POST") ?
+                (walk.resources[0].type + "/" + walk.resources[0].id).as(key,
+                  walk.?known.orValue([]).filter(k, k != key).as(kept,
+                    (size(partial.resource_tail) > 0) ?
+                      dyn(
+                        {
+                          ?"bookmark": state.?cursor.bookmark,
+                          "walk": walk.with({"resources": partial.resource_tail, "page": "", "known": kept}),
+                        }
+                      )
+                    :
+                      dyn({"bookmark": walk.to, "known": kept})
+                  )
+                )
+              :
+                dyn(null),
             }
           )
         )[0].as(req,
@@ -269,7 +286,7 @@ program: |-
                 {
                   "events": [{"retry": true}],
                   "want_more": size(req.resource_tail) > 0 || size(req.discover_tail) > 0,
-                  "cursor": req.advance_cursor,
+                  "cursor": req.skip_cursor,
                 }
               : (resp.StatusCode == 403) ?
                 {
@@ -289,7 +306,7 @@ program: |-
                         {"bookmark": walk.to, "known": walk.?known.orValue([])}
                     )
                   :
-                    req.advance_cursor,
+                    req.skip_cursor,
                 }
               :
                 {

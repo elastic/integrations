@@ -80,7 +80,7 @@ AutoOps insights are stored in `autoops-insights`. The document `_id` is `event.
 
 Until the API returns `service.entity.type` and `service.entity.sub_type`, the ingest pipeline sets them from the insight URL. A value sent by the API is kept.
 
-The logs data stream uses LogsDB. Arrays are stored there as JSON text, and the latest transform restores them in `autoops-insights`. ECS array fields such as `event.category`, `event.type`, `tags`, and `related.hosts` stay arrays. The destination index uses the transform index template, including the AutoOps insight field mappings.
+The logs data stream uses LogsDB. Arrays under `autoops.insights`, such as actions and node names, are stored there as JSON text, and the latest transform restores them in `autoops-insights`. ECS and collector fields such as `event.category`, `tags`, `related.hosts`, and `host.ip` keep their types. The destination index uses the transform index template, including the AutoOps insight field mappings.
 
 ### Exported fields
 
