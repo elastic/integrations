@@ -108,6 +108,17 @@ processors:
       tag: parse_insight_updated
       if: ctx.autoops?.insights?.updated != null
   - set:
+      field: autoops.insights.updated
+      tag: set_updated_from_event_end
+      copy_from: event.end
+      description: The latest transform orders revisions on updated, so it needs a value.
+      if: ctx.autoops?.insights?.updated == null && ctx.event?.end != null
+  - set:
+      field: autoops.insights.updated
+      tag: set_updated_from_event_start
+      copy_from: event.start
+      if: ctx.autoops?.insights?.updated == null && ctx.event?.start != null
+  - set:
       field: service.entity.sub_type
       tag: set_service_entity_sub_type_deployment
       value: deployment

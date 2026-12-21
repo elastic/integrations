@@ -295,15 +295,25 @@ program: |-
                     (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0)
                   :
                     (size(req.resource_tail) > 0 || size(req.discover_tail) > 0),
+                  // A denied list skips its resources this poll, so they leave known and backfill once listing works again.
                   "cursor": (req.method == "GET") ?
                     (
-                      (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0) ?
-                        {
-                          ?"bookmark": state.?cursor.bookmark,
-                          "walk": walk.with({"discover": req.discover_tail, "discover_page": ""}),
-                        }
+                      (req.path == "/api/v1/deployments") ?
+                        "deployments/"
+                      : req.path.has_prefix("/api/v1/serverless/projects/") ?
+                        "projects/"
                       :
-                        {"bookmark": walk.to, "known": walk.?known.orValue([])}
+                        "clusters/"
+                    ).as(prefix,
+                      walk.?known.orValue([]).filter(k, !k.has_prefix(prefix)).as(kept,
+                        (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0) ?
+                          {
+                            ?"bookmark": state.?cursor.bookmark,
+                            "walk": walk.with({"discover": req.discover_tail, "discover_page": "", "known": kept}),
+                          }
+                        :
+                          {"bookmark": walk.to, "known": kept}
+                      )
                     )
                   :
                     req.skip_cursor,
