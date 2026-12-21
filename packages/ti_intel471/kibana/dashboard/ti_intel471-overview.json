@@ -118,9 +118,9 @@
                                         "isMetric": false
                                     },
                                     {
-                                        "columnId": "3a83f567-3b74-89dc-92d4-ba2d4c7bf225",
+                                        "columnId": "f2508410-d593-900b-2e6a-3f7c40c3a0c8",
                                         "isTransposed": false,
-                                        "isMetric": true
+                                        "isMetric": false
                                     },
                                     {
                                         "columnId": "55046a32-95b4-c085-e430-e333ce47f46d",
@@ -143,7 +143,7 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "beb8ad9e-49bb-5416-62ac-137b63a24425",
+                                "layerId": "354b5495-35cc-8840-43ed-45a2d09335f2",
                                 "layerType": "data"
                             },
                             "query": {
@@ -153,7 +153,7 @@
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "beb8ad9e-49bb-5416-62ac-137b63a24425": {
+                                        "354b5495-35cc-8840-43ed-45a2d09335f2": {
                                             "query": {
                                                 "esql": "FROM logs-ti_intel471.*-*\n| WHERE event.ingested >= NOW() - 5 days AND data_stream.dataset LIKE \"ti_intel471.*\"\n| EVAL Stream = REPLACE(data_stream.dataset, \"^ti_intel471[.]\", \"\"),\n       ok = error.message IS NULL\n| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),\n        `Received (1h)` = SUM(CASE(ok AND event.ingested >= NOW() - 1 hour, 1, 0)),\n        `Received (24h)` = SUM(CASE(ok AND event.ingested >= NOW() - 24 hours, 1, 0)),\n        `Received (5 days)` = SUM(CASE(ok, 1, 0)),\n        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested >= NOW() - 24 hours, 1, 0))\n  BY Stream\n| SORT Stream"
                                             },
@@ -166,14 +166,9 @@
                                                 },
                                                 {
                                                     "fieldName": "Last data received",
-                                                    "columnId": "3a83f567-3b74-89dc-92d4-ba2d4c7bf225",
+                                                    "columnId": "f2508410-d593-900b-2e6a-3f7c40c3a0c8",
                                                     "label": "Last data received",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
+                                                    "customLabel": false
                                                 },
                                                 {
                                                     "fieldName": "Received (1h)",
@@ -229,14 +224,9 @@
                                                 },
                                                 {
                                                     "fieldName": "Last data received",
-                                                    "columnId": "3a83f567-3b74-89dc-92d4-ba2d4c7bf225",
+                                                    "columnId": "f2508410-d593-900b-2e6a-3f7c40c3a0c8",
                                                     "label": "Last data received",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
+                                                    "customLabel": false
                                                 },
                                                 {
                                                     "fieldName": "Received (1h)",
@@ -327,27 +317,27 @@
                             "visualization": {
                                 "columns": [
                                     {
-                                        "columnId": "bccd27f4-ea5b-260d-591d-59cb2b0085ad",
+                                        "columnId": "3881a1e4-5af0-7201-43ee-8e9e95ba4f4f",
                                         "isTransposed": false,
-                                        "isMetric": true
+                                        "isMetric": false
                                     },
                                     {
-                                        "columnId": "66a756b3-c6b3-3bee-c34c-726422f16f8d",
+                                        "columnId": "b7cfe702-1454-7dfe-5727-dfacb007374d",
                                         "isTransposed": false,
-                                        "isMetric": true
+                                        "isMetric": false
+                                    },
+                                    {
+                                        "columnId": "54f0db8d-4f53-3230-1aa7-596632b03b7d",
+                                        "isTransposed": false,
+                                        "isMetric": false
                                     },
                                     {
                                         "columnId": "d781bd7a-e0bd-35b6-201c-9f0e1f487a8a",
                                         "isTransposed": false,
                                         "isMetric": true
-                                    },
-                                    {
-                                        "columnId": "4978df15-5695-46f3-4fa1-8c922558b91d",
-                                        "isTransposed": false,
-                                        "isMetric": true
                                     }
                                 ],
-                                "layerId": "f5e66a0c-0760-da85-b74b-09d038577089",
+                                "layerId": "c6d470a7-ddb8-4068-68fd-c1859c509c14",
                                 "layerType": "data"
                             },
                             "query": {
@@ -357,48 +347,33 @@
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "f5e66a0c-0760-da85-b74b-09d038577089": {
+                                        "c6d470a7-ddb8-4068-68fd-c1859c509c14": {
                                             "query": {
                                                 "esql": "FROM logs-ti_intel471.*-*\n| WHERE error.message IS NOT NULL AND event.ingested >= NOW() - 5 days\n| STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message\n| EVAL Stream = REPLACE(Stream, \"^ti_intel471[.]\", \"\")\n| SORT `Last seen` DESC\n| LIMIT 50"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "Last seen",
-                                                    "columnId": "bccd27f4-ea5b-260d-591d-59cb2b0085ad",
+                                                    "columnId": "3881a1e4-5af0-7201-43ee-8e9e95ba4f4f",
                                                     "label": "Last seen",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
+                                                    "customLabel": false
                                                 },
                                                 {
                                                     "fieldName": "Stream",
-                                                    "columnId": "66a756b3-c6b3-3bee-c34c-726422f16f8d",
+                                                    "columnId": "b7cfe702-1454-7dfe-5727-dfacb007374d",
                                                     "label": "Stream",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
+                                                    "customLabel": false
+                                                },
+                                                {
+                                                    "fieldName": "Error",
+                                                    "columnId": "54f0db8d-4f53-3230-1aa7-596632b03b7d",
+                                                    "label": "Error",
+                                                    "customLabel": false
                                                 },
                                                 {
                                                     "fieldName": "Errors",
                                                     "columnId": "d781bd7a-e0bd-35b6-201c-9f0e1f487a8a",
                                                     "label": "Errors",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
-                                                },
-                                                {
-                                                    "fieldName": "Error",
-                                                    "columnId": "4978df15-5695-46f3-4fa1-8c922558b91d",
-                                                    "label": "Error",
                                                     "customLabel": false,
                                                     "meta": {
                                                         "type": "number",
@@ -410,41 +385,26 @@
                                             "allColumns": [
                                                 {
                                                     "fieldName": "Last seen",
-                                                    "columnId": "bccd27f4-ea5b-260d-591d-59cb2b0085ad",
+                                                    "columnId": "3881a1e4-5af0-7201-43ee-8e9e95ba4f4f",
                                                     "label": "Last seen",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
+                                                    "customLabel": false
                                                 },
                                                 {
                                                     "fieldName": "Stream",
-                                                    "columnId": "66a756b3-c6b3-3bee-c34c-726422f16f8d",
+                                                    "columnId": "b7cfe702-1454-7dfe-5727-dfacb007374d",
                                                     "label": "Stream",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
+                                                    "customLabel": false
+                                                },
+                                                {
+                                                    "fieldName": "Error",
+                                                    "columnId": "54f0db8d-4f53-3230-1aa7-596632b03b7d",
+                                                    "label": "Error",
+                                                    "customLabel": false
                                                 },
                                                 {
                                                     "fieldName": "Errors",
                                                     "columnId": "d781bd7a-e0bd-35b6-201c-9f0e1f487a8a",
                                                     "label": "Errors",
-                                                    "customLabel": false,
-                                                    "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
-                                                    },
-                                                    "inMetricDimension": true
-                                                },
-                                                {
-                                                    "fieldName": "Error",
-                                                    "columnId": "4978df15-5695-46f3-4fa1-8c922558b91d",
-                                                    "label": "Error",
                                                     "customLabel": false,
                                                     "meta": {
                                                         "type": "number",
