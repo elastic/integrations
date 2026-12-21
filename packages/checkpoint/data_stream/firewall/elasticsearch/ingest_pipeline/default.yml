@@ -1679,15 +1679,15 @@ processors:
       target_field: event.end
       if: "ctx?.checkpoint?.last_hit_time != null"
   - set:
-      tag: set_checkpoint_time_to_end_time
+      tag: set_checkpoint_lastupdatetime_to_end_time
       field: event.end
-      copy_from: @timestamp
+      copy_from: checkpoint.lastupdatetime
       override: true
       if: "ctx.checkpoint?.lastupdatetime != null && ctx.checkpoint.segment_time != null"
   - set:
       tag: set_checkpoint_time_to_start_time
       field: event.start
-      copy_from: @timestamp
+      copy_from: checkpoint.lastupdatetime
       override: true
       if: "ctx.checkpoint?.lastupdatetime != null && ctx.checkpoint.packet_capture_time != null"
   - rename:
