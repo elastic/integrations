@@ -94,7 +94,14 @@ program: |-
               ((has(body.indicators) && body.indicators != null) ? body.indicators : []).as(items,
                 state.with(
                   {
-                    "events": items.map(i, {"message": i.encode_json()}),
+                    // _received_at orders the versions of an indicator for the
+                    // latest IOC transform: this page's fetch time plus the
+                    // item's position, so it follows the stream's order and
+                    // an output retry cannot change it.
+                    "events": items.transformList(n, i, {
+                      "message": i.encode_json(),
+                      "_received_at": string(now + duration(string(n) + "ns")),
+                    }),
                     "cursor": {
                       "from": cur.from,
                       "filter_key": cur.filter_key,

@@ -1,0 +1,161 @@
+# The stream is followed with an opaque cursor:
+# - the first request has no cursor, later ones send the previous cursor_next;
+# - `from` is computed once (now - Initial Interval) and replayed unchanged;
+# - a page shorter than the page size ends the interval;
+# - the next interval resumes from the stored cursor, and keeps it when a
+#   drained page returns no cursor_next, instead of starting over.
+# Every mocked indicator's description records the query string and the
+# User-Agent the mock received, so the documents show what was sent.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} intel471-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# First interval: p1a, p1b (no cursor), p2a, p2b (c1), p3 (c2, short page).
+# Next intervals resend c3 (the drained page has no cursor_next): x, then y.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 7 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | split(" ")[0]] | sort | join(",")' got_docs.json
+stdout '^p1a,p1b,p2a,p2b,p3,x,y$'
+
+# received_at (set by the input: the page's fetch time plus the item's
+# position) follows the stream's order, within a page and across pages and
+# intervals. The fraction is padded to compare the values as text.
+exec jq -r '[.hits.hits[]._source | {d: (.threat.indicator.description | split(" ")[0]), r: (.intel471.indicator.received_at | capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") | .s + "." + ((.f // "") + "000000000")[0:9])}] | sort_by(.r) | map(.d) | join(",")' got_docs.json
+stdout '^p1a,p1b,p2a,p2b,p3,x,y$'
+
+# Never started over: the restart response of the no-cursor rule was not served.
+exec jq '[.hits.hits[]._source.threat.indicator.description | select(startswith("restarted"))] | length' got_docs.json
+stdout '^0$'
+
+# Cursor chaining, page by page.
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | select(startswith("p1")) | test("cursor=")] | unique | join(",")' got_docs.json
+stdout '^false$'
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | select(startswith("p2")) | capture("cursor=(?<c>[^&]+)").c] | unique | join(",")' got_docs.json
+stdout '^c1$'
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | select(startswith("p3")) | capture("cursor=(?<c>[^&]+)").c] | unique | join(",")' got_docs.json
+stdout '^c2$'
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | select(startswith("x") or startswith("y")) | capture("cursor=(?<c>[^&]+)").c] | unique | join(",")' got_docs.json
+stdout '^c3$'
+
+# One `from` for every request, about now - 24h (the default Initial Interval).
+exec jq '[.hits.hits[]._source.threat.indicator.description | capture("from=(?<f>[0-9]+)").f] | unique | length' got_docs.json
+stdout '^1$'
+exec jq '[.hits.hits[]._source.threat.indicator.description | capture("from=(?<f>[0-9]+)").f | tonumber] | (now * 1000 - .[0]) as $age | $age > 86400000 and $age < 86400000 + 900000' got_docs.json
+stdout '^true$'
+
+# The page size is sent; no filter parameters when no filter is set.
+exec jq -r '[.hits.hits[]._source.threat.indicator.description | capture("size=(?<s>[0-9]+)").s] | unique | join(",")' got_docs.json
+stdout '^2$'
+exec jq '[.hits.hits[]._source.threat.indicator.description | select(test("threat_type=|type=|confidence="))] | length' got_docs.json
+stdout '^0$'
+
+# Versioned User-Agent on every request.
+exec jq -r --arg v ${CURRENT_VERSION} '[.hits.hits[]._source.threat.indicator.description | capture("ua=(?<u>.*)$").u == ("Intel471-Elastic/" + $v)] | unique | join(",")' got_docs.json
+stdout '^true$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down intel471-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://intel471-mock:8080
+  client_id: test-client
+  client_secret: test-secret
+data_stream:
+  vars:
+    interval: 10s
+    page_size: 2
+-- intel471-mock/docker-compose.yml --
+version: '2.3'
+services:
+  intel471-mock:
+    image: docker.elastic.co/observability/stream:v0.20.0
+    hostname: intel471-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- intel471-mock/config.yml --
+rules:
+  # Drained: no cursor_next. Served in turn on every later interval.
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    user: test-client
+    password: test-secret
+    query_params:
+      cursor: c3
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a6","type":"domain","data":{"domain":"x.example"},"description":"x {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a7","type":"domain","data":{"domain":"y.example"},"description":"y {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    user: test-client
+    password: test-secret
+    query_params:
+      cursor: c2
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c3","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a5","type":"domain","data":{"domain":"p3.example"},"description":"p3 {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    user: test-client
+    password: test-secret
+    query_params:
+      cursor: c1
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c2","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a3","type":"domain","data":{"domain":"p2a.example"},"description":"p2a {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}},{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a4","type":"domain","data":{"domain":"p2b.example"},"description":"p2b {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+  # First request, without a cursor. A second request without one would mean
+  # the stored cursor was lost: it gets the "restarted" indicator.
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    user: test-client
+    password: test-secret
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c1","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a1","type":"domain","data":{"domain":"p1a.example"},"description":"p1a {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}},{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a2","type":"domain","data":{"domain":"p1b.example"},"description":"p1b {{ .request.url.RawQuery }} ua={{ .request.headers.Get "User-Agent" }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c1","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000a8","type":"domain","data":{"domain":"restarted.example"},"description":"restarted {{ .request.url.RawQuery }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"error":"Unauthorized"}

@@ -1,16 +1,8 @@
-# ti_intel471 development scripts
+# ti_intel471 development notes
 
-Helpers for developing and testing the `ti_intel471` package. Run them from
-the package directory (`packages/ti_intel471`). They are not part of the built
-package.
-
-```
-test_cel_program.py        runs each CEL program in mito against a mock API
-test_ioc_lifecycle.py      live check: expired/revoked IOCs leave the latest index
-get_indicators_fixture.py  pulls a redacted indicator sample from the real API
-gen_dashboards.py          dashboards (ES|QL panels, saved searches) -> test queries, import into Kibana
-indicators_fixtures.json   the indicator sample (sensitive values replaced)
-```
+Notes for developing and testing the `ti_intel471` package. Run the commands
+from the package directory (`packages/ti_intel471`). Nothing under `_dev/` is
+part of the built package.
 
 Package layout, for orientation:
 
@@ -20,9 +12,12 @@ data_stream/indicator/
   elasticsearch/ingest_pipeline/default.yml   Intel 471 -> ECS mapping
   _dev/test/pipeline/          pipeline tests (one raw indicator per line)
   _dev/test/system/            system test against a mock API
+  _dev/test/scripts/           script tests: cursor resume, HTTP and connection
+                               errors, invalid values, IOC expiry/revocation
 elasticsearch/transform/latest_ioc/  one doc per indicator, expiry handling
-kibana/dashboard/                    overview + indicators dashboard (made by gen_dashboards.py)
+kibana/dashboard/                    overview + indicators dashboards (compiled, see below)
 kibana/search/                       the saved search the indicators dashboard embeds
+_dev/shared/kibana/                  dashboard sources (kb-yaml-to-lens YAML)
 _dev/deploy/docker/                  mock Intel 471 API for the system tests
 ```
 
@@ -30,36 +25,53 @@ _dev/deploy/docker/                  mock Intel 471 API for the system tests
 
 ```
 go install github.com/elastic/elastic-package@latest
-go install github.com/elastic/mito/cmd/mito@latest
 ```
+
+The script tests also need `jq` on the `PATH`.
 
 ## Tests
 
 ```
-python3 _dev/scripts/test_cel_program.py      # CEL cursor/auth/error behaviour, no stack needed
-
 elastic-package check                         # lint + build
 elastic-package stack up -d                   # local Elastic stack (Docker)
-elastic-package test pipeline                 # ingest pipeline vs expected output
-elastic-package test system                   # agent + CEL input + mock API end to end
-elastic-package install && python3 _dev/scripts/test_ioc_lifecycle.py   # expiry/revocation in the latest index (~5 min)
+elastic-package test                          # all suites: asset, static, pipeline, system, script
+elastic-package test script                   # script tests only (ioc_lifecycle takes ~7 min)
 elastic-package stack down
 ```
+
+Each script test (`data_stream/indicator/_dev/test/scripts/*.txt`) is a
+self-contained testscript file: the commands, the package policy and its own
+mock API are in the one file.
+
+## Dashboards
+
+The dashboards are written as YAML in `_dev/shared/kibana/` and compiled with
+[kb-yaml-to-lens](https://github.com/strawgate/kb-yaml-to-lens) into
+`kibana/dashboard/`. Edit the YAML, never the JSON, then:
+
+```
+uvx kb-dashboard-cli compile --input-dir _dev/shared/kibana \
+  --output-dir kibana/dashboard --format elastic-integrations
+elastic-package check
+```
+
+The saved search `kibana/search/ti_intel471-active-indicators.json` is
+maintained by hand.
 
 ## Test data
 
 The pipeline tests (`data_stream/indicator/_dev/test/pipeline/*.log`) and the
-mock API (`_dev/deploy/docker/files/config.yml`) are maintained by hand.
-`get_indicators_fixture.py` pulls a fresh redacted sample from the real API to
-copy cases from:
+mock APIs (`_dev/deploy/docker/files/config.yml` and the ones embedded in the
+script tests) are maintained by hand, with sensitive values replaced. After
+changing a pipeline, regenerate the expected output and review the
+`*-expected.json` diffs before committing:
 
 ```
-INTEGRAUTH=client_id:client_secret uv run _dev/scripts/get_indicators_fixture.py 3
 elastic-package test pipeline --generate
 ```
 
-Review the regenerated `*-expected.json` diffs before committing. After changing
-a data stream's `fields/fields.yml`, copy it to its transform's `fields/`.
+After changing a data stream's `fields/fields.yml`, copy it to its transform's
+`fields/`.
 
 ## Releasing a new version
 

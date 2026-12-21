@@ -429,22 +429,22 @@ processors:
       type: boolean
       ignore_missing: true
       description: The spec says boolean; also accept "true"/"false" strings.
-  - script:
-      tag: script_received_at_2f4a6c8e
+  - rename:
+      tag: rename_received_at_2f4a6c8e
       description: >-
-        Records when this version was ingested, to the microsecond, so the latest
-        IOC transform keeps the most recent version. event.ingested has only
-        second precision, so a live copy and its revocation from the same page
-        would tie on it. A revoked version gets one more nanosecond, so it also
-        wins a tie within the same microsecond.
-      lang: painless
-      source: |
-        ZonedDateTime now = metadata().now.withZoneSameInstant(ZoneOffset.UTC);
-        ZonedDateTime t = now.withNano((now.getNano() / 1000) * 1000);
-        if (ctx.intel471.indicator.revocation?.revoked == true) {
-          t = t.plusNanos(1);
-        }
-        ctx.intel471.indicator.received_at = t.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSS'Z'"));
+        The latest IOC transform keeps the version with the highest received_at.
+        The CEL input sets it to the page's fetch time plus the item's position
+        in the page, so versions are ordered as the stream sent them, even
+        within one page, and an output retry keeps the original value.
+      field: _received_at
+      target_field: intel471.indicator.received_at
+      ignore_missing: true
+  - set:
+      tag: set_received_at_ingest_3a5c7e9f
+      description: Without one from the input (for example a replayed event.original), use the ingest time.
+      field: intel471.indicator.received_at
+      value: '{{{_ingest.timestamp}}}'
+      if: ctx.intel471.indicator.received_at == null
   - set:
       tag: set_ioc_expired_at_revoked_4a6c8e0f
       field: intel471.indicator.ioc_expired_at
@@ -527,6 +527,19 @@ processors:
           return false;
         }
         dropEmptyFields(ctx);
+  # A processor-level on_failure handler above recorded an error and let the
+  # document through: mark it like a pipeline failure.
+  - set:
+      tag: set_event_kind_pipeline_error_3d5f7b9c
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_on_error_4e6a8c0d
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
 
 on_failure:
   - append:
@@ -541,3 +554,8 @@ on_failure:
       tag: set_event_kind_on_failure_6a8c0e2f
       field: event.kind
       value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_failure_7b9d1f3a
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

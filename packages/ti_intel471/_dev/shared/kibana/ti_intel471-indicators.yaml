@@ -1,0 +1,102 @@
+---
+# [Logs Intel 471] Indicators: the active indicators in the latest IOC index.
+#
+# Source of kibana/dashboard/ti_intel471-indicators.json, compiled with
+# kb-yaml-to-lens (see _dev/shared/README.md). The embedded table is the
+# saved search kibana/search/ti_intel471-active-indicators.json: unlike an
+# ES|QL table, a row expands to show the whole document.
+#
+# The controls read logs-*, which also holds the raw data stream (every
+# received version, including revoked and expired ones); the
+# is_ioc_transform_source filter limits them, like the panels, to the latest
+# IOC index.
+dashboards:
+  - id: ti_intel471-indicators
+    name: '[Logs Intel 471] Indicators'
+    description: >-
+      Active Intel 471 malware indicators (URLs, IPs, file hashes, domains,
+      email addresses and YARA rules) from the latest IOC index, searchable by
+      value.
+    time_range:
+      from: now-30d
+    settings:
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        equals: ti_intel471.indicator
+      - field: labels.is_ioc_transform_source
+        equals: 'false'
+      # The transform removes expired indicators only at its next checkpoint,
+      # which needs new data: hide them meanwhile.
+      - field: intel471.indicator.ioc_expired_at
+        gt: now
+    controls:
+      # Contains-search over the indicator value (URL, domain, IP, email,
+      # SHA-256, YARA rule title). MD5 and SHA-1 are found with the search bar.
+      - type: options
+        label: Indicator
+        data_view: logs-*
+        field: threat.indicator.name
+        match_technique: contains
+      - type: options
+        label: Indicator type
+        data_view: logs-*
+        field: intel471.indicator.type
+      - type: options
+        label: Malware family
+        data_view: logs-*
+        field: threat.software.name
+      - type: options
+        label: Confidence
+        data_view: logs-*
+        field: threat.indicator.confidence
+    panels:
+      - hide_title: true
+        size: {w: 20, h: 4}
+        position: {x: 0, y: 0}
+        links:
+          layout: horizontal
+          items:
+            - label: Overview
+              dashboard: ti_intel471-overview
+              with_time: true
+              with_filters: false
+            - label: Indicators
+              dashboard: ti_intel471-indicators
+              with_time: true
+              with_filters: false
+
+      - hide_title: true
+        size: {w: 28, h: 4}
+        position: {x: 20, y: 0}
+        markdown:
+          content: >-
+            Active malware indicators from the Intel 471 Indicators API, one row
+            each; expired and revoked ones are removed automatically. The time
+            picker filters on when an indicator was last seen. Find an indicator
+            with the **Indicator** control, or type any value (including an MD5
+            or SHA-1 hash) in the search bar, in quotes. Expand a row to see the
+            whole indicator.
+
+      # ?_tstart/?_tend are the time picker's range, so the bars adapt to it.
+      - title: Active indicators by last seen
+        size: {w: 48, h: 12}
+        position: {x: 0, y: 4}
+        esql:
+          type: bar
+          query: |-
+            FROM logs-ti_intel471_latest.indicator
+            | STATS Indicators = COUNT(*) BY `Last seen` = BUCKET(@timestamp, 60, ?_tstart, ?_tend)
+          dimension:
+            field: Last seen
+          metrics:
+            - field: Indicators
+
+      - title: Active indicators
+        size: {w: 48, h: 24}
+        position: {x: 0, y: 16}
+        search:
+          saved_search_id: ti_intel471-active-indicators

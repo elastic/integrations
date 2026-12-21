@@ -74,7 +74,8 @@ indicators usually include geolocation and autonomous system (ASN) details.
 
 - Matching your events against Intel 471 indicators with Elastic Security
   indicator match rules, which should query the latest IOC index
-  (`logs-ti_intel471_latest.indicator`).
+  (`logs-ti_intel471_latest.indicator`) with the indicator index query
+  `intel471.indicator.ioc_expired_at > "now"` (see below).
 - Browsing and investigating indicators on the Elastic Security Intelligence
   page and the package's dashboards.
 
@@ -91,10 +92,17 @@ from it when `intel471.indicator.ioc_expired_at` passes:
   Expiration Duration** (default `90d`) after they were last seen.
 
 `intel471.indicator.ioc_expiration_reason` records which rule applied. The
-transform runs every 30 seconds and waits 2 minutes for late-arriving data, so
-an expired or revoked indicator leaves the latest index within about 3 minutes.
-When an indicator is received again, its most recently received version wins,
-even within the same page: a revocation always replaces the live copy it follows.
+transform runs every 30 seconds and waits 2 minutes for late-arriving data, but
+it only removes expired indicators when new data arrives, so an indicator can
+stay in the latest index for a while after `ioc_expired_at` when the stream is
+quiet. A revoked indicator always arrives as new data, and leaves within about 3
+minutes. To ignore expired indicators straight away, filter on
+`intel471.indicator.ioc_expired_at > "now"`, as the Indicators dashboard does;
+use the same filter as the indicator index query of indicator match rules.
+
+When an indicator is received again, the version the stream sent last wins,
+even within the same page and even if the agent has to resend an earlier one:
+a revocation always replaces the live copy before it.
 
 ### Data retention
 
@@ -161,7 +169,8 @@ The package has two dashboards, linked to each other:
   Expand a row to see the whole indicator.
 
 The Indicators dashboard reads the latest index, so each indicator is counted
-once, in its current version. It opens on the last 30 days; the time picker
+once, in its current version, and leaves out indicators whose `ioc_expired_at`
+has passed. It opens on the last 30 days; the time picker
 filters on `@timestamp` (last seen, not ingestion time). The Overview always
 shows the current state and ignores the time picker.
 
@@ -196,8 +205,8 @@ own cursor and indexes every indicator again, so add the integration to a
 policy with a single agent, or use an Elastic Managed deployment.
 
 - Each interval (default `5m`) fetches pages of up to **Page Size** (default
-  `1000`) indicators until the stream is drained, at most **Maximum Executions**
-  (default `1000`) pages per interval. A large backlog, such as the first run
+  `1000`) indicators until the stream is drained, at most **Maximum Pages Per
+  Interval** (default `1000`) pages per interval. A large backlog, such as the first run
   with a long Initial Interval, is fetched over several intervals if it exceeds
   that.
 - Use the **Threat Type**, **Indicator Type** and **Confidence** filters to

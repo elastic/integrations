@@ -1,5 +1,527 @@
 {
     "attributes": {
+        "title": "[Logs Intel 471] Overview",
+        "description": "Health of the Intel 471 integration: per data stream, when data last arrived, how much arrived, and collection errors.",
+        "panelsJSON": [
+            {
+                "panelIndex": "def96095-1c08-15cb-8cf5-1cd07910fd67",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 20,
+                    "h": 4,
+                    "i": "def96095-1c08-15cb-8cf5-1cd07910fd67"
+                },
+                "type": "links",
+                "embeddableConfig": {
+                    "enhancements": {},
+                    "hidePanelTitles": true,
+                    "attributes": {
+                        "layout": "horizontal",
+                        "links": [
+                            {
+                                "id": "3af4ba12-6f83-488a-bdc9-0c7216a22d73",
+                                "order": 0,
+                                "label": "Overview",
+                                "type": "dashboardLink",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": true,
+                                    "useCurrentFilters": false
+                                },
+                                "destinationRefName": "link_3af4ba12-6f83-488a-bdc9-0c7216a22d73_dashboard"
+                            },
+                            {
+                                "id": "81144f0f-ec4d-403f-c07d-caacbbd62d20",
+                                "order": 1,
+                                "label": "Indicators",
+                                "type": "dashboardLink",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": true,
+                                    "useCurrentFilters": false
+                                },
+                                "destinationRefName": "link_81144f0f-ec4d-403f-c07d-caacbbd62d20_dashboard"
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                "panelIndex": "775bcc36-bf08-68da-101a-bde47d05cb3a",
+                "gridData": {
+                    "x": 20,
+                    "y": 0,
+                    "w": 28,
+                    "h": 4,
+                    "i": "775bcc36-bf08-68da-101a-bde47d05cb3a"
+                },
+                "type": "visualization",
+                "embeddableConfig": {
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "savedVis": {
+                        "type": "markdown",
+                        "id": "",
+                        "title": "",
+                        "description": "",
+                        "params": {
+                            "fontSize": 12,
+                            "openLinksInNewTab": false,
+                            "markdown": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. A run only brings data when indicators have changed, so a quiet hour is normal; errors, or no data for much longer than usual, need a look. Whether the stream is running is shown by the agent's status in Fleet."
+                        },
+                        "uiState": {},
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "query": {
+                                    "query": "",
+                                    "language": "kuery"
+                                },
+                                "filter": []
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "panelIndex": "fa33517c-1ce5-369f-dc3b-da0fe53b4009",
+                "gridData": {
+                    "x": 0,
+                    "y": 4,
+                    "w": 48,
+                    "h": 8,
+                    "i": "fa33517c-1ce5-369f-dc3b-da0fe53b4009"
+                },
+                "type": "lens",
+                "embeddableConfig": {
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "attributes": {
+                        "title": "Collection health",
+                        "visualizationType": "lnsDatatable",
+                        "type": "lens",
+                        "references": [],
+                        "state": {
+                            "visualization": {
+                                "columns": [
+                                    {
+                                        "columnId": "b7cfe702-1454-7dfe-5727-dfacb007374d",
+                                        "isTransposed": false,
+                                        "isMetric": false
+                                    },
+                                    {
+                                        "columnId": "3a83f567-3b74-89dc-92d4-ba2d4c7bf225",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "55046a32-95b4-c085-e430-e333ce47f46d",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "19089913-6f08-bfba-e858-34655a04967f",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "6a1015d0-21d7-86c2-df85-0d9415d63e7c",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "160f71ec-afde-0d7f-ce2f-06152ed7db32",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    }
+                                ],
+                                "layerId": "beb8ad9e-49bb-5416-62ac-137b63a24425",
+                                "layerType": "data"
+                            },
+                            "query": {
+                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE event.ingested >= NOW() - 5 days AND data_stream.dataset LIKE \"ti_intel471.*\"\n| EVAL Stream = REPLACE(data_stream.dataset, \"^ti_intel471[.]\", \"\"),\n       ok = error.message IS NULL\n| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),\n        `Received (1h)` = SUM(CASE(ok AND event.ingested >= NOW() - 1 hour, 1, 0)),\n        `Received (24h)` = SUM(CASE(ok AND event.ingested >= NOW() - 24 hours, 1, 0)),\n        `Received (5 days)` = SUM(CASE(ok, 1, 0)),\n        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested >= NOW() - 24 hours, 1, 0))\n  BY Stream\n| SORT Stream"
+                            },
+                            "filters": [],
+                            "datasourceStates": {
+                                "textBased": {
+                                    "layers": {
+                                        "beb8ad9e-49bb-5416-62ac-137b63a24425": {
+                                            "query": {
+                                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE event.ingested >= NOW() - 5 days AND data_stream.dataset LIKE \"ti_intel471.*\"\n| EVAL Stream = REPLACE(data_stream.dataset, \"^ti_intel471[.]\", \"\"),\n       ok = error.message IS NULL\n| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),\n        `Received (1h)` = SUM(CASE(ok AND event.ingested >= NOW() - 1 hour, 1, 0)),\n        `Received (24h)` = SUM(CASE(ok AND event.ingested >= NOW() - 24 hours, 1, 0)),\n        `Received (5 days)` = SUM(CASE(ok, 1, 0)),\n        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested >= NOW() - 24 hours, 1, 0))\n  BY Stream\n| SORT Stream"
+                                            },
+                                            "columns": [
+                                                {
+                                                    "fieldName": "Stream",
+                                                    "columnId": "b7cfe702-1454-7dfe-5727-dfacb007374d",
+                                                    "label": "Stream",
+                                                    "customLabel": false
+                                                },
+                                                {
+                                                    "fieldName": "Last data received",
+                                                    "columnId": "3a83f567-3b74-89dc-92d4-ba2d4c7bf225",
+                                                    "label": "Last data received",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Received (1h)",
+                                                    "columnId": "55046a32-95b4-c085-e430-e333ce47f46d",
+                                                    "label": "Received (1h)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Received (24h)",
+                                                    "columnId": "19089913-6f08-bfba-e858-34655a04967f",
+                                                    "label": "Received (24h)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Received (5 days)",
+                                                    "columnId": "6a1015d0-21d7-86c2-df85-0d9415d63e7c",
+                                                    "label": "Received (5 days)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Errors (24h)",
+                                                    "columnId": "160f71ec-afde-0d7f-ce2f-06152ed7db32",
+                                                    "label": "Errors (24h)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                }
+                                            ],
+                                            "allColumns": [
+                                                {
+                                                    "fieldName": "Stream",
+                                                    "columnId": "b7cfe702-1454-7dfe-5727-dfacb007374d",
+                                                    "label": "Stream",
+                                                    "customLabel": false
+                                                },
+                                                {
+                                                    "fieldName": "Last data received",
+                                                    "columnId": "3a83f567-3b74-89dc-92d4-ba2d4c7bf225",
+                                                    "label": "Last data received",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Received (1h)",
+                                                    "columnId": "55046a32-95b4-c085-e430-e333ce47f46d",
+                                                    "label": "Received (1h)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Received (24h)",
+                                                    "columnId": "19089913-6f08-bfba-e858-34655a04967f",
+                                                    "label": "Received (24h)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Received (5 days)",
+                                                    "columnId": "6a1015d0-21d7-86c2-df85-0d9415d63e7c",
+                                                    "label": "Received (5 days)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Errors (24h)",
+                                                    "columnId": "160f71ec-afde-0d7f-ce2f-06152ed7db32",
+                                                    "label": "Errors (24h)",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                }
+                                            ],
+                                            "timeField": ""
+                                        }
+                                    }
+                                }
+                            },
+                            "internalReferences": [],
+                            "adHocDataViews": {}
+                        }
+                    },
+                    "syncTooltips": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "filters": [],
+                    "query": {
+                        "query": "",
+                        "language": "kuery"
+                    }
+                }
+            },
+            {
+                "panelIndex": "b7403af3-b0c6-3775-0897-66376ce6f3fd",
+                "gridData": {
+                    "x": 0,
+                    "y": 12,
+                    "w": 48,
+                    "h": 14,
+                    "i": "b7403af3-b0c6-3775-0897-66376ce6f3fd"
+                },
+                "type": "lens",
+                "embeddableConfig": {
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "attributes": {
+                        "title": "Collection errors (last 5 days)",
+                        "visualizationType": "lnsDatatable",
+                        "type": "lens",
+                        "references": [],
+                        "state": {
+                            "visualization": {
+                                "columns": [
+                                    {
+                                        "columnId": "bccd27f4-ea5b-260d-591d-59cb2b0085ad",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "66a756b3-c6b3-3bee-c34c-726422f16f8d",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "d781bd7a-e0bd-35b6-201c-9f0e1f487a8a",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "4978df15-5695-46f3-4fa1-8c922558b91d",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    }
+                                ],
+                                "layerId": "f5e66a0c-0760-da85-b74b-09d038577089",
+                                "layerType": "data"
+                            },
+                            "query": {
+                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE error.message IS NOT NULL AND event.ingested >= NOW() - 5 days\n| STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message\n| EVAL Stream = REPLACE(Stream, \"^ti_intel471[.]\", \"\")\n| SORT `Last seen` DESC\n| LIMIT 50"
+                            },
+                            "filters": [],
+                            "datasourceStates": {
+                                "textBased": {
+                                    "layers": {
+                                        "f5e66a0c-0760-da85-b74b-09d038577089": {
+                                            "query": {
+                                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE error.message IS NOT NULL AND event.ingested >= NOW() - 5 days\n| STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message\n| EVAL Stream = REPLACE(Stream, \"^ti_intel471[.]\", \"\")\n| SORT `Last seen` DESC\n| LIMIT 50"
+                                            },
+                                            "columns": [
+                                                {
+                                                    "fieldName": "Last seen",
+                                                    "columnId": "bccd27f4-ea5b-260d-591d-59cb2b0085ad",
+                                                    "label": "Last seen",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Stream",
+                                                    "columnId": "66a756b3-c6b3-3bee-c34c-726422f16f8d",
+                                                    "label": "Stream",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Errors",
+                                                    "columnId": "d781bd7a-e0bd-35b6-201c-9f0e1f487a8a",
+                                                    "label": "Errors",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Error",
+                                                    "columnId": "4978df15-5695-46f3-4fa1-8c922558b91d",
+                                                    "label": "Error",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                }
+                                            ],
+                                            "allColumns": [
+                                                {
+                                                    "fieldName": "Last seen",
+                                                    "columnId": "bccd27f4-ea5b-260d-591d-59cb2b0085ad",
+                                                    "label": "Last seen",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Stream",
+                                                    "columnId": "66a756b3-c6b3-3bee-c34c-726422f16f8d",
+                                                    "label": "Stream",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Errors",
+                                                    "columnId": "d781bd7a-e0bd-35b6-201c-9f0e1f487a8a",
+                                                    "label": "Errors",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Error",
+                                                    "columnId": "4978df15-5695-46f3-4fa1-8c922558b91d",
+                                                    "label": "Error",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                }
+                                            ],
+                                            "timeField": ""
+                                        }
+                                    }
+                                }
+                            },
+                            "internalReferences": [],
+                            "adHocDataViews": {}
+                        }
+                    },
+                    "syncTooltips": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "filters": [],
+                    "query": {
+                        "query": "",
+                        "language": "kuery"
+                    }
+                }
+            }
+        ],
+        "optionsJSON": {
+            "useMargins": true,
+            "syncColors": false,
+            "syncCursor": true,
+            "syncTooltips": false,
+            "hidePanelTitles": false
+        },
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "disabled": false,
+                            "negate": false,
+                            "alias": null,
+                            "type": "phrases",
+                            "key": "data_stream.dataset",
+                            "field": "data_stream.dataset",
+                            "params": [
+                                "ti_intel471.indicator"
+                            ]
+                        },
+                        "query": {
+                            "bool": {
+                                "minimum_should_match": 1,
+                                "should": [
+                                    {
+                                        "match_phrase": {
+                                            "data_stream.dataset": "ti_intel471.indicator"
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ],
+                "query": {
+                    "query": "",
+                    "language": "kuery"
+                }
+            }
+        },
+        "timeRestore": true,
+        "timeFrom": "now-30d",
+        "timeTo": "now",
+        "version": 1,
         "controlGroupInput": {
             "chainingSystem": "HIERARCHICAL",
             "controlStyle": "oneLine",
@@ -9,462 +531,54 @@
                 "ignoreTimerange": false,
                 "ignoreValidations": false
             },
-            "panelsJSON": {},
-            "showApplySelections": false
-        },
-        "description": "Health of the Intel 471 integration: per data stream, when data last arrived, how much arrived, and collection errors.",
-        "kibanaSavedObjectMeta": {
-            "searchSourceJSON": {
-                "filter": [
-                    {
-                        "$state": {
-                            "store": "appState"
-                        },
-                        "meta": {
-                            "alias": "Intel 471 data streams",
-                            "disabled": false,
-                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
-                            "isMultiIndex": true,
-                            "key": "data_stream.dataset",
-                            "negate": false,
-                            "type": "custom",
-                            "value": "{\"prefix\": {\"data_stream.dataset\": \"ti_intel471.\"}}"
-                        },
-                        "query": {
-                            "prefix": {
-                                "data_stream.dataset": "ti_intel471."
-                            }
+            "panelsJSON": {
+                "16464d1d-4eda-9a10-136d-334cb997bf49": {
+                    "grow": false,
+                    "order": 0,
+                    "width": "medium",
+                    "type": "optionsListControl",
+                    "explicitInput": {
+                        "id": "16464d1d-4eda-9a10-136d-334cb997bf49",
+                        "dataViewId": "logs-*",
+                        "fieldName": "data_stream.dataset",
+                        "title": "Stream",
+                        "searchTechnique": "prefix",
+                        "selectedOptions": [],
+                        "sort": {
+                            "by": "_count",
+                            "direction": "desc"
                         }
                     }
-                ],
-                "query": {
-                    "language": "kuery",
-                    "query": ""
                 }
-            }
-        },
-        "optionsJSON": {
-            "hidePanelTitles": false,
-            "syncColors": false,
-            "syncCursor": true,
-            "syncTooltips": false,
-            "useMargins": true
-        },
-        "panelsJSON": [
-            {
-                "embeddableConfig": {
-                    "attributes": {
-                        "layout": "horizontal",
-                        "links": [
-                            {
-                                "destinationRefName": "link_4998fe78-184c-5b2d-b827-34963973b9ae_dashboard",
-                                "id": "4998fe78-184c-5b2d-b827-34963973b9ae",
-                                "label": "Overview",
-                                "options": {
-                                    "openInNewTab": false,
-                                    "useCurrentDateRange": true,
-                                    "useCurrentFilters": false
-                                },
-                                "order": 0,
-                                "type": "dashboardLink"
-                            },
-                            {
-                                "destinationRefName": "link_da025576-1190-55e7-ba7d-8ae712e77738_dashboard",
-                                "id": "da025576-1190-55e7-ba7d-8ae712e77738",
-                                "label": "Indicators",
-                                "options": {
-                                    "openInNewTab": false,
-                                    "useCurrentDateRange": true,
-                                    "useCurrentFilters": false
-                                },
-                                "order": 1,
-                                "type": "dashboardLink"
-                            }
-                        ]
-                    },
-                    "enhancements": {},
-                    "hidePanelTitles": true
-                },
-                "gridData": {
-                    "h": 4,
-                    "i": "48373895-04a1-59f2-8fc5-17440814f4a1",
-                    "w": 20,
-                    "x": 0,
-                    "y": 0
-                },
-                "panelIndex": "48373895-04a1-59f2-8fc5-17440814f4a1",
-                "title": "",
-                "type": "links"
             },
-            {
-                "embeddableConfig": {
-                    "enhancements": {
-                        "dynamicActions": {
-                            "events": []
-                        }
-                    },
-                    "hidePanelTitles": true,
-                    "savedVis": {
-                        "data": {
-                            "aggs": [],
-                            "searchSource": {
-                                "filter": [],
-                                "query": {
-                                    "language": "kuery",
-                                    "query": ""
-                                }
-                            }
-                        },
-                        "description": "",
-                        "params": {
-                            "fontSize": 11,
-                            "markdown": "Health of the Intel 471 integration, always as of now (the time picker doesn't apply). **Last data received** is when data last arrived. A run only brings data when indicators have changed, so a quiet hour is normal; errors, or no data for much longer than usual, need a look. Whether the stream is running is shown by the agent's status in Fleet.",
-                            "openLinksInNewTab": false
-                        },
-                        "title": "",
-                        "type": "markdown",
-                        "uiState": {}
-                    }
-                },
-                "gridData": {
-                    "h": 4,
-                    "i": "d896d1c3-a1e9-52e4-9f8d-7bb09b2cfbb5",
-                    "w": 28,
-                    "x": 20,
-                    "y": 0
-                },
-                "panelIndex": "d896d1c3-a1e9-52e4-9f8d-7bb09b2cfbb5",
-                "type": "visualization"
-            },
-            {
-                "embeddableConfig": {
-                    "attributes": {
-                        "references": [],
-                        "state": {
-                            "adHocDataViews": {
-                                "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4": {
-                                    "allowHidden": false,
-                                    "allowNoIndex": false,
-                                    "fieldFormats": {},
-                                    "id": "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4",
-                                    "name": "logs-ti_intel471.*-*",
-                                    "runtimeFieldMap": {},
-                                    "sourceFilters": [],
-                                    "title": "logs-ti_intel471.*-*",
-                                    "type": "esql"
-                                }
-                            },
-                            "datasourceStates": {
-                                "textBased": {
-                                    "indexPatternRefs": [
-                                        {
-                                            "id": "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4",
-                                            "title": "logs-ti_intel471.*-*"
-                                        }
-                                    ],
-                                    "layers": {
-                                        "c41b7bf4-dab0-521f-9f64-0b76d0e10c2e": {
-                                            "columns": [
-                                                {
-                                                    "columnId": "Stream",
-                                                    "customLabel": false,
-                                                    "fieldName": "Stream",
-                                                    "label": "Stream",
-                                                    "meta": {
-                                                        "type": "string"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Last data received",
-                                                    "customLabel": false,
-                                                    "fieldName": "Last data received",
-                                                    "label": "Last data received",
-                                                    "meta": {
-                                                        "type": "date"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Received (1h)",
-                                                    "customLabel": false,
-                                                    "fieldName": "Received (1h)",
-                                                    "label": "Received (1h)",
-                                                    "meta": {
-                                                        "type": "number"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Received (24h)",
-                                                    "customLabel": false,
-                                                    "fieldName": "Received (24h)",
-                                                    "label": "Received (24h)",
-                                                    "meta": {
-                                                        "type": "number"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Received (5 days)",
-                                                    "customLabel": false,
-                                                    "fieldName": "Received (5 days)",
-                                                    "label": "Received (5 days)",
-                                                    "meta": {
-                                                        "type": "number"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Errors (24h)",
-                                                    "customLabel": false,
-                                                    "fieldName": "Errors (24h)",
-                                                    "label": "Errors (24h)",
-                                                    "meta": {
-                                                        "type": "number"
-                                                    }
-                                                }
-                                            ],
-                                            "index": "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4",
-                                            "query": {
-                                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE event.ingested \u003e= NOW() - 5 days AND data_stream.dataset LIKE \"ti_intel471.*\"\n| EVAL Stream = REPLACE(data_stream.dataset, \"^ti_intel471[.]\", \"\"),\n       ok = error.message IS NULL\n| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),\n        `Received (1h)` = SUM(CASE(ok AND event.ingested \u003e= NOW() - 1 hour, 1, 0)),\n        `Received (24h)` = SUM(CASE(ok AND event.ingested \u003e= NOW() - 24 hours, 1, 0)),\n        `Received (5 days)` = SUM(CASE(ok, 1, 0)),\n        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested \u003e= NOW() - 24 hours, 1, 0))\n  BY Stream\n| SORT Stream"
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            "filters": [],
-                            "internalReferences": [],
-                            "needsRefresh": false,
-                            "query": {
-                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE event.ingested \u003e= NOW() - 5 days AND data_stream.dataset LIKE \"ti_intel471.*\"\n| EVAL Stream = REPLACE(data_stream.dataset, \"^ti_intel471[.]\", \"\"),\n       ok = error.message IS NULL\n| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),\n        `Received (1h)` = SUM(CASE(ok AND event.ingested \u003e= NOW() - 1 hour, 1, 0)),\n        `Received (24h)` = SUM(CASE(ok AND event.ingested \u003e= NOW() - 24 hours, 1, 0)),\n        `Received (5 days)` = SUM(CASE(ok, 1, 0)),\n        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested \u003e= NOW() - 24 hours, 1, 0))\n  BY Stream\n| SORT Stream"
-                            },
-                            "visualization": {
-                                "columns": [
-                                    {
-                                        "columnId": "Stream",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Last data received",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Received (1h)",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Received (24h)",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Received (5 days)",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Errors (24h)",
-                                        "isTransposed": false
-                                    }
-                                ],
-                                "layerId": "c41b7bf4-dab0-521f-9f64-0b76d0e10c2e",
-                                "layerType": "data",
-                                "paging": {
-                                    "enabled": true,
-                                    "size": 10
-                                }
-                            }
-                        },
-                        "title": "Collection health",
-                        "type": "lens",
-                        "visualizationType": "lnsDatatable"
-                    },
-                    "enhancements": {
-                        "dynamicActions": {
-                            "events": []
-                        }
-                    },
-                    "filters": [],
-                    "query": {
-                        "esql": "FROM logs-ti_intel471.*-*\n| WHERE event.ingested \u003e= NOW() - 5 days AND data_stream.dataset LIKE \"ti_intel471.*\"\n| EVAL Stream = REPLACE(data_stream.dataset, \"^ti_intel471[.]\", \"\"),\n       ok = error.message IS NULL\n| STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),\n        `Received (1h)` = SUM(CASE(ok AND event.ingested \u003e= NOW() - 1 hour, 1, 0)),\n        `Received (24h)` = SUM(CASE(ok AND event.ingested \u003e= NOW() - 24 hours, 1, 0)),\n        `Received (5 days)` = SUM(CASE(ok, 1, 0)),\n        `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested \u003e= NOW() - 24 hours, 1, 0))\n  BY Stream\n| SORT Stream"
-                    },
-                    "syncColors": false,
-                    "syncCursor": true,
-                    "syncTooltips": false
-                },
-                "gridData": {
-                    "h": 8,
-                    "i": "1076bb2d-cdec-5e5f-bfec-aa86e166b088",
-                    "w": 48,
-                    "x": 0,
-                    "y": 4
-                },
-                "panelIndex": "1076bb2d-cdec-5e5f-bfec-aa86e166b088",
-                "title": "Collection health",
-                "type": "lens"
-            },
-            {
-                "embeddableConfig": {
-                    "attributes": {
-                        "references": [],
-                        "state": {
-                            "adHocDataViews": {
-                                "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4": {
-                                    "allowHidden": false,
-                                    "allowNoIndex": false,
-                                    "fieldFormats": {},
-                                    "id": "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4",
-                                    "name": "logs-ti_intel471.*-*",
-                                    "runtimeFieldMap": {},
-                                    "sourceFilters": [],
-                                    "title": "logs-ti_intel471.*-*",
-                                    "type": "esql"
-                                }
-                            },
-                            "datasourceStates": {
-                                "textBased": {
-                                    "indexPatternRefs": [
-                                        {
-                                            "id": "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4",
-                                            "title": "logs-ti_intel471.*-*"
-                                        }
-                                    ],
-                                    "layers": {
-                                        "0341868f-9869-541b-9b01-17d9d24f97a2": {
-                                            "columns": [
-                                                {
-                                                    "columnId": "Last seen",
-                                                    "customLabel": false,
-                                                    "fieldName": "Last seen",
-                                                    "label": "Last seen",
-                                                    "meta": {
-                                                        "type": "date"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Stream",
-                                                    "customLabel": false,
-                                                    "fieldName": "Stream",
-                                                    "label": "Stream",
-                                                    "meta": {
-                                                        "type": "string"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Errors",
-                                                    "customLabel": false,
-                                                    "fieldName": "Errors",
-                                                    "label": "Errors",
-                                                    "meta": {
-                                                        "type": "number"
-                                                    }
-                                                },
-                                                {
-                                                    "columnId": "Error",
-                                                    "customLabel": false,
-                                                    "fieldName": "Error",
-                                                    "label": "Error",
-                                                    "meta": {
-                                                        "type": "string"
-                                                    }
-                                                }
-                                            ],
-                                            "index": "30cb8876903553d98722587478b89c41012dd1b96a544bdfa0ef33942c834ed4",
-                                            "query": {
-                                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE error.message IS NOT NULL AND event.ingested \u003e= NOW() - 5 days\n| STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message\n| EVAL Stream = REPLACE(Stream, \"^ti_intel471[.]\", \"\")\n| SORT `Last seen` DESC\n| LIMIT 50"
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            "filters": [],
-                            "internalReferences": [],
-                            "needsRefresh": false,
-                            "query": {
-                                "esql": "FROM logs-ti_intel471.*-*\n| WHERE error.message IS NOT NULL AND event.ingested \u003e= NOW() - 5 days\n| STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message\n| EVAL Stream = REPLACE(Stream, \"^ti_intel471[.]\", \"\")\n| SORT `Last seen` DESC\n| LIMIT 50"
-                            },
-                            "visualization": {
-                                "columns": [
-                                    {
-                                        "columnId": "Last seen",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Stream",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Errors",
-                                        "isTransposed": false
-                                    },
-                                    {
-                                        "columnId": "Error",
-                                        "isTransposed": false
-                                    }
-                                ],
-                                "headerRowHeight": "single",
-                                "layerId": "0341868f-9869-541b-9b01-17d9d24f97a2",
-                                "layerType": "data",
-                                "paging": {
-                                    "enabled": true,
-                                    "size": 10
-                                },
-                                "rowHeight": "auto"
-                            }
-                        },
-                        "title": "Collection errors (last 5 days)",
-                        "type": "lens",
-                        "visualizationType": "lnsDatatable"
-                    },
-                    "enhancements": {
-                        "dynamicActions": {
-                            "events": []
-                        }
-                    },
-                    "filters": [],
-                    "query": {
-                        "esql": "FROM logs-ti_intel471.*-*\n| WHERE error.message IS NOT NULL AND event.ingested \u003e= NOW() - 5 days\n| STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message\n| EVAL Stream = REPLACE(Stream, \"^ti_intel471[.]\", \"\")\n| SORT `Last seen` DESC\n| LIMIT 50"
-                    },
-                    "syncColors": false,
-                    "syncCursor": true,
-                    "syncTooltips": false
-                },
-                "gridData": {
-                    "h": 14,
-                    "i": "adf52879-b3a7-5b3b-a4e1-f55a352bd0c4",
-                    "w": 48,
-                    "x": 0,
-                    "y": 12
-                },
-                "panelIndex": "adf52879-b3a7-5b3b-a4e1-f55a352bd0c4",
-                "title": "Collection errors (last 5 days)",
-                "type": "lens"
-            }
-        ],
-        "refreshInterval": {
-            "pause": true,
-            "value": 60000
-        },
-        "timeFrom": "now-30d",
-        "timeRestore": true,
-        "timeTo": "now",
-        "title": "[Logs Intel 471] Overview",
-        "version": 1
+            "showApplySelections": false
+        }
     },
     "coreMigrationVersion": "8.8.0",
-    "created_at": "2026-12-18T07:37:29.437Z",
+    "created_at": "2023-10-01T00:00:00Z",
+    "created_by": "admin",
     "id": "ti_intel471-overview",
+    "managed": false,
     "references": [
         {
+            "type": "dashboard",
             "id": "ti_intel471-overview",
-            "name": "48373895-04a1-59f2-8fc5-17440814f4a1:link_4998fe78-184c-5b2d-b827-34963973b9ae_dashboard",
-            "type": "dashboard"
+            "name": "def96095-1c08-15cb-8cf5-1cd07910fd67:link_3af4ba12-6f83-488a-bdc9-0c7216a22d73_dashboard"
         },
         {
+            "type": "dashboard",
             "id": "ti_intel471-indicators",
-            "name": "48373895-04a1-59f2-8fc5-17440814f4a1:link_da025576-1190-55e7-ba7d-8ae712e77738_dashboard",
-            "type": "dashboard"
+            "name": "def96095-1c08-15cb-8cf5-1cd07910fd67:link_81144f0f-ec4d-403f-c07d-caacbbd62d20_dashboard"
         },
         {
+            "type": "index-pattern",
             "id": "logs-*",
-            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
-            "type": "index-pattern"
+            "name": "controlGroup_16464d1d-4eda-9a10-136d-334cb997bf49:optionsListDataView"
         }
     ],
     "type": "dashboard",
-    "typeMigrationVersion": "10.3.0"
+    "typeMigrationVersion": "10.2.0",
+    "updated_at": "2023-10-01T00:00:00Z",
+    "updated_by": "admin",
+    "version": "1"
 }
