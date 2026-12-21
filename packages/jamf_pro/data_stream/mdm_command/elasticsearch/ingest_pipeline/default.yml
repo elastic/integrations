@@ -134,6 +134,11 @@ processors:
       target_field: jamf_pro.mdm_command.issuer.audit_event
       ignore_missing: true
       tag: rename_issuer_audit_event
+  - rename:
+      field: json.lookup.issuer.lookup_error
+      target_field: jamf_pro.mdm_command.issuer.lookup_error
+      ignore_missing: true
+      tag: rename_issuer_lookup_error
 
   - set:
       field: jamf_pro.mdm_command.computer.id
@@ -226,6 +231,18 @@ processors:
       allow_duplicates: false
       tag: append_related_user
       if: ctx.user?.name != null
+  - append:
+      field: related.user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      tag: append_related_user_id
+      if: ctx.user?.id != null && ctx.user.id != ''
+  - append:
+      field: related.user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      tag: append_related_user_email
+      if: ctx.user?.email != null && ctx.user.email != ''
   - append:
       field: related.hosts
       value: '{{{host.name}}}'

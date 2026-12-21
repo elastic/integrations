@@ -80,6 +80,7 @@ program: |-
           "username": "",
           "audit_event": "",
           "uuid_user": false,
+          "lookup_error": "",
         },
       }
     )
@@ -171,7 +172,7 @@ program: |-
               ) ?
                 ([string(cmd.?client.managementId.orValue(""))].map(mgmt,
                   (mgmt == "") ?
-                    win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
+                    win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": "inventory: missing management id"})
                   :
                     try(request(
                       "GET",
@@ -186,8 +187,11 @@ program: |-
                       }
                     ).do_request()
                   ).as(inv,
-                      (type(inv) != type({}) || inv.?StatusCode.orValue(0) != 200) ?
-                        win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
+                      (type(inv) != type({})) ?
+                        win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": "inventory: transport"})
+                      :
+                      (inv.?StatusCode.orValue(0) != 200) ?
+                        win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": "inventory: " + string(inv.StatusCode)})
                       :
                       [try(inv.Body.decode_json())].map(inv_body,
                         [
@@ -207,7 +211,7 @@ program: |-
                             )[0],
                         ].map(comp_id,
                           (comp_id == "") ?
-                            win.template.with({"cmd": cmd, "resolution": "lookup_failed"})
+                            win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": (type(inv_body) != type({})) ? "inventory: bad body" : "inventory: no computer"})
                           :
                             win.template.with(
                               {
@@ -244,12 +248,15 @@ program: |-
                     "Header": {"Accept": ["application/json"]},
                   }
                 ).do_request()).as(aud,
-                  (type(aud) != type({}) || aud.?StatusCode.orValue(0) != 200) ?
-                    row.with({"resolution": "lookup_failed"})
+                  (type(aud) != type({})) ?
+                    row.with({"resolution": "lookup_failed", "lookup_error": "audits: transport"})
+                  :
+                  (aud.?StatusCode.orValue(0) != 200) ?
+                    row.with({"resolution": "lookup_failed", "lookup_error": "audits: " + string(aud.StatusCode)})
                   :
                   [try(aud.Body.decode_json())].map(aud_body,
                     (type(aud_body) != type({})) ?
-                      row.with({"resolution": "lookup_failed"})
+                      row.with({"resolution": "lookup_failed", "lookup_error": "audits: bad body"})
                     :
                       [try(int(string(row.cmd.dateSent).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]) - win.epoch) / 1000000)].map(sent_ms,
                         (type(sent_ms) != type(1) && type(sent_ms) != type(1.0)) ?
@@ -303,7 +310,7 @@ program: |-
                               ).map(rec,
                                 {
                                   "rec": rec,
-                                  "delta": (rec.epoch < 0 || !audit_names.exists(name, name == rec.event)) ?
+                                  "delta": (rec.epoch < 0 || rec.username == "" || !audit_names.exists(name, name == rec.event)) ?
                                     -1
                                   :
                                     ((rec.epoch > sent_ms) ? (rec.epoch - sent_ms) : (sent_ms - rec.epoch)),
@@ -331,12 +338,15 @@ program: |-
                                       "Header": {"Accept": ["application/json"]},
                                     }
                                   ).do_request()).as(cmd_resp,
-                                    (type(cmd_resp) != type({}) || cmd_resp.?StatusCode.orValue(0) != 200) ?
-                                      row.with({"resolution": "lookup_failed"})
+                                    (type(cmd_resp) != type({})) ?
+                                      row.with({"resolution": "lookup_failed", "lookup_error": "commands: transport"})
+                                    :
+                                    (cmd_resp.?StatusCode.orValue(0) != 200) ?
+                                      row.with({"resolution": "lookup_failed", "lookup_error": "commands: " + string(cmd_resp.StatusCode)})
                                     :
                                     [try(cmd_resp.Body.decode_json())].map(cmd_body,
                                       (type(cmd_body) != type({})) ?
-                                        row.with({"resolution": "lookup_failed"})
+                                        row.with({"resolution": "lookup_failed", "lookup_error": "commands: bad body"})
                                       :
                                         [
                                           (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
@@ -346,37 +356,39 @@ program: |-
                                         ].map(command_names,
                                           cmd_body.?computer_history.commands.orValue(cmd_body.?commands.orValue({})).as(commands,
                                             [
-                                              commands.?completed.orValue([]),
-                                              commands.?pending.orValue([]),
-                                              commands.?failed.orValue([]),
-                                            ].map(group,
-                                              (type(group) == type([])) ?
-                                                group.map(item,
-                                                  (type(item) == type({}) && has(item.command)) ?
+                                              {"bucket": "completed", "group": commands.?completed.orValue([])},
+                                              {"bucket": "pending", "group": commands.?pending.orValue([])},
+                                            ].map(src,
+                                              (
+                                                (type(src.group) == type([])) ?
+                                                  src.group.map(item,
+                                                    (type(item) == type({}) && has(item.command)) ?
+                                                      (
+                                                        (type(item.command) == type([])) ?
+                                                          item.command
+                                                        :
+                                                          ((type(item.command) == type({})) ? [item.command] : [])
+                                                      )
+                                                    :
+                                                      [item]
+                                                  ).flatten()
+                                                :
+                                                  (type(src.group) == type({}) && has(src.group.command)) ?
                                                     (
-                                                      (type(item.command) == type([])) ?
-                                                        item.command
+                                                      (type(src.group.command) == type([])) ?
+                                                        src.group.command
                                                       :
-                                                        ((type(item.command) == type({})) ? [item.command] : [])
+                                                        ((type(src.group.command) == type({})) ? [src.group.command] : [])
                                                     )
                                                   :
-                                                    [item]
-                                                ).flatten()
-                                              :
-                                                (type(group) == type({}) && has(group.command)) ?
-                                                  (
-                                                    (type(group.command) == type([])) ?
-                                                      group.command
-                                                    :
-                                                      ((type(group.command) == type({})) ? [group.command] : [])
-                                                  )
-                                                :
-                                                  ((type(group) == type({}) && (has(group.name) || has(group.event))) ? [group] : [])
+                                                    ((type(src.group) == type({}) && (has(src.group.name) || has(src.group.event))) ? [src.group] : [])
+                                              ).map(rec, rec.with({"bucket": src.bucket}))
                                             ).flatten().map(rec,
                                               {
                                                 "event": string(rec.?name.orValue(rec.?event.orValue(""))),
                                                 "username": string(rec.?username.orValue("")),
-                                                "epoch": rec.?issued_epoch.orValue(rec.?date_time_epoch.orValue(null)).as(value,
+                                                "bucket": rec.bucket,
+                                                "epoch": ((rec.bucket == "completed") ? rec.?completed_epoch.orValue(null) : rec.?issued_epoch.orValue(null)).as(value,
                                                   (
                                                     (type(value) == type(1.0) || type(value) == type(1)) ?
                                                       int(value)
@@ -388,13 +400,25 @@ program: |-
                                                 ),
                                               }
                                             ).map(rec,
-                                              {
-                                                "rec": rec,
-                                                "delta": (rec.epoch < 0 || !command_names.exists(name, name == rec.event)) ?
-                                                  -1
+                                              (
+                                                (rec.bucket == "completed") ?
+                                                  [try(string(row.cmd.?dateCompleted.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(done,
+                                                    (type(done) == type(win.since_ts) && !string(row.cmd.?dateCompleted.orValue("")).has_prefix("1970-01-01T00:00:00")) ?
+                                                      int(done - win.epoch) / 1000000
+                                                    :
+                                                      -1
+                                                  )[0]
                                                 :
-                                                  ((rec.epoch > sent_ms) ? (rec.epoch - sent_ms) : (sent_ms - rec.epoch)),
-                                              }
+                                                  sent_ms
+                                              ).as(ref_ms,
+                                                {
+                                                  "rec": rec,
+                                                  "delta": (rec.epoch < 0 || ref_ms < 0 || rec.username == "" || !command_names.exists(name, name == rec.event)) ?
+                                                    -1
+                                                  :
+                                                    ((rec.epoch > ref_ms) ? (rec.epoch - ref_ms) : (ref_ms - rec.epoch)),
+                                                }
+                                              )
                                             ).filter(s, s.delta >= 0 && s.delta <= 10000).as(command_scored,
                                               (size(command_scored) == 0) ?
                                                 row.with({"resolution": "no_match"})
@@ -438,12 +462,15 @@ program: |-
                       "Header": {"Accept": ["application/json"]},
                     }
                   ).do_request()).as(api,
-                    (type(api) != type({}) || api.?StatusCode.orValue(0) != 200) ?
-                      {"ok": false, "clients": []}
+                    (type(api) != type({})) ?
+                      {"ok": false, "clients": [], "error": "api-integrations: transport"}
+                    :
+                    (api.?StatusCode.orValue(0) != 200) ?
+                      {"ok": false, "clients": [], "error": "api-integrations: " + string(api.StatusCode)}
                     :
                       [try(api.Body.decode_json())].map(api_body,
                         (type(api_body) != type({})) ?
-                          {"ok": false, "clients": []}
+                          {"ok": false, "clients": [], "error": "api-integrations: bad body"}
                         :
                           {
                             "total": api_body.?totalCount.orValue(null),
@@ -494,10 +521,10 @@ program: |-
                                 )
                               ).as(rest,
                                 (first.clients + rest.map(p, p.ok ? p.clients : []).flatten()).as(all_clients,
-                                  {
-                                    "ok": size(rest) > 0 && !rest.exists(p, !p.ok) && first.total != null && size(all_clients) >= int(first.total),
-                                    "clients": all_clients,
-                                  }
+                                  (size(rest) > 0 && !rest.exists(p, !p.ok) && first.total != null && size(all_clients) >= int(first.total)) ?
+                                    {"ok": true, "clients": all_clients}
+                                  :
+                                    {"ok": false, "clients": all_clients, "error": "api-integrations: incomplete"}
                                 )
                               )
                           )
@@ -517,9 +544,9 @@ program: |-
                             "resolution": "matched",
                             "username": row.username,
                             "event": row.audit_event,
-                          }
+                          }.with((row.lookup_error != "") ? {"lookup_error": row.lookup_error} : {})
                         :
-                          {"resolution": row.resolution},
+                          {"resolution": row.resolution}.with((row.lookup_error != "") ? {"lookup_error": row.lookup_error} : {}),
                       ].map(issuer,
                         {
                           "event": row.cmd.with(
@@ -540,7 +567,18 @@ program: |-
                     :
                       [cat.clients.filter(c, c.clientId == row.username)].map(hits,
                         (size(hits) == 0) ?
-                          row.event
+                          (
+                            (cat.ok || row.event.lookup.issuer.?lookup_error.orValue("") != "") ?
+                              row.event
+                            :
+                              row.event.with({
+                                "lookup": row.event.lookup.with({
+                                  "issuer": row.event.lookup.issuer.with({
+                                    "lookup_error": cat.?error.orValue("api-integrations: unavailable"),
+                                  }),
+                                }),
+                              })
+                          )
                         :
                           row.event.with(
                             {

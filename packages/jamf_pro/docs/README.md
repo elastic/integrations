@@ -1153,7 +1153,8 @@ The following non-ECS fields are used in MDM command documents:
 | jamf_pro.mdm_command.error.english_description | English command error from commandError.errorEnglishDescription. | keyword |
 | jamf_pro.mdm_command.error.localized_description | Localized command error from commandError.errorLocalizedDescription. | keyword |
 | jamf_pro.mdm_command.issuer.audit_event | Computer history record paired to the command. Wipe commands use the audit log, for example Issued Wipe Computer Command. Device lock uses management command history, for example DeviceLock. | keyword |
-| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when a computer history audit or management command was paired to dateSent within 10 seconds, no_match when history was read and nothing paired, lookup_failed when inventory or history could not be read. | keyword |
+| jamf_pro.mdm_command.issuer.lookup_error | Why an issuer lookup failed. Examples are inventory: 403, audits: transport, commands: bad body, and api-integrations: 403. Empty when the lookup was not attempted or it succeeded. | keyword |
+| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when an audit is within 10 seconds of dateSent, a completed management command is within 10 seconds of dateCompleted, or a pending management command is within 10 seconds of dateSent. Failed command-history records are ignored. no_match when history was read and nothing paired. lookup_failed when inventory or history could not be read. | keyword |
 | jamf_pro.mdm_command.profile_id | Profile id when the command is scoped to a configuration profile. | long |
 | observer.product | The product name of the observer. | constant_keyword |
 | observer.vendor | Vendor name of the observer. | constant_keyword |

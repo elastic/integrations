@@ -58,14 +58,8 @@ rules:
                   "managementId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
                   "clientType": "COMPUTER"
                 },
-                "commandState": "ERROR",
-                "commandType": "DISABLE_LOST_MODE",
-                "commandError": {
-                  "errorCode": 1001,
-                  "errorDomain": "MDMErrorDomain",
-                  "errorLocalizedDescription": "Example command failure",
-                  "errorEnglishDescription": "Example command failure"
-                }
+                "commandState": "ACKNOWLEDGED",
+                "commandType": "DEVICE_LOCK"
               }
             ]
           }
@@ -390,6 +384,45 @@ rules:
           {{ else }}
           {"computer_history": {"general": {"id": 0, "name": "Unknown"}, "audits": []}}
           {{ end }}
+  # Completed DeviceLock records expose completed_epoch, not issued_epoch.
+  # Computer 104 has no matching audit, so issuer resolution uses this fallback.
+  # The failed record has issued_epoch and no username and must not win.
+  - path: "/JSSResource/computerhistory/id/104/subset/Commands"
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {
+            "computer_history": {
+              "commands": {
+                "completed": [
+                  {
+                    "command": {
+                      "name": "DeviceLock",
+                      "completed": "2026/11/19 at 4:46 PM",
+                      "completed_epoch": "1795106760000",
+                      "completed_utc": "2026-11-19T16:46:00.000+0000",
+                      "username": "lock.admin"
+                    }
+                  }
+                ],
+                "pending": [],
+                "failed": [
+                  {
+                    "command": {
+                      "name": "DeviceLock",
+                      "status": "Failed",
+                      "issued_epoch": "1795106700000",
+                      "issued_utc": "2026-11-19T16:45:00.000+0000"
+                    }
+                  }
+                ]
+              }
+            }
+          }
   - path: /api/v1/api-integrations
     methods: ["GET"]
     query_params:
