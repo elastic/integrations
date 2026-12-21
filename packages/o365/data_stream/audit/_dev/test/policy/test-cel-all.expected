@@ -87,6 +87,7 @@ inputs:
             ).as(state,
               // Filter stale cursor data before acting on it.
               state.base.content_types.split(",").map(t, t.trim_space()).as(configured_types,
+              state.url.trim_right("/").as(base_url,
                 state.with(
                   {
                     "cursor": state.?cursor.orValue({}).with(
@@ -101,12 +102,9 @@ inputs:
                         // AF20055; a link queued before a prolonged period without
                         // successful fetches (agent downtime, auth failures,
                         // credential rotation gaps, etc.) may have aged past that
-                        // boundary while parked in the cursor. The listing-error
-                        // branch cannot evict it reliably because its map-shaped
-                        // error return is treated by the runtime as a freeze signal
-                        // that discards cursor mutations. Once pruned, the bottom
-                        // branch generates a fresh link clamped to the valid window
-                        // on the next iteration.
+                        // boundary while parked in the cursor. Once pruned, the bottom
+                        // branch generates a fresh link clamped to the valid window on
+                        // the next iteration.
                         "todo_links": state.?cursor.todo_links.orValue([]).filter(link,
                           configured_types.exists(ct, link.to_lower().contains("contenttype=" + ct.to_lower()))
                           &&
@@ -126,12 +124,48 @@ inputs:
                         ),
                         "todo_content": state.?cursor.todo_content.orValue([]).filter(item,
                           configured_types.exists(ct, ct.to_lower() == item.?contentType.orValue("").to_lower())
+                        ).map(item,
+                          // Rebuild contentUri values that are not on the configured
+                          // host. The API has been seen returning a content URL built on
+                          // a miscomputed base, for example
+                          //   http://localhost/<tenant>/activity/feed/audit/<contentId>
+                          // instead of
+                          //   <url>/api/v1.0/<tenant>/activity/feed/audit/<contentId>
+                          // (elastic/sdh-beats#7627). Without this repair such a URL
+                          // would never be fetchable; were it left in the cursor it
+                          // would stall this data stream entirely: the transport-failure
+                          // branch below would rotate the queue, which would be a no-op
+                          // while the bad item is the only one left, and once the
+                          // failure threshold were reached the single-object error would
+                          // freeze the cursor until contentExpiration, up to two weeks
+                          // later.
+                          //
+                          // The content URL is fully determined by the configured
+                          // resource URL, the tenant and the content ID, so rebuild it
+                          // rather than trying to patch the host, which also restores a
+                          // missing /api/v1.0 segment. Doing this here, above every
+                          // branch that reads the cursor, means a cursor already
+                          // poisoned is repaired on the first evaluation after upgrade.
+                          // Only the repair path rebuilds, so a correct contentUri is
+                          // passed through untouched.
+                          (
+                            item.?contentUri.orValue("").startsWith(base_url + "/") ||
+                            item.?contentId.orValue("") == ""
+                          ) ?
+                            item
+                          :
+                            item.with(
+                              {
+                                "contentUri": base_url + "/api/v1.0/" + state.base.tenant_id +
+                                  "/activity/feed/audit/" + item.contentId,
+                              }
+                            )
                         ),
                       }
                     ),
                   }
                 )
-              )
+              ))
             ).as(state,
 
               (state.todo_types.size() == 0) ?
@@ -313,20 +347,30 @@ inputs:
                       )
                     :
                       // Fetch error - Log it, skip this content and continue
+                      //
+                      // The events value has to be a list rather than a single object:
+                      // the runtime treats a single object as an error condition and
+                      // discards the cursor returned with it, which threw away the
+                      // advance below and left the failing item at the head of the
+                      // queue. Since this branch also sets want_more, the same request
+                      // was then retried immediately, up to max_executions times per
+                      // interval, instead of being skipped as the comment above says.
                       state.with(
                         {
-                          "events": {
-                            "error": {
-                              "code": string(content_resp.StatusCode),
-                              "id": string(content_resp.Status),
-                              "message": "GET " + state.cursor.todo_content[0].contentUri + ": " + (
-                                (size(content_resp.Body) != 0) ?
-                                  string(content_resp.Body)
-                                :
-                                  string(content_resp.Status) + " (" + string(content_resp.StatusCode) + ")"
-                              ),
+                          "events": [
+                            {
+                              "error": {
+                                "code": string(content_resp.StatusCode),
+                                "id": content_resp.Status,
+                                "message": "GET " + state.cursor.todo_content[0].contentUri + ": " + (
+                                  (size(content_resp.Body) != 0) ?
+                                    string(content_resp.Body)
+                                  :
+                                    content_resp.Status + " (" + string(content_resp.StatusCode) + ")"
+                                ),
+                              },
                             },
-                          },
+                          ],
                           "cursor": state.cursor.with({"todo_content": tail(state.cursor.todo_content)}),
                           "want_more": true,
                         }
@@ -397,33 +441,76 @@ inputs:
                         ),
                         "want_more": true,
                         "transport_error_streak": 0,
+                        "listing_error_streak": 0,
                         "events": [{"retry": true}],
                       }
                     )
                   )
                 :
-                  // Listing error - Log it, skip this link and continue
-                  state.with(
-                    {
-                      "events": {
-                        "error": {
-                          "code": string(list_resp.StatusCode),
-                          "id": string(list_resp.Status),
-                          "message": "GET " + state.cursor.todo_links[0] + ": " + (
-                            (size(list_resp.Body) != 0) ?
-                              string(list_resp.Body)
-                            :
-                              string(list_resp.Status) + " (" + string(list_resp.StatusCode) + ")"
-                          ),
-                        },
-                      },
-                      "cursor": state.cursor.with(
-                        {
-                          "todo_links": tail(state.cursor.todo_links),
-                        }
+                  // Listing error - Log it. On 401, 403, 429 and 5xx, requeue the link
+                  // and stop this cycle, so its window is listed once the cause clears.
+                  // Once consecutive failures reach the failure threshold, drop the link,
+                  // reset the count and stop this cycle. The window of the dropped link
+                  // is lost, but the bottom branch can then generate links for the other
+                  // content types. On other errors, skip the link and continue. The list
+                  // form keeps the cursor change.
+                  {
+                    "error": {
+                      "code": string(list_resp.StatusCode),
+                      "id": list_resp.Status,
+                      "message": "GET " + state.cursor.todo_links[0] + ": " + (
+                        (size(list_resp.Body) != 0) ?
+                          string(list_resp.Body)
+                        :
+                          list_resp.Status + " (" + string(list_resp.StatusCode) + ")"
                       ),
-                      "want_more": true,
-                    }
+                    },
+                  }.as(err,
+                    (
+                      list_resp.StatusCode == 401 || list_resp.StatusCode == 403 ||
+                      list_resp.StatusCode == 429 || list_resp.StatusCode >= 500
+                    ) ?
+                      (int(state.?listing_error_streak.orValue(0)) + 1).as(streak,
+                        (streak >= int(state.base.transport_failure_threshold)) ?
+                          state.with(
+                            {
+                              "events": [err],
+                              "cursor": state.cursor.with(
+                                {
+                                  "todo_links": tail(state.cursor.todo_links),
+                                }
+                              ),
+                              "want_more": false,
+                              "listing_error_streak": 0,
+                            }
+                          )
+                        :
+                          state.with(
+                            {
+                              "events": [err],
+                              "cursor": state.cursor.with(
+                                {
+                                  "todo_links": tail(state.cursor.todo_links) + [state.cursor.todo_links[0]],
+                                }
+                              ),
+                              "want_more": false,
+                              "listing_error_streak": streak,
+                            }
+                          )
+                      )
+                    :
+                      state.with(
+                        {
+                          "events": [err],
+                          "cursor": state.cursor.with(
+                            {
+                              "todo_links": tail(state.cursor.todo_links),
+                            }
+                          ),
+                          "want_more": true,
+                          "listing_error_streak": 0,
+                        }
+                      )
                   )
                 )
               :
@@ -603,6 +690,7 @@ inputs:
                 maximum_age: 167h55m
                 tenant_id: tenant-id
                 transport_failure_threshold: 5
+            listing_error_streak: 0
             transport_error_streak: 0
             want_more: false
           tags:

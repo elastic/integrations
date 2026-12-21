@@ -11,9 +11,12 @@ inputs:
           data_stream:
             dataset: system.security
           ignore_older: 72h
-          include_xml: true
           name: Security
           processors:
+            - add_fields:
+                fields:
+                    module: system
+                target: event
             - decode_xml:
                 field: winlog.event_data.TaskContent
                 ignore_failure: true
@@ -38,10 +41,25 @@ inputs:
                             - winlog.event_data.TaskContentNew
                         - equals:
                             winlog.provider_name: Microsoft-Windows-Security-Auditing
+            - decode_xml:
+                field: winlog.event_data.param2
+                ignore_failure: true
+                ignore_missing: true
+                target_field: winlog.adfs
+                to_lower: true
+                when:
+                    and:
+                        - has_fields:
+                            - winlog.event_data.param2
+                        - equals:
+                            winlog.provider_name: AD FS Auditing
+                        - regexp:
+                            winlog.event_id: ^(120[0-9]|1210)$
             - add_fields:
                 fields:
                     processors: preserved
                 target: winlog._tmp.policy_test
+          start_position: beginning
           tags: null
       type: winlog
       use_output: default

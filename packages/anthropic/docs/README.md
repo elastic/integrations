@@ -4,11 +4,11 @@
 
 ## Overview
 
-The Anthropic integration collects compliance activity logs from [Claude's Compliance API](https://platform.claude.com/docs/en/manage-claude/compliance-api). Claude Enterprise, Team, and Claude Platform organizations generate audit events for security-relevant activities such as user authentication, organization administration, role and permission changes, API key lifecycle, Claude.ai and Claude Code usage, MCP server configuration, billing updates, and Compliance API access. This integration enables security and compliance teams to monitor administrative activity, detect unauthorized changes, and maintain an audit trail of organization operations in Elasticsearch and Kibana.
+The Anthropic integration collects compliance activity logs from [Claude's Compliance API](https://platform.claude.com/docs/en/manage-claude/compliance-api). Claude Enterprise and Claude Platform organizations generate audit events for security-relevant activities such as user authentication, organization administration, role and permission changes, API key lifecycle, Claude.ai and Claude Code usage, MCP server configuration, billing updates, and Compliance API access. This integration enables security and compliance teams to monitor administrative activity, detect unauthorized changes, and maintain an audit trail of organization operations in Elasticsearch and Kibana.
 
 ### Compatibility
 
-This integration requires a **Claude Enterprise**, **Team**, or **Claude Platform** organization with the [Compliance API](https://platform.claude.com/docs/en/manage-claude/compliance-api) enabled. Individual and consumer accounts cannot create the required API keys.
+This integration requires a **Claude Enterprise** or **Claude Platform** organization with the [Compliance API](https://platform.claude.com/docs/en/manage-claude/compliance-api) enabled. Individual and consumer accounts cannot create the required API keys.
 
 The integration polls the Anthropic [Activity Feed](https://platform.claude.com/docs/en/manage-claude/compliance-activity-feed) at `https://api.anthropic.com/v1/compliance/activities` on a configurable schedule. Authentication requires the `read:compliance_activities` scope, which can be carried by either a **Compliance Access Key** (`sk-ant-api01-...`) or an **Admin API Key** (`sk-ant-admin01-...`).
 
@@ -35,7 +35,7 @@ The Anthropic integration collects compliance activity events covering 300+ acti
 
 ## What do I need to use this integration?
 
-* A **Claude Enterprise**, **Team**, or **Claude Platform** organization with the Compliance API enabled.
+* A **Claude Enterprise** or **Claude Platform** organization with the Compliance API enabled.
 * An **Admin API Key** or **Compliance Access Key** with the `read:compliance_activities` scope.
 * **Elastic Agent** installed on a host with outbound HTTPS access to `api.anthropic.com`.
 
@@ -83,11 +83,11 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 Elastic Agent polls the Anthropic Compliance API and ships collected events to Elasticsearch, where they are processed by the integration's ingest pipeline.
 
-### Elastic Managed deployment
+### Elastic Managed enabled integration
 
-Elastic Managed deployments are only supported in Elastic Serverless and Elastic Cloud environments. This functionality is in beta and is subject to change. Refer to [Elastic Managed integrations](https://www.elastic.co/docs/reference/fleet/agentless-integrations) for more information.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 
-Elastic Managed integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the underlying agent infrastructure.
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 To use an Elastic Managed deployment, select **Anthropic** in **Management → Integrations**, click **Add Anthropic**, and choose the Elastic Managed option when configuring the integration. Provide the Compliance Access Key or Admin API Key as described in [Onboard / configure](#onboard--configure); Elastic manages the underlying collection infrastructure for you.
 
@@ -324,11 +324,12 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | event.id | Unique ID to describe the event. | keyword |
 | event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
-| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) might be required, for example for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
 | event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
 | event.reason | Reason why this event happened, according to the source. This describes the why of a particular action or outcome captured in the event. Where `event.action` captures the action from the event, `event.reason` describes why that action was taken. For example, a web proxy with an `event.action` which denied the request may also populate `event.reason` with the reason why (e.g. `blocked site`). | keyword |
 | event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | file.name | Name of the file including the extension, without the directory. | keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | http.request.id | A unique identifier for each HTTP request to correlate logs between clients and servers in transactions. The id may be contained in a non-standard HTTP header, such as `X-Request-ID` or `X-Correlation-ID`. | keyword |
 | http.request.method | HTTP request method. The value should retain its casing from the original event. For example, `GET`, `get`, and `GeT` are all considered valid values for this field. | keyword |
 | http.response.status_code | HTTP response status code. | long |
@@ -385,9 +386,9 @@ An example event for `audit` looks as following:
 {
     "@timestamp": "2026-05-22T09:00:00.000Z",
     "agent": {
-        "ephemeral_id": "4abb0374-f25a-408a-a4f3-254ddd13c46f",
-        "id": "497dcb88-5d3d-474f-9a92-8c57df6b0ca8",
-        "name": "elastic-agent-24394",
+        "ephemeral_id": "76d120fe-bf3b-4c31-afbe-a103e5b1e9d8",
+        "id": "574b3a5d-b9f3-4773-8d07-d3f31d29cf5e",
+        "name": "elastic-agent-42959",
         "type": "filebeat",
         "version": "8.19.0"
     },
@@ -403,14 +404,14 @@ An example event for `audit` looks as following:
     },
     "data_stream": {
         "dataset": "anthropic.audit",
-        "namespace": "65544",
+        "namespace": "94649",
         "type": "logs"
     },
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "497dcb88-5d3d-474f-9a92-8c57df6b0ca8",
+        "id": "574b3a5d-b9f3-4773-8d07-d3f31d29cf5e",
         "snapshot": false,
         "version": "8.19.0"
     },
@@ -422,12 +423,17 @@ An example event for `audit` looks as following:
         ],
         "dataset": "anthropic.audit",
         "id": "activity_01MOCKpage03a",
-        "ingested": "2026-05-29T05:10:18Z",
+        "ingested": "2026-12-15T04:43:40Z",
         "kind": "event",
         "outcome": "success",
         "type": [
             "info"
         ]
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "anthropic"
+        }
     },
     "input": {
         "type": "cel"

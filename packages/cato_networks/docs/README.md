@@ -36,6 +36,8 @@ Interactive filtering controls allow users to drill down across dimensions such 
 
 ## What do I need to use this integration?
 
+An Elastic Cloud deployment for the Elastic Managed path, or an installed Elastic Agent for the agent-based path.
+
 ### From Cato Networks
 
 To collect data through the Cato Networks API, you need to provide an **API Key** and **Account ID**. Authentication is handled using the **API Key**, which serves as the required credential.
@@ -53,13 +55,13 @@ To collect data through the Cato Networks API, you need to provide an **API Key*
 
 ## How do I deploy this integration?
 
-This integration supports both Elastic Agentless-based and Agent-based installations.
+This integration supports both Elastic Managed and Agent-based installations.
 
-### Agentless-based installation
+### Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ### Agent-based installation
 
@@ -96,23 +98,153 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 ### Rate Limiting
 
-- The Cato Networks EventsFeed API enforces rate limiting of **100 requests per minute** (approximately 1.66 requests per second). For detailed information, refer to the [official documentation](https://support.catonetworks.com/hc/en-us/articles/5119033786653-Understanding-Cato-API-Rate-Limiting).
+Cato Networks is rolling the API gateway out gradually from 1 December 2026, with a gateway date of 6 December 2026 ([Upcoming Change to Cato API Gateway](https://knowledge.catonetworks.com/docs/upcoming-change-to-cato-api-gateway)). Accounts that are not on the gateway yet keep the per-query minimums. Accounts on the gateway use a shared point budget. Cato Networks has not published the point capacities ([FAQ: Upcoming API Gateway and Rate Limiting Changes](https://knowledge.catonetworks.com/docs/faq-upcoming-api-gateway-and-rate-limiting-changes)).
 
-- The Cato Networks AuditFeed API enforces rate limiting of **5 requests per minute** (approximately 0.083 requests per second). For detailed information, refer to the [official documentation](https://support.catonetworks.com/hc/en-us/articles/5119033786653-Understanding-Cato-API-Rate-Limiting).
+**Per-query minimums.** [Understanding Cato API Rate Limiting](https://knowledge.catonetworks.com/docs/understanding-cato-api-rate-limiting) documents a guaranteed minimum, not a hard maximum. `eventsFeed` is 100 requests per minute and `auditFeed` is 5 requests per minute, per account. Every API key on the account shares the counter for that query. A different query has its own counter.
 
-- If you encounter rate limiting errors, consider decreasing the `Resource Rate Limit` parameter or increasing the `Interval` value.
+**Point budgets.** Each request costs points. Operations draw from one account budget, and `eventsFeed` can also have its own budget. A request must fit every budget that applies to it. The per-query minimums are not independent rates on an account that uses the gateway. The `event` data stream, the `audit` data stream, and any other client of the account spend the same budget.
 
-## Limitation:
+A rate-limited request returns HTTP 429:
+
+- `BUDGET_EXHAUSTED`: not enough points are available right now. The `Retry-After` header and the `retryAfter` extension say how many seconds to wait. The wait does not reserve capacity.
+- `REQUEST_EXCEEDS_CAPACITY`: the request is larger than a budget's maximum. Waiting and sending the same request again does not help. These queries ask for `fieldsMap` once, without aliases, so this response is not expected.
+
+The Elastic Agent HTTP client retries an HTTP 429 response up to 5 times (the default `resource.retry` settings) and waits as long as the `Retry-After` header asks, or backs off between 1 second and 1 minute when the header is absent. The CEL program itself does not read `Retry-After`. Only when those retries are exhausted, or when an HTTP 200 response has a null feed (which is not retried), is the request reported as an input error, and the input tries again at the next `Interval`. Any events marker or audit window already stored in the cursor is kept. Before the audit window bounds have been saved (the first successful response during a lookback), a retry recomputes both bounds from the current time, which can exclude the oldest records from the original lookback.
+
+**Client caps.** `Resource Rate Limit` is this integration's own request cap, not the server budget. The `event` default is 1.6 requests per second and the `audit` default is 0.080 requests per second, each with a burst of 1. Those defaults sit under the per-query minimums. On a gateway account they do not guarantee that the request is admitted. If HTTP 429 responses continue, lower `Resource Rate Limit` or raise `Interval`. Count the other clients on the account, including the other data stream.
+
+**`Maximum Pages Per Cycle` (`max_executions`) and rate limiting**: this setting does not change how fast requests are sent, so raising it does not increase the request rate. The request rate stays bounded by the API response time (about 43 requests per minute at 1.4 seconds per request) and by `Resource Rate Limit`. After the HTTP client's 429 retries are exhausted, or when an HTTP 200 response has a null feed, the input reports an error and retries at the next `Interval`.
+
+### Throughput and ingestion delay
+
+The `event` data stream collects events sequentially: each request returns at most **3000 events** (a limit of the Cato Networks API that automatically enables pagination when more than 3000 events are present in the API server queue, see [Cato API - EventsFeed](https://knowledge.catonetworks.com/docs/cato-api-eventsfeed-large-scale-event-monitoring#understanding-fetched-events)), and the next request needs the marker from the previous response, so requests cannot be issued in parallel. The maximum sustained collection rate is therefore bounded by:
+
+`3000 events / (API response time + processing time)`
+
+For example, at about 1.4 seconds per request the integration can collect roughly 2100 events per second. If your Cato Networks account produces events faster than that, the integration falls behind and the difference between `@timestamp` and `event.ingested` keeps growing, without any errors in Fleet or Elasticsearch. Slower API response times, for example during busy periods, lower this ceiling.
+
+If your account produces more than roughly 2000 events per second, one unfiltered instance cannot catch up at the example response time above. Splitting collection across several integration policies, each with its own `Filters`, raises throughput while each instance is still limited by response time. Under the per-query minimums, a planning estimate at the documented 100 requests per minute with full 3000-event pages is about 100 × 3000 / 60, roughly 5000 events per second. That is not a server-imposed ceiling—100 requests per minute is a guaranteed minimum, not a maximum—and it does not apply under the point budget, whose capacity is unpublished. Splitting raises throughput until the shared budget is exhausted. See [Splitting collection across multiple instances](#splitting-collection-across-multiple-instances), including the checks to run before you enable filters.
+
+- **`Maximum Pages Per Cycle` (`max_executions`)**: limits how many pages the integration requests back to back in one cycle (default `1000`, up to 3000000 events). When the limit is reached, the Elastic Agent logs a warning containing `maximum number of CEL executions`, and the next cycle starts at the next `Interval` tick, which is immediately if the cycle took longer than the `Interval`. A full-`Interval` pause therefore only happens on the first cycle after the input starts or restarts (for example after a policy change or an Elastic Agent restart), or when cycles are shorter than the `Interval`. Raising this value does not raise the throughput ceiling described above.
+- **Processors such as `drop_event`** run after events have been fetched. They reduce the volume indexed in Elasticsearch, but not the number of events fetched per second, so they do not reduce the delay.
+- **`Filters`** are applied by the Cato Networks API before events are returned, so they reduce the volume fetched by an instance. Combined with several integration policies, they let you split collection (see [Splitting collection across multiple instances](#splitting-collection-across-multiple-instances)).
+- **Elasticsearch and Elastic Agent output tuning** does not help when the bottleneck is retrieval from the Cato Networks API.
+
+A delay that keeps growing should be addressed promptly: the marker expires after 3 days (see [Limitations](#limitations)), after which events that were not yet collected are permanently lost.
+
+#### Splitting collection across multiple instances
+
+An instance fetches events sequentially: each request returns at most 3000 events, and when the queue holds more than 3000, Cato Networks paginates the results in batches of 3000. Each instance keeps its own marker, so several instances that collect disjoint sets of events can run in parallel. To improve performance when one request for all events cannot keep up, add the integration once per filter, each as its own integration policy, and set the `Filters` advanced option of the `event` data stream to a different filter in each. One agent policy is enough: all the integration policies can be attached to it, so a single Elastic Agent runs them. Use separate agent policies only if you want them on separate agents. The value is a list of `EventFeedFieldFilterInput` objects sent as the `filters` argument of the EventsFeed query:
+
+- `fieldName`: `event_type` or `event_sub_type`.
+- `operator`: `in`, `not_in`, `is`, or `is_not`.
+- `values`: exact event type or subtype strings, as returned by Cato Networks.
+
+Leave `Filters` empty to collect all events. A value that contains only comments or whitespace, or the YAML value `null`, is treated as empty. Fleet checks only that the value is valid YAML. Cato Networks checks the content: it rejects an unknown `fieldName` or `operator` (both are case-sensitive) with an error that the input reports. Unquoted numbers and booleans in `values` are sent as strings.
+
+For example, to collect WAN Firewall events, Internet Firewall events, and all remaining events with three instances:
+
+Instance 1:
+
+```yaml
+- fieldName: event_sub_type
+  operator: in
+  values:
+    - WAN Firewall
+```
+
+Instance 2:
+
+```yaml
+- fieldName: event_sub_type
+  operator: in
+  values:
+    - Internet Firewall
+```
+
+Instance 3:
+
+```yaml
+- fieldName: event_sub_type
+  operator: not_in
+  values:
+    - WAN Firewall
+    - Internet Firewall
+```
+
+Under the per-query minimums, all instances share the `eventsFeed` minimum of 100 requests per minute per account ([Understanding Cato API Rate Limiting](https://knowledge.catonetworks.com/docs/understanding-cato-api-rate-limiting)). A planning estimate at that rate with full 3000-event pages is about 100 × 3000 / 60, roughly 5000 events per second, however many instances you run. That is about 2.4 times one instance at 1.4 seconds per request. It is not a server-imposed ceiling—100 requests per minute is a guaranteed minimum, not a maximum. On the gateway, instances share an account point budget, and `eventsFeed` can also have its own budget. Cato Networks has not published those capacities, so that estimate is not a limit there ([FAQ: Upcoming API Gateway and Rate Limiting Changes](https://knowledge.catonetworks.com/docs/faq-upcoming-api-gateway-and-rate-limiting-changes)). Splitting still raises throughput while each instance is limited by response time, until the shared budget is exhausted.
+
+If your account produces more events than splitting can collect, the alternative is a push-based feed. Cato Networks describes its event integrations for cloud storage, [Integrating Cato Events with AWS S3](https://knowledge.catonetworks.com/docs/integrating-cato-events-with-aws-s3) and [Integrating Cato Events with Azure Storage](https://knowledge.catonetworks.com/docs/integrating-cato-events-with-azure-storage), as a high-scale feed ([Getting Started with Event Integrations](https://knowledge.catonetworks.com/docs/getting-started-with-event-integrations)). Its own Elastic integration ([Integrating Cato Data with Elastic](https://knowledge.catonetworks.com/docs/integrating-cato-data-with-elastic)) is developed and maintained by Cato Networks separately from this integration, is currently a preview, and pushes events instead of polling. Cato Networks has indicated that its Elastic integration can support up to 14000 events per second.
+
+##### Before you enable filters
+
+**Splitting an instance that is already behind.** Instances you add have no marker, so they start at the current position of the queue and do not collect older events ([API reference](https://api.catonetworks.com/documentation/#query-eventsFeed), [Cato API Potentially Breaking Changes and EoL](https://knowledge.catonetworks.com/docs/cato-api-potentially-breaking-changes-and-eol)). If the instance that is behind gets a narrower filter, the events it has not collected yet, in slices that no other instance covers, are lost. To cover them, keep the existing unfiltered instance running until the `@timestamp` of its newest events reaches the time the new instances started, then remove it or change its filter. Until then both collect the same events, and duplicates are rejected only within one backing index (see below). If you can do without those events, no extra step is needed.
+
+> **Warning:** Check the event volume before you enable `Filters`. When filters are applied, Cato Networks scans its event queue until matching events are found or a search limit is reached, and it does not publish that limit. A filter that matches a small share of a busy queue can return short or empty pages while the scan is still working through the queue. The integration treats a page with fewer than 3000 events as the end of a cycle and waits for the next `Interval`, so such an instance scans the queue once per `Interval`, and how far behind it gets depends on the total number of events the account produces, not only on how many match the filter.
+
+To check the volume, run the following query against the Cato Networks API, for example from the [GraphQL Playground](https://knowledge.catonetworks.com/docs/connecting-to-the-cato-api-from-the-graphql-playground) with an [API key](https://knowledge.catonetworks.com/docs/generating-api-keys-for-the-cato-api). It returns the number of events per time bucket.
+
+```graphql
+query EventsTimeSeries($accountID: ID!, $timeFrame: TimeFrame!, $buckets: Int!, $filters: [EventsFilter!]) {
+  eventsTimeSeries(
+    accountID: $accountID
+    timeFrame: $timeFrame
+    measures: [{fieldName: event_id, aggType: count}]
+    filters: $filters
+  ) {
+    from
+    to
+    granularity
+    timeseries(buckets: $buckets) {
+      label
+      sum
+      data
+    }
+  }
+}
+```
+
+Variables:
+
+```json
+{
+  "accountID": "<your account ID>",
+  "timeFrame": "last.P3D",
+  "buckets": 72,
+  "filters": [
+    {"fieldName": "event_sub_type", "operator": "in", "values": ["WAN Firewall"]}
+  ]
+}
+```
+
+`data` is a list of `[timestamp in milliseconds, number of events]` pairs, one per bucket. With `last.P3D` and `72` buckets, each bucket covers one hour. Run the query twice: once with `"filters": null` to get the total for the account, and once with the filter you plan to use. The counts come from Cato Networks' analytics and can differ slightly from the number of records the EventsFeed API returns.
+
+- Look at the busiest buckets, not the average, and divide by the bucket length in seconds to get events per second. If the total for the account is close to or above the ceiling in [Throughput and ingestion delay](#throughput-and-ingestion-delay), a single instance cannot catch up, even with filters on one instance.
+- `Interval` is the main setting for a filtered instance. Because a page with fewer than 3000 events ends a cycle, the instance scans the queue once per `Interval`. If a filter matches a small share of a busy queue, a shorter `Interval` lets the instance scan further per minute and reduces the delay. Every request counts against the account rate limit in [Rate Limiting](#rate-limiting). Under the per-query minimums, an instance that reads full pages back to back at about 1.4 seconds per request makes about 43 requests per minute, so two busy instances already use about 86 of the 100 and leave little room for a shorter `Interval` on a third. On the gateway those requests also spend the shared point budget, which is unpublished, so the same arithmetic applies only to accounts still on the per-query minimums. Add up the requests of all instances before you shorten `Interval`.
+- Splitting a filter across more instances does not reduce scan-limit delays: each instance still scans the account queue, and all instances draw on the same request budget. Split collection when the volume of matching events is too high for one instance to keep up.
+- After enabling filters, compare `@timestamp` and `event.ingested` for each instance. If the difference keeps growing, the instance is falling behind.
+
+Keep the following in mind:
+
+- Nothing validates the combined scope of the filters of all your instances. As long as each filter is valid, its instance runs, whatever the other instances collect. Two things can go wrong:
+  - **Duplicates (low risk).** Overlapping filters make several instances fetch the same events. The ingest pipeline sets a deterministic document ID. Elasticsearch enforces ID uniqueness only within a single backing index, so it rejects a second copy only when it targets the same backing index. Elastic Agent counts such a rejection as a duplicate event (`libbeat.output.events.duplicates` in the output metrics) instead of indexing it twice. A growing duplicate count suggests that filters overlap. A zero duplicate count does not prove that they are disjoint: instances that write to different namespaces use different data streams, and events fetched on either side of a data stream rollover land in different backing indices, so in both cases both copies can be indexed without increasing the duplicate count.
+  - **Gaps (medium risk).** Events that match no instance's filter are never collected. Nothing in Fleet or Elasticsearch flags them, and they cannot be recovered once they leave the Cato Networks event queue, about 3 days after they were generated. The only check is manual: compare the total number of events Cato Networks reports for a time range (the `eventsTimeSeries` query above, without a filter) with the number of documents in Elasticsearch for the same range, and with the counts for each instance's filter.
+- When filters are applied, Cato Networks scans its event queue until matching events are found or a search limit is reached, so a request can return fewer than 3000 events even when more matching events are pending. The integration does not try to tell this apart from the end of the queue: a page with fewer than 3000 events ends the cycle, and the next request starts at the next `Interval`. For unfiltered requests, Cato Networks documents that the marker is empty when there are no new events in the queue ([Cato API Potentially Breaking Changes and EoL](https://knowledge.catonetworks.com/docs/cato-api-potentially-breaking-changes-and-eol), 2025-04-27). For filtered requests, it documents only that the marker is the position where the scan stopped ([API reference](https://api.catonetworks.com/documentation/#query-eventsFeed)), and not how to tell that apart from the end of the queue or whether the empty marker applies, so the integration does not rely on it.
+- All instances share the account rate limit described in [Rate Limiting](#rate-limiting). Under the per-query minimums, lower `Resource Rate Limit` on each instance so that the total stays under 100 requests per minute. On the gateway, lower the caps so the instances and the `audit` data stream fit the shared point budget. Cato Networks has not published that budget.
+
+## Limitations
 
 - The EventsFeed API operates with a time-based data retrieval mechanism. On the initial API call, no data will be returned as it establishes a baseline marker. Subsequent requests will retrieve events that occurred between the current request and the previous one. Due to this behavior, data ingestion begins only after the first interval has elapsed, so it is expected to have a delay equal to the configured interval before seeing the first events in Elasticsearch.
 
 - The Cato Networks EventsFeed API uses a marker-based pagination with a **3-day expiration period**. If the Elastic Agent or Elasticsearch instance experiences downtime exceeding 3 days, the marker becomes invalid and any events generated during this outage will be permanently lost and cannot be recovered.
 
-- The Cato Networks API rate limit quota is shared across all integration instances that use the same API credentials, which can impact data collection when running multiple instances simultaneously.
+- Under the per-query minimums, instances that call the same query share that query's counter. On the gateway, `event` and `audit` share the account point budget. See [Rate Limiting](#rate-limiting).
 
 - The Cato Networks AuditFeed API contains certain fields with inconsistent data types across different events. These type conflicts can cause indexing failures in Elasticsearch, resulting in discrepancies between the document count stored in Elasticsearch and the total number of events returned by the API. Users can observe that not all events from the API response are successfully indexed due to these type mapping conflicts.
 
 ## Performance and scaling
+
+When one instance cannot keep up with the event rate, split the `event` data stream across integration policies with `Filters`, as described in [Throughput and ingestion delay](#throughput-and-ingestion-delay). For volumes above what polling can collect, Cato Networks offers a separate push integration, also described there.
 
 For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.
 

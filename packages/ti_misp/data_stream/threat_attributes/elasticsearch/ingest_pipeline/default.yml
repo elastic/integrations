@@ -41,6 +41,23 @@ processors:
       tag: json_event_original_to_misp_attribute_0492fdd6
       field: event.original
       target_field: misp.attribute
+  # Set by the input in refetch mode. MISP computes decay scores at query time without changing the
+  # attribute, so the refetch cycle must be part of the _id for a refetched copy to be indexed.
+  - rename:
+      tag: rename_misp_attribute_daily_refetch_at_db754d4a
+      field: misp.attribute.daily_refetch_at
+      target_field: _tmp.daily_refetch_at
+      ignore_missing: true
+  # When the input collects by event publish time, republishing an event re-sends attributes whose
+  # own timestamp has not changed, and the default expiration counts from the publish time. The
+  # publication must then be part of the _id so that the copy with the later expiration is indexed
+  # (a `create` with an existing _id in the write index is rejected) while repeated polls of the same
+  # publication still collapse. Outside this mode the _id is unchanged.
+  - set:
+      tag: set_tmp_publish_timestamp_7c1e9a2b
+      if: ctx._conf?.use_publish_timestamp == true && ctx.misp?.attribute?.Event?.publish_timestamp != null
+      field: _tmp.publish_timestamp
+      copy_from: misp.attribute.Event.publish_timestamp
   - fingerprint:
       tag: fingerprint_to_id_cc5fdf8d
       fields:
@@ -48,6 +65,8 @@ processors:
         - misp.attribute.timestamp
         - misp.attribute.uuid
         - misp.attribute.Event.uuid
+        - _tmp.daily_refetch_at
+        - _tmp.publish_timestamp
       target_field: "_id"
       ignore_missing: true
   - set:
@@ -166,7 +185,9 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   # Script to set default expiration to delete lingering orphaned indicators in the destination indices.
-  # Calculate max(misp.attribute.timestamp, misp.attribute.last_seen) as _tmp_max_time
+  # Calculate max(misp.attribute.timestamp, misp.attribute.last_seen) as _tmp_max_time. When the input
+  # collects by event publish time (`_conf.use_publish_timestamp`), the attribute timestamp is not bounded
+  # by the request window and can be far in the past, so misp.event.publish_timestamp joins the max.
   # Add default decayed_at to expire all IOCs after duration `ioc_expiration_duration` from `_tmp_max_time`. 
   # If user-provided value of `ioc_expiration_duration` is not in d, h, or m, default to 90d.
   # Set `decayed` as true if decayed_at is before ingest time i.e., already expired during ingestion.
@@ -187,6 +208,16 @@ processors:
             ZonedDateTime _tmp_last_seen = ZonedDateTime.parse(ctx.misp.attribute.last_seen);
             if (_tmp_max_time.isBefore(_tmp_last_seen)) {
                 _tmp_max_time = _tmp_last_seen;
+            }
+        }
+        if (ctx._conf.use_publish_timestamp == true && ctx.misp.event?.publish_timestamp != null) {
+            def pts = ctx.misp.event.publish_timestamp;
+            long ptsSec = pts instanceof Number ? pts.longValue() : Long.parseLong(pts);
+            if (ptsSec > 0) {
+                ZonedDateTime _tmp_published = ZonedDateTime.ofInstant(Instant.ofEpochMilli(ptsSec * 1000L), ZoneId.of('Z'));
+                if (_tmp_max_time.isBefore(_tmp_published)) {
+                    _tmp_max_time = _tmp_published;
+                }
             }
         }
         if (dur instanceof String){

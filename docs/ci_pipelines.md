@@ -2,13 +2,14 @@
 
 This section describes the CI pipelines available in this repository.
 
-Currently, there are six different pipelines:
+The following pipelines are available in this repository:
 - https://buildkite.com/elastic/integrations: pipeline in charge of testing all packages using a local Elastic stack. More info at [section](#pull-requests-and-pushes-to-specific-branches).
 - https://buildkite.com/elastic/integrations-serverless: pipeline in charge of testing all packages using an Elastic Serverless project. More info at [section](#serverless-pipeline).
 - https://buildkite.com/elastic/integrations-publish: pipeline to publish the new versions of packages. More info at [section](#publish-packages).
-- https://buildkite.com/elastic/integrations-schedule-daily/: pipeline running every night to test packages in different scenarios. More info at [section](#daily-job).
-- https://buildkite.com/elastic/integrations-schedule-weekly/: pipeline running once per week to test packages in different scenarios. More info at [section](#weekly-job).
-- https://buildkite.com/elastic/integrations-backport/: pipeline to create backport branches. Triggered automatically when a new entry is merged into `.backports.yml`, or manually from the UI by members of the `ecosystem` team. More info at [section](#backport-branches-pipeline).
+- https://buildkite.com/elastic/integrations-schedule-daily: pipeline running on weekdays to test packages in different scenarios. More info at [section](#daily-job).
+- https://buildkite.com/elastic/integrations-schedule-weekly: pipeline to test packages in different scenarios on a weekly basis (currently disabled). More info at [section](#weekly-job).
+- https://buildkite.com/elastic/integrations-backport: pipeline to create backport branches. Triggered automatically by the dispatch pipeline when a new entry is merged into `.backports.yml`, or manually from the UI by members of the `ecosystem` team. More info at [section](#backport-branch-creation-pipelines).
+- https://buildkite.com/elastic/integrations-backport-dispatch: pipeline that triggers `integrations-backport` on merges to `main` where `.backports.yml` changed. More info at [section](#backport-branch-creation-pipelines).
 
 ## Pull Requests and pushes to specific branches
 
@@ -26,6 +27,8 @@ Special comments that can be added in the Pull Request (by Elastic employees):
         - `/test stack 8.17.0`
         - `/test stack 8.18.0-SNAPSHOT`
         - `/test stack 9.0.0-SNAPSHOT`
+
+**Changelog link check (`check-changelog-pr-links`):** on pull requests that modify a `changelog.yml` file, a step validates that new or modified changelog entries link to the current PR rather than a different one (`soft_fail: true` on link mismatches — a failure posts an annotation but does not block merge, unless the entry still contains a `REPLACE_ME` placeholder). To skip this check on a PR, add the label `changelog-link-check:skip`. This label is added automatically by the `sync-backport-changelog` workflow on changelog sync PRs, because their entries intentionally link to the original backport PR rather than the sync PR itself.
 
 There are some environment variables that can be added into this pipeline to enable customizations:
 - **FORCE_CHECK_ALL**: If `true`, this forces the CI to check all packages even if those packages have no file updated/added/deleted. Default: `false`.
@@ -64,10 +67,15 @@ More details about this CI pipeline:
 - Builds running in a Pull Request are canceled if a new commit is pushed to the PR branch.
 - Builds running from `main`, `backport-*`, or `feature/*` branches are finished even if new commits are merged.
 - As part of the Pull Requests, there are some benchmark files created and this data is pushed to the PR as a comment.
-- This CI pipeline tries to test the minimum packages possible::
+- No build is triggered automatically in a Pull Request if every file changed in it matches one of the path patterns defined in the `skip_ci_on_only_changed` setting of the `integrations` pipeline in [`.buildkite/pull-requests.json`](https://github.com/elastic/integrations/blob/main/.buildkite/pull-requests.json). These are paths that cannot affect this pipeline at all, such as `docs/`, `README.md`, `CONTRIBUTING.md`, `catalog-info.yaml`, `.github/workflows/`, or the pipeline definitions belonging to the other pipelines (`.buildkite/pipeline.publish.yml`, `.buildkite/pipeline.schedule-daily.yml`, etc.).
+- This CI pipeline tries to test the minimum packages possible:
     - In the Pull Request context, it is checked the files modified/added/deleted in the given PR:
         - Those packages with changes (`packages/*`) will be added to the list of packages to be tested.
-        - If files outside `packages` folder are updated (for example `go.mod` , `.buildkite/*`), all packages are going to be tested. There are some exceptions to this, for instance the `.github/CODEOWNERS` file or `.docs/` folder ([files excluded](https://github.com/elastic/integrations/blob/376fc891a1e6c662b4ef1897b118044faf51e7bf/.buildkite/scripts/common.sh#L695)).
+        - If files outside the `packages` folder are updated (for example `go.mod` or `.buildkite/*`), all packages are going to be tested, since those changes could affect any package. Paths that are known not to affect packages in general are exempt from this rule, so a build whose changes are all in those paths does not fall back to testing every package.
+        - The exempt paths are listed in [`.buildkite/scripts/non_package_patterns.txt`](https://github.com/elastic/integrations/blob/main/.buildkite/scripts/non_package_patterns.txt), one extended regular expression (ERE) per line. That file is read at build time and is the source of truth, so check it for the current list instead of relying on an enumeration here. Representative entries are documentation (`docs/`), repository and GitHub metadata (`README.md`, `CONTRIBUTING.md`, `catalog-info.yaml`, `.github/workflows/`, `.github/CODEOWNERS`), developer tooling (`dev/scripts/`, `cmd/backport/`), the CI scripts and pipeline definitions not used to test packages, and the per-package checker scripts under `.buildkite/scripts/packages/`.
+        - Being exempt only disables the test-everything fallback; it does not mean no package is tested. The per-package selection above still applies, and a package is also selected when its own checker script `.buildkite/scripts/packages/<package>.sh` changes. A Pull Request touching only that script therefore tests that one package and no other.
+        - That file also matches `packages/` itself, since changes there are handled by the per-package selection above and must not fall into this test-everything rule.
+        - This list is deliberately broader than the `skip_ci_on_only_changed` one above, and some of its entries must never be added there, as noted in `is_pr_affected()`: `.github/CODEOWNERS` has to trigger a build so the `mage check` step validates it against the packages (on Pull Requests targeting `backport-*` branches, a further `check-backport-owners` step runs as well), and `.buildkite/scripts/packages/<package>.sh` has to trigger a build so its package is tested. Other entries, such as the CI scripts under `.buildkite/scripts/` or the listed tooling under `dev/`, trigger a build to run their own unit test steps.
     - In branches context (`main`, `backport-*`, or `feature/*`):
         - The latest Buildkite build that finished successfully in that branch is retrieved, and all the file changes in the working copy between the changeset of that build and the merged commit are obtained.
         - Given all those changes, the packages selected to be tested follow the same rules as in the PR.
@@ -120,9 +128,14 @@ These environment variables can be defined:
 
 Pipeline in charge of testing all packages with an Elastic Serverless project (https://buildkite.com/elastic/integrations-serverless). 
 
-This pipeline follows these steps:
+The test step is split into several parallel Buildkite jobs (set by `parallelism` in
+[`pipeline.serverless.yml`](../.buildkite/pipeline.serverless.yml)). Each job creates its own Serverless project and
+tests a round-robin slice of the sorted package list, so the number of projects created per build equals the number of
+parallel jobs.
+
+Each parallel job follows these steps:
 1. Create an Elastic Serverless project of a given type. Currently supported: Observability or Security
-1. For each package in the repository:
+1. For each package in its slice of the repository packages:
     1. Check if the package is supported in the given Elastic Serverless project.
         1. Packages can define which capabilities they need. Depending on those, the package could be available or not in the Serverless project, and therefore they will be tested or not.
             - [Capabilities defined for Observability projects](https://github.com/elastic/kibana/blob/40a2bdf651b0eabe5977367ad1b875e7581f0e31/config/serverless.oblt.yml#L145).
@@ -149,9 +162,9 @@ This environment variable can be defined at:
 
 **Note**: Available only to Elastic employees.
 
-Every night it is configured to run a daily job that will be in charge of testing all packages with different scenarios: https://buildkite.com/elastic/integrations-schedule-daily/
+On weekdays (Monday to Friday) it is configured to run a daily job that will be in charge of testing all packages with different scenarios: https://buildkite.com/elastic/integrations-schedule-daily
 
-The schedules of this job can be checked [here](https://github.com/elastic/integrations/blob/27d5cd9bb5eee76ce4229312271ceddaba7ebc2c/catalog-info.yaml#L178-L204).
+The schedules of this job are defined in the `schedules` section of the `integrations-schedule-daily` pipeline in [`catalog-info.yaml`](https://github.com/elastic/integrations/blob/main/catalog-info.yaml).
 
 In these daily jobs, the environment variable `FORCE_CHECK_ALL` is set to `true` ensuring that all packages that fulfill all the requirements set in the pipeline are tested. Those other requirements are related to setting `STACK_VERSION`, `STACK_LOGSDB_ENABLED`, etc... or other environment variables. More details about these environments variables [here](#pull-requests-and-pushes-to-specific-branches).
 
@@ -198,11 +211,13 @@ be used in each pipeline are detailed in the corresponding sections of each pipe
 
 ## Weekly job
 
-**Note**: Available only to Elastic employees.
+**Note**:
+- Available only to Elastic employees.
+- This pipeline is currently disabled.
 
-Every week it is configured to run a job that will be in charge of testing all packages with non-Wolfi Elastic Agent docker images: https://buildkite.com/elastic/integrations-schedule-weekly/
+When enabled, this job runs on a weekly basis and is in charge of testing all packages with non-Wolfi Elastic Agent docker images: https://buildkite.com/elastic/integrations-schedule-weekly
 
-The schedule of this job can be checked [here](https://github.com/elastic/integrations/blob/2e72e8524728daca2d47c814d8042031b8f5804f/catalog-info.yaml#L145).
+The schedule of this job is defined in the `schedules` section of the `integrations-schedule-weekly` pipeline in [`catalog-info.yaml`](https://github.com/elastic/integrations/blob/main/catalog-info.yaml). While the pipeline is disabled, that section is kept commented out.
 
 The scenarios that are tested in this weekly job are:
 
@@ -218,24 +233,37 @@ The scenarios that are tested in this weekly job are:
 Each step triggering a new pipeline can be customized through environment variables. Environment variables that can
 be used in each pipeline are detailed in the corresponding sections of each pipeline.
 
-## Backport branches pipeline
+## Backport branch creation pipelines
 
 **Note**: Available only to Elastic employees.
 
 Releasing hotfixes from earlier versions of packages requires creating `backport-*` branches from specific commits in the `main` branch.
-The pipeline https://buildkite.com/elastic/integrations-backport/ handles this creation and can be triggered in two ways:
+The pipeline https://buildkite.com/elastic/integrations-backport handles this creation and can be triggered in two ways:
 
-- **Automatically (recommended)**: when a PR adding a new entry to `.backports.yml` is merged into `main`, the `integrations` pipeline detects the change and triggers the backport pipeline automatically. A comment is posted on the merged PR reporting success or failure of the branch creation.
+- **Automatically (recommended)**: when a PR adding a new entry to `.backports.yml` is merged into `main`, the `integrations-backport-dispatch` pipeline detects the change and triggers `integrations-backport` to create the branch. A comment is posted on the merged PR reporting success or failure of the branch creation.
 - **Manually from the UI**: restricted to members of the `ecosystem` Buildkite team.
 
+The `integrations-backport-dispatch` pipeline is responsible for triggering branch creation on pushes to `main`. This split from the main `integrations` pipeline exists because Buildkite restricts pipeline triggers in certain scenarios (e.g. a public pipeline triggering a private one) — a dedicated dispatch pipeline eliminates that failure mode. As a safeguard, `trigger_backport.sh` exits with an error if branch creation is attempted from any pipeline other than `integrations-backport-dispatch`.
+
 As part of the PR that modifies `.backports.yml`, CI automatically:
-- Validates the new inventory schema (`check-backports-inventory` step).
+- Validates the new inventory schema (`check-backports-inventory` step). In the public `integrations` pipeline this step runs on PRs targeting `main` only — it is skipped on PRs targeting `backport-*` branches, which carry only a subset of packages and would fail the validation unnecessarily. On pushes to `main`, the `integrations-backport-dispatch` pipeline runs its own validation before triggering branch creation.
 - Runs a **dry run** of the branch creation (`trigger-backport-dryrun` step), verifying the commit exists and the branch does not already exist, without pushing anything.
 
-By default, the created branch only contains the target package — all other packages in `packages/` are removed to keep the branch lean.
+When `remove_other_packages: true` is set in `.backports.yml`, the created branch contains the target package along with its `requires.*` dependencies and `.link` file source packages, transitively expanded — all unrelated packages in `packages/` are removed to keep the branch lean.
 
-The pipeline can also be triggered manually from the UI (restricted to members of the `ecosystem` team). The following parameters can be configured when triggering manually:
-- **REMOVE_OTHER_PACKAGES**: If `true`, only the target package is kept in the `packages/` directory; all others are removed. Default: `true`.
+On pull requests targeting a `backport-*` branch that modify a `changelog.yml` file, the `check-changelog-versions-in-main` step verifies that no changelog version introduced by the PR already exists on `main`, catching sync collisions before merge.
+
+The following parameters can be configured when triggering manually from the UI:
+
+| Parameter | Required | Default | Description |
+|-----------|----------|---------|-------------|
+| `DRY_RUN` | | `true` | Commit the backport branch locally but skip push to the remote; prints a diff of the changes instead. |
+| `BASE_COMMIT` | ✅ | | Commit SHA to branch from (the output of step 1 in the backport guide). |
+| `PACKAGE_NAME` | ✅ | | Package name as defined in `manifest.yml`. |
+| `PACKAGE_VERSION` | ✅ | | Package version to branch from (e.g. `1.5.7`, `1.0.0-beta1`). |
+| `REMOVE_OTHER_PACKAGES` | | `true` | If `true`, the target package and its `requires.*` dependencies and `.link` file source packages, transitively expanded, are kept; all unrelated packages are removed from `packages/`. |
+| `BACKPORT_BRANCH_NAME` | | auto | Override the generated branch name (default: `backport-<package>-<major>.<minor>`). |
+| `PR_NUMBER` | | | PR number to notify on completion (posts a comment with success or failure). |
 
 More information about this pipeline and how to create these hotfixes in:
 https://www.elastic.co/guide/en/integrations-developer/current/developer-workflow-support-old-package.html

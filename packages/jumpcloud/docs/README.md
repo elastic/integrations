@@ -4,10 +4,11 @@ The JumpCloud integration allows you to monitor events related to the JumpCloud 
 
 You can find out more about JumpCloud and JumpCloud Directory Insights [here](https://jumpcloud.com/platform/directory-insights)
 
-## Agentless Enabled Integration
+## Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ## Data streams
 
@@ -179,11 +180,17 @@ All JumpCloud Directory Insights events are available in the `jumpcloud.events` 
 | jumpcloud.event.initiated_by.id |  | keyword |
 | jumpcloud.event.initiated_by.type |  | keyword |
 | jumpcloud.event.initiated_by.username |  | keyword |
+| jumpcloud.event.ip | Addresses of the device. JumpCloud can send several addresses as a comma-separated list, which is split into an array. Values that are not valid addresses are removed. | ip |
 | jumpcloud.event.mdm_device_id |  | keyword |
 | jumpcloud.event.mdm_device_manager_id |  | keyword |
 | jumpcloud.event.mdm_type |  | keyword |
 | jumpcloud.event.mech |  | keyword |
 | jumpcloud.event.message |  | keyword |
+| jumpcloud.event.message_chain.message_details | Additional details of the result, such as `OK`. | keyword |
+| jumpcloud.event.message_chain.message_details.text | Multi-field of `jumpcloud.event.message_chain.message_details`. | match_only_text |
+| jumpcloud.event.message_chain.response_code | Response code of the result, such as `200` or `401`. | keyword |
+| jumpcloud.event.message_chain.response_message | Message describing the result. A `message_chain` that is sent as a string is stored here. | keyword |
+| jumpcloud.event.message_chain.response_message.text | Multi-field of `jumpcloud.event.message_chain.response_message`. | match_only_text |
 | jumpcloud.event.mfa |  | boolean |
 | jumpcloud.event.mfa_meta.type |  | keyword |
 | jumpcloud.event.number_of_results |  | long |

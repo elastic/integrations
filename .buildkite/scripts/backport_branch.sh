@@ -167,6 +167,21 @@ updateBackportBranchContents() {
     echo "Preserving from backport branch (pipeline.serverless.yml): ${serverless_k8s_version_line}, ${serverless_kind_version_line}"
   fi
 
+  # Preserve ELASTIC_PACKAGE_KIBANA_SKIP_UPLOAD_PACKAGE_VALIDATION when the base
+  # commit of the backport branch defines it. elastic-package >= v0.127.0 always
+  # enables Kibana's skipUploadPackageValidation flag for the affected Kibana
+  # versions, so main no longer sets this variable (elastic-package#3995).
+  # Backport branches build elastic-package from their own go.mod, and on branches
+  # pinned to an older version the env var is still the only way to enable that
+  # flag — so keep it instead of dropping it with the copy from main.
+  local kibana_skip_validation_line=""
+  if [ -f "${pipeline_yml}" ]; then
+    kibana_skip_validation_line=$(grep -E '^\s*ELASTIC_PACKAGE_KIBANA_SKIP_UPLOAD_PACKAGE_VALIDATION:' "${pipeline_yml}" || true)
+    if [ -n "${kibana_skip_validation_line}" ]; then
+      echo "Preserving from backport branch (pipeline.yml): ${kibana_skip_validation_line}"
+    fi
+  fi
+
   echo "--- Copying $BUILDKITE_FOLDER_PATH from $SOURCE_BRANCH..."
   git rm -r --cached "${BUILDKITE_FOLDER_PATH}" 2>/dev/null || true
   git checkout $SOURCE_BRANCH -- $BUILDKITE_FOLDER_PATH
@@ -187,6 +202,10 @@ updateBackportBranchContents() {
   if [ -n "${serverless_kind_version_line}" ]; then
     echo "--- Restoring KIND_VERSION in ${pipeline_serverless_yml}..."
     sed -i "s|^\s*KIND_VERSION:.*|${serverless_kind_version_line}|" "${pipeline_serverless_yml}"
+  fi
+  if [ -n "${kibana_skip_validation_line}" ]; then
+    echo "--- Restoring ELASTIC_PACKAGE_KIBANA_SKIP_UPLOAD_PACKAGE_VALIDATION in ${pipeline_yml}..."
+    restore_pipeline_env_line "${pipeline_yml}" "${kibana_skip_validation_line}"
   fi
 
   git add $BUILDKITE_FOLDER_PATH
@@ -283,20 +302,17 @@ updateBackportBranchContents() {
   if [ "${REMOVE_OTHER_PACKAGES}" == "true" ]; then
     echo "--- Removing all packages from $PACKAGES_FOLDER_PATH folder"
 
-    # Build the list of packages to keep: the target package plus any packages
-    # it requires (composable packages declare dependencies under requires.input
-    # and requires.content in their manifest.yml).
-    local -a packages_to_keep=("${PACKAGE_PATH}")
-    while IFS= read -r req_name; do
-      local req_path
-      req_path=$(get_package_path "${req_name}" || true)
-      if [[ -n "${req_path}" ]]; then
-        echo "Keeping required package: ${req_path} (required by ${PACKAGE_NAME})"
-        packages_to_keep+=("${req_path}")
-      else
-        echo "Warning: required package '${req_name}' not found in packages folder"
-      fi
-    done < <(get_required_package_names "${PACKAGE_PATH}")
+    # Build the list of packages to keep: target + requires.* deps + .link
+    # source packages, expanded transitively until stable.
+    # Note: .link files may reference paths outside packages/ (e.g. _dev/shared/
+    # at the repo root). Those sources are not tracked here but are also not
+    # removed by remove_other_packages, which only operates on paths returned by
+    # list_all_directories (i.e. packages under packages/).
+    # See https://github.com/elastic/integrations/issues/21594.
+    local -a packages_to_keep=()
+    while IFS= read -r pkg; do
+      packages_to_keep+=("${pkg}")
+    done < <(collect_packages_to_keep "${PACKAGE_PATH}")
 
     remove_other_packages "${packages_to_keep[@]}"
     ls -la "${PACKAGES_FOLDER_PATH}"

@@ -3,6 +3,13 @@ description: Pipeline for processing WatchGuard Firebox Traffic logs.
 processors:
   - grok:
       field: watchguard_firebox.log.body
+      tag: grok_traffic_fqdn_match
+      description: Extract the FQDN match fields that precede the disposition when a policy uses FQDN aliases.
+      if: ctx.watchguard_firebox?.log?.body instanceof String && ctx.watchguard_firebox.log.body.startsWith('fqdn_')
+      patterns:
+        - '^(?:fqdn_src_match="%{DATA:watchguard_firebox.log.fqdn_src_match}" )?(?:fqdn_dst_match="%{DATA:watchguard_firebox.log.fqdn_dst_match}" )?%{GREEDYDATA:watchguard_firebox.log.body}$'
+  - grok:
+      field: watchguard_firebox.log.body
       tag: grok_traffic_message
       patterns:
         - '^%{WORD:watchguard_firebox.log.disposition} %{DATA:watchguard_firebox.log.in_interface_name} %{DATA:watchguard_firebox.log.out_interface_name}(?: %{NUMBER:watchguard_firebox.log.ip_packet_length:long})? %{WORD:watchguard_firebox.log.transport}(?: %{NUMBER:watchguard_firebox.log.iph_length:long} %{NUMBER:watchguard_firebox.log.ttl:long})? %{IP:watchguard_firebox.log.source_ip} %{IP:watchguard_firebox.log.destination_ip}(?: %{NUMBER:watchguard_firebox.log.source_port:long} %{NUMBER:watchguard_firebox.log.destination_port:long})?(?: offset %{NUMBER:watchguard_firebox.log.offset:long} %{DATA:watchguard_firebox.log.protocol_flags} %{NUMBER:watchguard_firebox.log.sequence_number:long} win %{NUMBER:watchguard_firebox.log.window_size:long})?(?: %{GREEDYDATA:_temp})? \(%{DATA:watchguard_firebox.log.policy_name}\)$'

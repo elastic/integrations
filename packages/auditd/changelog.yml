@@ -1,4 +1,53 @@
 # later versions go on top
+- version: "3.27.1"
+  changes:
+    - description: >-
+        Fix policy upgrades from 3.26.x, which failed in Fleet with "Input template not found, unable to find input type logfile". Policies on any earlier version can now upgrade directly to this version and keep their custom paths, tags and processors. Policies already on 3.27.0 re-read their log files once after upgrading, because the filestream input ID changes, so expect duplicate events for those files. Policies upgrading from 3.26.x or earlier should not re-read files, because the filestream input takes over the state of the old log input; this was verified with standalone Filebeat, not under Elastic Agent.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23245
+- version: "3.27.0"
+  changes:
+    - description: Migrate the log data stream from the deprecated logfile input to filestream. Existing log-input state is adopted via take_over so files are not re-read. Users upgrading from 3.24.x or earlier without passing through 3.26.0 will lose custom variable values (paths, tags, processors); the two-step migration only protects users who upgrade incrementally through 3.26.0.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/21281
+    - description: Add missing field definitions for SELinux context fields (auditd.log.subj_user, auditd.log.subj_role, auditd.log.subj_domain, auditd.log.subj_level, auditd.log.subj_category, auditd.log.obj_user, auditd.log.obj_role, auditd.log.obj_domain, auditd.log.obj_level, auditd.log.seperms, auditd.log.port, auditd.log.exit) and filestream metadata fields (log.file.device_id, log.file.inode, log.file.fingerprint) that were emitted but not defined in the schema.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/21281
+- version: "3.26.1"
+  changes:
+    - description: >-
+        Fix user.name being incorrectly set to the target account name (acct field)
+        for ACCT_LOCK, ACCT_UNLOCK, ADD_USER, DEL_USER, USER_CHAUTHTOK, and USER_MGMT
+        records when UID/AUID enrichment strings are absent from the log line.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/21636
+- version: "3.26.0"
+  changes:
+    - description: >-
+        Assign a stable name to the logfile input so that Fleet can preserve
+        user-configured variables (paths, tags, processors) across the
+        logfile-to-filestream migration in the next release.
+        Upgrade note: the next release changes the input type from logfile to
+        filestream. To preserve custom variable values, upgrade to this version
+        first and confirm the policy is applied before upgrading further.
+        Do not skip this version.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/21093
+- version: "3.25.0"
+  changes:
+    - description: Faster parsing for common kernel record types.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/21146
+- version: "3.24.4"
+  changes:
+    - description: Remove leftover `auditd.log.acct` from ENRICHED IAM records.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/21135
+- version: "3.24.3"
+  changes:
+    - description: Handle non-password USER_CHAUTHTOK ops by setting event.action to modified-user-account.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/21133
 - version: "3.24.2"
   changes:
     - description: Fix quadratic grok backtracking in the raw pipeline on EXECVE records with oversized split arguments (aN[0], aN[1], ...), which could exceed the grok watchdog timeout and consume excessive ingest CPU. Bracket-suffixed argument chunk keys are now also captured instead of being dropped.

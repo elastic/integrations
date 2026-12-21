@@ -14,57 +14,70 @@ An example event for `log` looks as following:
 
 ```json
 {
-    "@timestamp": "2016-01-03T00:37:51.394Z",
+    "@timestamp": "2008-11-16T22:21:13.147Z",
     "agent": {
-        "ephemeral_id": "53541396-a320-4477-b6d9-a2a7d072269b",
-        "id": "2b104c8f-2997-496b-ae72-508caa53046e",
-        "name": "elastic-agent-28605",
+        "ephemeral_id": "75aa903f-41e0-4d1d-a447-bac357ac804f",
+        "id": "eb088d3b-5a12-4acd-a2e3-f195eee4809e",
+        "name": "elastic-agent-55655",
         "type": "filebeat",
-        "version": "8.17.3"
+        "version": "9.6.0"
     },
     "auditd": {
         "log": {
-            "proctitle": "bash",
-            "record_type": "PROCTITLE",
-            "sequence": 194438
+            "avc": {
+                "action": "denied",
+                "request": "getattr"
+            },
+            "dev": "dm-0",
+            "ino": "284133",
+            "path": "/var/www/html/file1",
+            "record_type": "AVC",
+            "scontext": "unconfined_u:system_r:httpd_t:s0",
+            "sequence": 96,
+            "tclass": "file",
+            "tcontext": "unconfined_u:object_r:samba_share_t:s0"
         }
     },
     "data_stream": {
         "dataset": "auditd.log",
-        "namespace": "69581",
+        "namespace": "34736",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "2b104c8f-2997-496b-ae72-508caa53046e",
-        "snapshot": false,
-        "version": "8.17.3"
+        "id": "eb088d3b-5a12-4acd-a2e3-f195eee4809e",
+        "snapshot": true,
+        "version": "9.6.0"
     },
     "event": {
-        "action": "proctitle",
+        "action": "avc",
         "agent_id_status": "verified",
         "dataset": "auditd.log",
-        "ingested": "2025-03-13T12:15:48Z",
-        "kind": "event"
+        "ingested": "2026-09-07T10:58:39Z",
+        "kind": "event",
+        "module": "auditd",
+        "outcome": "failure"
     },
     "host": {
         "architecture": "x86_64",
-        "containerized": true,
-        "hostname": "elastic-agent-28605",
+        "containerized": false,
+        "hostname": "elastic-agent-55655",
         "ip": [
-            "172.20.0.2",
-            "172.18.0.7"
+            "10.89.11.2",
+            "fe80::100d:4eff:fe1d:ef0d",
+            "10.89.0.175",
+            "fe80::a0fa:9eff:fe79:6977"
         ],
         "mac": [
-            "02-42-AC-12-00-07",
-            "02-42-AC-14-00-02"
+            "12-0D-4E-1D-EF-0D",
+            "A2-FA-9E-79-69-77"
         ],
-        "name": "elastic-agent-28605",
+        "name": "elastic-agent-55655",
         "os": {
             "family": "",
-            "kernel": "5.15.153.1-microsoft-standard-WSL2",
+            "kernel": "6.17.0-14-generic",
             "name": "Wolfi",
             "platform": "wolfi",
             "type": "linux",
@@ -76,13 +89,15 @@ An example event for `log` looks as following:
     },
     "log": {
         "file": {
-            "path": "/tmp/service_logs/audit.log"
+            "path": "/tmp/service_logs/avc.log"
         },
-        "offset": 1706
+        "offset": 0
     },
-    "tags": [
-        "auditd-log"
-    ]
+    "process": {
+        "name": "httpd",
+        "pid": 2465
+    },
+    "tags": "auditd-log"
 }
 ```
 
@@ -123,6 +138,7 @@ An example event for `log` looks as following:
 | auditd.log.direction |  | keyword |
 | auditd.log.dst_prefixlen |  | long |
 | auditd.log.entries |  | long |
+| auditd.log.exit | The exit field from a SYSCALL record. Contains a named errno symbol (e.g. EINPROGRESS) when the numeric exit code cannot be converted to process.exit_code. | keyword |
 | auditd.log.family |  | keyword |
 | auditd.log.fe |  | keyword |
 | auditd.log.fi |  | keyword |
@@ -159,6 +175,10 @@ An example event for `log` looks as following:
 | auditd.log.new_ses | For login events this is the new session ID. It can be used to tie a user to future events by session ID. | keyword |
 | auditd.log.node |  | keyword |
 | auditd.log.obj |  | keyword |
+| auditd.log.obj_domain |  | keyword |
+| auditd.log.obj_level |  | keyword |
+| auditd.log.obj_role |  | keyword |
+| auditd.log.obj_user |  | keyword |
 | auditd.log.objtype |  | keyword |
 | auditd.log.old |  | keyword |
 | auditd.log.old-level |  | keyword |
@@ -174,6 +194,7 @@ An example event for `log` looks as following:
 | auditd.log.peer |  | keyword |
 | auditd.log.permissive |  | keyword |
 | auditd.log.pfs |  | keyword |
+| auditd.log.port |  | keyword |
 | auditd.log.proctitle |  | keyword |
 | auditd.log.profile |  | keyword |
 | auditd.log.rdev |  | keyword |
@@ -189,6 +210,7 @@ An example event for `log` looks as following:
 | auditd.log.sauid |  | keyword |
 | auditd.log.scontext |  | keyword |
 | auditd.log.selected-context |  | keyword |
+| auditd.log.seperms |  | keyword |
 | auditd.log.sequence | The audit event sequence number. | long |
 | auditd.log.seresult |  | keyword |
 | auditd.log.ses |  | keyword |
@@ -196,6 +218,11 @@ An example event for `log` looks as following:
 | auditd.log.spid |  | keyword |
 | auditd.log.src_prefixlen |  | long |
 | auditd.log.subj |  | keyword |
+| auditd.log.subj_category |  | keyword |
+| auditd.log.subj_domain |  | keyword |
+| auditd.log.subj_level |  | keyword |
+| auditd.log.subj_role |  | keyword |
+| auditd.log.subj_user |  | keyword |
 | auditd.log.success |  | boolean |
 | auditd.log.sw |  | keyword |
 | auditd.log.sw_type |  | keyword |
@@ -258,6 +285,9 @@ An example event for `log` looks as following:
 | host.os.version | Operating system version as a raw string. | keyword |
 | host.type | Type of host. For Cloud providers this can be the machine type like `t2.medium`. If vm, this could be the container, for example, or other information meaningful in your environment. | keyword |
 | input.type | Input type | keyword |
+| log.file.device_id | Device Id of the log file this event came from. | keyword |
+| log.file.fingerprint | Fingerprint of the log file. | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
 | log.file.path | Full path to the log file this event came from, including the file name. It should include the drive letter, when appropriate. If the event wasn't read from a log file, do not populate this field. | keyword |
 | log.offset | Log offset | long |
 | message | For log events the message field contains the log message, optimized for viewing in a log viewer. For structured logs without an original message field, other fields can be concatenated to form a human-readable summary of the event. If multiple messages exist, they can be combined into one message. | match_only_text |

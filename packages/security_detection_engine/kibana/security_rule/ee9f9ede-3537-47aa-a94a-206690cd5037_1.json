@@ -1,0 +1,221 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects a process that spawns multiple distinct host, user or network discovery utilities and within a short time window, accesses the cloud instance metadata service (IMDS), either directly or through a child process. Network requests to additional metadata endpoints, respective of the provider also meet this criteria.",
+        "false_positives": [
+            "Cloud bootstrap tooling, guest agents, configuration management and monitoring agents may run discovery commands and query the instance metadata service from the same parent process. Validate the parent executable and command line and exclude approved automation."
+        ],
+        "from": "now-6m",
+        "interval": "5m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Endpoint Discovery Commands Followed by IMDS Requests",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n\n### Investigating Endpoint Discovery Commands Followed by IMDS Requests\n\nEach result groups the activity of a single parent process on a host: the discovery commands it spawned\n(`Esql.recon_command_values`) and the connections to the instance metadata service made by the process itself or by\none of its children. The correlation key is stored in `Esql.correlation_id`.\n\n### Possible investigation steps\n\n- Review `Esql.process_parent_executable_values` and `Esql.process_parent_command_line_values` to identify the process\n  that drove the activity and determine whether it is an interactive shell, a script interpreter, a web application, or\n  approved automation.\n- Inspect `Esql.process_command_line_values` for the exact discovery commands and any metadata request paths such as\n  `/latest/meta-data/iam/security-credentials/` (AWS), `/metadata/identity/oauth2/token` (Azure), or\n  `/computeMetadata/v1/instance/service-accounts/` (GCP).\n- Identify the user in `Esql.user_name_values` and the session context, and check whether the activity followed a\n  remote login, an exploit, or the execution of a newly dropped file.\n- Correlate the host and time window with cloud control-plane logs to determine whether instance role credentials or\n  managed identity tokens were subsequently used from this host or from an external IP address.\n- Look for follow-on behavior such as cloud CLI or SDK usage, credential staging to disk, or outbound connections to\n  unfamiliar destinations.\n\n### False positive analysis\n\n- Cloud-init, cloud guest agents, configuration management tools (Puppet, Chef, Salt, Ansible), MDM agents, and\n  monitoring agents can legitimately run discovery utilities and query the metadata service. Confirm the parent\n  executable path and exclude approved tooling by path or command line.\n- In-house bootstrap or service startup scripts may collect host details and read instance metadata. Validate the script\n  location, owner, and execution schedule.\n\n### Response and remediation\n\n- Isolate the affected instance or host and terminate the offending process tree.\n- Revoke or rotate any instance role credentials, managed identity tokens, or secrets that may have been retrieved from\n  the metadata service, and review the permissions attached to the instance role.\n- Remove any dropped scripts, binaries, or persistence mechanisms associated with the activity.\n- Enforce IMDSv2 or the strongest metadata protections offered by the cloud provider and restrict metadata access to\n  the processes that require it.\n",
+        "query": "FROM logs-endpoint.events.process-*, logs-endpoint.events.network-*\n| WHERE host.os.type IN (\"linux\", \"macos\")\n| WHERE\n    (\n      MV_CONTAINS(event.action, \"exec\")\n      AND\n      process.name.caseless IN (\n        // Linux\n        \"ip\", \"ss\", \"hostnamectl\", \"uptime\", \"uname\", \"whoami\", \"id\", \"hostname\",\n        \"netstat\", \"arp\", \"ifconfig\", \"route\", \"w\", \"who\",\n        \"last\", \"getent\", \"dmidecode\",\n        // macOS\n        \"sw_vers\", \"system_profiler\", \"scutil\", \"networksetup\", \"ioreg\",\n        \"sysctl\", \"dscl\", \"dscacheutil\", \"csrutil\", \"spctl\", \"users\", \"groups\"\n      )\n    )\n    OR destination.ip IN (\"169.254.169.254\", \"169.254.170.2\", \"169.254.170.23\", \"100.100.100.200\", \"168.63.129.16\")\n| WHERE process.parent.executable IS NULL OR NOT (\n    process.parent.executable LIKE \"/Library/Application Support/JAMF/*\" OR\n    process.parent.executable LIKE \"/usr/local/jamf/*\" OR\n    process.parent.executable LIKE \"/opt/puppetlabs/*\" OR\n    process.parent.executable LIKE \"/opt/chef/*\" OR\n    process.parent.executable LIKE \"/usr/lib/google-cloud-sdk/*\" OR\n    process.parent.executable LIKE \"/Applications/Docker.app/Contents/MacOS/*\"\n  )\n| EVAL\n    is_recon = process.name.caseless IN (\n      \"ip\", \"ss\", \"hostnamectl\", \"uptime\", \"uname\", \"whoami\", \"id\", \"hostname\",\n      \"netstat\", \"arp\", \"ifconfig\", \"route\", \"w\", \"who\",\n      \"last\", \"getent\", \"dmidecode\",\n      \"sw_vers\", \"system_profiler\", \"scutil\", \"networksetup\", \"ioreg\",\n      \"sysctl\", \"dscl\", \"dscacheutil\", \"csrutil\", \"spctl\", \"users\", \"groups\"\n    ) AND MV_CONTAINS(event.category, \"process\"),\n    is_metadata = destination.ip IN (\"169.254.169.254\", \"169.254.170.2\", \"169.254.170.23\", \"100.100.100.200\", \"168.63.129.16\")\n// recon events correlate on their parent, metadata events on both themselves and their parent\n| EVAL\n    Esql.correlation_id = CASE(\n      is_recon,\n      process.parent.entity_id,\n      MV_APPEND(process.entity_id, process.parent.entity_id)\n    ),\n    recon_command = CASE(is_recon, process.name.caseless, null),\n    metadata_access = CASE(is_metadata, 1, 0)\n| MV_EXPAND Esql.correlation_id\n| WHERE Esql.correlation_id IS NOT NULL\n| STATS\n    Esql.host_name_values = VALUES(host.name),\n    Esql.host_ip_values = VALUES(host.ip),\n    Esql.process_name_values = VALUES(process.name),\n    Esql.process_command_line_values = VALUES(process.command_line),\n    Esql.process_executable_values = VALUES(process.executable),\n    Esql.process_entity_id_values = VALUES(process.entity_id),\n    Esql.process_parent_entity_id_values = VALUES(process.parent.entity_id),\n    Esql.process_parent_name_values = VALUES(process.parent.name),\n    Esql.process_parent_executable_values = VALUES(process.parent.executable),\n    Esql.process_parent_command_line_values = VALUES(process.parent.command_line),\n    Esql.user_name_values = VALUES(user.name),\n    Esql.destination_ip_values = VALUES(destination.ip),\n    Esql.destination_port_values = VALUES(destination.port),\n    Esql.network_transport_values = VALUES(network.transport),\n    Esql.recon_command_values = VALUES(recon_command),\n    Esql.recon_command_count_distinct = COUNT_DISTINCT(recon_command),\n    Esql.metadata_access_count = SUM(metadata_access),\n    Esql.first_seen = MIN(@timestamp),\n    Esql.last_seen = MAX(@timestamp)\n  BY host.id, Esql.correlation_id\n| WHERE Esql.recon_command_count_distinct >= 3\n    AND Esql.metadata_access_count > 0\n    AND DATE_DIFF(\"seconds\", Esql.first_seen, Esql.last_seen) <= 10\n| KEEP host.id, Esql.*\n",
+        "references": [
+            "https://docs.litellm.ai/blog/security-incident-oct-21-2026"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "destination.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "destination.port",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "host.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "is_metadata",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "is_recon",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "metadata_access",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "network.transport",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "process.name.caseless",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "recon_command",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "ee9f9ede-3537-47aa-a94a-206690cd5037",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Discovery",
+            "Tactic: Credential Access",
+            "Threat: Supply Chain",
+            "Threat: IMDS Credential Theft",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: Linux",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0007",
+                    "name": "Discovery",
+                    "reference": "https://attack.mitre.org/tactics/TA0007/"
+                },
+                "technique": [
+                    {
+                        "id": "T1016",
+                        "name": "System Network Configuration Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1016/"
+                    },
+                    {
+                        "id": "T1033",
+                        "name": "System Owner/User Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1033/"
+                    },
+                    {
+                        "id": "T1082",
+                        "name": "System Information Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1082/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.005",
+                                "name": "Cloud Instance Metadata API",
+                                "reference": "https://attack.mitre.org/techniques/T1552/005/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "ee9f9ede-3537-47aa-a94a-206690cd5037_1",
+    "type": "security-rule"
+}

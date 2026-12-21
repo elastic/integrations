@@ -26,10 +26,11 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 Sysdig must be configured to output alerts to a supported output channel as defined in [Setup](#setup). The system will only receive common fields output by Sysdig's rules, meaning that if a rule does not include a desired field the rule must be edited in Sysdig to add the field.
 
-## Agentless Enabled Integration
+## Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ## Setup
 
@@ -73,13 +74,13 @@ An example event for `alerts` looks as following:
 
 ```json
 {
-    "@timestamp": "2025-09-05T09:52:47.801Z",
+    "@timestamp": "2026-12-07T05:44:05.902Z",
     "agent": {
-        "ephemeral_id": "d928cbd8-51c9-4c02-b62f-f8d90890d9a9",
+        "ephemeral_id": "9fd549c5-23ad-4078-8631-428056de26d2",
         "id": "58014837",
-        "name": "elastic-agent-29811",
+        "name": "elastic-agent-42262",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.16"
     },
     "cloud": {
         "account": {
@@ -105,22 +106,22 @@ An example event for `alerts` looks as following:
     },
     "data_stream": {
         "dataset": "sysdig.alerts",
-        "namespace": "25671",
+        "namespace": "87633",
         "type": "logs"
     },
     "ecs": {
         "version": "8.0.0"
     },
     "elastic_agent": {
-        "id": "3f30e8c1-9a76-4e37-b8b8-aba6fc8ede5f",
+        "id": "b9615ecf-1c83-41cc-9cd3-894d48aab9bd",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.16"
     },
     "event": {
         "agent_id_status": "mismatch",
         "dataset": "sysdig.alerts",
         "id": "17dec715376910362c8c3f62a4ceda2e",
-        "ingested": "2025-09-05T09:52:48Z",
+        "ingested": "2026-12-07T05:44:06Z",
         "kind": "alert",
         "provider": "syscall",
         "severity": 7,
@@ -350,11 +351,11 @@ An example event for `event` looks as following:
 {
     "@timestamp": "2025-04-05T03:00:01.1159286Z",
     "agent": {
-        "ephemeral_id": "08b527c7-851d-418e-a8a6-198aa959a63f",
-        "id": "3ae249b5-6efb-4c9c-9eac-11e0bb19de0b",
-        "name": "elastic-agent-49287",
+        "ephemeral_id": "32bc936e-8dd9-439c-b107-f286ebb23b9f",
+        "id": "41b5234a-3216-4d52-92c6-b387de15744f",
+        "name": "elastic-agent-94902",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.16"
     },
     "cloud": {
         "account": {
@@ -379,16 +380,16 @@ An example event for `event` looks as following:
     },
     "data_stream": {
         "dataset": "sysdig.event",
-        "namespace": "34680",
+        "namespace": "44134",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "3ae249b5-6efb-4c9c-9eac-11e0bb19de0b",
+        "id": "41b5234a-3216-4d52-92c6-b387de15744f",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.16"
     },
     "event": {
         "agent_id_status": "verified",
@@ -397,9 +398,9 @@ An example event for `event` looks as following:
         ],
         "dataset": "sysdig.event",
         "id": "1a334cdef0060123456789abcdef64a9",
-        "ingested": "2025-09-05T09:44:08Z",
+        "ingested": "2026-12-07T05:44:52Z",
         "kind": "event",
-        "original": "{\"category\":\"runtime\",\"content\":{\"fields\":{\"container.image.repository\":\"docker.io/library/python\",\"container.name\":\"shell-scripting\",\"evt.res\":\"SUCCESS\",\"evt.type\":\"execve\",\"group.gid\":\"0\",\"group.name\":\"root\",\"proc.args\":\"\",\"proc.cmdline\":\"sh\",\"proc.cwd\":\"/\",\"proc.exepath\":\"/usr/bin/dash\",\"proc.hash.sha256\":\"f5adb8bf0100ed0f8c7782ca5f92814e9229525a4b4e0d401cf3bea09ac960a6\",\"proc.name\":\"sh\",\"proc.pcmdline\":\"bash -c echo IyEvYmluL2Jhc2gKYXB0IHVwZGF0ZSAteTsgYXB0IGluc3RhbGwgLXkgbmNhdApuYyAtbHYgMTMzNyAmCg== | base64 -d | sh; echo cHl0aG9uMyAtYyAnaW1wb3J0IG9zLHB0eSxzb2NrZXQ7cz1zb2NrZXQuc29ja2V0KCk7cy5jb25uZWN0KCgiMC4wLjAuMCIsMTMzNykpO1tvcy5kdXAyKHMuZmlsZW5vKCksZilmb3IgZiBpbigwLDEsMildO3B0eS5zcGF3bihbInNoIiwgIi1jIiwgInNsZWVwIDU7bHMgLWE7IGV4aXQgMCJdKScK | base64 -d | sh\",\"proc.pid\":\"1372469\",\"proc.pid.ts\":\"1743822001115100312\",\"proc.pname\":\"bash\",\"proc.ppid\":\"1372453\",\"proc.ppid.ts\":\"1743822000952432134\",\"proc.sid\":\"1\",\"user.loginname\":\"\\u003cNA\\u003e\",\"user.loginuid\":\"-1\",\"user.name\":\"root\",\"user.uid\":\"0\"},\"origin\":\"Secure UI\",\"output\":\"Custom rule. The shell-scripting with image docker.io/library/python by parent bash under user root (proc.name=sh proc.exepath-custom=/usr/bin/dash proc.pname=bash gparent=runc ggparent=containerd-shim gggparent=systemd image=docker.io/library/python user.uid=0 proc.cmdline=sh proc.pcmdline=bash -c echo IyEvYmluL2Jhc2gKYXB0IHVwZGF0ZSAteTsgYXB0IGluc3RhbGwgLXkgbmNhdApuYyAtbHYgMTMzNyAmCg== | base64 -d | sh; echo cHl0aG9uMyAtYyAnaW1wb3J0IG9zLHB0eSxzb2NrZXQ7cz1zb2NrZXQuc29ja2V0KCk7cy5jb25uZWN0KCgiMC4wLjAuMCIsMTMzNykpO1tvcy5kdXAyKHMuZmlsZW5vKCksZilmb3IgZiBpbigwLDEsMildO3B0eS5zcGF3bihbInNoIiwgIi1jIiwgInNsZWVwIDU7bHMgLWE7IGV4aXQgMCJdKScK | base64 -d | sh user.name=root user.loginuid=-1 proc.args= container.name=shell-scripting evt.type=execve evt.res=SUCCESS proc.pid=1372469 proc.cwd=/ proc.ppid=1372453 proc.sid=1 proc.exepath=/usr/bin/dash user.loginname=\\u003cNA\\u003e group.gid=0 group.name=root proc.pid.ts=1743822001115100312 proc.ppid.ts=1743822000952432134 proc.hash.sha256=f5adb8bf0100ed0f8c7782ca5f92814e9229525a4b4e0d401cf3bea09ac960a6)\",\"policyId\":10569534,\"ruleName\":\"My test rule custom\",\"ruleSubType\":0,\"ruleTags\":[\"My-tag-custom-1-hello-world\",\"MITTRE-WHATEVER\"],\"ruleType\":6,\"type\":\"workloadRuntimeDetection\"},\"description\":\"This is just a dumb policy to test custom policies\",\"engine\":\"falco\",\"id\":\"1a334cdef0060123456789abcdef64a9\",\"labels\":{\"cloudProvider.account.id\":\"012345678912\",\"cloudProvider.name\":\"gcp\",\"cloudProvider.region\":\"us-central1\",\"container.image.digest\":\"sha256:aa7b73608abcfb021247bbb4c111435234a0459298a6da610681097a54ca2c2a\",\"container.image.id\":\"ef0f72a55bd2\",\"container.image.repo\":\"docker.io/library/python\",\"container.image.tag\":\"3.9.18-slim\",\"container.label.io.kubernetes.container.name\":\"shell-scripting\",\"container.label.io.kubernetes.pod.name\":\"shell-scripting-29063700-123ab\",\"container.label.io.kubernetes.pod.namespace\":\"default\",\"container.name\":\"shell-scripting\",\"gcp.location\":\"us-central1\",\"gcp.projectId\":\"012345678912\",\"host.hostName\":\"gke-cluster-gcp-demo-san-default-pool-11234abc-abcd\",\"host.mac\":\"01:00:5e:90:10:00\",\"kubernetes.cluster.name\":\"gke-alliances-demo-6\",\"kubernetes.cronJob.name\":\"shell-scripting\",\"kubernetes.job.name\":\"shell-scripting-29063700\",\"kubernetes.namespace.name\":\"default\",\"kubernetes.node.name\":\"gke-cluster-gcp-demo-san-default-pool-12345678-abcd\",\"kubernetes.pod.name\":\"shell-scripting-12345678-123ab\",\"kubernetes.workload.name\":\"shell-scripting\",\"kubernetes.workload.type\":\"cronjob\"},\"name\":\"Manuel test policy\",\"originator\":\"policy\",\"rawEventCategory\":\"runtime\",\"rawEventOriginator\":\"linuxAgent\",\"severity\":4,\"source\":\"syscall\",\"sourceDetails\":{\"subType\":\"container\",\"type\":\"workload\"},\"timestamp\":1743822001115928600}",
+        "original": "{\"category\":\"runtime\",\"content\":{\"fields\":{\"container.image.repository\":\"docker.io/library/python\",\"container.name\":\"shell-scripting\",\"evt.res\":\"SUCCESS\",\"evt.type\":\"execve\",\"group.gid\":\"0\",\"group.name\":\"root\",\"proc.args\":\"\",\"proc.cmdline\":\"sh\",\"proc.cwd\":\"/\",\"proc.exepath\":\"/usr/bin/dash\",\"proc.hash.sha256\":\"f5adb8bf0100ed0f8c7782ca5f92814e9229525a4b4e0d401cf3bea09ac960a6\",\"proc.name\":\"sh\",\"proc.pcmdline\":\"bash -c echo hello world\",\"proc.pid\":\"1372469\",\"proc.pid.ts\":\"1743822001115100312\",\"proc.pname\":\"bash\",\"proc.ppid\":\"1372453\",\"proc.ppid.ts\":\"1743822000952432134\",\"proc.sid\":\"1\",\"user.loginname\":\"\\u003cNA\\u003e\",\"user.loginuid\":\"-1\",\"user.name\":\"root\",\"user.uid\":\"0\"},\"origin\":\"Secure UI\",\"output\":\"Custom rule. The shell-scripting with image docker.io/library/python by parent bash under user root (proc.name=sh proc.exepath-custom=/usr/bin/dash proc.pname=bash gparent=runc ggparent=containerd-shim gggparent=systemd image=docker.io/library/python user.uid=0 proc.cmdline=sh proc.pcmdline=bash -c echo hello world user.name=root user.loginuid=-1 proc.args= container.name=shell-scripting evt.type=execve evt.res=SUCCESS proc.pid=1372469 proc.cwd=/ proc.ppid=1372453 proc.sid=1 proc.exepath=/usr/bin/dash user.loginname=\\u003cNA\\u003e group.gid=0 group.name=root proc.pid.ts=1743822001115100312 proc.ppid.ts=1743822000952432134 proc.hash.sha256=f5adb8bf0100ed0f8c7782ca5f92814e9229525a4b4e0d401cf3bea09ac960a6)\",\"policyId\":10569534,\"ruleName\":\"My test rule custom\",\"ruleSubType\":0,\"ruleTags\":[\"My-tag-custom-1-hello-world\",\"MITTRE-WHATEVER\"],\"ruleType\":6,\"type\":\"workloadRuntimeDetection\"},\"description\":\"This is just a dumb policy to test custom policies\",\"engine\":\"falco\",\"id\":\"1a334cdef0060123456789abcdef64a9\",\"labels\":{\"cloudProvider.account.id\":\"012345678912\",\"cloudProvider.name\":\"gcp\",\"cloudProvider.region\":\"us-central1\",\"container.image.digest\":\"sha256:aa7b73608abcfb021247bbb4c111435234a0459298a6da610681097a54ca2c2a\",\"container.image.id\":\"ef0f72a55bd2\",\"container.image.repo\":\"docker.io/library/python\",\"container.image.tag\":\"3.9.18-slim\",\"container.label.io.kubernetes.container.name\":\"shell-scripting\",\"container.label.io.kubernetes.pod.name\":\"shell-scripting-29063700-123ab\",\"container.label.io.kubernetes.pod.namespace\":\"default\",\"container.name\":\"shell-scripting\",\"gcp.location\":\"us-central1\",\"gcp.projectId\":\"012345678912\",\"host.hostName\":\"gke-cluster-gcp-demo-san-default-pool-11234abc-abcd\",\"host.mac\":\"01:00:5e:90:10:00\",\"kubernetes.cluster.name\":\"gke-alliances-demo-6\",\"kubernetes.cronJob.name\":\"shell-scripting\",\"kubernetes.job.name\":\"shell-scripting-29063700\",\"kubernetes.namespace.name\":\"default\",\"kubernetes.node.name\":\"gke-cluster-gcp-demo-san-default-pool-12345678-abcd\",\"kubernetes.pod.name\":\"shell-scripting-12345678-123ab\",\"kubernetes.workload.name\":\"shell-scripting\",\"kubernetes.workload.type\":\"cronjob\"},\"name\":\"Manuel test policy\",\"originator\":\"policy\",\"rawEventCategory\":\"runtime\",\"rawEventOriginator\":\"linuxAgent\",\"severity\":4,\"source\":\"syscall\",\"sourceDetails\":{\"subType\":\"container\",\"type\":\"workload\"},\"timestamp\":1743822001115928600}",
         "outcome": "success",
         "provider": "syscall",
         "severity": 4,
@@ -417,7 +418,7 @@ An example event for `event` looks as following:
     "input": {
         "type": "cel"
     },
-    "message": "Custom rule. The shell-scripting with image docker.io/library/python by parent bash under user root (proc.name=sh proc.exepath-custom=/usr/bin/dash proc.pname=bash gparent=runc ggparent=containerd-shim gggparent=systemd image=docker.io/library/python user.uid=0 proc.cmdline=sh proc.pcmdline=bash -c echo IyEvYmluL2Jhc2gKYXB0IHVwZGF0ZSAteTsgYXB0IGluc3RhbGwgLXkgbmNhdApuYyAtbHYgMTMzNyAmCg== | base64 -d | sh; echo cHl0aG9uMyAtYyAnaW1wb3J0IG9zLHB0eSxzb2NrZXQ7cz1zb2NrZXQuc29ja2V0KCk7cy5jb25uZWN0KCgiMC4wLjAuMCIsMTMzNykpO1tvcy5kdXAyKHMuZmlsZW5vKCksZilmb3IgZiBpbigwLDEsMildO3B0eS5zcGF3bihbInNoIiwgIi1jIiwgInNsZWVwIDU7bHMgLWE7IGV4aXQgMCJdKScK | base64 -d | sh user.name=root user.loginuid=-1 proc.args= container.name=shell-scripting evt.type=execve evt.res=SUCCESS proc.pid=1372469 proc.cwd=/ proc.ppid=1372453 proc.sid=1 proc.exepath=/usr/bin/dash user.loginname=<NA> group.gid=0 group.name=root proc.pid.ts=1743822001115100312 proc.ppid.ts=1743822000952432134 proc.hash.sha256=f5adb8bf0100ed0f8c7782ca5f92814e9229525a4b4e0d401cf3bea09ac960a6)",
+    "message": "Custom rule. The shell-scripting with image docker.io/library/python by parent bash under user root (proc.name=sh proc.exepath-custom=/usr/bin/dash proc.pname=bash gparent=runc ggparent=containerd-shim gggparent=systemd image=docker.io/library/python user.uid=0 proc.cmdline=sh proc.pcmdline=bash -c echo hello world user.name=root user.loginuid=-1 proc.args= container.name=shell-scripting evt.type=execve evt.res=SUCCESS proc.pid=1372469 proc.cwd=/ proc.ppid=1372453 proc.sid=1 proc.exepath=/usr/bin/dash user.loginname=<NA> group.gid=0 group.name=root proc.pid.ts=1743822001115100312 proc.ppid.ts=1743822000952432134 proc.hash.sha256=f5adb8bf0100ed0f8c7782ca5f92814e9229525a4b4e0d401cf3bea09ac960a6)",
     "observer": {
         "product": "Sysdig Secure",
         "vendor": "Sysdig"
@@ -442,7 +443,7 @@ An example event for `event` looks as following:
         },
         "name": "sh",
         "parent": {
-            "command_line": "bash -c echo IyEvYmluL2Jhc2gKYXB0IHVwZGF0ZSAteTsgYXB0IGluc3RhbGwgLXkgbmNhdApuYyAtbHYgMTMzNyAmCg== | base64 -d | sh; echo cHl0aG9uMyAtYyAnaW1wb3J0IG9zLHB0eSxzb2NrZXQ7cz1zb2NrZXQuc29ja2V0KCk7cy5jb25uZWN0KCgiMC4wLjAuMCIsMTMzNykpO1tvcy5kdXAyKHMuZmlsZW5vKCksZilmb3IgZiBpbigwLDEsMildO3B0eS5zcGF3bihbInNoIiwgIi1jIiwgInNsZWVwIDU7bHMgLWE7IGV4aXQgMCJdKScK | base64 -d | sh",
+            "command_line": "bash -c echo hello world",
             "name": "bash",
             "pid": 1372453,
             "start": "2025-04-05T03:00:00.952432134Z"
@@ -623,6 +624,17 @@ An example event for `event` looks as following:
 | sysdig.event.content.fields.fd.type |  | keyword |
 | sysdig.event.content.fields.group.gid |  | keyword |
 | sysdig.event.content.fields.group.name |  | keyword |
+| sysdig.event.content.fields.jevt.obj | Original JSON-serialized Kubernetes audit event (retained for backwards compatibility). | keyword |
+| sysdig.event.content.fields.jevt.obj_parsed | Parsed JSON-serialized Kubernetes audit event. | flattened |
+| sysdig.event.content.fields.ka.auth.decision |  | keyword |
+| sysdig.event.content.fields.ka.response.code |  | keyword |
+| sysdig.event.content.fields.ka.target.name |  | keyword |
+| sysdig.event.content.fields.ka.target.namespace |  | keyword |
+| sysdig.event.content.fields.ka.target.subresource |  | keyword |
+| sysdig.event.content.fields.ka.uri |  | keyword |
+| sysdig.event.content.fields.ka.uri_params | Kubernetes audit URI query parameters. | flattened |
+| sysdig.event.content.fields.ka.user.name |  | keyword |
+| sysdig.event.content.fields.ka.verb |  | keyword |
 | sysdig.event.content.fields.proc.acmdline_2 |  | wildcard |
 | sysdig.event.content.fields.proc.acmdline_2.text | Multi-field of `sysdig.event.content.fields.proc.acmdline_2`. | match_only_text |
 | sysdig.event.content.fields.proc.acmdline_3 |  | wildcard |
@@ -703,6 +715,8 @@ An example event for `event` looks as following:
 | sysdig.event.description | Description of the policy the event is generated after. | match_only_text |
 | sysdig.event.engine | The engine used to generate the event out of the raw signal. Possible values are drift, falco, list, machineLearning, malware. | keyword |
 | sysdig.event.id | The event id. | keyword |
+| sysdig.event.labels.agent.variant |  | keyword |
+| sysdig.event.labels.agent.version |  | keyword |
 | sysdig.event.labels.aws.account_id |  | keyword |
 | sysdig.event.labels.aws.region |  | keyword |
 | sysdig.event.labels.aws.user |  | keyword |
@@ -715,8 +729,10 @@ An example event for `event` looks as following:
 | sysdig.event.labels.cloud_provider.name |  | keyword |
 | sysdig.event.labels.cloud_provider.region |  | keyword |
 | sysdig.event.labels.cloud_provider.user |  | keyword |
+| sysdig.event.labels.container.id |  | keyword |
 | sysdig.event.labels.container.image.digest |  | keyword |
 | sysdig.event.labels.container.image.id |  | keyword |
+| sysdig.event.labels.container.image.name |  | keyword |
 | sysdig.event.labels.container.image.repo |  | keyword |
 | sysdig.event.labels.container.image.tag |  | keyword |
 | sysdig.event.labels.container.label.io.kubernetes.container.name |  | keyword |
@@ -731,17 +747,22 @@ An example event for `event` looks as following:
 | sysdig.event.labels.gcp.project_id |  | keyword |
 | sysdig.event.labels.gcp.project_name |  | keyword |
 | sysdig.event.labels.host.host_name |  | keyword |
+| sysdig.event.labels.host.id |  | keyword |
 | sysdig.event.labels.host.mac |  | keyword |
+| sysdig.event.labels.kubernetes.cluster.distribution |  | keyword |
 | sysdig.event.labels.kubernetes.cluster.name |  | keyword |
 | sysdig.event.labels.kubernetes.cron_job.name |  | keyword |
 | sysdig.event.labels.kubernetes.daemon_set.name |  | keyword |
+| sysdig.event.labels.kubernetes.deployment.name |  | keyword |
 | sysdig.event.labels.kubernetes.job.name |  | keyword |
 | sysdig.event.labels.kubernetes.namespace.name |  | keyword |
 | sysdig.event.labels.kubernetes.node.name |  | keyword |
 | sysdig.event.labels.kubernetes.pod.name |  | keyword |
+| sysdig.event.labels.kubernetes.replica_set.name |  | keyword |
 | sysdig.event.labels.kubernetes.service.name |  | keyword |
 | sysdig.event.labels.kubernetes.workload.name |  | keyword |
 | sysdig.event.labels.kubernetes.workload.type |  | keyword |
+| sysdig.event.labels.orchestrator.type |  | keyword |
 | sysdig.event.labels.source.ip |  | ip |
 | sysdig.event.name | Name of the policy the event is generated after. | keyword |
 | sysdig.event.originator | Type of event. Possible values are policy, profilingDetection, falcocloud, admissionController. | keyword |

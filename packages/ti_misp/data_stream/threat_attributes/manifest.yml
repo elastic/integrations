@@ -1,5 +1,6 @@
 type: logs
 title: MISP
+ilm_policy: logs-ti_misp.threat_attributes-default_policy
 streams:
   - input: httpjson
     vars:
@@ -35,6 +36,15 @@ streams:
         show_user: true
         default: 120h
         description: How far back to look for indicators the first time the agent is started. Supported units for this parameter are h/m/s.
+      - name: use_publish_timestamp
+        type: bool
+        title: Collect by Event Publish Time
+        multi: false
+        required: false
+        show_user: true
+        default: false
+        description: >-
+          By default the integration asks MISP for attributes whose own `timestamp` is newer than the last poll. Attributes added by feed or server synchronisation keep the timestamp set by the source organisation, which can already be older than the last poll, so they are never collected unless they are edited. When enabled, the integration instead asks for attributes of events whose `publish_timestamp` is newer than the last poll, so every attribute of an event is collected each time the event is published or republished. Attributes of unpublished events are not collected in this mode. Republishing an event re-sends all of its attributes and writes a new copy of each (repeated polls of the same publication are deduplicated on ingest), and every poll re-fetches the most recently published event in full; raise `Attributes Limit` when large events are published. `IOC Expiration Duration` then also counts from the event publish time. In `MISP API Filters`, a `publish_timestamp` key is overwritten by the cursor and a `timestamp` key is removed in this mode.
       - name: daily_refetch
         type: bool
         title: Enable Refetch

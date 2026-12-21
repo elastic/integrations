@@ -6,28 +6,32 @@ Use this integration to collect and parse data from your Proofpoint ITM instance
 
 ## Compatibility
 
-This module has been tested against the Proofpoint ITM API version **v2**.
+This module has been tested against the Proofpoint ITM On-Prem (ObserveIT) Report API version **v2**.
 
 ## Data streams
 
 This integration collects the following logs:
 
-- **Reports** - This data stream enables users to retrieve reports from Proofpoint ITM, including the following log types:
+- **Reports** - This data stream collects the data of the ITM On-Prem (ObserveIT) reports that are set in the **Report IDs** option. Each report is collected from the `/v2/apis/report;realm=observeit/reports/{reportId}/data` API endpoint, and has its own collection cursor. By default, the integration collects these reports:
 
-- User activity
-- DBA activity
-- System events
-- Alerts activity
-- Audit activity
-- In-App elements
+| Report ID | Content |
+|-----------|---------|
+| `alert_v0` | Alert events from all agents |
+| `audit_configuration_v0` | Configuration audit activity |
+| `audit_logins_v0` | Login audit activity |
+| `system_events_v0` | System events |
+| `user_dba_activity_v0` | Database (DBA) activity |
+| `user_interface_activity_v0` | User interface activity on Windows and Mac agents |
+
+To find the report IDs that your server supports, send a request to the `/v2/apis/report;realm=observeit/reports` API endpoint. The ID of the report that an event comes from is stored in the `proofpoint_itm.report.report_id` field.
 
 ## Requirements
 
-### Agentless-enabled integration
+### Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
 
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ### Agent-based installation
 
@@ -42,7 +46,7 @@ Follow the [ITM On-Prem (ObserveIT) API Portal](https://prod.docs.oit.proofpoint
 1. In Kibana navigate to **Management** > **Integrations**.
 2. In the search top bar, type **Proofpoint ITM**.
 3. Select the **Proofpoint ITM** integration and add it.
-4. Add all the required integration configuration parameters: URL, Token URL, Client ID, and Client type.
+4. Add all the required integration configuration parameters: URL, Token URL, Client ID, Client Secret, and Report IDs.
 5. Save the integration.
 
 ## Logs reference
