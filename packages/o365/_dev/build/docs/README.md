@@ -30,6 +30,14 @@ This integration collects log messages of the following types:
 
 Integrating Microsoft Office 365 with Elastic SIEM enables collection of audit logs for monitoring and analysis, which can then be visualized in Kibana.
 
+#### Microsoft 365 Copilot and AI app activity
+
+The integration collects Microsoft 365 Copilot, AI app, Agent 365 and Microsoft Sentinel AI tool activity through the `Audit.General` content type, with no extra API permission. Some third-party AI app records need Microsoft Purview pay-as-you-go auditing. For the record types, see [Audit logs for Copilot and AI applications](https://learn.microsoft.com/en-us/purview/audit-copilot).
+
+These records are mapped under `o365.audit` and to the ECS `gen_ai.*` fields, such as `gen_ai.operation.name`, `gen_ai.provider.name` and `gen_ai.agent.name`. Prompts that Microsoft flags as a jailbreak or prompt injection attempt also get `event.category: intrusion_detection`.
+
+The prompt and response text of Copilot interactions is not in the audit log and is not collected. The text of scheduled prompts and the input of Sentinel AI tool runs are collected and can contain sensitive data, so restrict access to them if needed.
+
 ## What do I need to use this integration?
 
 To use this integration you need to [enable `Audit Log`](https://learn.microsoft.com/en-us/purview/audit-log-enable-disable) and register an application in [Microsoft Entra ID (formerly known as Azure Active Directory)](https://www.microsoft.com/en-us/security/business/identity-access/microsoft-entra-id).
@@ -124,6 +132,8 @@ If the integration is healthy but no data appears: confirm that at least one con
 #### Recovering after an outage
 
 On restart, the integration resumes from its saved position and backfills the missed window. Overlapping events are de-duplicated during ingest, so a resume does not create duplicates. The API retains data for a maximum of 7 days: outages shorter than that backfill automatically, but any window older than 7 days is purged by Microsoft and cannot be recovered.
+
+This applies to agent downtime. If the Management API keeps failing a content listing with `401`, `403`, `429` or `5xx`, the integration retries it once per poll. After `transport_failure_threshold` failures in a row (about 15 minutes with the defaults), it logs the error and skips that listing, so its time window is not backfilled.
 
 #### One tenant stops collecting and reports degraded
 

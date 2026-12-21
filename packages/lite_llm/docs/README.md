@@ -157,6 +157,8 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | event.module | Module that generated the event. | constant_keyword |
 | gen_ai.conversation.id | Identifier grouping related generative AI requests into one conversation. | keyword |
 | gen_ai.usage.cache_read.input_tokens | Number of input tokens read from the prompt cache. | long |
+| gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |
+| gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |
 | input.type | Type of filebeat input. | keyword |
 | lite_llm.spend_tracking.api_key | Serialized API-key identifier stored with the spend log; LiteLLM hashes real keys before persistence. | keyword |
 | lite_llm.spend_tracking.cache_hit | String representation of whether the response was served from cache. | keyword |
@@ -194,10 +196,31 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | lite_llm.spend_tracking.metadata.error_information.error_rate_limit_type | Rate-limit dimension exceeded, such as requests, tokens, concurrency, budget, or iterations. | keyword |
 | lite_llm.spend_tracking.metadata.error_information.llm_provider | LLM provider associated with the error. | keyword |
 | lite_llm.spend_tracking.metadata.eval_information | Inferred: Evaluation metadata associated with the request. | flattened |
-| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_mode | Guardrail execution hook or mode; the observed value is a scalar, while LiteLLM also permits list or object forms. | keyword |
-| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_response.detected_entities | Inferred: Entity categories detected by the PII guardrail. | keyword |
-| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_response.flagged | Inferred: Whether the guardrail response flagged the request content. | boolean |
+| lite_llm.spend_tracking.metadata.guardrail_information.alert_recipients | Email addresses notified by the guardrail. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.classification | Guardrail classification result. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key. | flattened |
+| lite_llm.spend_tracking.metadata.guardrail_information.confidence_score | Confidence score from 0.0 to 1.0 reported by LLM-judge guardrails. | double |
+| lite_llm.spend_tracking.metadata.guardrail_information.detection_method | How the guardrail performed detection, such as regex, keyword, llm-judge, or presidio. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.duration | Guardrail execution duration in seconds. | double |
+| lite_llm.spend_tracking.metadata.guardrail_information.end_time | Time the guardrail finished, in Unix epoch seconds. | double |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_action | Top-level action string reported by the guardrail provider, such as GUARDRAIL_INTERVENED or NONE. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_cost | Cost of the guardrail invocation in US dollars. | double |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_cost_by_unit | Guardrail cost in US dollars split by provider usage counter. | object |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_cost_in_spend | Whether the guardrail cost is included in the request spend. | boolean |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_id | Identifier of the guardrail configuration. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_mode | Guardrail execution hook, such as pre_call or post_call, or a list of hooks. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_mode_config | Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM logs the guardrail mode as an object. | flattened |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_provider | Guardrail provider, such as bedrock, presidio, or headroom. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_request | Payload sent to the guardrail. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key. | flattened |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_response | Response returned by the guardrail provider; its structure depends on the provider. LiteLLM sends an object, a list of objects, or a string; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key. | flattened |
 | lite_llm.spend_tracking.metadata.guardrail_information.guardrail_status | Guardrail execution status; current LiteLLM definitions use success, guardrail_intervened, guardrail_failed_to_respond, or not_run, while this sample also contains blocked. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.guardrail_usage | Billable usage counters reported by the guardrail provider, keyed by counter name. | object |
+| lite_llm.spend_tracking.metadata.guardrail_information.masked_entity_count | Number of masked entities, keyed by entity type. | object |
+| lite_llm.spend_tracking.metadata.guardrail_information.match_details | Details of the content the guardrail matched. LiteLLM sends a string or a list of objects; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key. | flattened |
+| lite_llm.spend_tracking.metadata.guardrail_information.patterns_checked | Number of patterns the guardrail evaluated. | long |
+| lite_llm.spend_tracking.metadata.guardrail_information.policy_template | Name of the policy template the guardrail belongs to. | keyword |
+| lite_llm.spend_tracking.metadata.guardrail_information.risk_score | Risk score from 0 to 10 computed by the guardrail provider; higher is riskier. | double |
+| lite_llm.spend_tracking.metadata.guardrail_information.start_time | Time the guardrail started, in Unix epoch seconds. | double |
+| lite_llm.spend_tracking.metadata.guardrail_information.violation_categories | Names of the policy items that intervened on the request, such as topic names, content filter types, or PII entity types. | keyword |
 | lite_llm.spend_tracking.metadata.litellm_overhead_time_ms | LiteLLM processing overhead in milliseconds. | double |
 | lite_llm.spend_tracking.metadata.max_retries | Maximum number of retries configured for the request. | long |
 | lite_llm.spend_tracking.metadata.mcp_tool_call_metadata | Inferred: MCP tool-call arguments, result, server identity, and cost metadata; not yet observed populated in sample data. | flattened |

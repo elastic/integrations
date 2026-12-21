@@ -1,0 +1,39 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: f5_bigip
+      name: test-http-endpoint-tz-offset-f5_bigip
+      streams:
+        - data_stream:
+            dataset: f5_bigip.log
+          fields:
+            _conf:
+                tz_offset: "+0200"
+          fields_under_root: true
+          listen_address: localhost
+          listen_port: 8080
+          publisher_pipeline.disable_host: true
+          ssl: null
+          tags:
+            - forwarded
+            - f5_bigip-log
+          url: /
+      type: http_endpoint
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-f5_bigip.log-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
