@@ -65,6 +65,8 @@ program: |-
         state.cursor.walk
       :
         // Resources missing from cursor.known get the initial lookback, even on a delta poll.
+        // known is rebuilt each poll from resources listed and searched successfully, so an
+        // omitted, denied, or skipped resource backfills when it comes back.
         (
           now - (
             state.?initial_interval.orValue("10d").has_suffix("d") ?
@@ -99,7 +101,8 @@ program: |-
                   "modified_only": delta,
                   "initial_from": initial_from,
                   // Concatenation can append to the left list in place, so copy it first.
-                  "known": known.map(k, k) + configured.map(r, r.type + "/" + r.id).filter(k, !(k in known)),
+                  "prev_known": known,
+                  "known": configured.map(r, r.type + "/" + r.id),
                   "resources": configured.map(r, {"type": r.type, "id": r.id, "initial": delta && !((r.type + "/" + r.id) in known)}),
                   "discover": ((size(state.?deployment_ids.orValue([])) == 0) ? ["/api/v1/deployments"] : []) + (
                     (size(state.?project_ids.orValue([])) == 0) ?
@@ -231,7 +234,7 @@ program: |-
                           }
                         )
                     ).map(r,
-                      {"type": r.type, "id": r.id, "initial": walk.modified_only && !((r.type + "/" + r.id) in walk.?known.orValue([]))}
+                      {"type": r.type, "id": r.id, "initial": walk.modified_only && !((r.type + "/" + r.id) in walk.?prev_known.orValue([]))}
                     ).as(found,
                       (
                         req.path.has_prefix("/api/v1/serverless/projects/") ?
@@ -295,25 +298,15 @@ program: |-
                     (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0)
                   :
                     (size(req.resource_tail) > 0 || size(req.discover_tail) > 0),
-                  // A denied list skips its resources this poll, so they leave known and backfill once listing works again.
                   "cursor": (req.method == "GET") ?
                     (
-                      (req.path == "/api/v1/deployments") ?
-                        "deployments/"
-                      : req.path.has_prefix("/api/v1/serverless/projects/") ?
-                        "projects/"
+                      (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0) ?
+                        {
+                          ?"bookmark": state.?cursor.bookmark,
+                          "walk": walk.with({"discover": req.discover_tail, "discover_page": ""}),
+                        }
                       :
-                        "clusters/"
-                    ).as(prefix,
-                      walk.?known.orValue([]).filter(k, !k.has_prefix(prefix)).as(kept,
-                        (size(walk.?resources.orValue([])) > 0 || size(req.discover_tail) > 0) ?
-                          {
-                            ?"bookmark": state.?cursor.bookmark,
-                            "walk": walk.with({"discover": req.discover_tail, "discover_page": "", "known": kept}),
-                          }
-                        :
-                          {"bookmark": walk.to, "known": kept}
-                      )
+                        {"bookmark": walk.to, "known": walk.?known.orValue([])}
                     )
                   :
                     req.skip_cursor,
