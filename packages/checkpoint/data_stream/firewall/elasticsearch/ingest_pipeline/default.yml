@@ -1657,6 +1657,7 @@ processors:
       field: checkpoint.first_detection
       target_field: event.start
       ignore_missing: true
+      if: ctx.event?.start == null
   - rename:
       tag: rename_checkpoint_last_detection_to_event_end_e77b2d47
       field: checkpoint.last_detection
@@ -1666,7 +1667,8 @@ processors:
       tag: rename_checkpoint_last_hit_time_to_event_end
       field: checkpoint.last_hit_time
       target_field: event.end
-      if: "ctx?.checkpoint?.last_hit_time != null"
+      ignore_missing: true
+      if: ctx.event?.end == null
   - set:
       tag: set_checkpoint_lastupdatetime_to_end_time
       field: event.end
@@ -1683,7 +1685,8 @@ processors:
       tag: rename_checkpoint_creation_time_to_event_start
       field: checkpoint.creation_time
       target_field: event.start
-      if: "ctx?.checkpoint?.creation_time != null"
+      ignore_missing: true
+      if: ctx.event?.start == null
   - rename:
       tag: rename_checkpoint_duration_to_event_duration_f53d9a8c
       field: checkpoint.duration
