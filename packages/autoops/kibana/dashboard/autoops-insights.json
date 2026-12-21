@@ -1,7 +1,7 @@
 {
     "attributes": {
         "title": "[AutoOps] Insights overview",
-        "description": "AutoOps insights from autoops-insights: total and critical counts, distinct resources, update activity over time, concentration by cluster, rule, and node, nodes and indices named by more than one insight, and insight age. The Status control picks open insights (no event.end), closed insights (event.end set), or all. Counts include insights raised before the selected time range. The activity chart shows when insights were raised within the selected time range.",
+        "description": "AutoOps insights from autoops-insights: total and critical counts, distinct resources, activity over time, concentration by cluster, rule, and node, nodes and indices named by more than one insight within a cluster, and insight age. The Status control picks open insights (no event.end), closed insights (event.end set), or all. Counts include insights raised before the selected time range. The activity chart shows when insights were raised within the selected time range.",
         "panelsJSON": [
             {
                 "panelIndex": "a1c0e1d0-7b11-4a10-9c01-aa000000000f",
@@ -128,8 +128,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -231,8 +230,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -334,8 +332,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -386,7 +383,7 @@
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.node.name\n| STATS shared_nodes = SUM(CASE(insights > 1, 1, 0))\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, node = autoops.insights.elasticsearch.node.name\n| STATS shared_nodes = SUM(CASE(insights > 1, 1, 0))\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -394,7 +391,7 @@
                                     "layers": {
                                         "0fe8d484-7246-953f-5726-5f6a9c4b3410": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.node.name\n| STATS shared_nodes = SUM(CASE(insights > 1, 1, 0))\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, node = autoops.insights.elasticsearch.node.name\n| STATS shared_nodes = SUM(CASE(insights > 1, 1, 0))\n"
                                             },
                                             "columns": [
                                                 {
@@ -437,8 +434,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -979,8 +975,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -1289,8 +1284,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -1384,7 +1378,7 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.node.name\n| SORT insights DESC\n| LIMIT 10\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, cluster = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name), node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| SORT insights DESC\n| LIMIT 10\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1392,13 +1386,13 @@
                                     "layers": {
                                         "a5b0401a-9bd4-b6d5-6595-a3c0e0f1bb37": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.node.name\n| SORT insights DESC\n| LIMIT 10\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, cluster = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name), node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| SORT insights DESC\n| LIMIT 10\n"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "entity",
                                                     "columnId": "ed0efe56-57e5-2f08-16ec-8871e621b0af",
-                                                    "label": "Node",
+                                                    "label": "Cluster / node",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1501,7 +1495,7 @@
                                                 {
                                                     "fieldName": "entity",
                                                     "columnId": "ed0efe56-57e5-2f08-16ec-8871e621b0af",
-                                                    "label": "Node",
+                                                    "label": "Cluster / node",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1599,8 +1593,7 @@
                                                         }
                                                     }
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -1663,7 +1656,7 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.node.name\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, cluster = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name), node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1671,13 +1664,13 @@
                                     "layers": {
                                         "51cdc785-67c1-b455-1753-2629876d08ac": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.node.name\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, cluster = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name), node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "entity",
                                                     "columnId": "504384b8-fd89-1477-a9b2-3529850840f3",
-                                                    "label": "Node",
+                                                    "label": "Cluster / node",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1691,7 +1684,7 @@
                                                 {
                                                     "fieldName": "entity",
                                                     "columnId": "504384b8-fd89-1477-a9b2-3529850840f3",
-                                                    "label": "Node",
+                                                    "label": "Cluster / node",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1700,8 +1693,7 @@
                                                     "label": "Distinct insights",
                                                     "customLabel": true
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -1764,7 +1756,7 @@
                                 }
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.index.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.index.name\n| STATS insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.index.name\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.index.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.index.name\n| STATS insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, cluster = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name), index = autoops.insights.elasticsearch.index.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", index)\n| DROP cluster_id, cluster, index\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1772,13 +1764,13 @@
                                     "layers": {
                                         "b01bceb7-85e5-67ce-8ff5-3beeb214e2c2": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.index.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.index.name\n| STATS insights = COUNT_DISTINCT(event.id) BY entity = autoops.insights.elasticsearch.index.name\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.index.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.index.name\n| STATS insights = COUNT_DISTINCT(event.id) BY cluster_id = autoops.insights.elasticsearch.cluster.id, cluster = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name), index = autoops.insights.elasticsearch.index.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", index)\n| DROP cluster_id, cluster, index\n| WHERE insights > 1\n| SORT insights DESC\n| LIMIT 20\n"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "entity",
                                                     "columnId": "4c6e127f-0bfb-29a9-f8a2-f0b073edaf58",
-                                                    "label": "Index",
+                                                    "label": "Cluster / index",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1792,7 +1784,7 @@
                                                 {
                                                     "fieldName": "entity",
                                                     "columnId": "4c6e127f-0bfb-29a9-f8a2-f0b073edaf58",
-                                                    "label": "Index",
+                                                    "label": "Cluster / index",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1801,8 +1793,7 @@
                                                     "label": "Distinct insights",
                                                     "customLabel": true
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -2057,8 +2048,7 @@
                                                     "label": "Raised",
                                                     "customLabel": true
                                                 }
-                                            ],
-                                            "timeField": "@timestamp"
+                                            ]
                                         }
                                     }
                                 }
@@ -2127,7 +2117,7 @@
             "ignoreParentSettingsJSON": {
                 "ignoreFilters": false,
                 "ignoreQuery": false,
-                "ignoreTimerange": false,
+                "ignoreTimerange": true,
                 "ignoreValidations": false
             },
             "panelsJSON": {

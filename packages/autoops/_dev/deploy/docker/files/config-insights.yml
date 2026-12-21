@@ -1,8 +1,10 @@
-# AutoOps Insights mock. Derived from test-api.py.
+# AutoOps Insights mock.
 #
 # Discovery (every poll when the matching ID list is empty):
 #   GET /api/v1/deployments                         -> deployment-abc123
-#   GET /api/v1/serverless/projects/{four types}    -> no projects
+#   GET /api/v1/serverless/projects/elasticsearch   -> page 1 empty with
+#       next_page, page 2 project-es-001 (empty insights window)
+#   GET /api/v1/serverless/projects/{other types}   -> no projects
 #   GET /api/v1/cloud-connected/clusters            -> cluster-cc-001
 #       (auto_ops enabled) and cluster-disabled-1 (skipped).
 #       self_managed_cluster.id must not be searched.
@@ -32,8 +34,12 @@ rules:
             - application/json
         body: |
           {"deployments":[{"id":"deployment-abc123","name":"my-production-cluster","healthy":true}]}
+  # Elasticsearch projects span two pages. Page 2 lists project-es-001.
   - path: /api/v1/serverless/projects/elasticsearch
     methods: ["GET"]
+    query_params:
+      size: ["100"]
+      next_page: ["projects-page-2"]
     request_headers:
       Authorization:
         - "^ApiKey test-api-key$"
@@ -43,7 +49,22 @@ rules:
           Content-Type:
             - application/json
         body: |
-          {"items":[]}
+          {"items":[{"id":"project-es-001","name":"example-project","type":"elasticsearch"}]}
+  - path: /api/v1/serverless/projects/elasticsearch
+    methods: ["GET"]
+    query_params:
+      size: ["100"]
+      next_page: []
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"items":[],"next_page":"projects-page-2"}
   - path: /api/v1/serverless/projects/observability
     methods: ["GET"]
     request_headers:
@@ -164,6 +185,20 @@ rules:
           {"ok":false,"error":{"type":"NOT_FOUND"}}
   # Enabled connected cluster: AutoOps knows it, but this window is empty.
   - path: /api/v1/monitoring/clusters/cluster-cc-001/insights/_search
+    methods: ["POST"]
+    request_headers:
+      Authorization:
+        - "^ApiKey test-api-key$"
+    request_body: '/"modified_only"\s*:\s*(true|false)/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"ok":true,"match_count":0,"return_count":0,"insights":[]}
+  # Project from the second discovery page: known to AutoOps, empty window.
+  - path: /api/v1/monitoring/projects/project-es-001/insights/_search
     methods: ["POST"]
     request_headers:
       Authorization:
