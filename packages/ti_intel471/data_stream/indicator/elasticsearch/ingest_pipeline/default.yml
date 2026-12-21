@@ -89,12 +89,30 @@ processors:
       target_field: threat.indicator.first_seen
       formats: [ISO8601]
       if: ctx.intel471.indicator.activity?.first_seen_ts != null
+      on_failure:
+        - append:
+            tag: append_error_message_first_seen_7d58604d
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - date:
       tag: date_last_seen_5d7f9b1c
       field: intel471.indicator.activity.last_seen_ts
       target_field: threat.indicator.last_seen
       formats: [ISO8601]
       if: ctx.intel471.indicator.activity?.last_seen_ts != null
+      on_failure:
+        - append:
+            tag: append_error_message_last_seen_f119b559
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       tag: set_timestamp_from_last_seen_6e8a0c2d
       field: '@timestamp'
@@ -106,6 +124,19 @@ processors:
       target_field: intel471.indicator.expiration_ts
       formats: [ISO8601]
       if: ctx.intel471.indicator.expiration_ts != null
+      on_failure:
+        # The unparsed value would fail the date mapping and reject the document.
+        - remove:
+            tag: remove_expiration_ts_on_failure_4ae27139
+            field: intel471.indicator.expiration_ts
+        - append:
+            tag: append_error_message_expiration_ts_552f00c9
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       tag: set_threat_indicator_description_8a0c2e4f
       field: threat.indicator.description
@@ -212,11 +243,21 @@ processors:
       if: ctx.intel471.indicator.data?.url != null && ctx.threat.indicator.url?.domain != null
 
   # ipv4
-  - set:
-      tag: set_indicator_ip_2c4e6a8b
-      field: threat.indicator.ip
-      copy_from: intel471.indicator.data.ipv4.ip_address
-      if: ctx.intel471.indicator.data?.ipv4?.ip_address != null
+  - convert:
+      tag: convert_indicator_ip_2c4e6a8b
+      field: intel471.indicator.data.ipv4.ip_address
+      target_field: threat.indicator.ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - append:
+            tag: append_error_message_indicator_ip_fad50fed
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       tag: set_indicator_name_ip_3d5f7b9c
       field: threat.indicator.name
@@ -225,9 +266,9 @@ processors:
   - append:
       tag: append_related_ip_4e6a8c0d
       field: related.ip
-      value: '{{{intel471.indicator.data.ipv4.ip_address}}}'
+      value: '{{{threat.indicator.ip}}}'
       allow_duplicates: false
-      if: ctx.intel471.indicator.data?.ipv4?.ip_address != null
+      if: ctx.threat?.indicator?.ip != null
   - set:
       tag: set_indicator_geo_country_name_5f7b9d1e
       field: threat.indicator.geo.country_name
@@ -500,8 +541,3 @@ on_failure:
       tag: set_event_kind_on_failure_6a8c0e2f
       field: event.kind
       value: pipeline_error
-  - append:
-      tag: append_tags_on_failure_7b9d1f3a
-      field: tags
-      value: preserve_original_event
-      allow_duplicates: false

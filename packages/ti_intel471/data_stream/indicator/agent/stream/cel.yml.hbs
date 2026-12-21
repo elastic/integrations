@@ -23,8 +23,7 @@ state:
   # config only covers the direct get()/post() helpers, not request().)
   client_id: {{escape_string client_id}}
   client_secret: {{escape_string client_secret}}
-  # Must match manifest.yml: checked (and fixed with --fix) by _dev/scripts/check_package.py.
-  user_agent: "Intel471-Elastic/0.1.0"
+  user_agent: Intel471-Elastic/{{#if _meta.package.version}}{{_meta.package.version}}{{else}}unknown{{/if}}
   page_size: {{page_size}}
   initial_interval: {{escape_string initial_interval}}
   # Filters are frozen together with the cursor: a cursor is only valid for the
@@ -44,9 +43,9 @@ program: |-
   // only after the events of an execution are published, so a failed page is
   // re-fetched (at-least-once), never skipped.
   {
-    "threat_type": state.?threat_type.orValue(""),
-    "type": state.?indicator_type.orValue(""),
-    "confidence": state.?confidence.orValue(""),
+    "threat_type": state.threat_type,
+    "type": state.indicator_type,
+    "confidence": state.confidence,
   }.as(filters,
     filters.encode_json().as(filter_key,
       (
@@ -58,36 +57,33 @@ program: |-
             "filter_key": filter_key,
           }
       ).as(cur,
-        // try() turns a transport failure (timeout, DNS, TLS, refused
-        // connection) into {"error": "<message>"} instead of failing the whole
-        // program, so it is handled like an HTTP error below.
-        try(
-          request(
-            "GET",
-            state.url.trim_suffix("/") + "/integrations/indicators/v1/indicators/stream?" + {
-              "from": [cur.from],
-              "size": [string(state.page_size)],
-            }.with((filters.threat_type != "") ? {"threat_type": [filters.threat_type]} : {}).with((filters.type != "") ? {"type": [filters.type]} : {}).with((filters.confidence != "") ? {"confidence": [filters.confidence]} : {}).with(
-              (has(cur.next) && cur.next != null) ? {"cursor": [cur.next]} : {}
-            ).format_query()
-          ).with(
-            {
-              "Header": {
-                "Accept": ["application/json"],
-                "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()],
-                "User-Agent": [state.user_agent],
-              },
-            }
-          ).do_request(),
-          "error"
-        ).as(resp,
-          has(resp.error) ?
-            // Reported like an HTTP error (see below).
+        request(
+          "GET",
+          state.url.trim_suffix("/") + "/integrations/indicators/v1/indicators/stream?" + {
+            "from": [cur.from],
+            "size": [string(state.page_size)],
+          }.with((filters.threat_type != "") ? {"threat_type": [filters.threat_type]} : {}).with((filters.type != "") ? {"type": [filters.type]} : {}).with((filters.confidence != "") ? {"confidence": [filters.confidence]} : {}).with(
+            (has(cur.next) && cur.next != null) ? {"cursor": [cur.next]} : {}
+          ).format_query()
+        ).with(
+          {
+            "Header": {
+              "Accept": ["application/json"],
+              "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()],
+              "User-Agent": [state.user_agent],
+            },
+          }
+        ).do_request().as(resp,
+          is_error(resp) ?
+            // A transport failure (timeout, DNS, TLS, refused connection) is
+            // reported like an HTTP error (see below).
             state.with(
               {
                 "events": {
                   "error": {
-                    "message": "GET /indicators/stream: " + string(resp.error),
+                    "code": "connection_error",
+                    "id": "transport_error",
+                    "message": "GET /indicators/stream: " + try(resp),
                   },
                 },
                 "want_more": false,
@@ -121,8 +117,8 @@ program: |-
                 "events": {
                   "error": {
                     "code": string(resp.StatusCode),
-                    "id": string(resp.Status),
-                    "message": "GET /indicators/stream: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                    "id": resp.Status,
+                    "message": "GET /indicators/stream: " + ((size(resp.Body) != 0) ? string(resp.Body) : (resp.Status + " (" + string(resp.StatusCode) + ")")),
                   },
                 },
                 "want_more": false,
@@ -133,9 +129,6 @@ program: |-
     )
   )
 tags:
-{{#if preserve_original_event}}
-  - preserve_original_event
-{{/if}}
 {{#each tags as |tag|}}
   - {{escape_string tag}}
 {{/each}}

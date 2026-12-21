@@ -5,9 +5,7 @@ the package directory (`packages/ti_intel471`). They are not part of the built
 package.
 
 ```
-check_package.py           User-Agent / changelog / manifest version sync
 test_cel_program.py        runs each CEL program in mito against a mock API
-gen_test_data.py           fixtures -> pipeline tests + mock API config
 test_ioc_lifecycle.py      live check: expired/revoked IOCs leave the latest index
 get_indicators_fixture.py  pulls a redacted indicator sample from the real API
 gen_dashboards.py          dashboards (ES|QL panels, saved searches) -> test queries, import into Kibana
@@ -20,7 +18,7 @@ Package layout, for orientation:
 data_stream/indicator/
   agent/stream/cel.yml.hbs     CEL input: cursor paging, auth, User-Agent
   elasticsearch/ingest_pipeline/default.yml   Intel 471 -> ECS mapping
-  _dev/test/pipeline/          pipeline tests (generated from the fixtures)
+  _dev/test/pipeline/          pipeline tests (one raw indicator per line)
   _dev/test/system/            system test against a mock API
 elasticsearch/transform/latest_ioc/  one doc per indicator, expiry handling
 kibana/dashboard/                    overview + indicators dashboard (made by gen_dashboards.py)
@@ -38,7 +36,6 @@ go install github.com/elastic/mito/cmd/mito@latest
 ## Tests
 
 ```
-python3 _dev/scripts/check_package.py         # versions and transform fields in sync
 python3 _dev/scripts/test_cel_program.py      # CEL cursor/auth/error behaviour, no stack needed
 
 elastic-package check                         # lint + build
@@ -49,22 +46,25 @@ elastic-package install && python3 _dev/scripts/test_ioc_lifecycle.py   # expiry
 elastic-package stack down
 ```
 
-## Refreshing test data
+## Test data
+
+The pipeline tests (`data_stream/indicator/_dev/test/pipeline/*.log`) and the
+mock API (`_dev/deploy/docker/files/config.yml`) are maintained by hand.
+`get_indicators_fixture.py` pulls a fresh redacted sample from the real API to
+copy cases from:
 
 ```
 INTEGRAUTH=client_id:client_secret uv run _dev/scripts/get_indicators_fixture.py 3
-python3 _dev/scripts/gen_test_data.py
 elastic-package test pipeline --generate
 ```
 
 Review the regenerated `*-expected.json` diffs before committing. After changing
-a data stream's `fields/fields.yml`, copy it to its transform's `fields/`
-(`check_package.py` catches drift).
+a data stream's `fields/fields.yml`, copy it to its transform's `fields/`.
 
 ## Releasing a new version
 
-Bump `version` in `manifest.yml`, add a `changelog.yml` entry, then
-`python3 _dev/scripts/check_package.py --fix` to update the User-Agent.
+Bump `version` in `manifest.yml` and add a `changelog.yml` entry. The
+User-Agent takes its version from the package manifest.
 
 ## Notes behind the package docs
 

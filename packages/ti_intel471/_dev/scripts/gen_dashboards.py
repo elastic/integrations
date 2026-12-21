@@ -289,8 +289,14 @@ OVERVIEW_FILTER = {"alias": "Intel 471 data streams",
 
 
 def custom_filter(f: dict, ref: str) -> dict:
+    # Kibana labels a filter "Warning" when it can't find the filter's data view
+    # or field among the dashboard's data views, and the overview's ES|QL panels
+    # don't bring in logs-*. isMultiIndex skips that check; the filter spans
+    # every ti_intel471 data stream anyway.
+    field = next(iter(next(iter(f["query"].values()))))
     return {"$state": {"store": "appState"},
-            "meta": {"alias": f["alias"], "disabled": False, "negate": False, "type": "custom", "key": "query",
+            "meta": {"alias": f["alias"], "disabled": False, "negate": False, "type": "custom", "key": field,
+                     "isMultiIndex": True,
                      "value": json.dumps(f["query"]), "indexRefName": ref},
             "query": f["query"]}
 
