@@ -561,7 +561,7 @@ The `rdp` data stream provides events from Zeek rdp logs, documenting Remote Des
 
 #### Redis
 
-The `redis` data stream provides events from Zeek redis logs, documenting the commands that clients send to Redis servers and the server replies. Each event contains the command name and, for commands that are known to take them, the key and value. Zeek does not log the arguments of the `AUTH` command, so Redis passwords are not collected. Command values (`zeek.redis.cmd.value`) and replies (`zeek.redis.reply.value`) are logged as seen on the wire and may contain application data such as session tokens or personal data.
+The `redis` data stream provides events from Zeek redis logs, documenting the commands that clients send to Redis servers and the server replies. Each event contains the command name and, for commands that are known to take them, the key and value. Zeek does not log the arguments of the `AUTH` command, so the password that a client sends with `AUTH` is not collected. Command values (`zeek.redis.cmd.value`) and replies (`zeek.redis.reply.value`) are logged as seen on the wire and can contain application data such as session tokens or personal data, and credentials when a command or reply carries them. For example, the reply to `CONFIG GET requirepass` contains the server password in clear text. Restrict access to this data stream accordingly.
 
 Zeek ships the Redis analyzer from version 8.0 onwards. It is loaded by default and analyzes traffic on port 6379/tcp; you can add more ports by redefining `Redis::ports` in your `local.zeek`. Zeek 9.0 and later truncate command and reply values to `Redis::max_value_size` bytes, 250 by default.
 
