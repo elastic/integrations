@@ -1,0 +1,114 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies file activity or command-line writes involving persistent Linux UFW configuration files. Adversaries may modify these files to weaken firewall protections or permit unauthorized network access.",
+        "from": "now-9m",
+        "index": [
+            "logs-endpoint.events.file-*",
+            "logs-endpoint.events.process-*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux UFW Configuration File Modification",
+        "note": "## Triage and analysis\n\n### Investigating Linux UFW Configuration File Modification\n\nUFW configuration files control firewall defaults, persistent rules, and kernel networking settings. Unauthorized\nchanges can weaken host protections or permit unwanted network access. The rule uses both file telemetry and process\ncommands because successful writes do not always produce a corresponding file event.\n\n### Possible investigation steps\n\n- Review the affected `file.path` or `process.command_line` and identify the setting or rule that changed.\n- Inspect the responsible process, parent process, user, and any preceding privilege escalation.\n- Compare the current UFW configuration with an approved baseline and review package-management activity.\n- Look for subsequent inbound connections, new listeners, or security-control tampering.\n\n### False positive analysis\n\n- Administrators and configuration-management systems may update UFW files during approved firewall changes.\n- Package installation may replace these files. The rule excludes direct writes by dpkg but retains other writers for\n  investigation.\n- Scope any additional exclusions to a verified process and parent or to a specific managed file.\n\n### Response and remediation\n\n- Restore the approved UFW configuration and reload the firewall.\n- Isolate the host if the change enabled unauthorized access or accompanied other malicious activity.\n- Investigate the initiating account and process tree and search for the same modification across the environment.\n",
+        "query": "any where host.os.type == \"linux\" and\n(\n  (\n    event.category == \"file\" and event.type in (\"change\", \"creation\") and\n    file.path in (\n      \"/etc/default/ufw\", \"/etc/ufw/ufw.conf\", \"/etc/ufw/sysctl.conf\",\n      \"/etc/ufw/user.rules\", \"/etc/ufw/user6.rules\"\n    ) and\n    not ?process.executable in (\"/usr/bin/dpkg\", \"/usr/bin/apt\", \"/usr/bin/apt-get\")\n  ) or\n  (\n    event.category == \"process\" and event.type == \"start\" and event.action == \"exec\" and\n    (\n      (\n        process.name in (\"bash\", \"dash\", \"ash\", \"sh\", \"tcsh\", \"csh\", \"zsh\", \"ksh\", \"fish\", \"mksh\") and\n        process.args == \"-c\" and\n        process.command_line like (\n          \"* > /etc/default/ufw*\", \"*>/etc/default/ufw*\",\n          \"* > /etc/ufw/ufw.conf*\", \"*>/etc/ufw/ufw.conf*\",\n          \"* > /etc/ufw/sysctl.conf*\", \"*>/etc/ufw/sysctl.conf*\",\n          \"* > /etc/ufw/user.rules*\", \"*>/etc/ufw/user.rules*\",\n          \"* > /etc/ufw/user6.rules*\", \"*>/etc/ufw/user6.rules*\"\n        )\n      ) or\n      (\n        process.name == \"sed\" and process.args == \"-i\" and\n        process.args in (\n          \"/etc/default/ufw\", \"/etc/ufw/ufw.conf\", \"/etc/ufw/sysctl.conf\",\n          \"/etc/ufw/user.rules\", \"/etc/ufw/user6.rules\"\n        )\n      ) or\n      (\n        process.name == \"tee\" and\n        process.args in (\n          \"/etc/default/ufw\", \"/etc/ufw/ufw.conf\", \"/etc/ufw/sysctl.conf\",\n          \"/etc/ufw/user.rules\", \"/etc/ufw/user6.rules\"\n        )\n      )\n    )\n  )\n)\n",
+        "references": [
+            "https://manpages.ubuntu.com/manpages/latest/en/man8/ufw-framework.8.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "68f405c2-7bf3-4e48-9c8d-e8a011f6895e",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux",
+            "Tactic: Defense Impairment"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0112",
+                    "name": "Defense Impairment",
+                    "reference": "https://attack.mitre.org/tactics/TA0112/"
+                },
+                "technique": [
+                    {
+                        "id": "T1685",
+                        "name": "Disable or Modify Tools",
+                        "reference": "https://attack.mitre.org/techniques/T1685/"
+                    },
+                    {
+                        "id": "T1686",
+                        "name": "Disable or Modify System Firewall",
+                        "reference": "https://attack.mitre.org/techniques/T1686/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 2
+    },
+    "id": "68f405c2-7bf3-4e48-9c8d-e8a011f6895e_2",
+    "type": "security-rule"
+}
