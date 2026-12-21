@@ -107,4 +107,10 @@ rules:
           Content-Type:
             - application/json
         body: |-
-          {{ if eq .req_num 1 }}{"data":{"auditLogEntries":{"nodes":[{"id":"a1","action":"Login","requestId":"r1","status":"SUCCESS","timestamp":"2026-12-01T00:00:01Z","actionParameters":{},"userAgent":"test","sourceIP":"192.0.2.10","serviceAccount":null,"user":{"id":"u1","name":"user1@example.com"}}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}{{ else if eq .req_num 2 }}{"data":{"auditLogEntries":{"nodes":[{"id":"a2","action":"Login","requestId":"r2","status":"SUCCESS","timestamp":"2026-12-01T00:00:02Z","actionParameters":{},"userAgent":"test","sourceIP":"192.0.2.11","serviceAccount":null,"user":{"id":"u2","name":"user2@example.com"}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}{{ else }}{"data":{"auditLogEntries":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}{{ end }}
+          {{- if eq .req_num 1 -}}
+            {"data":{"auditLogEntries":{"nodes":[{"id":"a1","action":"Login","requestId":"r1","status":"SUCCESS","timestamp":"2026-12-01T00:00:01Z","actionParameters":{},"userAgent":"test","sourceIP":"192.0.2.10","serviceAccount":null,"user":{"id":"u1","name":"user1@example.com"}}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}
+          {{- else if eq .req_num 2 -}}
+            {"data":{"auditLogEntries":{"nodes":[{"id":"a2","action":"Login","requestId":"r2","status":"SUCCESS","timestamp":"2026-12-01T00:00:02Z","actionParameters":{},"userAgent":"test","sourceIP":"192.0.2.11","serviceAccount":null,"user":{"id":"u2","name":"user2@example.com"}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}
+          {{- else -}}
+            {"data":{"auditLogEntries":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}
+          {{- end -}}

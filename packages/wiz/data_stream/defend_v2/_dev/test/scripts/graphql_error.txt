@@ -106,4 +106,10 @@ rules:
           Content-Type:
             - application/json
         body: |-
-          {{ if eq .req_num 1 }}{"data":{"detections":{"nodes":[{"type":"MATCH_ONLY","id":"a1","severity":"LOW","origins":["AWS_GUARD_DUTY"],"createdAt":"2026-12-01T00:00:01Z","updatedAt":"2026-12-01T00:00:01Z","description":"test detection a1","primaryResource":{"type":"VIRTUAL_MACHINE","name":"example-vm-1","id":"r1"}}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"totalCount":2}}}{{ else if eq .req_num 2 }}{"data":{"detections":{"nodes":[{"type":"MATCH_ONLY","id":"a2","severity":"LOW","origins":["AWS_GUARD_DUTY"],"createdAt":"2026-12-01T00:00:02Z","updatedAt":"2026-12-01T00:00:02Z","description":"test detection a2","primaryResource":{"type":"VIRTUAL_MACHINE","name":"example-vm-1","id":"r1"}}],"pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":1}}}{{ else }}{"data":{"detections":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":0}}}{{ end }}
+          {{- if eq .req_num 1 -}}
+            {"data":{"detections":{"nodes":[{"type":"MATCH_ONLY","id":"a1","severity":"LOW","origins":["AWS_GUARD_DUTY"],"createdAt":"2026-12-01T00:00:01Z","updatedAt":"2026-12-01T00:00:01Z","description":"test detection a1","primaryResource":{"type":"VIRTUAL_MACHINE","name":"example-vm-1","id":"r1"}}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"totalCount":2}}}
+          {{- else if eq .req_num 2 -}}
+            {"data":{"detections":{"nodes":[{"type":"MATCH_ONLY","id":"a2","severity":"LOW","origins":["AWS_GUARD_DUTY"],"createdAt":"2026-12-01T00:00:02Z","updatedAt":"2026-12-01T00:00:02Z","description":"test detection a2","primaryResource":{"type":"VIRTUAL_MACHINE","name":"example-vm-1","id":"r1"}}],"pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":1}}}
+          {{- else -}}
+            {"data":{"detections":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":0}}}
+          {{- end -}}
