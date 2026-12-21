@@ -1,0 +1,32 @@
+input: cel
+service: greenhouse
+vars:
+  # The /group mock: three events share one millisecond, which is more than a page, and Greenhouse
+  # rejects the first page request. See the rule comments in the mock.
+  url: http://{{Hostname}}:{{Port}}/group
+  token_url: http://{{Hostname}}:{{Port}}/token
+  harvest_url: http://{{Hostname}}:{{Port}}
+  client_id: test_client_id
+  client_secret: test_client_secret
+  user_id: "12345"
+  ssl:
+    verification_mode: none
+data_stream:
+  vars:
+    preserve_original_event: true
+    initial_interval: 24h
+    # A page of two, so that the three events sharing a millisecond do not fit in one. The real
+    # API takes 100 to 500 and the mock does not check.
+    batch_size: 2
+    enrich_rejections: false
+    enable_request_tracer: true
+    interval: 10s
+assert:
+  # Five events: grp1ID and grp2ID from page 1; grp3ID from the first resumed search, which is
+  # a full page of events from the oldest millisecond (grp2ID repeats and collapses on the
+  # ingest pipeline fingerprint); grp4ID (same millisecond) and grp5ID (older) from the page
+  # that follows it. Plus one error document for the rejected page request. If a full page of
+  # boundary events completed the window, grp4ID and grp5ID would never be collected.
+  hit_count: 6
+  fields_present:
+    - error.message
