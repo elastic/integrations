@@ -1,5 +1,6 @@
-# DEVICE_LOCK-only collection. The first command-list response is HTTP 503 and
-# the cursor stays on that page, so the retry still returns the two in-window
+# DEVICE_LOCK-only collection. The first command-list response is HTTP 400.
+# The client does not retry that status, so the program publishes one error
+# and keeps the cursor on page 0. The next interval returns the two in-window
 # locks. Page 1 contains a dateSent in 2099 while totalCount claims another
 # page. Pagination must stop there: the 2099 command is outside the window, and
 # the commands that exist only on page 2 must not be collected. The unknown
@@ -17,7 +18,7 @@ docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} jamf_p
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
 
-# One error document from the 503, plus the three in-window locks.
+# One error document from the 400, plus the three in-window locks.
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 

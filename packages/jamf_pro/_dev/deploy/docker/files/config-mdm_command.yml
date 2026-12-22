@@ -13,7 +13,8 @@
 rules:
   # DEVICE_LOCK-only requests belong to the pagination script test. The system
   # test filter lists several command types, so these rules do not match it.
-  # Page 0 fails once, then returns two in-window locks. Page 1 is full and
+  # Page 0 returns 400 once, then two in-window locks. The CEL client retries
+  # 5xx itself, so 400 is what the program's error branch actually sees. Page 1 is full and
   # totalCount says another page exists, but one dateSent is after until, so
   # pagination must stop. Page 2 exists only to show up if that stop fails.
   - path: /api/v2/mdm/commands
@@ -24,7 +25,7 @@ rules:
       sort: "dateSent:asc,uuid:asc"
       filter: '{filter:.*command=in=\(DEVICE_LOCK\);.*dateSent=gt=19.*}'
     responses:
-      - status_code: 503
+      - status_code: 400
         headers:
           Content-Type:
             - application/json
@@ -499,7 +500,8 @@ rules:
           {{ end }}
   # Completed DeviceLock records expose completed_epoch, not issued_epoch.
   # Computer 104 has no matching audit, so issuer resolution uses this fallback.
-  # The failed record has issued_epoch and no username and must not win.
+  # The acknowledged command's completed row is 500 ms off dateCompleted. A pending
+  # DeviceLock sits exactly on dateSent. Only the completed row may match.
   - path: "/JSSResource/computerhistory/id/104/subset/Commands"
     methods: ["GET"]
     responses:
@@ -516,13 +518,22 @@ rules:
                     "command": {
                       "name": "DeviceLock",
                       "completed": "2026/11/19 at 4:46 PM",
-                      "completed_epoch": "1795106760000",
+                      "completed_epoch": "1795106760500",
                       "completed_utc": "2026-11-19T16:46:00.000+0000",
                       "username": "lock.admin"
                     }
                   }
                 ],
-                "pending": [],
+                "pending": [
+                  {
+                    "command": {
+                      "name": "DeviceLock",
+                      "issued_epoch": "1795106700000",
+                      "issued_utc": "2026-11-19T16:45:00.000+0000",
+                      "username": "wrong.pending"
+                    }
+                  }
+                ],
                 "failed": [
                   {
                     "command": {
