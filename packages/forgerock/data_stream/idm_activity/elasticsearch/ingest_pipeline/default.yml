@@ -22,6 +22,10 @@ processors:
       ignore_missing: true
       if: ctx.event?.original != null
       description: 'The `message` field is no longer required if the document has an `event.original` field.'
+  - drop:
+      tag: drop_empty_result_cursor_marker
+      description: Drop the marker event published so the httpjson cursor advances after an empty result page.
+      if: 'ctx.event?.original == ''{"_empty_page_marker":true}'''
   - json:
       tag: json_event_original_to_json_5e54dc16
       field: event.original
