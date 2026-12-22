@@ -266,7 +266,7 @@ For more information on architectures that can be used for scaling this integrat
 | cato_networks.audit.actor_type | Who performed the audited change (for example, ADMIN, API_KEY or SCHEDULED_JOB). Empty for system changes. | keyword |
 | cato_networks.audit.admin | Display name of the administrator who performed the audited change. | keyword |
 | cato_networks.audit.admin_id | Unique identifier of the administrator who performed the audited change. | keyword |
-| cato_networks.audit.apiKey | API key whose action generated the audit record. | keyword |
+| cato_networks.audit.api_key | API key whose action generated the audit record. | keyword |
 | cato_networks.audit.audit_creation_type | How the audit record was created. | keyword |
 | cato_networks.audit.change.after | Values of the changed object after the change, keyed by the field path Cato sends under `change.After` (for example, `countryRaw` or `adminRoles.0.name`). Values are indexed as keywords; values longer than 1024 characters are kept in `_source` but not indexed. | flattened |
 | cato_networks.audit.change.after_country_raw | Country of the changed object after the change, copied from `change.after.countryRaw` when it is a string. | keyword |
