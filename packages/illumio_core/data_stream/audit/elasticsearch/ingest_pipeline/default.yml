@@ -1,0 +1,351 @@
+---
+description: Pipeline for processing Illumio Core Audit events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    patterns:
+    - ^<%{NONNEGINT:log.syslog.priority:int}>%{NONNEGINT} %{TIMESTAMP_ISO8601:_tmp.syslog_ts} %{NOTSPACE:observer.hostname} %{NOTSPACE:log.syslog.appname} %{NOTSPACE} %{NOTSPACE} (?:-|\[.*?\]) %{GREEDYDATA:_tmp.json}$
+    - '^(?:<%{NONNEGINT:log.syslog.priority:int}>)?%{SYSLOGTIMESTAMP:_tmp.syslog_ts} %{NOTSPACE:observer.hostname} %{DATA:log.syslog.appname}(?:\[%{INT}\])?: %{GREEDYDATA:_tmp.json}$'
+    - ^%{GREEDYDATA:_tmp.json}$
+    tag: grok_event_original_42240713
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_42240713_5edd5347
+- json:
+    field: _tmp.json
+    target_field: illumio_core.audit
+    tag: json_tmp_json_7982e465
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_tmp_json_7982e465_c37e9c92
+- date:
+    field: illumio_core.audit.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.illumio_core?.audit?.timestamp != null
+    tag: date_illumio_core_audit_timestamp_b5f77dee
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_illumio_core_audit_timestamp_b5f77dee_016bac1e
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: illumio_core.audit.href
+    ignore_empty_value: true
+    if: ctx.illumio_core?.audit?.href != null
+    tag: set_event_id_2d83b0d1
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: illumio_core.audit.event_type
+    ignore_empty_value: true
+    if: ctx.illumio_core?.audit?.event_type != null
+    tag: set_event_action_41a96d37
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: source.ip
+    copy_from: illumio_core.audit.action.src_ip
+    ignore_empty_value: true
+    if: ctx.illumio_core?.audit?.action?.src_ip != null
+    tag: set_source_ip_f44b1805
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: url.path
+    copy_from: illumio_core.audit.action.api_endpoint
+    ignore_empty_value: true
+    if: ctx.illumio_core?.audit?.action?.api_endpoint != null
+    tag: set_url_path_e533bbfd
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: http.request.method
+    copy_from: illumio_core.audit.action.api_method
+    ignore_empty_value: true
+    if: ctx.illumio_core?.audit?.action?.api_method != null
+    tag: set_http_request_method_4538786f
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: http.response.status_code
+    copy_from: illumio_core.audit.action.http_status_code
+    ignore_empty_value: true
+    if: ctx.illumio_core?.audit?.action?.http_status_code != null
+    tag: set_http_response_status_code_54b56a7f
+- convert:
+    field: http.response.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_http_response_status_code_ac5b3e66
+    on_failure:
+    - remove:
+        field: http.response.status_code
+        ignore_missing: true
+        tag: remove_bad_http_response_status_code_9c1ae35d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_response_status_code_ac5b3e66_dae904ae
+- set:
+    field: observer.vendor
+    value: Illumio
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: Illumio Core
+    tag: set_observer_product_b2d0aedf
+- set:
+    field: observer.hostname
+    copy_from: illumio_core.audit.pce_fqdn
+    override: true
+    if: ctx.illumio_core?.audit?.pce_fqdn != null
+    tag: set_observer_hostname_8d21252b
+- set:
+    field: user.name
+    copy_from: illumio_core.audit.created_by.user.username
+    if: ctx.illumio_core?.audit?.created_by?.user?.username != null
+    tag: set_user_name_c531c3db
+- set:
+    field: host.hostname
+    copy_from: illumio_core.audit.created_by.agent.hostname
+    if: ctx.illumio_core?.audit?.created_by?.agent?.hostname != null
+    tag: set_host_hostname_da2b8926
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.illumio_core?.audit?.status == 'success'
+    tag: set_event_outcome_9a5e03f0
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.illumio_core?.audit?.status == 'failure'
+    tag: set_event_outcome_cad89f64
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.illumio_core?.audit?.event_type != null && (ctx.illumio_core?.audit.event_type.startsWith('user.sign') || ctx.illumio_core?.audit.event_type.startsWith('user.log'))
+    tag: append_event_category_622c16ac
+- append:
+    field: event.type
+    value: start
+    if: ctx.illumio_core?.audit?.event_type == 'user.sign_in' || ctx.illumio_core?.audit?.event_type == 'user.login'
+    tag: append_event_type_8ad45d36
+- append:
+    field: event.type
+    value: end
+    if: ctx.illumio_core?.audit?.event_type == 'user.sign_out' || ctx.illumio_core?.audit?.event_type == 'user.logout'
+    tag: append_event_type_b5b4c9a9
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.illumio_core?.audit?.event_type != null && (ctx.illumio_core?.audit.event_type.endsWith('.create') || ctx.illumio_core?.audit.event_type.endsWith('.update') || ctx.illumio_core?.audit.event_type.endsWith('.delete'))
+    tag: append_event_category_c414d59c
+- append:
+    field: event.type
+    value: creation
+    if: ctx.illumio_core?.audit?.event_type != null && ctx.illumio_core?.audit.event_type.endsWith('.create')
+    tag: append_event_type_2526cd4e
+- append:
+    field: event.type
+    value: change
+    if: ctx.illumio_core?.audit?.event_type != null && ctx.illumio_core?.audit.event_type.endsWith('.update')
+    tag: append_event_type_ec51577f
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.illumio_core?.audit?.event_type != null && ctx.illumio_core?.audit.event_type.endsWith('.delete')
+    tag: append_event_type_98fb20a5
+- append:
+    field: event.category
+    value: host
+    if: ctx.illumio_core?.audit?.event_type != null && ctx.illumio_core?.audit.event_type.startsWith('agent.')
+    tag: append_event_category_9eb6cebe
+- set:
+    field: event.kind
+    value: alert
+    override: true
+    if: ctx.illumio_core?.audit?.event_type == 'agent.tampering'
+    tag: set_event_kind_d6073639
+- append:
+    field: event.category
+    value: intrusion_detection
+    if: ctx.illumio_core?.audit?.event_type == 'agent.tampering'
+    tag: append_event_category_23137b67
+- set:
+    field: event.severity
+    value: 3
+    if: ctx.illumio_core?.audit?.severity == 'err'
+    tag: set_event_severity_f2694916
+- set:
+    field: event.severity
+    value: 4
+    if: ctx.illumio_core?.audit?.severity == 'warning'
+    tag: set_event_severity_cf3cdcea
+- set:
+    field: event.severity
+    value: 6
+    if: ctx.illumio_core?.audit?.severity == 'info'
+    tag: set_event_severity_7602c03a
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.category == null
+    tag: append_event_category_3202305a
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_596b6752
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{host.hostname}}}'
+    allow_duplicates: false
+    if: ctx.host?.hostname != null
+    tag: append_related_hosts_57312413
+- append:
+    field: related.hosts
+    value: '{{{observer.hostname}}}'
+    allow_duplicates: false
+    if: ctx.observer?.hostname != null
+    tag: append_related_hosts_e44960f3
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- remove:
+    field: _tmp
+    ignore_missing: true
+    tag: remove_tmp_adb80c53
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
