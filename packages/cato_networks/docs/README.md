@@ -420,9 +420,9 @@ An example event for `audit` looks as following:
 {
     "@timestamp": "2025-11-18T08:47:03.000Z",
     "agent": {
-        "ephemeral_id": "e0149424-5f87-41a6-a47e-95fcccc6211e",
-        "id": "82099954-c5a3-479f-bc39-40a7bc4b311b",
-        "name": "elastic-agent-48169",
+        "ephemeral_id": "7cd3b4b5-6aca-4d3f-94a1-e6a95ac27d7f",
+        "id": "664ebc9b-d4dd-497b-8468-18645fa598ba",
+        "name": "elastic-agent-86793",
         "type": "filebeat",
         "version": "8.19.0"
     },
@@ -445,14 +445,14 @@ An example event for `audit` looks as following:
     },
     "data_stream": {
         "dataset": "cato_networks.audit",
-        "namespace": "13123",
+        "namespace": "12776",
         "type": "logs"
     },
     "ecs": {
         "version": "9.3.0"
     },
     "elastic_agent": {
-        "id": "82099954-c5a3-479f-bc39-40a7bc4b311b",
+        "id": "664ebc9b-d4dd-497b-8468-18645fa598ba",
         "snapshot": false,
         "version": "8.19.0"
     },
@@ -464,7 +464,7 @@ An example event for `audit` looks as following:
         ],
         "created": "2025-11-18T08:47:10.734Z",
         "dataset": "cato_networks.audit",
-        "ingested": "2026-12-21T16:12:14Z",
+        "ingested": "2026-12-22T05:23:14Z",
         "kind": "event",
         "original": "{\"account_id\":\"22222\",\"admin\":\"System User #40276\",\"admin_id\":\"40276\",\"change.After.action\":\"BLOCK\",\"change.After.enabled\":\"true\",\"change.After.name\":\"WAN Traffic\",\"change.After.ruleType\":\"IPS\",\"change.After.suspiciousAction\":\"MONITOR\",\"change_type\":\"CREATED\",\"creation_date\":\"1763455623000\",\"insertion_date\":\"1763455630734\",\"model_name\":\"WAN Traffic\",\"model_type\":\"Antivirus Rule\",\"module\":\"Threat Protection Rule\"}",
         "type": [
