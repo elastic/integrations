@@ -300,7 +300,9 @@ processors:
         ctx.user.name.indexOf('\\') >= 0
       source: |
         // Decodes the hex pairs collected in `bytes` as UTF-8 and appends the
-        // characters to `sb`. Returns false if they are not valid UTF-8.
+        // characters to `sb`. Returns false if they are not valid UTF-8
+        // (RFC 3629): overlong encodings, surrogates and code points above
+        // U+10FFFF are rejected.
         boolean flush(List bytes, StringBuilder sb) {
           int j = 0;
           while (j < bytes.size()) {
@@ -317,6 +319,10 @@ processors:
               int bk = bytes.get(j + k);
               if ((bk & 0xC0) != 0x80) { return false; }
               cp = (cp << 6) | (bk & 0x3F);
+            }
+            if ((len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000) ||
+                (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) {
+              return false;
             }
             sb.appendCodePoint(cp);
             j += len;
@@ -350,6 +356,8 @@ processors:
         if (flush(bytes, sb)) {
           ctx.user.name = sb.toString();
         }
+      # Keep the name as it is rather than failing the event.
+      ignore_failure: true
   - append:
       tag: append_related_user_user_name
       field: related.user
