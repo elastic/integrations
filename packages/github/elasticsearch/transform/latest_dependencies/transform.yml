@@ -4,8 +4,15 @@ source:
     - "logs-github.dependencies-*"
   # Only SBOM documents. Error documents (event.kind: event) stay in the source data stream.
   query:
-    term:
-      event.kind: asset
+    bool:
+      filter:
+        - term:
+            event.kind: asset
+      must_not:
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
 # The version suffix on the dest.index should be incremented if a breaking
 # change is made to the index mapping. You must also bump the
 # fleet_transform_version for any change to this transform configuration to

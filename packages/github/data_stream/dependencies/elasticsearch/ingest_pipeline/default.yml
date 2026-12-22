@@ -349,14 +349,6 @@ processors:
       tag: remove_json
       ignore_missing: true
 
-  - remove:
-      field: event.original
-      tag: remove_event_original
-      ignore_missing: true
-      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
-      description: >-
-        The SBOM is stored in `github.dependencies.sbom`. Keeping `event.original` would store
-        every SBOM twice. This is the last processor, so a pipeline failure keeps the original.
 
 on_failure:
   - append:
