@@ -7,7 +7,7 @@ The Zeek integration for Elastic enables you to collect and analyze high-fidelit
 
 ### Compatibility
 
-This integration has been tested against Zeek version 2.6.1, which was the primary version used during development. However, it's expected to work with all later versions, including the latest LTS releases.
+This integration has been tested against Zeek version 2.6.1, which was the primary version used during development. However, it's expected to work with all later versions, including the latest LTS releases. The `ldap` and `ldap_search` data streams require Zeek 6.1 or later and have been tested with Zeek 6.1, 7.0, 7.2, 8.0 and 9.0.
 
 For the integration to parse data correctly, you must configure Zeek with the `json-logs` policy.
 
@@ -36,6 +36,8 @@ The Zeek integration collects log messages of the following types:
 *   `known_certs`: Certificates observed on the network during TLS handshakes.
 *   `known_hosts`: Addresses of hosts observed participating in network traffic.
 *   `known_services`: Services identified as running on specific hosts and ports.
+*   `ldap`: LDAP operations other than searches, such as binds (authentication), modifications and extended operations. Requires Zeek 6.1 or later.
+*   `ldap_search`: LDAP search requests, including the search base, scope, filter and the number of results. Requires Zeek 6.1 or later.
 *   `modbus`: Modbus protocol activity for industrial control system monitoring.
 *   `mysql`: Metadata for MySQL database queries and responses.
 *   `notice`: Significant or unusual network events identified by Zeek's notice framework.
@@ -158,6 +160,8 @@ To set up the integration in Kibana:
     *   **Filename of intel log file**: `['intel.log']`
     *   **Filename of irc log file**: `['irc.log']`
     *   **Filename of kerberos log file**: `['kerberos.log']`
+    *   **Filename of ldap log file**: `['ldap.log']`
+    *   **Filename of ldap_search log file**: `['ldap_search.log']`
     *   **Filename of modbus log file**: `['modbus.log']`
     *   **Filename of mysql log file**: `['mysql.log']`
     *   **Filename of notice log file**: `['notice.log']`
@@ -448,6 +452,42 @@ The `known_services` data stream provides events from Zeek Known Services logs, 
 ##### Known services sample event
 
 {{ event "known_services" }}
+
+#### LDAP
+
+The `ldap` data stream provides events from Zeek ldap logs, documenting LDAP operations other than searches: binds, unbinds, add, delete, modify and compare operations, and extended operations such as StartTLS and Who am I?. Zeek ships the LDAP analyzer from version 6.1 onwards and loads it by default. It analyzes LDAP on 389/tcp and 3268/tcp (Active Directory global catalog) and connectionless LDAP (CLDAP) on 389/udp. To analyze other ports, redefine `LDAP::ports_tcp` and `LDAP::ports_udp` in your `local.zeek`. LDAP over TLS (LDAPS, 636/tcp) and the traffic after a StartTLS operation are encrypted and are logged by the `ssl` data stream instead.
+
+The data stream maps the LDAP operation to `event.action` (for example `bind_simple`, `bind_sasl`, `modify` or `extended`), the LDAP result code to `event.outcome`, and the result code of failed operations to `error.code` (for example `invalid credentials`). Bind operations are additionally categorized as `authentication` events, and the name the client binds as is mapped to the `user` fields. For a DN such as `uid=alice,ou=people,dc=example,dc=org`, `user.id` is the DN and `user.name` is the value of its first component (`alice`). For an Active Directory user principal name such as `alice@corp.example.com` or a down-level logon name such as `CORP\alice`, `user.name` is `alice` and `user.domain` is the domain. Anonymous binds have no `user` fields.
+
+Active Directory reports the reason a bind failed in the diagnostic message (`zeek.ldap.diagnostic_message`), for example `data 52e` (wrong password), `data 533` (account disabled), `data 701` (account expired) or `data 775` (account locked out).
+
+Zeek replaces the password of simple binds with `REDACTED` unless you set `LDAP::default_capture_password` to `T`. Zeek logs the values of modify operations as sent, so a modification of a password attribute such as `userPassword` would carry the new password in clear text. The integration replaces the values of the `userPassword`, `unicodePwd` and `clearTextPassword` attributes in `zeek.ldap.argument` with `REDACTED`. If you enable **Preserve original event**, `event.original` keeps the line exactly as Zeek logged it. Zeek does not parse add, Modify DN and compare requests, so these operations are logged without the DN they refer to.
+
+`ldap.log` does not record whether a message was sent over TCP or UDP, so `network.transport` and `network.community_id` are not set. Use `zeek.session_id` to find the connection in the `connection` data stream.
+
+Bind names, DNs, search filters and modify values are directory data and can contain personal data, such as user names and email addresses. Restrict access to the `ldap` and `ldap_search` data streams accordingly.
+
+##### LDAP fields
+
+{{ fields "ldap" }}
+
+##### LDAP sample event
+
+{{ event "ldap" }}
+
+#### LDAP search
+
+The `ldap_search` data stream provides events from Zeek ldap_search logs, documenting LDAP search requests and their results: the search base (`zeek.ldap_search.base_object`), scope, filter, the number of entries returned and the result code. Search filters show what a client looked for, for example accounts with a service principal name (`(servicePrincipalName=*)`, used for Kerberoasting), accounts that do not require Kerberos pre-authentication (`(userAccountControl:1.2.840.113556.1.4.803:=4194304)`, used for AS-REP roasting) or members of privileged groups. Zeek also logs the requested attributes (`zeek.ldap_search.attributes`) when you set `LDAP::default_log_search_attributes` to `T`.
+
+The data stream sets `event.action` to `search`, maps the LDAP result code to `event.outcome`, and sets `error.code` to the result code of failed searches. As for the `ldap` data stream, `network.transport` and `network.community_id` are not set, because connectionless LDAP (CLDAP) searches over UDP, such as the Active Directory domain controller locator, are logged in the same file.
+
+##### LDAP search fields
+
+{{ fields "ldap_search" }}
+
+##### LDAP search sample event
+
+{{ event "ldap_search" }}
 
 #### Modbus
 

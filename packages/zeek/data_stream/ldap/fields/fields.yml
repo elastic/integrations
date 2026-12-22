@@ -1,0 +1,31 @@
+- name: zeek.ldap
+  type: group
+  fields:
+    - name: message_id
+      type: long
+      description: |
+        The LDAP message ID of the operation. It identifies the request and its response within the connection.
+    - name: version
+      type: integer
+      description: |
+        The LDAP protocol version requested in a bind request.
+    - name: opcode
+      type: keyword
+      description: |
+        The LDAP operation, for example `bind simple`, `bind SASL`, `sicily_negotiate`, `unbind`, `add`, `delete`, `modify`, `compare`, `abandon` or `extended`. Zeek logs Modify DN operations as `modify`. Search operations are logged in `ldap_search.log`.
+    - name: result
+      type: keyword
+      description: |
+        The LDAP result code returned by the server, for example `success`, `invalid credentials` or `insufficient access rights`.
+    - name: diagnostic_message
+      type: keyword
+      description: |
+        The diagnostic message returned by the server. Active Directory returns its error detail here, for example `80090308: LdapErr: DSID-0C09044E, comment: AcceptSecurityContext error, data 52e, v4563`, where `data 52e` is the reason a bind failed.
+    - name: object
+      type: keyword
+      description: |
+        The object the operation refers to. For binds this is the name the client binds as (a DN, or for Active Directory also `user@domain` or `DOMAIN\user`), for modify operations the DN of the modified entry, and for extended operations the request OID followed by its name, for example `1.3.6.1.4.1.1466.20037 (StartTLS)`. Zeek does not parse add, Modify DN and compare requests, so they have no object.
+    - name: argument
+      type: keyword
+      description: |
+        Additional arguments of the operation. For simple binds, the password, which Zeek replaces with `REDACTED` unless `LDAP::default_capture_password` is set. For SASL binds, the SASL mechanism, for example `GSSAPI` or `GSS-SPNEGO`. For delete operations, the DN of the deleted entry. For modify operations, the changes with their values, for example `replace(mail=user@example.com)`. The integration replaces the values of the `userPassword`, `unicodePwd` and `clearTextPassword` attributes with `REDACTED`. For abandon operations, the ID of the abandoned message.
