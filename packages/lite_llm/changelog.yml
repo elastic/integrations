@@ -13,13 +13,13 @@
     - description: 'Fix the spend_tracking CEL input missing the spend logs of long or streaming requests. LiteLLM writes a spend log when the request ends, with the time the request started, so the cursor had already moved past it. The new `lookback` setting (default `10m`) makes each poll start again that far before the cursor. Only spend logs that can have been written after the previous poll are published again, and the ones already stored are dropped.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
-    - description: 'Fix the loss of `client.ip` when LiteLLM records an `X-Forwarded-For` header that lists more than one address. `client.ip` is the first address and `related.ip` holds every address.'
+    - description: 'Fix the loss of `client.ip` when LiteLLM records an `X-Forwarded-For` header that lists more than one address, or an address with a port. `client.ip` is the first address, `related.ip` holds every address, and entries that are not addresses, such as `unknown`, are dropped.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
-    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, and guardrail, team and model deployment fields, instead of relying on dynamic mapping.'
+    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, the `guardrails` of a key, and guardrail, team and model deployment fields, instead of relying on dynamic mapping. Remove the provider credentials of model deployments (`api_key`, AWS keys, Vertex credentials and so on), which LiteLLM stores encrypted, from audit logs.'
       type: enhancement
       link: https://github.com/elastic/integrations/pull/23343
-    - description: 'Map the spend_tracking error fields that recent LiteLLM versions add, including `error_information.normalized_error` (for example `429_BUDGET_EXCEEDED` or `403_MODEL_ACCESS_DENIED`) and the budget that was exceeded, the request `cost`, and the `guardrails` attached to a key in audit logs.'
+    - description: 'Parse the client user agent of spend logs into `user_agent.*`, and map the spend_tracking fields that recent LiteLLM versions add, including `error_information.normalized_error` (for example `429_BUDGET_EXCEEDED` or `403_MODEL_ACCESS_DENIED`), the budget that was exceeded and the request `cost`.'
       type: enhancement
       link: https://github.com/elastic/integrations/pull/23343
     - description: 'Add `lite_llm.audit.before_value_empty_lists`, which keeps the paths of the empty lists in `before_value` that are removed from the document. LiteLLM treats some empty lists as unrestricted access, for example a key with `models: []` can call every model.'

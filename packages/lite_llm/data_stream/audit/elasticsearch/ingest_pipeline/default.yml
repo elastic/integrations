@@ -98,9 +98,26 @@ processors:
         empty lists in before_value, the stored row before the change, are recorded in before_value_empty_lists
         because empty values are removed later and LiteLLM treats some empty lists, such as models, as unrestricted
         access. updated_values is not recorded: LiteLLM fills it with the request's default empty lists even for
-        fields that the change did not touch. A model deployment's encrypted litellm_params.api_key is removed.
+        fields that the change did not touch. The provider credentials of a model deployment's litellm_params
+        (LiteLLM's CredentialLiteLLMParams, which LiteLLM stores encrypted) are removed.
       tag: script_normalise_audit_snapshots
       lang: painless
+      params:
+        credential_keys:
+          - anthropic_identity_token
+          - api_key
+          - aws_access_key_id
+          - aws_secret_access_key
+          - aws_session_token
+          - aws_web_identity_token
+          - azure_ad_token
+          - azure_password
+          - client_secret
+          - github_copilot_app_private_key
+          - oauth_client_credentials
+          - oauth_client_secret
+          - valkey_password
+          - vertex_credentials
       if: ctx.lite_llm?.audit != null
       source: |-
         void collectEmptyLists(def value, String path, List out) {
@@ -123,7 +140,9 @@ processors:
             if (litellmParams.mode instanceof Map) {
               litellmParams.mode_config = litellmParams.remove('mode');
             }
-            litellmParams.remove('api_key');
+            for (String credential : params.credential_keys) {
+              litellmParams.remove(credential);
+            }
           }
           if (side == 'before_value') {
             List empty = [];

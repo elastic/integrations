@@ -361,7 +361,6 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | lite_llm.spend_tracking.metadata.usage_object.prompt_tokens_details.video_tokens | Number of video tokens in the prompt. | long |
 | lite_llm.spend_tracking.metadata.usage_object.total_tokens | Total number of tokens used by the call, as reported by the LLM provider. | long |
 | lite_llm.spend_tracking.metadata.used_client_oauth_token | Whether the request used the client OAuth token. | boolean |
-| lite_llm.spend_tracking.metadata.user_agent | User agent of the client that sent the request. | keyword |
 | lite_llm.spend_tracking.metadata.user_api_key | API-key identifier retained in spend metadata. | keyword |
 | lite_llm.spend_tracking.metadata.user_api_key_alias | Human-readable alias of the LiteLLM virtual API key. | keyword |
 | lite_llm.spend_tracking.metadata.user_api_key_org_id | Organization identifier associated with the API key. | keyword |
@@ -547,6 +546,8 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.before_value.last_rotation_at | Last key rotation time (VerificationToken only). | date |
 | lite_llm.audit.before_value.litellm_params.allow_client_keepalive_override | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.api_base | Model deployment API base, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.litellm_params.api_version | Provider API version of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.litellm_params.aws_region_name | AWS region of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.before_value.litellm_params.default_on | Whether the guardrail runs on every request by default. | boolean |
 | lite_llm.audit.before_value.litellm_params.guardrail | Guardrail provider type, such as `generic_guardrail_api` or `presidio`. | keyword |
 | lite_llm.audit.before_value.litellm_params.merge_reasoning_content_in_choices | Model deployment flag (ProxyModelTable only). | boolean |
@@ -556,6 +557,8 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.before_value.litellm_params.use_in_pass_through | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.use_litellm_proxy | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.use_xai_oauth | Model deployment flag (ProxyModelTable only). | boolean |
+| lite_llm.audit.before_value.litellm_params.vertex_location | Vertex AI location of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.litellm_params.vertex_project | Vertex AI project of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.before_value.max_budget | Maximum budget in USD. | double |
 | lite_llm.audit.before_value.max_parallel_requests | Maximum number of parallel requests. | long |
 | lite_llm.audit.before_value.members | List of team member user IDs (TeamTable only). | keyword |
@@ -641,6 +644,8 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.updated_values.last_rotation_at | Last key rotation time (VerificationToken only). | date |
 | lite_llm.audit.updated_values.litellm_params.allow_client_keepalive_override | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.api_base | Model deployment API base, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.litellm_params.api_version | Provider API version of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.litellm_params.aws_region_name | AWS region of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.updated_values.litellm_params.default_on | Whether the guardrail runs on every request by default. | boolean |
 | lite_llm.audit.updated_values.litellm_params.guardrail | Guardrail provider type, such as `generic_guardrail_api` or `presidio`. | keyword |
 | lite_llm.audit.updated_values.litellm_params.merge_reasoning_content_in_choices | Model deployment flag (ProxyModelTable only). | boolean |
@@ -650,6 +655,8 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.updated_values.litellm_params.use_in_pass_through | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.use_litellm_proxy | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.use_xai_oauth | Model deployment flag (ProxyModelTable only). | boolean |
+| lite_llm.audit.updated_values.litellm_params.vertex_location | Vertex AI location of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.litellm_params.vertex_project | Vertex AI project of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.updated_values.max_budget | Maximum budget in USD. | double |
 | lite_llm.audit.updated_values.max_parallel_requests | Maximum number of parallel requests. | long |
 | lite_llm.audit.updated_values.members | List of team member user IDs (TeamTable only). | keyword |
