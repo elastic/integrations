@@ -622,15 +622,15 @@ An example event for `panos` looks as following:
 {
     "@timestamp": "2012-10-30T09:46:12.000Z",
     "agent": {
-        "ephemeral_id": "df9cb56b-dbbb-4b0c-919d-cfab75836e80",
-        "id": "01cab955-0bdd-4b67-97d1-743fd31e19ea",
-        "name": "docker-fleet-agent",
+        "ephemeral_id": "e28bf02f-5289-4035-9a80-8c5a89288cab",
+        "id": "f07a14bd-fae0-48f6-97a3-9afc6efe8b00",
+        "name": "elastic-agent-82675",
         "type": "filebeat",
-        "version": "8.14.1"
+        "version": "8.11.0"
     },
     "data_stream": {
         "dataset": "panw.panos",
-        "namespace": "65288",
+        "namespace": "91374",
         "type": "logs"
     },
     "destination": {
@@ -655,9 +655,9 @@ An example event for `panos` looks as following:
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "01cab955-0bdd-4b67-97d1-743fd31e19ea",
+        "id": "f07a14bd-fae0-48f6-97a3-9afc6efe8b00",
         "snapshot": false,
-        "version": "8.14.1"
+        "version": "8.11.0"
     },
     "event": {
         "action": "url_filtering",
@@ -667,9 +667,9 @@ An example event for `panos` looks as following:
             "threat",
             "network"
         ],
-        "created": "2024-08-15T19:31:00.703Z",
+        "created": "2026-12-22T07:49:28.184Z",
         "dataset": "panw.panos",
-        "ingested": "2024-08-15T19:31:10Z",
+        "ingested": "2026-12-22T07:49:29Z",
         "kind": "alert",
         "original": "<14>Nov 30 16:09:08 PA-220 1,2012/10/30 09:46:12,01606001116,THREAT,url,1,2012/04/10 04:39:56,192.168.0.2,175.16.199.1,0.0.0.0,0.0.0.0,rule1,crusher,,web-browsing,vsys1,trust,untrust,ethernet1/2,ethernet1/1,forwardAll,2012/04/10 04:39:58,25149,1,59309,80,0,0,0x208000,tcp,alert,\"lorexx.cn/loader.exe\",(9999),not-resolved,informational,client-to-server,0,0x0,192.168.0.0-192.168.255.255,United States,0,text/html",
         "outcome": "success",
@@ -689,7 +689,7 @@ An example event for `panos` looks as following:
     "log": {
         "level": "informational",
         "source": {
-            "address": "172.19.0.4:52222"
+            "address": "192.168.208.3:35020"
         },
         "syslog": {
             "facility": {
@@ -704,7 +704,6 @@ An example event for `panos` looks as following:
             }
         }
     },
-    "message": "192.168.0.2,175.16.199.1,0.0.0.0,0.0.0.0,rule1,crusher,,web-browsing,vsys1,trust,untrust,ethernet1/2,ethernet1/1,forwardAll,2012/04/10 04:39:58,25149,1,59309,80,0,0,0x208000,tcp,alert,\"lorexx.cn/loader.exe\",(9999),not-resolved,informational,client-to-server,0,0x0,192.168.0.0-192.168.255.255,United States,0,text/html",
     "network": {
         "application": "web-browsing",
         "community_id": "1:CpnxxiYk2GolQXL1AiyOIq2jeIE=",

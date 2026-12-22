@@ -32,6 +32,8 @@ processors:
         - _temp_.high_res_timestamp
 
   # Set event.kind & event.category field.
+  # SYSTEM subtype auth is a management-plane authentication attempt. Every
+  # other SYSTEM subtype remains a configuration event.
   - set:
       tag: set_event_kind_de80643c
       field: event.kind
@@ -41,6 +43,19 @@ processors:
       field: event.category
       value:
         - configuration
+      if: ctx.panw?.panos?.sub_type != 'auth'
+  - append:
+      tag: append_event_category_9f2c6b71
+      field: event.category
+      value:
+        - authentication
+      if: ctx.panw?.panos?.sub_type == 'auth'
+  - append:
+      tag: append_event_type_3e8a1c44
+      field: event.type
+      value:
+        - start
+      if: ctx.panw?.panos?.sub_type == 'auth'
 
   # Set custom fields to ECS fields
   - set:
@@ -48,6 +63,16 @@ processors:
       field: event.code
       copy_from: panw.panos.event.id
       ignore_failure: true
+  - set:
+      tag: set_event_outcome_6d4b0a19
+      field: event.outcome
+      value: failure
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.event?.code instanceof String && ctx.event.code.contains('fail')
+  - set:
+      tag: set_event_outcome_8c1e5f22
+      field: event.outcome
+      value: success
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.event?.code instanceof String && ctx.event.code.contains('success')
   - set:
       tag: set_log_level_ed3c9f74
       field: log.level
