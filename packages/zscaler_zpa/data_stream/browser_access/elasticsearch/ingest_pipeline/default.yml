@@ -522,16 +522,27 @@ processors:
       field: json
       ignore_missing: true
 on_failure:
+  - append:
+      tag: append_error_message_on_failure
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
-      tag: set_event_kind_72b1902f
+      tag: set_pipeline_error_to_event_kind
       field: event.kind
       value: pipeline_error
   - append:
-      tag: append_tags_279d5a5c
+      tag: append_preserve_original_event_on_failure
       field: tags
       value: preserve_original_event
       allow_duplicates: false
-  - append:
-      tag: append_error_message_206bb8ac
-      field: error.message
-      value: '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      tag: remove_json_and_conf_on_failure
+      description: Remove undefined fields to avoid dynamic mappings.
+      field:
+        - json
+        - _conf
+      ignore_missing: true
