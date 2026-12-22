@@ -161,16 +161,20 @@ processors:
   # LDAP::default_capture_password is set, but logs the values of modify
   # operations as sent, so `replace(userPassword=...)` carries a clear text
   # password. Redact the values of attributes that hold passwords or password
-  # hashes: userPassword (2.5.4.35), unicodePwd (1.2.840.113556.1.4.90), the
-  # Samba clearTextPassword, sambaNTPassword and sambaLMPassword, and the LAPS
-  # ms-Mcs-AdmPwd and msLAPS-Password. Clients may name an attribute by its OID.
+  # hashes, by name or by OID (clients may use either):
+  # - userPassword (2.5.4.35) and unicodePwd (1.2.840.113556.1.4.90)
+  # - Samba: clearTextPassword, sambaClearTextPassword (1.3.6.1.4.1.7165.2.1.68),
+  #   sambaNTPassword (1.3.6.1.4.1.7165.2.1.25), sambaLMPassword
+  #   (1.3.6.1.4.1.7165.2.1.24)
+  # - LAPS: msLAPS-Password (1.2.840.113556.1.6.44.1.2), ms-Mcs-AdmPwd
+  #   (1.2.840.113556.1.8000.2554.50051.45980.28112.18903.35903.6685103.1224907.2.1)
   # Zeek joins the changes without escaping, so a password can itself contain
   # `),replace(` and the end of its value cannot be found reliably. Fail
   # closed: redact everything from the first password value to the end.
   - gsub:
       tag: gsub_redact_password_values_in_zeek_ldap_argument
       field: zeek.ldap.argument
-      pattern: '(?is)((?:^|,)(?:add|replace|delete)\((?:userPassword|2\.5\.4\.35|unicodePwd|1\.2\.840\.113556\.1\.4\.90|clearTextPassword|sambaNTPassword|sambaLMPassword|ms-Mcs-AdmPwd|msLAPS-Password)(?:;[^=]*)?=).*$'
+      pattern: '(?is)((?:^|,)(?:add|replace|delete)\((?:userPassword|2\.5\.4\.35|unicodePwd|1\.2\.840\.113556\.1\.4\.90|clearTextPassword|sambaClearTextPassword|1\.3\.6\.1\.4\.1\.7165\.2\.1\.68|sambaNTPassword|1\.3\.6\.1\.4\.1\.7165\.2\.1\.25|sambaLMPassword|1\.3\.6\.1\.4\.1\.7165\.2\.1\.24|ms-Mcs-AdmPwd|1\.2\.840\.113556\.1\.8000\.2554\.50051\.45980\.28112\.18903\.35903\.6685103\.1224907\.2\.1|msLAPS-Password|1\.2\.840\.113556\.1\.6\.44\.1\.2)(?:;[^=]*)?=).*$'
       replacement: '$1REDACTED)'
       ignore_missing: true
   - script:
