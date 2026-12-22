@@ -160,11 +160,13 @@ processors:
   # Zeek replaces simple bind passwords with REDACTED unless
   # LDAP::default_capture_password is set, but logs the values of modify
   # operations as sent, so `replace(userPassword=...)` carries a clear text
-  # password. Redact the values of password attributes in the same way.
+  # password. Zeek joins the changes without escaping, so a password can itself
+  # contain `),replace(` and the end of its value cannot be found reliably.
+  # Fail closed: redact everything from the first password value to the end.
   - gsub:
       tag: gsub_redact_password_values_in_zeek_ldap_argument
       field: zeek.ldap.argument
-      pattern: '(?i)((?:^|,)(?:add|replace|delete)\((?:userPassword|unicodePwd|clearTextPassword)(?:;[^=]*)?=).*?\)(?=,(?:add|replace|delete)\(|$)'
+      pattern: '(?is)((?:^|,)(?:add|replace|delete)\((?:userPassword|unicodePwd|clearTextPassword)(?:;[^=]*)?=).*$'
       replacement: '$1REDACTED)'
       ignore_missing: true
   - script:
@@ -264,8 +266,9 @@ processors:
       tag: grok_user_from_bind_name
       field: zeek.ldap.object
       patterns:
-        - '^\s*[^=,\s]+\s*=\s*%{DATA:user.name}\s*(?<!\\),'
-        - '^\s*[^=,\s]+\s*=\s*%{GREEDYDATA:user.name}$'
+        # The value of the first RDN of a DN. A backslash escapes the next
+        # character (`\,` is a literal comma, `\\` a literal backslash).
+        - '^\s*[^=,\s]+\s*=\s*(?<user.name>(?:\\.|[^,\\])+?)\s*(?:,|$)'
         - '^%{DATA:user.domain}\\%{GREEDYDATA:user.name}$'
         - '^%{DATA:user.name}@%{GREEDYDATA:user.domain}$'
         - '^%{GREEDYDATA:user.name}$'
