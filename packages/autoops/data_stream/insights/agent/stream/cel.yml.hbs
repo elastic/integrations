@@ -184,7 +184,8 @@ program: |-
           )
         )[0].as(req,
           state.with(
-            request(req.method, state.url.trim_right("/") + req.path).with(
+            // A timeout or connection error becomes status 0, which is reported and skipped like other failures.
+            try(request(req.method, state.url.trim_right("/") + req.path).with(
               {
                 "Header": {
                   "Authorization": ["ApiKey " + state.api_key],
@@ -213,8 +214,10 @@ program: |-
                 }
               :
                 {}
-            ).do_request().as(resp,
-              (resp.StatusCode == 200) ?
+            ).do_request(), "error").as(raw,
+              has(raw.StatusCode) ? raw : {"StatusCode": 0, "Status": "request failed", "Body": bytes(string(raw.error))}
+            ).as(resp,
+              (resp.StatusCode == 200 && !is_error(resp.Body.decode_json())) ?
                 resp.Body.decode_json().as(body,
                   (req.method == "GET") ?
                     (
