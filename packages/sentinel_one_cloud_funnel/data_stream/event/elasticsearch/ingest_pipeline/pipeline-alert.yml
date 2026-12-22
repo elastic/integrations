@@ -261,6 +261,13 @@ processors:
             def n = Long.parseLong((String) v);
             return n;
           }
+          if (type == 'n' && v instanceof List) {
+            List out = new ArrayList();
+            for (def x : (List) v) {
+              out.add(convert(x, type));
+            }
+            return out;
+          }
           if (type == 'l' && !(v instanceof List)) {
             return [v];
           }
@@ -475,6 +482,22 @@ processors:
           }
         }
 
+        // OCSF enum IDs, given as numbers or as digit strings. Returns -1
+        // for anything else.
+        int num(def v) {
+          if (v instanceof Number) {
+            return ((Number) v).intValue();
+          }
+          if (v instanceof String) {
+            try {
+              return Integer.parseInt(((String) v).trim());
+            } catch (NumberFormatException e) {
+              return -1;
+            }
+          }
+          return -1;
+        }
+
         Map fileHashes(Map doc, Map f) {
           Map hashes = new HashMap();
           if (f.hashes instanceof List) {
@@ -482,7 +505,8 @@ processors:
               if (!(h instanceof Map) || h.value == null || h.value == '') {
                 continue;
               }
-              String alg = h.algorithm_id == 1 ? 'md5' : h.algorithm_id == 2 ? 'sha1' : h.algorithm_id == 3 ? 'sha256' : h.algorithm_id == 4 ? 'sha512' : null;
+              int a = num(h.algorithm_id);
+              String alg = a == 1 ? 'md5' : a == 2 ? 'sha1' : a == 3 ? 'sha256' : a == 4 ? 'sha512' : null;
               if (alg != null) {
                 hashes[alg] = h.value;
                 addUnique(doc, 'related', 'hash', h.value);
@@ -668,11 +692,10 @@ processors:
 
         // The endpoint an endpoint alert was raised on.
         boolean endpoint = false;
-        if (alert.attack_surface_ids instanceof List) {
-          for (def id : alert.attack_surface_ids) {
-            if (id instanceof Number && ((Number) id).intValue() == 1) {
-              endpoint = true;
-            }
+        def surfaces = alert.attack_surface_ids;
+        for (def id : (surfaces instanceof List ? surfaces : [surfaces])) {
+          if (num(id) == 1) {
+            endpoint = true;
           }
         }
         if (endpoint) {
@@ -691,7 +714,7 @@ processors:
           if (!(o instanceof Map) || o.value == null) {
             continue;
           }
-          def t = o.type_id;
+          int t = num(o.type_id);
           if (t == 1) {
             addUnique(ctx, 'related', 'hosts', o.value);
           } else if (t == 2) {
