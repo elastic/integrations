@@ -17,6 +17,9 @@ state:
   api_key: {{api_key}}
   initial_interval: {{initial_interval}}
   batch_size: {{batch_size}}
+{{#if lookback}}
+  lookback: {{lookback}}
+{{/if}}
   page: 1
 redact:
   fields:
@@ -26,6 +29,15 @@ redact:
 # the request IDs already published for that second so they are not
 # published twice. The cursor is committed only after the last page so that
 # a restart during pagination does not skip the remaining pages.
+#
+# LiteLLM writes a spend log when the request ends, with the startTime of the
+# request, so a long or streaming request is written after newer requests
+# have moved the cursor. With lookback set, each poll starts that far before
+# the cursor. A spend log from the look-back window is published only if it
+# ended less than a minute before the newest spend log of the previous poll,
+# so that only spend logs that can have been written after that poll are sent
+# again; one that is already stored is rejected as a version conflict, because
+# the pipeline sets _id from the request ID.
 program: |-
   (
     state.?want_more.orValue(false) ?
@@ -33,10 +45,20 @@ program: |-
     :
       state.with(
         {
-          "start_time": state.?cursor.last_timestamp.orValue((now - duration(state.initial_interval)).format("2006-01-02 15:04:05")),
+          "start_time": state.?cursor.last_timestamp.hasValue() ?
+            (
+              (state.?lookback.orValue("") != "") ?
+                (state.cursor.last_timestamp.parse_time("2006-01-02 15:04:05") - duration(state.lookback)).format("2006-01-02 15:04:05")
+              :
+                state.cursor.last_timestamp
+            )
+          :
+            (now - duration(state.initial_interval)).format("2006-01-02 15:04:05"),
           "end_time": now.format("2006-01-02 15:04:05"),
           "newest_timestamp": state.?cursor.last_timestamp.orValue(""),
           "newest_ids": state.?cursor.last_ids.orValue([]),
+          "previous_end": state.?cursor.last_end.orValue(""),
+          "newest_end": state.?cursor.last_end.orValue(""),
         }
       )
   ).as(state,
@@ -62,18 +84,27 @@ program: |-
             {
               "log": e,
               "second": timestamp(e.startTime).format("2006-01-02 15:04:05"),
+              "end": e.?endTime.orValue(""),
             }
           ).as(rows,
             {
               "rows": rows,
+              // A spend log from before the cursor's second is only in the
+              // look-back window. It is new only if LiteLLM wrote it after the
+              // previous poll, so skip it when it ended more than a minute before
+              // the newest spend log that the previous poll collected.
               "events": rows.map(r,
                 !(
                   r.second == state.?cursor.last_timestamp.orValue("") && r.log.request_id in state.?cursor.last_ids.orValue([])
+                ) && (
+                  r.second >= state.?cursor.last_timestamp.orValue("") || state.previous_end == "" || r.end == "" ||
+                  timestamp(r.end) >= timestamp(state.previous_end) - duration("1m")
                 ),
                 {
                   "message": r.log.encode_json(),
                 }
               ),
+              "newest_end": ([state.newest_end] + rows.map(r, r.end)).max(),
               "newest_timestamp": (size(rows) > 0 && rows[0].second > state.newest_timestamp) ?
                 rows[0].second
               :
@@ -108,6 +139,7 @@ program: |-
                 dyn(batch.events),
               "newest_timestamp": batch.newest_timestamp,
               "newest_ids": batch.newest_ids,
+              "newest_end": batch.newest_end,
               ?"cursor": (batch.want_more || batch.newest_timestamp == "") ?
                 (state.?cursor)
               :
@@ -115,6 +147,7 @@ program: |-
                   {
                     "last_timestamp": batch.newest_timestamp,
                     "last_ids": batch.newest_ids,
+                    "last_end": batch.newest_end,
                   }
                 ),
               "want_more": batch.want_more,

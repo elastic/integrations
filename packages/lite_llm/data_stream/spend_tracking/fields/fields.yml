@@ -62,6 +62,9 @@
                     - name: video_tokens
                       type: long
                       description: Number of video tokens in the completion.
+                - name: cost
+                  type: double
+                  description: Cost of the request in USD.
                 - name: prompt_tokens_details
                   type: group
                   fields:
@@ -134,6 +137,18 @@
             - name: error_information
               type: group
               fields:
+                - name: error_budget_entity_id
+                  type: keyword
+                  description: ID of the entity whose budget was exceeded, such as the hashed key.
+                - name: error_budget_entity_type
+                  type: keyword
+                  description: Type of the entity whose budget was exceeded, such as key, user or team.
+                - name: error_budget_limit
+                  type: double
+                  description: Budget limit that was exceeded, in USD.
+                - name: error_budget_spend
+                  type: double
+                  description: Spend of the entity when the budget was exceeded, in USD.
                 - name: error_message
                   type: text
                   description: Human-readable message for the failed request.
@@ -146,6 +161,9 @@
                 - name: llm_provider
                   type: keyword
                   description: LLM provider associated with the error.
+                - name: normalized_error
+                  type: keyword
+                  description: Error category normalized by LiteLLM, such as 429_BUDGET_EXCEEDED, 403_MODEL_ACCESS_DENIED or 400_CONTENT_POLICY_VIOLATION.
             - name: eval_information
               type: flattened
               description: 'Inferred: Evaluation metadata associated with the request.'
@@ -589,6 +607,9 @@
                     - name: video_tokens
                       type: long
                       description: Number of video tokens in the completion.
+                - name: cost
+                  type: double
+                  description: Cost of the request in USD.
                 - name: prompt_tokens
                   type: long
                   description: Number of prompt tokens used by the call, as reported by the LLM provider.

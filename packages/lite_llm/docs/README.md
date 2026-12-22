@@ -116,7 +116,9 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 * **SSL certificate errors**: If LiteLLM or AWS endpoints use self-signed certificates, extract the certificate and configure it under the SSL settings of the integration, or add it to the Elastic Agent's trusted certificate store.
 * **Pagination or rate limiting (CEL)**: If data collection is incomplete, verify batch size and interval settings. LiteLLM may enforce rate limits on the endpoint.
 * **No audit logs (CEL)**: Audit logs require a LiteLLM Enterprise license and `litellm_settings.store_audit_logs: true`. An API key that is not owned by a proxy admin or proxy admin viewer receives `403` from `/audit`.
-* **Collection delay**: Events are indexed only when they are collected, so the **Interval** setting is the minimum delay between an action in LiteLLM and the event in Elasticsearch. Keep it short (the default is `5m`) if detection rules use the data.
+* **Collection delay**: Events are indexed only when they are collected, so an event can reach Elasticsearch up to one **Interval** after LiteLLM recorded it. Keep the interval short (the default is `5m`) if detection rules use the data.
+* **Actions without audit or spend logs**: LiteLLM 1.114 does not write audit logs when organizations, budgets or MCP servers are created, changed or deleted, or when a team is blocked or unblocked. A request rejected because its API key is invalid does not produce a spend log.
+* **Missing spend logs of long requests**: LiteLLM writes a spend log when the request ends, with the time the request started, so a long or streaming request is written after newer requests have been collected. The **Look-back** setting of the spend tracking data stream (default `10m`) collects these spend logs again; a request that takes longer than the look-back is missed. Increase it if your requests can take longer.
 * **Missing `client.ip`**: LiteLLM records the requester IP address in spend logs. Behind a load balancer, set `general_settings.use_x_forwarded_for: true` in LiteLLM. When the `X-Forwarded-For` header lists several addresses, `client.ip` is the first one and `related.ip` holds all the addresses. LiteLLM 1.114 does not record the requester IP address or user agent for successful requests that ran a `pre_call` guardrail.
 * **S3 access denied**: Verify IAM permissions include S3:GetObject, S3:ListBucket, and optionally SQS:ReceiveMessage, SQS:DeleteMessage (for SQS-based collection).
 * **SQS visibility timeout**: If messages are being reprocessed, increase the visibility timeout to allow sufficient processing time.
@@ -180,6 +182,7 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | lite_llm.spend_tracking.metadata.additional_usage_values.completion_tokens_details.rejected_prediction_tokens | Number of rejected predicted-output tokens in the completion. | long |
 | lite_llm.spend_tracking.metadata.additional_usage_values.completion_tokens_details.text_tokens | Number of text tokens in the completion. | long |
 | lite_llm.spend_tracking.metadata.additional_usage_values.completion_tokens_details.video_tokens | Number of video tokens in the completion. | long |
+| lite_llm.spend_tracking.metadata.additional_usage_values.cost | Cost of the request in USD. | double |
 | lite_llm.spend_tracking.metadata.additional_usage_values.prompt_tokens_details.audio_tokens | Number of audio tokens in the prompt. | long |
 | lite_llm.spend_tracking.metadata.additional_usage_values.prompt_tokens_details.cached_tokens | Number of prompt tokens served from cache. | long |
 | lite_llm.spend_tracking.metadata.additional_usage_values.prompt_tokens_details.image_tokens | Number of image tokens in the prompt. | long |
@@ -201,10 +204,15 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | lite_llm.spend_tracking.metadata.cost_breakdown.output_cost | Cost of output/completion tokens, including reasoning tokens if applicable. | double |
 | lite_llm.spend_tracking.metadata.cost_breakdown.tool_usage_cost | Cost of usage of built-in tools. | double |
 | lite_llm.spend_tracking.metadata.cost_breakdown.total_cost | Total cost of the request, including input, output, and tool usage. | double |
+| lite_llm.spend_tracking.metadata.error_information.error_budget_entity_id | ID of the entity whose budget was exceeded, such as the hashed key. | keyword |
+| lite_llm.spend_tracking.metadata.error_information.error_budget_entity_type | Type of the entity whose budget was exceeded, such as key, user or team. | keyword |
+| lite_llm.spend_tracking.metadata.error_information.error_budget_limit | Budget limit that was exceeded, in USD. | double |
+| lite_llm.spend_tracking.metadata.error_information.error_budget_spend | Spend of the entity when the budget was exceeded, in USD. | double |
 | lite_llm.spend_tracking.metadata.error_information.error_message | Human-readable message for the failed request. | text |
 | lite_llm.spend_tracking.metadata.error_information.error_rate_limit_category | Source category of a rate-limit failure, such as provider or LiteLLM rate limiting. | keyword |
 | lite_llm.spend_tracking.metadata.error_information.error_rate_limit_type | Rate-limit dimension exceeded, such as requests, tokens, concurrency, budget, or iterations. | keyword |
 | lite_llm.spend_tracking.metadata.error_information.llm_provider | LLM provider associated with the error. | keyword |
+| lite_llm.spend_tracking.metadata.error_information.normalized_error | Error category normalized by LiteLLM, such as 429_BUDGET_EXCEEDED, 403_MODEL_ACCESS_DENIED or 400_CONTENT_POLICY_VIOLATION. | keyword |
 | lite_llm.spend_tracking.metadata.eval_information | Inferred: Evaluation metadata associated with the request. | flattened |
 | lite_llm.spend_tracking.metadata.guardrail_information.alert_recipients | Email addresses notified by the guardrail. | keyword |
 | lite_llm.spend_tracking.metadata.guardrail_information.classification | Guardrail classification result. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key. | flattened |
@@ -344,6 +352,7 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | lite_llm.spend_tracking.metadata.usage_object.completion_tokens_details.rejected_prediction_tokens | Number of rejected predicted-output tokens in the completion. | long |
 | lite_llm.spend_tracking.metadata.usage_object.completion_tokens_details.text_tokens | Number of text tokens in the completion. | long |
 | lite_llm.spend_tracking.metadata.usage_object.completion_tokens_details.video_tokens | Number of video tokens in the completion. | long |
+| lite_llm.spend_tracking.metadata.usage_object.cost | Cost of the request in USD. | double |
 | lite_llm.spend_tracking.metadata.usage_object.prompt_tokens | Number of prompt tokens used by the call, as reported by the LLM provider. | long |
 | lite_llm.spend_tracking.metadata.usage_object.prompt_tokens_details.audio_tokens | Number of audio tokens in the prompt. | long |
 | lite_llm.spend_tracking.metadata.usage_object.prompt_tokens_details.cached_tokens | Number of prompt tokens served from cache. | long |
@@ -528,6 +537,7 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.before_value.guardrail_id | Guardrail ID (GuardrailsTable only). | keyword |
 | lite_llm.audit.before_value.guardrail_info | Guardrail information (GuardrailsTable only). | flattened |
 | lite_llm.audit.before_value.guardrail_name | Guardrail name (GuardrailsTable only). | keyword |
+| lite_llm.audit.before_value.guardrails | Guardrails attached to the key (VerificationToken only). | keyword |
 | lite_llm.audit.before_value.key_alias | Key alias (VerificationToken only). | keyword |
 | lite_llm.audit.before_value.key_id | Masked key ID (VerificationToken only). | keyword |
 | lite_llm.audit.before_value.key_name | Key name (VerificationToken only). | keyword |
@@ -620,6 +630,7 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.updated_values.guardrail_id | Guardrail ID (GuardrailsTable only). | keyword |
 | lite_llm.audit.updated_values.guardrail_info | Guardrail information (GuardrailsTable only). | flattened |
 | lite_llm.audit.updated_values.guardrail_name | Guardrail name (GuardrailsTable only). | keyword |
+| lite_llm.audit.updated_values.guardrails | Guardrails attached to the key (VerificationToken only). | keyword |
 | lite_llm.audit.updated_values.key | API key value (VerificationToken only). | keyword |
 | lite_llm.audit.updated_values.key_alias | Key alias (VerificationToken only). | keyword |
 | lite_llm.audit.updated_values.key_id | Masked key ID (VerificationToken only). | keyword |
