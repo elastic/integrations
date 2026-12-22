@@ -307,10 +307,14 @@ processors:
               } else {
                 other.put(path, value);
               }
-            } else if (v instanceof Map) {
-              walk((Map) v, path, alert, other, fields, containers);
             } else {
-              other.put(path, exact(decode(v, 'c')));
+              def value = decode(v, 'c');
+              if (value instanceof Map) {
+                // A nested object, possibly given as a JSON string.
+                walk((Map) value, path, alert, other, fields, containers);
+              } else {
+                other.put(path, exact(value));
+              }
             }
           }
         }
