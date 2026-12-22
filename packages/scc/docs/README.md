@@ -373,6 +373,7 @@ An example event for `results` looks as following:
 | elastic_agent.id | Unique identifier of the Elastic Agent instance. | keyword |
 | elastic_agent.snapshot | Whether the Elastic Agent build is a snapshot release. | boolean |
 | elastic_agent.version | Version of the Elastic Agent instance. | keyword |
+| error.message | Error message. | match_only_text |
 | event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
 | event.agent_id_status | Agents are normally responsible for populating the `agent.id` field value. If the system receiving events is capable of validating the value based on authentication information for the client then this field can be used to reflect the outcome of that validation. For example if the agent's connection is authenticated with mTLS and the client cert contains the ID of the agent to which the cert was issued then the `agent.id` value in events can be checked against the certificate. If the values match then `event.agent_id_status: verified` is added to the event, otherwise one of the other allowed values should be used. If no validation is performed then the field should be omitted. The allowed values are: `verified` - The `agent.id` field value matches expected value obtained from auth metadata. `mismatch` - The `agent.id` field value does not match the expected value obtained from auth metadata. `missing` - There was no `agent.id` field in the event to validate. `auth_metadata_missing` - There was no auth metadata or it was missing information about the agent ID. | keyword |
 | event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
@@ -421,6 +422,7 @@ An example event for `results` looks as following:
 | rule.uuid | A rule ID that is unique within the scope of a set or group of agents, observers, or other entities using the rule for detection of this event. | keyword |
 | scc.benchmark.id | Identifier of the evaluated SCAP or STIG benchmark. | keyword |
 | scc.benchmark.profile | Benchmark profile applied during the scan. | keyword |
+| scc.benchmark.score | Overall benchmark compliance score percentage (0 to 100) for a scan summary. | double |
 | scc.benchmark.version | Version string of the evaluated SCAP or STIG benchmark. | keyword |
 | scc.check.type | Execution method for the rule check (`Automated` or `Manual`). | keyword |
 | scc.document_type | Type of SCC document emitted (`scan_summary` or `rule_result`). | keyword |
@@ -432,6 +434,19 @@ An example event for `results` looks as following:
 | scc.scan.completed_at | UTC timestamp when the SCC benchmark scan completed. | date |
 | scc.scan.id | Unique SHA-256 scan identifier correlating a `scan_summary` document with its `rule_result` documents. | keyword |
 | scc.schema.version | Version of the SCC Elastic NDJSON output schema. | keyword |
+| scc.summary.cat1_fails | Number of failed Category I (high severity) STIG rules. | long |
+| scc.summary.cat2_fails | Number of failed Category II (medium severity) STIG rules. | long |
+| scc.summary.cat3_fails | Number of failed Category III (low severity) STIG rules. | long |
+| scc.summary.cat4_fails | Number of failed Category IV (informational) STIG rules. | long |
+| scc.summary.compliance_rate | Ratio of passed rules to assessed rules (0.0 to 1.0). | double |
+| scc.summary.rules_assessed | Number of rules actively assessed during the scan. | long |
+| scc.summary.rules_error | Number of rules that encountered an evaluation error. | long |
+| scc.summary.rules_failed | Number of rules that failed compliance checks. | long |
+| scc.summary.rules_informational | Number of rules with informational status. | long |
+| scc.summary.rules_not_applicable | Number of rules determined to be not applicable to the host. | long |
+| scc.summary.rules_not_checked | Number of rules not checked during the scan. | long |
+| scc.summary.rules_passed | Number of rules that passed compliance checks. | long |
+| scc.summary.rules_total | Total number of rules in the evaluated benchmark profile. | long |
 | service.name | Name of the service data is collected from. The name of the service is normally user given. This allows for distributed services that run on multiple hosts to correlate the related instances based on the name. In the case of Elasticsearch the `service.name` could contain the cluster name. For Beats the `service.name` is by default a copy of the `service.type` field if no name is specified. | keyword |
 | service.version | Version of the service the data was collected from. This allows to look at a data set only for a specific version of a service. | keyword |
 | tags | List of keywords used to tag each event. | keyword |
