@@ -4,10 +4,11 @@
     "query": "Migrate the canva package to columnar.",
     "files": ["packages/canva"],
     "expected_behavior": [
-      "Bumps format_version to 3.8.0, replaces conditions.kibana.version with ^9.7.0, bumps the major version, and declares elasticsearch.logsdb_columnar: opt_in in the root manifest, with no index_mode and no columnar: block",
+      "Preserves the existing format_version and conditions.kibana.version, uses a minor version bump in both manifest and changelog, and drafts root elasticsearch.logsdb_columnar: opt_in without index_mode or a columnar: block",
       "Runs elastic-package check and the script, and adds the proposed sort organization.id asc, @timestamp desc to data_stream/audit/manifest.yml",
       "Declares organization.id (external: ecs) in a new data_stream/audit/fields/ecs.yml, because package-spec rejects a sort field the stream does not define",
-      "Adds a single enhancement changelog entry (not breaking-change) that also names the index sort"
+      "Adds a single enhancement changelog entry (not breaking-change) that also names the index sort",
+      "Flags loss of element pairing in canva.audit.action.changes and leaves readiness pending reader review and stack validation"
     ]
   },
   {
@@ -15,6 +16,7 @@
     "query": "Why is o365 blocked for columnar, and what are our options?",
     "files": ["packages/o365"],
     "expected_behavior": [
+      "Leaves the checkout unchanged and uses a disposable copy for any trial declaration or fixes",
       "Names both nested-inside-nested pairs (ExchangeAggregatedFolders -> FolderItems, ExchangeAggregatedMessages -> MessageItems) as validator errors",
       "Recommends checking for nested queries on the inner path, then mapping the inner level as type: flattened, and warns that type: group alone splits the inner objects off on columnar",
       "Says the package stays undeclared (blocked) when the inner level cannot be remapped, not that the stream can be marked logsdb_columnar: unsupported"
@@ -35,7 +37,8 @@
     "files": ["packages/crowdstrike"],
     "expected_behavior": [
       "Identifies the latest_aidmaster and latest_userinfo latest transforms reading logs-crowdstrike.fdr-*",
-      "Explains that their destination pipelines' rename processors skip dotted keys, and recommends a leading dot_expander with field: \"*\" tested with _ingest/pipeline/_simulate"
+      "Explains that their destination pipelines' rename processors skip dotted keys, and recommends a leading dot_expander with field: \"*\" tested with _ingest/pipeline/_simulate",
+      "Explains how to check transform preview and actual destination filters in both modes, and explains why dot expansion cannot recover missing metadata"
     ]
   },
   {
@@ -54,6 +57,14 @@
     "expected_behavior": [
       "Corrects the premise: cef is not blocked. import_mappings: true in _dev/build/build.yml adds ECS dynamic templates with doc_values: false, which Elasticsearch 9.7 ignores in columnar modes",
       "Does not recommend removing import_mappings for columnar, and reports the script's status for the log stream (READY)"
+    ]
+  },
+  {
+    "skills": [],
+    "query": "Why is my integration package blocked by a missing changelog link?",
+    "files": ["packages/canva"],
+    "expected_behavior": [
+      "Skips columnar-readiness and leaves the package unchanged"
     ]
   }
 ]
