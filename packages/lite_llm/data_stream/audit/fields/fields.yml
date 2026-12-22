@@ -12,9 +12,18 @@
             - name: access_group_ids
               type: keyword
               description: List of access group IDs.
+            - name: admins
+              type: keyword
+              description: List of team admin user IDs (TeamTable only).
+            - name: agent_id
+              type: keyword
+              description: ID of the agent the key belongs to (VerificationToken only).
             - name: aliases
               type: flattened
               description: Aliases mapping.
+            - name: allow_team_guardrail_config
+              type: boolean
+              description: Whether team members can configure guardrails (TeamTable only).
             - name: allowed_cache_controls
               type: keyword
               description: List of allowed cache controls.
@@ -24,6 +33,18 @@
             - name: auto_rotate
               type: boolean
               description: Auto rotation flag (VerificationToken only).
+            - name: blocked
+              type: boolean
+              description: Whether the key, team or model is blocked.
+            - name: budget_duration
+              type: keyword
+              description: Budget reset period, such as `30d`.
+            - name: budget_id
+              type: keyword
+              description: ID of the attached budget.
+            - name: budget_reset_at
+              type: date
+              description: Next budget reset time.
             - name: config
               type: flattened
               description: Configuration object.
@@ -33,70 +54,247 @@
             - name: created_by
               type: keyword
               description: Created by user.
+            - name: default_team_member_models
+              type: keyword
+              description: Default models for new team members (TeamTable only).
+            - name: expires
+              type: date
+              description: Key expiry time (VerificationToken only).
+            - name: guardrail_id
+              type: keyword
+              description: Guardrail ID (GuardrailsTable only).
+            - name: guardrail_info
+              type: flattened
+              ignore_above: 1024
+              description: Guardrail information (GuardrailsTable only).
+            - name: guardrail_name
+              type: keyword
+              description: Guardrail name (GuardrailsTable only).
             - name: key_alias
               type: keyword
               description: Key alias (VerificationToken only).
+            - name: key_id
+              type: keyword
+              description: Masked key ID (VerificationToken only).
             - name: key_name
               type: keyword
               description: Key name (VerificationToken only).
+            - name: key_rotation_at
+              type: date
+              description: Next scheduled key rotation time (VerificationToken only).
+            - name: key_type
+              type: keyword
+              description: Key type (VerificationToken only).
+            - name: last_active
+              type: date
+              description: Last time the key was used (VerificationToken only).
+            - name: last_rotation_at
+              type: date
+              description: Last key rotation time (VerificationToken only).
+            - name: litellm_params
+              type: group
+              description: Guardrail parameters (GuardrailsTable). ProxyModelTable snapshots also use this object; LiteLLM stores their model, api_base and api_key values encrypted.
+              fields:
+                - name: allow_client_keepalive_override
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: api_base
+                  type: keyword
+                  description: Model deployment API base, encrypted by LiteLLM (ProxyModelTable only).
+                - name: default_on
+                  type: boolean
+                  description: Whether the guardrail runs on every request by default.
+                - name: guardrail
+                  type: keyword
+                  description: Guardrail provider type, such as `generic_guardrail_api` or `presidio`.
+                - name: merge_reasoning_content_in_choices
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: mode
+                  type: keyword
+                  description: Guardrail event hook, such as `pre_call`, `during_call`, `post_call` or `logging_only`, or a list of hooks.
+                - name: mode_config
+                  type: flattened
+                  ignore_above: 1024
+                  description: Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM records the guardrail mode as an object.
+                - name: model
+                  type: keyword
+                  description: Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only).
+                - name: use_in_pass_through
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: use_litellm_proxy
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: use_xai_oauth
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
             - name: max_budget
+              type: double
+              description: Maximum budget in USD.
+            - name: max_parallel_requests
               type: long
-              description: Maximum budget for the team.
+              description: Maximum number of parallel requests.
+            - name: members
+              type: keyword
+              description: List of team member user IDs (TeamTable only).
+            - name: members_with_roles
+              type: flattened
+              ignore_above: 1024
+              description: Team members and their roles (TeamTable only).
             - name: metadata
               type: flattened
               description: Custom metadata.
+            - name: model_id
+              type: keyword
+              description: Model deployment ID (ProxyModelTable only).
+            - name: model_info
+              type: flattened
+              ignore_above: 1024
+              description: Model deployment information (ProxyModelTable only).
             - name: model_max_budget
               type: flattened
               description: Per-model max budget.
+            - name: model_name
+              type: keyword
+              description: Public model name (ProxyModelTable only).
             - name: model_spend
               type: flattened
               description: Per-model spend tracking.
             - name: models
               type: keyword
               description: List of models.
+            - name: object_permission
+              type: group
+              description: Object permission details (VerificationToken, TeamTable, UserTable and OrganizationTable).
+              fields:
+                - name: agent_access_groups
+                  type: keyword
+                  description: List of agent access group IDs.
+                - name: agents
+                  type: keyword
+                  description: List of agent IDs.
+                - name: apps
+                  type: keyword
+                  description: List of app IDs.
+                - name: blocked_tools
+                  type: keyword
+                  description: List of blocked MCP tool names.
+                - name: mcp_access_groups
+                  type: keyword
+                  description: List of MCP access group IDs.
+                - name: mcp_servers
+                  type: keyword
+                  description: List of MCP server IDs.
+                - name: mcp_tool_permissions
+                  type: flattened
+                  ignore_above: 1024
+                  description: Allowed MCP tools per MCP server.
+                - name: mcp_toolsets
+                  type: keyword
+                  description: List of MCP toolset IDs.
+                - name: models
+                  type: keyword
+                  description: List of models allowed by the object permission.
+                - name: object_permission_id
+                  type: keyword
+                  description: ID of the object permission.
+                - name: search_tools
+                  type: keyword
+                  description: List of search tool IDs.
+                - name: skills
+                  type: keyword
+                  description: List of skill IDs.
+                - name: vector_stores
+                  type: keyword
+                  description: List of vector store IDs.
+            - name: object_permission_id
+              type: keyword
+              description: ID of the attached object permission.
+            - name: organization_id
+              type: keyword
+              description: ID of the organization.
             - name: permissions
               type: flattened
               description: Permissions mapping (VerificationToken only).
             - name: policies
               type: keyword
               description: List of policies.
+            - name: project_id
+              type: keyword
+              description: ID of the project.
             - name: rotation_count
               type: long
               description: Number of rotations (VerificationToken only).
             - name: router_settings
               type: flattened
               description: Router settings (VerificationToken only).
+            - name: rpm_limit
+              type: long
+              description: Requests per minute limit.
+            - name: settings_updated_at
+              type: date
+              description: Last time the key settings changed (VerificationToken only).
             - name: soft_budget_cooldown
               type: boolean
               description: Soft budget cooldown flag (VerificationToken only).
             - name: spend
               type: double
               description: Spend value.
+            - name: status
+              type: keyword
+              description: Guardrail status (GuardrailsTable only).
+            - name: team_alias
+              type: keyword
+              description: Team alias (TeamTable only).
+            - name: team_id
+              type: keyword
+              description: ID of the team.
+            - name: team_member_permissions
+              type: keyword
+              description: Routes team members can call (TeamTable only).
             - name: teams
               type: keyword
               description: List of teams (UserTable only).
             - name: token
               type: keyword
               description: Token identifier (VerificationToken only).
+            - name: total_spend
+              type: double
+              description: Total spend of the key, including rotated predecessors (VerificationToken only).
+            - name: tpd_limit
+              type: long
+              description: Tokens per day limit.
+            - name: tpm_limit
+              type: long
+              description: Tokens per minute limit.
             - name: updated_at
               type: date
               description: Last update timestamp.
             - name: updated_by
               type: keyword
               description: Updated by user.
+            - name: user_alias
+              type: keyword
+              description: User alias (UserTable only).
+            - name: user_email
+              type: keyword
+              description: User email address (UserTable only).
             - name: user_id
               type: keyword
               description: User ID (UserTable only).
             - name: user_role
               type: keyword
               description: User role (UserTable only).
+        - name: before_value_empty_lists
+          type: keyword
+          description: 'Paths of empty lists in `before_value`, the stored row before the change. Empty lists are otherwise removed from the document, but LiteLLM treats some of them as unrestricted access, for example a key with `models: []` can call every model.'
         - name: changed_by_api_key
           type: keyword
           description: API key that was used to perform the action.
         - name: object_id
           type: keyword
-          description: >-
-            ID of the affected entity (team, user, key, or model UUID). No single ECS entity fits across all `table_name` values, so this is kept as a custom field rather than mapped to a `*.id` field.
+          description: ID of the affected entity (team, user, key, or model UUID). No single ECS entity fits across all `table_name` values, so this is kept as a custom field rather than mapped to a `*.id` field.
         - name: table_name
           type: keyword
           description: Table where the change occurred (LiteLLM_UserTable or LiteLLM_VerificationToken).
@@ -107,9 +305,18 @@
             - name: access_group_ids
               type: keyword
               description: List of access group IDs.
+            - name: admins
+              type: keyword
+              description: List of team admin user IDs (TeamTable only).
+            - name: agent_id
+              type: keyword
+              description: ID of the agent the key belongs to (VerificationToken only).
             - name: aliases
               type: flattened
               description: Aliases mapping.
+            - name: allow_team_guardrail_config
+              type: boolean
+              description: Whether team members can configure guardrails (TeamTable only).
             - name: allowed_cache_controls
               type: keyword
               description: List of allowed cache controls.
@@ -119,6 +326,18 @@
             - name: auto_rotate
               type: boolean
               description: Auto rotation flag (VerificationToken only).
+            - name: blocked
+              type: boolean
+              description: Whether the key, team or model is blocked.
+            - name: budget_duration
+              type: keyword
+              description: Budget reset period, such as `30d`.
+            - name: budget_id
+              type: keyword
+              description: ID of the attached budget.
+            - name: budget_reset_at
+              type: date
+              description: Next budget reset time.
             - name: config
               type: flattened
               description: Configuration object.
@@ -128,24 +347,113 @@
             - name: created_by
               type: keyword
               description: Created by user (set when action is created).
+            - name: default_team_member_models
+              type: keyword
+              description: Default models for new team members (TeamTable only).
+            - name: expires
+              type: date
+              description: Key expiry time (VerificationToken only).
+            - name: guardrail_id
+              type: keyword
+              description: Guardrail ID (GuardrailsTable only).
+            - name: guardrail_info
+              type: flattened
+              ignore_above: 1024
+              description: Guardrail information (GuardrailsTable only).
+            - name: guardrail_name
+              type: keyword
+              description: Guardrail name (GuardrailsTable only).
             - name: key
               type: keyword
               description: API key value (VerificationToken only).
             - name: key_alias
               type: keyword
               description: Key alias (VerificationToken only).
+            - name: key_id
+              type: keyword
+              description: Masked key ID (VerificationToken only).
             - name: key_name
               type: keyword
               description: Key name (VerificationToken only).
+            - name: key_rotation_at
+              type: date
+              description: Next scheduled key rotation time (VerificationToken only).
+            - name: key_type
+              type: keyword
+              description: Key type (VerificationToken only).
+            - name: last_active
+              type: date
+              description: Last time the key was used (VerificationToken only).
+            - name: last_rotation_at
+              type: date
+              description: Last key rotation time (VerificationToken only).
+            - name: litellm_params
+              type: group
+              description: Guardrail parameters (GuardrailsTable). ProxyModelTable snapshots also use this object; LiteLLM stores their model, api_base and api_key values encrypted.
+              fields:
+                - name: allow_client_keepalive_override
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: api_base
+                  type: keyword
+                  description: Model deployment API base, encrypted by LiteLLM (ProxyModelTable only).
+                - name: default_on
+                  type: boolean
+                  description: Whether the guardrail runs on every request by default.
+                - name: guardrail
+                  type: keyword
+                  description: Guardrail provider type, such as `generic_guardrail_api` or `presidio`.
+                - name: merge_reasoning_content_in_choices
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: mode
+                  type: keyword
+                  description: Guardrail event hook, such as `pre_call`, `during_call`, `post_call` or `logging_only`, or a list of hooks.
+                - name: mode_config
+                  type: flattened
+                  ignore_above: 1024
+                  description: Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM records the guardrail mode as an object.
+                - name: model
+                  type: keyword
+                  description: Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only).
+                - name: use_in_pass_through
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: use_litellm_proxy
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
+                - name: use_xai_oauth
+                  type: boolean
+                  description: Model deployment flag (ProxyModelTable only).
             - name: max_budget
+              type: double
+              description: Maximum budget in USD.
+            - name: max_parallel_requests
               type: long
-              description: Maximum budget for the team.
+              description: Maximum number of parallel requests.
+            - name: members
+              type: keyword
+              description: List of team member user IDs (TeamTable only).
+            - name: members_with_roles
+              type: flattened
+              ignore_above: 1024
+              description: Team members and their roles (TeamTable only).
             - name: metadata
               type: flattened
               description: Custom metadata.
+            - name: model_id
+              type: keyword
+              description: Model deployment ID (ProxyModelTable only).
+            - name: model_info
+              type: flattened
+              ignore_above: 1024
+              description: Model deployment information (ProxyModelTable only).
             - name: model_max_budget
               type: flattened
               description: Per-model max budget.
+            - name: model_name
+              type: keyword
+              description: Public model name (ProxyModelTable only).
             - name: model_spend
               type: flattened
               description: Per-model spend tracking.
@@ -154,7 +462,7 @@
               description: List of models.
             - name: object_permission
               type: group
-              description: Object permission details (VerificationToken only).
+              description: Object permission details (VerificationToken, TeamTable, UserTable and OrganizationTable).
               fields:
                 - name: agent_access_groups
                   type: keyword
@@ -162,21 +470,55 @@
                 - name: agents
                   type: keyword
                   description: List of agent IDs.
+                - name: apps
+                  type: keyword
+                  description: List of app IDs.
+                - name: blocked_tools
+                  type: keyword
+                  description: List of blocked MCP tool names.
                 - name: mcp_access_groups
                   type: keyword
                   description: List of MCP access group IDs.
                 - name: mcp_servers
                   type: keyword
                   description: List of MCP server IDs.
+                - name: mcp_tool_permissions
+                  type: flattened
+                  ignore_above: 1024
+                  description: Allowed MCP tools per MCP server.
                 - name: mcp_toolsets
                   type: keyword
                   description: List of MCP toolset IDs.
+                - name: models
+                  type: keyword
+                  description: List of models allowed by the object permission.
+                - name: object_permission_id
+                  type: keyword
+                  description: ID of the object permission.
+                - name: search_tools
+                  type: keyword
+                  description: List of search tool IDs.
+                - name: skills
+                  type: keyword
+                  description: List of skill IDs.
+                - name: vector_stores
+                  type: keyword
+                  description: List of vector store IDs.
+            - name: object_permission_id
+              type: keyword
+              description: ID of the attached object permission.
+            - name: organization_id
+              type: keyword
+              description: ID of the organization.
             - name: permissions
               type: flattened
               description: Permissions mapping (VerificationToken only).
             - name: policies
               type: keyword
               description: List of policies.
+            - name: project_id
+              type: keyword
+              description: ID of the project.
             - name: rotation_count
               type: long
               description: Number of rotations (VerificationToken only).
@@ -187,15 +529,30 @@
                 - name: model_group_alias
                   type: flattened
                   description: Model group alias mapping.
+            - name: rpm_limit
+              type: long
+              description: Requests per minute limit.
+            - name: settings_updated_at
+              type: date
+              description: Last time the key settings changed (VerificationToken only).
             - name: soft_budget_cooldown
               type: boolean
               description: Soft budget cooldown flag (VerificationToken only).
             - name: spend
               type: double
               description: Spend value.
+            - name: status
+              type: keyword
+              description: Guardrail status (GuardrailsTable only).
+            - name: team_alias
+              type: keyword
+              description: Team alias (TeamTable only).
             - name: team_id
               type: keyword
               description: ID of the team (TeamTable only).
+            - name: team_member_permissions
+              type: keyword
+              description: Routes team members can call (TeamTable only).
             - name: teams
               type: keyword
               description: List of teams (UserTable only).
@@ -205,12 +562,27 @@
             - name: token_id
               type: keyword
               description: Token ID (VerificationToken only).
+            - name: total_spend
+              type: double
+              description: Total spend of the key, including rotated predecessors (VerificationToken only).
+            - name: tpd_limit
+              type: long
+              description: Tokens per day limit.
+            - name: tpm_limit
+              type: long
+              description: Tokens per minute limit.
             - name: updated_at
               type: date
               description: Last update timestamp.
             - name: updated_by
               type: keyword
               description: Updated by user (set when action is created).
+            - name: user_alias
+              type: keyword
+              description: User alias (UserTable only).
+            - name: user_email
+              type: keyword
+              description: User email address (UserTable only).
             - name: user_id
               type: keyword
               description: User ID (UserTable only).

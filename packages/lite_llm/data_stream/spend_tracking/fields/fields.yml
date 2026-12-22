@@ -26,6 +26,9 @@
         - name: completion_start_time
           type: date
           description: Timestamp when completion generation or the first streamed token began.
+        - name: litellm_call_id
+          type: keyword
+          description: LiteLLM call ID of the request.
         - name: messages
           type: keyword
           description: Serialized request messages sent to the model; LiteLLM may also emit list or object forms.
@@ -80,12 +83,18 @@
             - name: applied_guardrails
               type: keyword
               description: Names of guardrails applied to the request.
+            - name: attempted_fallbacks
+              type: long
+              description: Number of fallbacks attempted (0 when the requested model group served the request).
             - name: attempted_retries
               type: long
               description: Number of retries attempted for the request.
             - name: batch_models
               type: keyword
               description: Models used for batch cost calculation.
+            - name: billed_retry_attempt
+              type: boolean
+              description: Whether the request was a billed retry attempt.
             - name: cold_storage_object_key
               type: keyword
               description: S3 or GCS object key used to retrieve archived request data.
@@ -226,9 +235,15 @@
                 - name: violation_categories
                   type: keyword
                   description: Names of the policy items that intervened on the request, such as topic names, content filter types, or PII entity types.
+            - name: litellm_call_id
+              type: keyword
+              description: LiteLLM call ID of the request.
             - name: litellm_overhead_time_ms
               type: double
               description: LiteLLM processing overhead in milliseconds.
+            - name: litellm_roi_estimator
+              type: boolean
+              description: Whether the request came from the LiteLLM ROI estimator.
             - name: max_retries
               type: long
               description: Maximum number of retries configured for the request.
@@ -529,12 +544,15 @@
                     - name: uses_embed_content
                       type: boolean
                       description: 'Whether the model uses embed-content style requests.'
+            - name: original_model_group
+              type: keyword
+              description: Model group originally requested, before fallbacks.
             - name: proxy_server_request
               type: keyword
               description: 'Inferred: Serialized proxy request information retained with the spend log.'
             - name: requester_ip_address
               type: ip
-              description: Requester IP address copied into LiteLLM metadata.
+              description: Requester IP address copied into LiteLLM metadata. Every address of the X-Forwarded-For chain when the request passed through more than one proxy.
             - name: spend_logs_metadata
               type: flattened
               description: Custom key-value metadata supplied for spend logging.
@@ -595,6 +613,12 @@
                 - name: total_tokens
                   type: long
                   description: Total number of tokens used by the call, as reported by the LLM provider.
+            - name: used_client_oauth_token
+              type: boolean
+              description: Whether the request used the client OAuth token.
+            - name: user_agent
+              type: keyword
+              description: User agent of the client that sent the request.
             - name: user_api_key
               type: keyword
               description: API-key identifier retained in spend metadata.

@@ -89,6 +89,56 @@ processors:
             tag: append_script_convert_camelcase_to_snake_case_error
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - script:
+      description: >-
+        Normalise the before_value and updated_values snapshots. LiteLLM records a guardrail's litellm_params.mode
+        as a hook name, a list of hook names or a tag-based object such as {"tags": {...}, "default": "pre_call"}.
+        An object is moved to litellm_params.mode_config so that mode stays a keyword; otherwise the first document
+        in a backing index would fix the mapping and documents with the other shape would be rejected. The paths of
+        empty lists in before_value, the stored row before the change, are recorded in before_value_empty_lists
+        because empty values are removed later and LiteLLM treats some empty lists, such as models, as unrestricted
+        access. updated_values is not recorded: LiteLLM fills it with the request's default empty lists even for
+        fields that the change did not touch. A model deployment's encrypted litellm_params.api_key is removed.
+      tag: script_normalise_audit_snapshots
+      lang: painless
+      if: ctx.lite_llm?.audit != null
+      source: |-
+        void collectEmptyLists(def value, String path, List out) {
+          if (value instanceof Map) {
+            for (def entry : value.entrySet()) {
+              String child = path == '' ? entry.getKey() : path + '.' + entry.getKey();
+              collectEmptyLists(entry.getValue(), child, out);
+            }
+          } else if (value instanceof List && value.isEmpty() && path != '') {
+            out.add(path);
+          }
+        }
+        for (String side : ['before_value', 'updated_values']) {
+          def snapshot = ctx.lite_llm.audit[side];
+          if (!(snapshot instanceof Map)) {
+            continue;
+          }
+          def litellmParams = snapshot.litellm_params;
+          if (litellmParams instanceof Map) {
+            if (litellmParams.mode instanceof Map) {
+              litellmParams.mode_config = litellmParams.remove('mode');
+            }
+            litellmParams.remove('api_key');
+          }
+          if (side == 'before_value') {
+            List empty = [];
+            collectEmptyLists(snapshot, '', empty);
+            if (!empty.isEmpty()) {
+              Collections.sort(empty);
+              ctx.lite_llm.audit.before_value_empty_lists = empty;
+            }
+          }
+        }
+      on_failure:
+        - append:
+            tag: append_script_normalise_audit_snapshots_error
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
       field: event.kind
       tag: set_event_kind
@@ -210,8 +260,8 @@ processors:
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: lite_llm.audit.before_value.max_budget
-      tag: convert_before_value_max_budget_to_long
-      type: long
+      tag: convert_before_value_max_budget_to_double
+      type: double
       ignore_missing: true
       on_failure:
         - remove:
@@ -280,8 +330,8 @@ processors:
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: lite_llm.audit.updated_values.max_budget
-      tag: convert_updated_values_max_budget_to_long
-      type: long
+      tag: convert_updated_values_max_budget_to_double
+      type: double
       ignore_missing: true
       on_failure:
         - remove:

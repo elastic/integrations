@@ -21,76 +21,105 @@ state:
 redact:
   fields:
     - api_key
+# The audit API filters on updated_at >= start_date and sorts on updated_at
+# only, so audit logs that share a timestamp, such as the keys removed by one
+# bulk delete, come back in an unstable order across offset pages. The input
+# therefore pages by timestamp (keyset pagination): every request starts at the
+# cursor's timestamp in ascending order, the cursor keeps the IDs already
+# published for that timestamp so they are not published twice, and it moves
+# after every page, so a restart or a failed request resumes where it stopped.
+# Offset pages are only used inside one timestamp, when a whole page shares the
+# cursor's timestamp.
 program: |-
-  (
-    state.?want_more.orValue(false) ?
-      state
-    :
-      state.with({
-        "start_time": state.?cursor.last_timestamp.orValue(now - duration(state.initial_interval)),
-        "end_time": now,
-      })
-  ).as(state, state.with(
+  state.?cursor.last_timestamp.orValue(string(now - duration(state.initial_interval))).as(start, state.with(
     request(
       "GET",
-      state.url.trim_right("/") + "/audit?" +
-        "page=" + string(state.?page.orValue(1)) +
-        "&page_size=" + string(state.batch_size) +
-        "&start_date=" + string(state.start_time) + "&end_date=" + string(state.end_time) +
-        "&sort_order=desc"
-    ).with({
-      "Header": {
-        "Authorization": ["Bearer " + string(state.api_key)]
+      state.url.trim_right("/") + "/audit?" + {
+        "page": [string(state.?page.orValue(1))],
+        "page_size": [string(state.batch_size)],
+        "start_date": [start],
+        "sort_order": ["asc"],
+      }.format_query()
+    ).with(
+      {
+        "Header": {
+          "Authorization": ["Bearer " + string(state.api_key)],
+        },
       }
-    }).do_request().as(resp, resp.StatusCode == 200 ?
-      resp.Body.decode_json().as(body, {
-        "events": (
-          has(body.audit_logs) ?
-            body.audit_logs.map(e, {
-              "message": e.encode_json()
-            })
-          :
-            []
-        ),
-        "cursor": {
-          ?"last_timestamp": (has(body.audit_logs) && size(body.audit_logs) > 0) ?
-            (has(state.?cursor.last_timestamp) ?
-              optional.of(
-                max(
-                  state.cursor.last_timestamp,
-                  body.audit_logs[0].updated_at
-                )
+    ).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body, body.?audit_logs.orValue([]).as(rows,
+        {
+          "rows": rows,
+          "seen_ids": state.?cursor.last_ids.orValue([]),
+          "newest_timestamp": (size(rows) > 0) ? rows[size(rows) - 1].updated_at : start,
+          "full_page": size(rows) >= int(state.batch_size),
+        }
+      )).as(batch,
+        batch.with(
+          {
+            "events": batch.rows.map(r,
+              !(r.updated_at == start && r.id in batch.seen_ids),
+              {
+                "message": r.encode_json(),
+              }
+            ),
+            "newest_ids": ((batch.newest_timestamp == start) ? batch.seen_ids : []).as(ids,
+              ids + batch.rows.map(r,
+                r.updated_at == batch.newest_timestamp && !(r.id in ids),
+                r.id
               )
-            :
-              optional.of(body.audit_logs[0].updated_at)
+            ),
+          }
+        )
+      ).as(batch,
+        {
+          // The input does not persist the cursor of an empty batch and ends
+          // the run, so publish a placeholder, dropped by the drop_event
+          // processor, when the page continues pagination or changes the
+          // cursor.
+          "events": (
+            size(batch.events) == 0 && (
+              batch.full_page || batch.newest_timestamp != start ||
+              size(batch.newest_ids) != size(batch.seen_ids)
+            )
+          ) ?
+            dyn([{"retry": true}])
+          :
+            dyn(batch.events),
+          ?"cursor": (size(batch.rows) > 0) ?
+            optional.of(
+              {
+                "last_timestamp": batch.newest_timestamp,
+                "last_ids": batch.newest_ids,
+              }
             )
           :
-            state.?cursor.last_timestamp
-          },
-          "want_more": int(state.?page.orValue(1)) < int(body.total_pages),
-          "page": int(state.?page.orValue(1)) < int(body.total_pages) ?
-            int(state.?page.orValue(1)) + 1
-          :
-            1,
-        })
-      :
-        {
-          "events":{
-            "error": {
-              "code": string(resp.StatusCode),
-              "id": resp.Status,
-              "message": "GET:" + state.url.trim_right("/") + "/audit: " + (
-                size(resp.Body) != 0 ?
-                  string(resp.Body)
-                :
-                  resp.Status + ' (' + string(resp.StatusCode) + ')'
-              ),
-            },
-          },
-          "want_more": false,
+            state.?cursor,
+          "want_more": batch.full_page,
+          // A full page that did not move past the cursor's timestamp is a tie
+          // group larger than a page: read its next offset page.
+          "page": (batch.full_page && batch.newest_timestamp == start) ? (int(state.?page.orValue(1)) + 1) : 1,
         }
       )
-    ))
+    :
+      {
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": resp.Status,
+            "message": "GET:" + state.url.trim_right("/") + "/audit: " + (
+              (size(resp.Body) != 0) ?
+                string(resp.Body)
+              :
+                resp.Status + " (" + string(resp.StatusCode) + ")"
+            ),
+          },
+        },
+        "want_more": false,
+        "page": 1,
+      }
+    )
+  ))
 tags:
 {{#if preserve_original_event}}
   - preserve_original_event
@@ -101,7 +130,8 @@ tags:
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true
 {{/contains}}
-{{#if processors}}
 processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
 {{processors}}
 {{/if}}
