@@ -1,7 +1,7 @@
 {
     "attributes": {
         "title": "[Logs GitHub] Dependency inventory",
-        "description": "Dependency inventory of GitHub repositories from SPDX SBOMs. Each sweep adds one document per repository, so counts are per document in the time range. The default time range is one day, which is one sweep with the default 24 hour interval.",
+        "description": "Dependency inventory of GitHub repositories from SPDX SBOMs. Panels about the current inventory read the latest index (logs-github_latest.dependencies), which keeps the newest SBOM of each repository for 30 days after it was ingested (retention), so each repository is shown once (a repository that you collect in two namespaces has one document in each namespace, and the counts of repositories count it once). Panels about collection sweeps and errors read the data stream (logs-github.dependencies-*), which has one document per repository and sweep. All panels follow the time range of the dashboard. It opens on 30 days, which covers the whole latest index. A shorter range shows only the repositories whose newest SBOM was generated in that range.",
         "panelsJSON": [
             {
                 "panelIndex": "0e59c3ee-bbe2-5f87-24df-ca28d44bec86",
@@ -22,7 +22,7 @@
                     },
                     "hidePanelTitles": true,
                     "attributes": {
-                        "title": "Repositories collected",
+                        "title": "Repositories in the latest index",
                         "visualizationType": "lnsMetric",
                         "type": "lens",
                         "references": [],
@@ -35,7 +35,7 @@
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id)"
+                                "esql": "FROM logs-github_latest.dependencies\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY github.dependencies.repository.id\n| STATS repositories = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -43,13 +43,13 @@
                                     "layers": {
                                         "a79ac9db-23c9-aad2-f33a-92e7c51cc8ec": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id)"
+                                                "esql": "FROM logs-github_latest.dependencies\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY github.dependencies.repository.id\n| STATS repositories = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "repositories",
                                                     "columnId": "65674472-a6ff-6045-5e18-b1886fcb0931",
-                                                    "label": "Repositories collected (distinct)",
+                                                    "label": "Repositories (latest SBOM of each)",
                                                     "customLabel": true,
                                                     "meta": {
                                                         "type": "number",
@@ -125,7 +125,7 @@
                     },
                     "hidePanelTitles": true,
                     "attributes": {
-                        "title": "SBOM documents",
+                        "title": "SBOM documents (data stream)",
                         "visualizationType": "lnsMetric",
                         "type": "lens",
                         "references": [],
@@ -241,7 +241,7 @@
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name)"
+                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| WHERE github.dependencies.repository.full_name IS NOT NULL\n| STATS c = COUNT(*) BY github.dependencies.repository.full_name\n| STATS repositories = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -249,7 +249,7 @@
                                     "layers": {
                                         "633aa52a-4554-ce7a-86cf-855e4094e467": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name)"
+                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| WHERE github.dependencies.repository.full_name IS NOT NULL\n| STATS c = COUNT(*) BY github.dependencies.repository.full_name\n| STATS repositories = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
@@ -434,7 +434,7 @@
                     },
                     "hidePanelTitles": true,
                     "attributes": {
-                        "title": "Packages in SBOM documents",
+                        "title": "Packages in the latest SBOMs",
                         "visualizationType": "lnsMetric",
                         "type": "lens",
                         "references": [],
@@ -447,7 +447,7 @@
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS packages = SUM(github.dependencies.snapshot.package_count)"
+                                "esql": "FROM logs-github_latest.dependencies\n| STATS p = MAX(github.dependencies.snapshot.package_count) BY github.dependencies.repository.id\n| STATS packages = SUM(p)"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -455,13 +455,13 @@
                                     "layers": {
                                         "fcd0d80c-7b54-6904-b460-ccccb66aac25": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS packages = SUM(github.dependencies.snapshot.package_count)"
+                                                "esql": "FROM logs-github_latest.dependencies\n| STATS p = MAX(github.dependencies.snapshot.package_count) BY github.dependencies.repository.id\n| STATS packages = SUM(p)"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "packages",
                                                     "columnId": "6b4c2426-44fb-4af4-b287-df6a4d565f54",
-                                                    "label": "Packages in SBOM documents (counted for each document)",
+                                                    "label": "Packages in the latest SBOM of each repository (a repository counts once)",
                                                     "customLabel": true,
                                                     "meta": {
                                                         "type": "number",
@@ -483,7 +483,7 @@
                                                 {
                                                     "fieldName": "packages",
                                                     "columnId": "6b4c2426-44fb-4af4-b287-df6a4d565f54",
-                                                    "label": "Packages in SBOM documents (counted for each document)",
+                                                    "label": "Packages in the latest SBOM of each repository (a repository counts once)",
                                                     "customLabel": true,
                                                     "meta": {
                                                         "type": "number",
@@ -649,7 +649,7 @@
                         "params": {
                             "fontSize": 12,
                             "openLinksInNewTab": false,
-                            "markdown": "Each collection sweep stores one new SBOM document per repository, and there is no \"latest only\" view. The time range decides which sweeps are counted: with one day, you see one sweep. A longer range counts the same repository once per sweep.\nTo find a package at a version, use the **Package at version (name@version)** control. Do not combine the package name and version from other fields, because they do not keep the pairing.\n"
+                            "markdown": "The panels **Repositories in the latest index** and **Packages in the latest SBOMs**, and all panels of the **Packages**, **Package search** and **Raw data** sections read the latest index `logs-github_latest.dependencies`. It holds the newest SBOM of each repository collected in the last 30 days (the retention of the latest index), so each repository is shown once for each namespace and the counts of repositories count a repository once, even when you collect it in two namespaces. The dashboard opens on 30 days, which covers the whole latest index. A shorter time range shows only the repositories whose newest SBOM was generated in that range (`@timestamp` is the SBOM creation time, or the collection time when the SBOM has none). The other panels (**SBOM documents**, **Repositories with errors**, **Error documents**, **Last collection**, **Collection sweeps** and the **Errors** section) read the data stream `logs-github.dependencies-*`, which has one SBOM document per repository and sweep and the error documents, and also follow the time range of the dashboard.\nTo find a package at a version, use the **Package at version (name@version)** control. Do not combine the package name and version from other fields, because they do not keep the pairing.\n"
                         },
                         "uiState": {},
                         "data": {
@@ -879,7 +879,7 @@
                         "params": {
                             "fontSize": 12,
                             "openLinksInNewTab": false,
-                            "markdown": "The package breakdowns count distinct repositories, so a longer time range does not multiply the numbers by the number of sweeps. They group by package, which can be slow over many repositories and many sweeps, so use them with the default one day time range. A repository has many packages, so it is counted in every ecosystem and in every license it uses. The counts add up to more than the number of repositories.\n"
+                            "markdown": "These package breakdowns read the latest index, so each repository is counted once, with its newest SBOM (also when you collect it in two namespaces), and they follow the time range of the dashboard. The default 30 days covers the whole latest index. A repository has many packages, so it is counted in every ecosystem and in every license it uses. The counts add up to more than the number of repositories.\n"
                         },
                         "uiState": {},
                         "data": {
@@ -935,7 +935,7 @@
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE package.type IS NOT NULL\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.type\n| SORT repositories DESC\n| LIMIT 10"
+                                "esql": "FROM logs-github_latest.dependencies\n| WHERE package.type IS NOT NULL\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY package.type, github.dependencies.repository.id\n| STATS repositories = COUNT(*) BY package.type\n| SORT repositories DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -943,7 +943,7 @@
                                     "layers": {
                                         "07571806-9337-37d7-8b70-d121f2b8f2e2": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE package.type IS NOT NULL\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.type\n| SORT repositories DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-github_latest.dependencies\n| WHERE package.type IS NOT NULL\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY package.type, github.dependencies.repository.id\n| STATS repositories = COUNT(*) BY package.type\n| SORT repositories DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -1042,7 +1042,7 @@
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE package.license IS NOT NULL\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.license\n| SORT repositories DESC\n| LIMIT 10"
+                                "esql": "FROM logs-github_latest.dependencies\n| WHERE package.license IS NOT NULL\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY package.license, github.dependencies.repository.id\n| STATS repositories = COUNT(*) BY package.license\n| SORT repositories DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1050,7 +1050,7 @@
                                     "layers": {
                                         "7a5f2ec2-8540-c985-dc70-98eb1cb057c8": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE package.license IS NOT NULL\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.license\n| SORT repositories DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-github_latest.dependencies\n| WHERE package.license IS NOT NULL\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY package.license, github.dependencies.repository.id\n| STATS repositories = COUNT(*) BY package.license\n| SORT repositories DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -1149,7 +1149,7 @@
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE package.name IS NOT NULL\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.name\n| SORT repositories DESC\n| LIMIT 20"
+                                "esql": "FROM logs-github_latest.dependencies\n| WHERE package.name IS NOT NULL\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY package.name, github.dependencies.repository.id\n| STATS repositories = COUNT(*) BY package.name\n| SORT repositories DESC\n| LIMIT 20"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1157,7 +1157,7 @@
                                     "layers": {
                                         "ab2b612e-02fd-ec13-717e-4061081cf294": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE package.name IS NOT NULL\n| STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.name\n| SORT repositories DESC\n| LIMIT 20"
+                                                "esql": "FROM logs-github_latest.dependencies\n| WHERE package.name IS NOT NULL\n| WHERE github.dependencies.repository.id IS NOT NULL\n| STATS c = COUNT(*) BY package.name, github.dependencies.repository.id\n| STATS repositories = COUNT(*) BY package.name\n| SORT repositories DESC\n| LIMIT 20"
                                             },
                                             "columns": [
                                                 {
@@ -1278,7 +1278,7 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS packages = MAX(github.dependencies.snapshot.package_count) BY repository = github.dependencies.repository.full_name\n| SORT packages DESC\n| LIMIT 20"
+                                "esql": "FROM logs-github_latest.dependencies\n| STATS packages = MAX(github.dependencies.snapshot.package_count), repository = MAX(TO_STRING(github.dependencies.repository.full_name)) BY github.dependencies.repository.id\n| KEEP packages, repository\n| SORT packages DESC\n| LIMIT 20"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1286,7 +1286,7 @@
                                     "layers": {
                                         "13aa5712-c9ef-ab4d-9502-5ee51282f133": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS packages = MAX(github.dependencies.snapshot.package_count) BY repository = github.dependencies.repository.full_name\n| SORT packages DESC\n| LIMIT 20"
+                                                "esql": "FROM logs-github_latest.dependencies\n| STATS packages = MAX(github.dependencies.snapshot.package_count), repository = MAX(TO_STRING(github.dependencies.repository.full_name)) BY github.dependencies.repository.id\n| KEEP packages, repository\n| SORT packages DESC\n| LIMIT 20"
                                             },
                                             "columns": [
                                                 {
@@ -1346,13 +1346,13 @@
                 }
             },
             {
-                "panelIndex": "a8fc4e5b-abf9-c7e5-bff7-f442a2fc4f56",
+                "panelIndex": "d0fd6a24-d178-4588-af11-2e467dc1c2ee",
                 "gridData": {
                     "x": 0,
                     "y": 0,
                     "w": 48,
                     "h": 3,
-                    "i": "a8fc4e5b-abf9-c7e5-bff7-f442a2fc4f56",
+                    "i": "d0fd6a24-d178-4588-af11-2e467dc1c2ee",
                     "sectionId": "2b7bc570-57ce-b563-caed-625942e8f7c9"
                 },
                 "type": "visualization",
@@ -1371,7 +1371,7 @@
                         "params": {
                             "fontSize": 12,
                             "openLinksInNewTab": false,
-                            "markdown": "Select a value in the **Package at version (name@version)** control, for example `lodash@4.17.21`, to list the repositories that have that package.\n"
+                            "markdown": "Select a value in the **Package at version (name@version)** control, for example `lodash@4.17.21`, to list the repositories that have that package in their newest SBOM. The control lists values of the time range of the dashboard.\n"
                         },
                         "uiState": {},
                         "data": {
@@ -1418,6 +1418,11 @@
                                         "isMetric": false
                                     },
                                     {
+                                        "columnId": "5c413d72-6f07-4179-ae2c-0e0163f46ed2",
+                                        "isTransposed": false,
+                                        "isMetric": false
+                                    },
+                                    {
                                         "columnId": "3b415786-2842-c121-5967-e8e3ad5f2bf9",
                                         "isTransposed": false,
                                         "isMetric": false
@@ -1437,7 +1442,7 @@
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS packages = MAX(github.dependencies.snapshot.package_count), last_collection = MAX(event.created) BY repository = github.dependencies.repository.full_name, url = github.dependencies.repository.html_url\n| SORT repository ASC\n| LIMIT 500"
+                                "esql": "FROM logs-github_latest.dependencies\n| STATS packages = MAX(github.dependencies.snapshot.package_count), last_collection = MAX(event.created), repository = MAX(TO_STRING(github.dependencies.repository.full_name)), visibility = MAX(TO_STRING(github.dependencies.repository.visibility)), url = MAX(TO_STRING(github.dependencies.repository.html_url)) BY github.dependencies.repository.id\n| KEEP repository, visibility, url, packages, last_collection\n| SORT repository ASC\n| LIMIT 10000"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1445,13 +1450,19 @@
                                     "layers": {
                                         "ba18c02d-8cf8-6f6c-d53b-e7603d9c7707": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.kind == \"asset\"\n| STATS packages = MAX(github.dependencies.snapshot.package_count), last_collection = MAX(event.created) BY repository = github.dependencies.repository.full_name, url = github.dependencies.repository.html_url\n| SORT repository ASC\n| LIMIT 500"
+                                                "esql": "FROM logs-github_latest.dependencies\n| STATS packages = MAX(github.dependencies.snapshot.package_count), last_collection = MAX(event.created), repository = MAX(TO_STRING(github.dependencies.repository.full_name)), visibility = MAX(TO_STRING(github.dependencies.repository.visibility)), url = MAX(TO_STRING(github.dependencies.repository.html_url)) BY github.dependencies.repository.id\n| KEEP repository, visibility, url, packages, last_collection\n| SORT repository ASC\n| LIMIT 10000"
                                             },
                                             "columns": [
                                                 {
                                                     "fieldName": "repository",
                                                     "columnId": "fa9d5837-cadd-47a4-0529-0b2ed9b016d0",
                                                     "label": "Repository",
+                                                    "customLabel": true
+                                                },
+                                                {
+                                                    "fieldName": "visibility",
+                                                    "columnId": "5c413d72-6f07-4179-ae2c-0e0163f46ed2",
+                                                    "label": "Visibility",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1488,6 +1499,12 @@
                                                     "fieldName": "repository",
                                                     "columnId": "fa9d5837-cadd-47a4-0529-0b2ed9b016d0",
                                                     "label": "Repository",
+                                                    "customLabel": true
+                                                },
+                                                {
+                                                    "fieldName": "visibility",
+                                                    "columnId": "5c413d72-6f07-4179-ae2c-0e0163f46ed2",
+                                                    "label": "Visibility",
                                                     "customLabel": true
                                                 },
                                                 {
@@ -1551,7 +1568,7 @@
                 "type": "search",
                 "panelRefName": "36023d43-8cf9-b162-4015-58414f82b10d:panel_36023d43-8cf9-b162-4015-58414f82b10d",
                 "embeddableConfig": {
-                    "title": "Dependency documents",
+                    "title": "Dependency documents (latest SBOM of each repository and namespace)",
                     "enhancements": {},
                     "savedObjectId": "github-dependency-inventory-search"
                 }
@@ -1694,6 +1711,11 @@
                                         "isMetric": false
                                     },
                                     {
+                                        "columnId": "cdab2df4-9ec6-41e0-b0fc-932d438a0f94",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
                                         "columnId": "fc307011-3343-6488-9823-abc6bf0f9e56",
                                         "isTransposed": false,
                                         "isMetric": false
@@ -1723,7 +1745,7 @@
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| STATS documents = COUNT(*), last_error = MAX(@timestamp), message = MAX(TO_STRING(error.message)) BY repository = github.dependencies.repository.full_name, error.type, http.response.status_code\n| SORT last_error DESC\n| LIMIT 100"
+                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| STATS documents = COUNT(*), last_error = MAX(@timestamp), message = MAX(TO_STRING(error.message)), visibility = MAX(TO_STRING(github.dependencies.repository.visibility)) BY repository = github.dependencies.repository.full_name, error.type, http.response.status_code\n| SORT last_error DESC\n| LIMIT 100"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1731,7 +1753,7 @@
                                     "layers": {
                                         "bc65d7a5-cca0-5c54-26b3-27b78b3403be": {
                                             "query": {
-                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| STATS documents = COUNT(*), last_error = MAX(@timestamp), message = MAX(TO_STRING(error.message)) BY repository = github.dependencies.repository.full_name, error.type, http.response.status_code\n| SORT last_error DESC\n| LIMIT 100"
+                                                "esql": "FROM logs-github.dependencies-*\n| WHERE event.outcome == \"failure\"\n| STATS documents = COUNT(*), last_error = MAX(@timestamp), message = MAX(TO_STRING(error.message)), visibility = MAX(TO_STRING(github.dependencies.repository.visibility)) BY repository = github.dependencies.repository.full_name, error.type, http.response.status_code\n| SORT last_error DESC\n| LIMIT 100"
                                             },
                                             "columns": [
                                                 {
@@ -1739,6 +1761,17 @@
                                                     "columnId": "fa9d5837-cadd-47a4-0529-0b2ed9b016d0",
                                                     "label": "Repository",
                                                     "customLabel": true
+                                                },
+                                                {
+                                                    "fieldName": "visibility",
+                                                    "columnId": "cdab2df4-9ec6-41e0-b0fc-932d438a0f94",
+                                                    "label": "Visibility",
+                                                    "customLabel": true,
+                                                    "meta": {
+                                                        "type": "string",
+                                                        "esType": "keyword"
+                                                    },
+                                                    "inMetricDimension": true
                                                 },
                                                 {
                                                     "fieldName": "error.type",
@@ -1780,8 +1813,8 @@
                                                     "label": "Message",
                                                     "customLabel": true,
                                                     "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
+                                                        "type": "string",
+                                                        "esType": "keyword"
                                                     },
                                                     "inMetricDimension": true
                                                 }
@@ -1794,6 +1827,17 @@
                                                     "customLabel": true
                                                 },
                                                 {
+                                                    "fieldName": "visibility",
+                                                    "columnId": "cdab2df4-9ec6-41e0-b0fc-932d438a0f94",
+                                                    "label": "Visibility",
+                                                    "customLabel": true,
+                                                    "meta": {
+                                                        "type": "string",
+                                                        "esType": "keyword"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
                                                     "fieldName": "error.type",
                                                     "columnId": "fc307011-3343-6488-9823-abc6bf0f9e56",
                                                     "label": "Error type",
@@ -1833,8 +1877,8 @@
                                                     "label": "Message",
                                                     "customLabel": true,
                                                     "meta": {
-                                                        "type": "number",
-                                                        "esType": "long"
+                                                        "type": "string",
+                                                        "esType": "keyword"
                                                     },
                                                     "inMetricDimension": true
                                                 }
@@ -1940,7 +1984,7 @@
             }
         },
         "timeRestore": true,
-        "timeFrom": "now-1d",
+        "timeFrom": "now-30d",
         "timeTo": "now",
         "version": 1,
         "controlGroupInput": {

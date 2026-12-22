@@ -2,11 +2,13 @@
     "attributes": {
         "columns": [
             "github.dependencies.repository.full_name",
+            "github.dependencies.repository.visibility",
+            "data_stream.namespace",
             "github.dependencies.snapshot.package_name_versions",
             "package.version",
             "package.license"
         ],
-        "description": "Dependency inventory and collection errors by repository.",
+        "description": "Latest SBOM of each repository and namespace. The filter on labels.is_transform_source selects the documents of the latest index (logs-github_latest.dependencies) and leaves out the source documents of the data stream.",
         "hits": 0,
         "kibanaSavedObjectMeta": {
             "searchSourceJSON": {
@@ -29,6 +31,27 @@
                         "query": {
                             "match_phrase": {
                                 "data_stream.dataset": "github.dependencies"
+                            }
+                        }
+                    },
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index",
+                            "key": "labels.is_transform_source",
+                            "negate": false,
+                            "params": {
+                                "query": "false"
+                            },
+                            "type": "phrase"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "labels.is_transform_source": "false"
                             }
                         }
                     }
@@ -59,6 +82,11 @@
         {
             "id": "logs-*",
             "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index",
             "type": "index-pattern"
         }
     ],
