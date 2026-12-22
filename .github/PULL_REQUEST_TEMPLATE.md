@@ -33,7 +33,7 @@ The text here and the PR title will be subject to the PR review process.
 - [ ] I have verified that all data streams collect metrics or logs.
 - [ ] I have added an entry to my package's `changelog.yml` file.
 - [ ] I have verified that Kibana version constraints are current according to [guidelines](https://github.com/elastic/elastic-package/blob/master/docs/howto/stack_version_support.md#when-to-update-the-condition).
-- [ ] If this PR adds or changes a dashboard, it has been reviewed by the design and dashboard teams. Otherwise, mark this as N/A.
+- [ ] If this PR adds or changes a dashboard, it follows the [Dashboard good practices](https://eui.elastic.co/docs/dataviz/dashboard-good-practices/) and has been reviewed by the design and dashboard teams. Otherwise, mark this as N/A.
 
 ## Author's Checklist
 
