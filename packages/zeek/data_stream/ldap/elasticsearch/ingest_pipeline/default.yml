@@ -274,9 +274,12 @@ processors:
       tag: grok_user_from_bind_name
       field: zeek.ldap.object
       patterns:
-        # The value of the first RDN of a DN. A backslash escapes the next
-        # character (`\,` is a literal comma, `\\` a literal backslash).
-        - '^\s*[^=,\s]+\s*=\s*(?<user.name>(?:\\.|[^,\\])+?)\s*(?:,|$)'
+        # The value of the first attribute of the first RDN of a DN. It ends at
+        # an unescaped `,` or, in a multi-valued RDN such as
+        # `uid=alice+cn=Alice,...`, at an unescaped `+`. A backslash escapes
+        # the next character (`\,` is a literal comma, `\\` a literal
+        # backslash); the escapes are removed below.
+        - '^\s*[^=,+\s]+\s*=\s*(?<user.name>(?:\\.|[^,+\\])+?)\s*(?:[,+]|$)'
         - '^%{DATA:user.domain}\\%{GREEDYDATA:user.name}$'
         - '^%{DATA:user.name}@%{GREEDYDATA:user.domain}$'
         - '^%{GREEDYDATA:user.name}$'
@@ -284,6 +287,69 @@ processors:
         ctx.event?.category != null && ctx.event.category.contains('authentication') &&
         ctx.zeek?.ldap?.object instanceof String && ctx.zeek.ldap.object != ''
       ignore_failure: true
+  - script:
+      tag: script_unescape_user_name_from_bind_dn
+      lang: painless
+      description: >-
+        Removes the escapes from the RDN value taken from a bind DN (RFC 4514):
+        `\,` becomes `,` and a hex pair such as `\2C` or `\C3\A9` becomes the
+        UTF-8 character it encodes. The name is kept as it is if the hex pairs
+        are not valid UTF-8.
+      if: >-
+        ctx.user?.id != null && ctx.user?.name instanceof String &&
+        ctx.user.name.indexOf('\\') >= 0
+      source: |
+        // Decodes the hex pairs collected in `bytes` as UTF-8 and appends the
+        // characters to `sb`. Returns false if they are not valid UTF-8.
+        boolean flush(List bytes, StringBuilder sb) {
+          int j = 0;
+          while (j < bytes.size()) {
+            int b0 = bytes.get(j);
+            int len;
+            int cp;
+            if (b0 < 0x80) { len = 1; cp = b0; }
+            else if (b0 >= 0xC2 && b0 < 0xE0) { len = 2; cp = b0 & 0x1F; }
+            else if (b0 >= 0xE0 && b0 < 0xF0) { len = 3; cp = b0 & 0x0F; }
+            else if (b0 >= 0xF0 && b0 < 0xF5) { len = 4; cp = b0 & 0x07; }
+            else { return false; }
+            if (j + len > bytes.size()) { return false; }
+            for (int k = 1; k < len; k++) {
+              int bk = bytes.get(j + k);
+              if ((bk & 0xC0) != 0x80) { return false; }
+              cp = (cp << 6) | (bk & 0x3F);
+            }
+            sb.appendCodePoint(cp);
+            j += len;
+          }
+          bytes.clear();
+          return true;
+        }
+        String s = ctx.user.name;
+        StringBuilder sb = new StringBuilder();
+        List bytes = new ArrayList();
+        int i = 0;
+        while (i < s.length()) {
+          char c = s.charAt(i);
+          if (c == (char) 92 && i + 1 < s.length()) {
+            int hi = Character.digit(s.charAt(i + 1), 16);
+            int lo = i + 2 < s.length() ? Character.digit(s.charAt(i + 2), 16) : -1;
+            if (hi >= 0 && lo >= 0) {
+              bytes.add(hi * 16 + lo);
+              i += 3;
+              continue;
+            }
+            c = s.charAt(i + 1);
+            i++;
+          }
+          if (!flush(bytes, sb)) {
+            return;
+          }
+          sb.append(c);
+          i++;
+        }
+        if (flush(bytes, sb)) {
+          ctx.user.name = sb.toString();
+        }
   - append:
       tag: append_related_user_user_name
       field: related.user
