@@ -36,24 +36,29 @@ source and before any that read the target, then delete `copy_to`. A `set` with
 Several sources into one target need a `script` that appends (keep arrays and types,
 never overwrite). Regenerate the pipeline test expectations with `-g` and read them.
 
-**Keyword normalizer other than `lowercase`** (error). Keep the parent raw and move the
-normalizer into a multi-field (`multi_fields: [{name: normalized, type: keyword,
-normalizer: <it>}]`; queries move to `<field>.normalized`), or normalize in the
-pipeline. `normalizer: lowercase` is accepted, but `_source` returns the lowercased
-value.
+**Keyword normalizer other than `lowercase`** (error). The validator checks
+multi-fields too. Remove the custom normalizer and do the transformation in the
+ingest pipeline. If consumers need both values, keep the raw field, write the
+normalized value to a separate mapped field and update the relevant queries.
+Test both values. With the supported `lowercase` normalizer, check whether the
+lowercased value returned in `_source` meets the reader's needs.
 
 **Mapping-level runtime field** (error). Compute a concrete field with a `script`
 processor (port `doc[...]`/`emit()` to `ctx` assignments), or move the logic to query
 time (ES|QL `EVAL`, a search-request runtime field). `runtime: true` without a script
 just becomes the plain type.
 
-**`dynamic: false`, `dynamic: runtime`, `enabled: false`** (errors). Elasticsearch
-rejects them in columnar modes: with no stored `_source`, unmapped data would be gone
-for good and runtime fields would have nothing to load from. Map the subfields that
-matter, use `dynamic: true` (unmapped leaves become cheap non-indexed doc values; watch
-the field limit) or `dynamic: strict`, or `type: flattened` for open-ended objects; for
-`enabled: false`, prefer `flattened`. Say in the PR which fields you mapped. If none of
-that fits yet, the package stays undeclared.
+**`dynamic: false`, `dynamic: runtime`, `enabled: false`** (errors). Package-spec
+rejects all three. Elasticsearch behavior depends on the build. On 9.7.0-SNAPSHOT
+`0d1b0577`, a columnar index rejected `dynamic: runtime`, ignored `dynamic: false`
+and made an unlisted child searchable. With `enabled: false`, the index accepted
+the document but the child was missing from reconstructed `_source`.
+
+Check why the object was disabled or restricted. Test an unlisted child on the target
+build with an exact query and a source read in each mode. Explicitly map only the
+fields intended for search. Check the impact on existing readers before choosing
+`flattened` for an open-ended object or `dynamic: strict` to reject unknown fields.
+Keep the package undeclared if the required visibility or retention is unresolved.
 
 **`index.sort`** (errors). Sort fields must be defined in the
 stream's fields (only `@timestamp` is implicit; a custom sort must map `host.name`),
@@ -103,8 +108,8 @@ package stays undeclared.
 **`object_array_multi`**: the stream's test documents (pipeline-test outputs and
 `sample_event.json`) hold arrays of two or more objects in a field that isn't `nested`.
 Columnar `_source` rebuilds `[{a:1,b:2},{a:3,b:4}]` as `{a:[1,3],b:[2,4]}`; LogsDB keeps
-the array as sent. Values, queries and aggregations don't change (a non-`nested` object
-array never kept the pairing in queries), but Discover, the Security flyout and every
+the array as sent. Ordinary object queries already lose element pairing. Verify
+query results separately. Discover, the Security flyout and every
 other `_source` reader no longer see which values belonged to the same element. When the
 elements have different keys, the finding says so: the positions don't line up either. A
 `flattened` field holding the array is merged and stringified in the fields API too
@@ -118,17 +123,18 @@ elements have different keys, the finding says so: the positions don't line up e
   element property (regenerate expectations with `-g`).
 
 **`_source` consumers.** Columnar `_source` has dotted keys, scalar single-element
-arrays and parallel object arrays. Field-level reads (`doc[...]`, KQL, aggregations,
-ES|QL columns, ingest pipelines on the stream) are unaffected; readers of `_source` are
-not, and they fail silently.
+arrays and parallel object arrays. Readers can silently miss values. Field-based
+queries can also change when a field becomes searchable, disappears or changes type.
 
-- `source_consumer_latest_transform`: a `latest` transform copies the newest
-  `_source` into its destination index, whichever package owns it. Its destination
-  documents change shape, and its destination pipeline stops finding dotted keys
-  (`rename`/`set`/`remove` with `ignore_missing` skip). Make the pipeline's first
-  processor expand them (no-op on LogsDB input), or set `field_access_pattern:
-  flexible` on it; test with `_ingest/pipeline/_simulate` (nested and dotted inputs
-  must give the same output). The fix belongs in the package that owns the transform.
+- `source_consumer_latest_transform` — A `latest` transform copies the newest
+  `_source` per key. Compare the source event, transform preview and actual destination
+  in both modes, including `data_stream.*` metadata and the lookup filters. If a field
+  is already absent in the preview, a destination processor cannot recover it.
+  Review the transform and the consumer's requirements with its owner.
+  If a value survives under a dotted key but `rename`, `set` or `remove` skips it,
+  try a leading `dot_expander` or `field_access_pattern: flexible` in the destination
+  pipeline. Simulate both input shapes with `_ingest/pipeline/_simulate` and rerun the
+  transform and lookup. Make the change in the package that owns the transform.
 
   ```yaml
   - dot_expander:
@@ -206,16 +212,18 @@ exact value; if the benchmark shows it too slow and it cannot join the sort key,
 
 - **Pipeline tests** never index anything: their output must be identical in both
   modes. A diff is a bug or test nondeterminism.
-- **System tests** in both modes (`elastic-package test system --defer-cleanup 4m`,
-  snapshot `GET logs-<pkg>.<ds>-*/_search` during the deferral), matched on a flattened
-  `event.id`. Expected differences, and only these: dotted `_source` keys
-  (`geo_point` stays `{lat, lon}`); single-element arrays as scalars; object arrays as
-  parallel arrays; multi-value order preserved; objects inside `nested` elements split
-  off (until fixed); `normalizer: lowercase` values
-  lowercased. elastic-package without #4349 fails columnar runs with "expected array,
-  found <scalar>": tooling, not a package bug; check the values and note it. Anything else
-  (a changed value, a dropped mapped field, precision loss) is a bug to report with
-  the input document and both indexed versions.
+- **System tests** — Use `elastic-package test system --defer-cleanup 4m` to inspect
+  the write index during the deferral. Compare the same raw events using a stable
+  identifier such as `event.id` when present. Record the exact build and mapping.
+  Inspect dotted keys, single-element arrays, object associations, nested fields,
+  normalized values, missing fields, precision and `_ignored`. Confirm each difference
+  is acceptable to the reader. Report unexpected changes with the raw input and
+  both indexed versions.
+- **Reader checks** — Run the same dashboard filters, detection rules, aggregations
+  and lookups on both sets of events. Compare matching IDs, field values and buckets.
+  Equal document counts can hide different matches. Test `exists` and exact queries
+  on changed mappings and check transform destinations. Hold rollout for unexplained
+  differences or untested critical readers.
 - **Benchmark** realistic volume (weeks, not `_dev/test` samples) in one LogsDB and one
   columnar stream: the package's dashboard queries (filter pills, KQL, aggregations),
   the stream's direct detection rules (EQL and KQL run as Query DSL) and its lookup

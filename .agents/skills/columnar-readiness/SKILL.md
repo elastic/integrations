@@ -1,18 +1,26 @@
 ---
 name: columnar-readiness
-description: Audits and migrates Elastic integration packages to the logsdb_columnar Elasticsearch index mode. Use for "columnar readiness", "logsdb_columnar", "migrate to columnar", "columnar audit", "index sorting for columnar", "is this package columnar-ready", or when asked why a package is blocked, what index sort a data stream should use, which fields need an inverted index, or what columnar `_source` does to transforms, detection rules and other `_source` consumers.
-compatibility: Designed for packages in elastic/integrations. Needs elastic-package built against package-spec >= 3.8.0 (it runs the columnar checks), Python 3.9+ with PyYAML for scripts/audit.py (`uv run` installs it), and for stack tests a Kibana with the Fleet columnar support.
+description: Assess or migrate logs data streams in Elastic integrations for LogsDB columnar mode. Use for columnar readiness, logsdb_columnar, columnar index sorting, or the effects of columnar source reconstruction on dashboards, rules and transforms. Skip unrelated package failures and general index tuning.
 license: Apache-2.0
 metadata:
   origin: elastic/integrations
+  short-description: Assess LogsDB columnar readiness and migrate Elastic integrations on request.
 ---
 
 # Columnar readiness
 
-Move an integration's **logs** data streams to `logsdb_columnar`: declare readiness, let
-the package-spec validator find the mappings Elasticsearch rejects, review what the
-validator cannot see, pick the index sort, and validate on a stack. How to fix each
-finding: [`references/columnar.md`](references/columnar.md).
+- **Assessment** — For questions about readiness, blockers or readers, keep the checkout
+  unchanged. Run [the audit](#3-run-the-script-for-what-the-validator-cannot-see) on the
+  full checkout first. If validation needs a declaration, try steps 1 and 2 in a
+  disposable copy. Report findings and proposed fixes. Stop before changing the package
+  or an installed stack.
+- **Migration** — Only edit a package when asked to migrate it. Audit the existing package
+  first, then follow the procedure below. Treat the declaration as a draft until the
+  validator, reader review and stack checks pass.
+
+Run in `elastic/integrations`. The audit needs Python 3.9+ and PyYAML 6+ (`uv run`
+installs it). Validation requires `elastic-package` built with package-spec 3.8.0
+support. Stack tests require the Fleet change below. See [fixes and examples](references/columnar.md).
 
 ## Current status
 
@@ -65,9 +73,8 @@ profile adds the default sort `host.name asc, @timestamp desc` (Elasticsearch ma
    eligible logs streams pass. One stream that has to stay on LogsDB (a blocker you cannot fix
    yet, an OpenTelemetry input) leaves the package undeclared and reported as blocked.
    Readiness, once released, is never withdrawn.
-5. **Only for the chosen tech-preview targets**, never catalog-wide: declaring raises
-   the package's minimum stack to 9.7, so older stacks need a backport line. Tell the
-   user before writing the change.
+5. **Only for the chosen tech-preview targets.** The rollout requires at least Kibana
+   9.7. Explain any support changes and backport needs before editing.
 
 ## The setting (package-spec 3.8.0)
 
@@ -92,29 +99,34 @@ A data stream manifest can override it with its own `elasticsearch.logsdb_column
   `index_mode: logsdb_columnar` and no field-level `columnar:` block.
 - Mode changes take effect at the next rollover.
 
-## Procedure
+## Migration procedure
 
-### 1. Declare readiness
+### 1. Prepare a draft
 
-In the root `manifest.yml`:
-
-- `format_version: "3.8.0"`. Run `elastic-package check` right after this bump alone:
-  a multi-minor jump surfaces pre-existing findings (`SVR00008`/`SVR00009` `on_failure`
-  handlers: fix; `SVR00006` processor tags: fix or exclude with a comment; `JSE00001`
-  `message` → `event.original`: fix, prove with `test pipeline` without `-g`). Keep
-  them apart from the columnar changes.
-- `conditions.kibana.version: "^9.7.0"`, replacing the whole range (every `||` branch
-  must be 9.7+), and a **major** version bump.
-- `elasticsearch.logsdb_columnar: opt_in`, merged into an existing `elasticsearch:` key.
+- Check the package version and support range before editing. For a stable package
+  targeting the preview, use the next major to leave the previous line available for
+  backports. For a 0.x package, check its release policy before choosing the next minor
+  or promoting it to 1.0.
+- While package-spec reports `3.8.0-next`, a GA package fails with `PSR00001`.
+  Use a prerelease in both the manifest and changelog for the local trial
+  (for example, `1.1.0` → `2.0.0-beta1`). Verify the intended release version with a
+  released validator before shipping.
+- Set `format_version: "3.8.0"` if older. Run `elastic-package check` before adding
+  the declaration. Fix prerequisites separately, including `SVR00008`/`SVR00009`
+  failure handlers, `SVR00006` processor tags and `JSE00001` message handling.
+  Preserve existing error details and test pipeline changes without `-g`.
+- Require Kibana 9.7+ in every supported range. Use `conditions.kibana.version: "^9.7.0"`
+  when the existing 9.x range covers it. Preserve higher minimums and narrower bounds.
+  Flag any change that would expand support for review.
+- Set `elasticsearch.logsdb_columnar: opt_in` in the root manifest. Merge it into
+  the existing `elasticsearch:` key when present.
 - All eligible streams must pass. With an eligible OTel-input logs stream, or one that steps 2 or
   3 leave blocked, revert the declaration this change added and report the package
   blocked. Never remove one a released version shipped: every new eligible logs stream of a
-  ready package must be ready, so fix the stream or leave it out of the release. A manifest
-  has one `elasticsearch:` key: merge, never paste a second one (YAML keeps only one).
-- Changelog: one `enhancement` entry with a placeholder link, for example "Add opt-in
-  LogsDB columnar support, which requires Kibana 9.7.0." Name the index sort in the same
-  entry when step 4 adds one. The major bump stays, to keep the old major free for
-  backports, but the entry is not `breaking-change`.
+  ready package must be ready, so fix the stream or leave it out of the release.
+- Add one `enhancement` changelog entry with a placeholder link for the draft.
+  Include the actual Kibana minimum and any explicit index sort, which affects
+  ordinary LogsDB installs too. Replace the placeholder before release.
 
 ### 2. Run `elastic-package check` and fix every columnar finding
 
@@ -126,8 +138,8 @@ says how:
   runtime field, `nested` inside `nested`, `include_in_parent` or `include_in_root` on
   `nested`, `dynamic: false`, `dynamic: runtime`, `enabled: false`, an invalid
   `index.sort`, `logsdb_columnar` on a non-logs stream or together with `index_mode`.
-  Elasticsearch rejects them in columnar modes: fix the mapping; one you cannot fix
-  leaves the package undeclared;
+  These are package-spec errors. Elasticsearch can accept a mapping and still
+  change which values are searchable or returned. Check the target build.
 - error on `store: true`, also in dynamic templates: the integration stays blocked, so
   don't declare readiness. Sort keys need doc values. Set `doc_values: true` explicitly
   for a binary sort field.
@@ -163,15 +175,16 @@ only means this script found nothing), the effective `logsdb_columnar`, and find
   blocked; fix `include_in_*` as `references/columnar.md` says;
 - `source_consumer_latest_transform`, `source_consumer_transform`,
   `source_consumer_kibana`, `source_consumer_detection_rule`: readers of the rebuilt
-  `_source`. Nothing fails; they silently get the flat shape. Review each one;
+  `_source`. Check each reader for silent changes across namespaces.
+- `kibana_not_scanned` — Review unreadable, invalid or oversized saved objects manually.
 - `nested_object_children`: objects inside a `nested` field (the Elasticsearch bug);
 - `object_array_multi`: arrays of two or more objects outside `nested` fields in the
   stream's test documents. `_source` loses which values belonged to the same element;
   decide per path whether that matters.
 
-Declare readiness only once every stream's `_source` consumers are reviewed. Quote the
-**Detection rules** line in the PR even when it is zero; rules users wrote are not
-covered.
+Before shipping, review each reader and object array. Quote the **Detection rules**
+line even when zero. If the scan was skipped or the rules were unavailable, report the
+gap. User-authored rules are outside the scan.
 
 ### 4. Pick the index sort
 
@@ -215,12 +228,12 @@ For each case write an event, inspect `GET _data_stream/<name>`, ensure no rollo
 is pending and check the **last** backing index. Older generations can retain their
 previous mode. If there is no logs system test, report that gap explicitly.
 
-Run `elastic-package lint`, `build`, `test pipeline`
-(identical in both modes; no `-g` unless a fix moved logic into the pipeline),
-`test static`, and `test system` in both modes, diff, then benchmark the dashboard and
-rule queries (Query DSL and EQL, not only ES|QL), needle-in-a-haystack lookups first.
-Expected differences:
-[`references/columnar.md`](references/columnar.md#validate-and-benchmark).
+Run `elastic-package build` to refresh generated docs, then `lint`, `test pipeline`,
+`test static` and both `test system` configurations. Compare the same raw events
+through both modes. Check matching event IDs, returned values, ignored fields and
+transform destinations before comparing query latency. Investigate every unexpected
+difference and record any accepted change. See
+[validation and benchmarks](references/columnar.md#validate-and-benchmark).
 
 ## Reporting back
 

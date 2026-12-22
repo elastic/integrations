@@ -7,8 +7,8 @@
 cannot see.
 
 `elastic-package check` (package-spec >= 3.8.0) reports the mappings and index sort
-settings Elasticsearch rejects in `logsdb_columnar`. This script covers the rest, per logs
-data stream: scope and effective readiness (Fleet needs every eligible logs stream ready),
+settings that violate the package contract for `logsdb_columnar`. For each logs stream
+this script checks scope and readiness (Fleet needs every eligible logs stream ready),
 `store: true` and `include_in_parent`/`include_in_root` on `nested` before readiness is
 declared (the validator reports them once it is), `_source` consumers, objects inside `nested` fields, the index sort
 proposal, the detection rules and dashboards to benchmark, and the lookup candidates for
@@ -26,6 +26,7 @@ import os
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass
 
 try:
     import yaml
@@ -125,7 +126,7 @@ def read(path, parse, errors=None):
 def loads(text):
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
@@ -497,15 +498,13 @@ def sample_arrays(doc, prefix=""):
 
 def pick_candidate(fields, sources, arrays, pipes, sample, allow_agent_id, rejected):
     """Tier 1 (curated ECS grouping fields, with event evidence), then tier 2 (tenant ids)."""
-    schema = ecs()
     for name in SORT_CANDIDATES:
         if name == "agent.id" and not allow_agent_id:
             continue
-        # An undeclared ECS field populated in the sample event; the proposal declares it.
-        ecs_def = schema.get(name) or {}
-        undeclared_ok = name not in fields and name != "agent.id" and ecs_def and not ecs_def.get("array") \
-            and ecs_def.get("type") in SORTABLE_STRING and sample_scalar(sample, name)
-        if not (sortable(fields, name, arrays, pipes) or undeclared_ok):
+        # An undeclared collector key also needs a scalar example in the sample.
+        if name not in fields and (name == "agent.id" or not sample_scalar(sample, name)):
+            continue
+        if not grouping_field_ok(fields, name, arrays, pipes):
             continue
         # Event evidence: on a poller, `cloud.*` from agent metadata is the collector's.
         fdef, src = fields.get(name), sources.get(name, "")
@@ -531,9 +530,8 @@ def pick_candidate(fields, sources, arrays, pipes, sample, allow_agent_id, rejec
     return None, ""
 
 
-def receiver_field_ok(fields, name, arrays, pipes):
-    """A receiver's device id: sortable as declared, or an undeclared single-valued ECS keyword
-    (the proposal declares it)."""
+def grouping_field_ok(fields, name, arrays, pipes):
+    """Check both receiver and collector candidates, including proposed ECS declarations."""
     if name in fields:
         return sortable(fields, name, arrays, pipes)
     ecs_def = ecs().get(name) or {}
@@ -572,7 +570,7 @@ def recommend_sort(inputs, fields, sources, filter_fields, arrays, pipes, sample
     if host and not receiver and not api and not unknown:
         return default_or_degraded("`host.name` is agent-populated and sort-compatible")
     written = [f for f in RECEIVER_SORT_FIELDS if f in pipes.targets] if receiver else []
-    rejected += [f for f in written if not receiver_field_ok(fields, f, arrays, pipes)]
+    rejected += [f for f in written if not grouping_field_ok(fields, f, arrays, pipes)]
     device = next((f for f in written if f not in rejected), None)
     if receiver and not api:
         if device:
@@ -653,15 +651,25 @@ def scan_kibana(pkg_dir, count_fields):
     benchmark workload."""
     referenced, filtered, consumers = Counter(), Counter(), []
 
-    def filters(node, depth=0):
+    def inspect(node, hits, depth=0):
         if depth > 40:
             return
-        if isinstance(node, str) and node.strip()[:1] in ("{", "[") and len(node.strip()) > 2:
-            filters(loads(node.strip()), depth + 1)
+        if isinstance(node, str):
+            # Saved objects can contain another JSON document, e.g. runtimeFieldMap.
+            # Match decoded scripts so quoted bracket access survives both layers.
+            value = node.strip()
+            if value.startswith(("{", "[")):
+                inspect(loads(value), hits, depth + 1)
+            if "_source" in node:
+                hits.update(source_hits(node))
         elif isinstance(node, list):
             for item in node:
-                filters(item, depth + 1)
+                inspect(item, hits, depth + 1)
         elif isinstance(node, dict):
+            for value in node.values():
+                inspect(value, hits, depth + 1)
+            if not count_fields:
+                return
             meta = node.get("meta")
             key = meta.get("key") if isinstance(meta, dict) else None
             if isinstance(key, str) and key and not key.startswith("_") and meta.get("type") != "custom":
@@ -669,23 +677,27 @@ def scan_kibana(pkg_dir, count_fields):
             if node.get("language") in ("kuery", "lucene") and isinstance(node.get("query"), str):
                 filtered.update(m.group(1) for m in KQL_FIELD_RE.finditer(node["query"])
                                 if m.group(1).lower() not in ("and", "or", "not") and "*" not in m.group(1))
-            for value in node.values():
-                filters(value, depth + 1)
 
     for root, _dirs, files in os.walk(os.path.join(pkg_dir, "kibana")):
         for path in (os.path.join(root, n) for n in files if n.endswith(".json")):
-            small = os.path.isfile(path) and os.path.getsize(path) <= 4_000_000
-            text = read(path, lambda fh: fh.read(), "replace") if small else None
-            if text is None:
+            rel = os.path.relpath(path, pkg_dir)
+            text = read(path, lambda fh: fh.read(4_000_001))
+            if text is None or len(text) > 4_000_000:
+                consumers.append({"file": rel, "skipped": "unreadable or too large"})
                 continue
-            if "_source" in text or "script" in text:
-                hits = (source_hits(text) if "_source" in text else []) + \
-                    (["scripted field"] if SCRIPTED_FIELD_RE.search(text) else [])
-                if hits:
-                    consumers.append({"file": os.path.relpath(path, pkg_dir), "hits": hits[:3]})
+            hits = set(source_hits(text)) if "_source" in text else set()
+            if SCRIPTED_FIELD_RE.search(text):
+                hits.add("scripted field")
+            doc = loads(text)
+            if not isinstance(doc, (dict, list)):
+                consumers.append({"file": rel, "skipped": "invalid saved object JSON"})
+                continue
+            if count_fields or "_source" in text:
+                inspect(doc, hits)
+            if hits:
+                consumers.append({"file": rel, "hits": sorted(hits)[:3]})
             if count_fields:
                 referenced.update(m.group(1) for m in DASH_FIELD_RE.finditer(text))
-                filters(loads(text))
     return referenced, filtered, consumers
 
 
@@ -727,13 +739,8 @@ def foreign_transforms(packages_root, own):
             if os.path.isdir(os.path.join(packages_root, p, "elasticsearch", "transform"))
             for t in source_transforms(os.path.join(packages_root, p))]
 
-    def could_match(pattern):
-        literal = strip_cluster(pattern).split("*", 1)[0].split("?", 1)[0]
-        if not literal or literal.startswith("-"):
-            return not literal
-        return f"logs-{own}".startswith(literal) or literal.startswith(f"logs-{own}")
-    return [t for t in _CATALOG_TRANSFORMS[packages_root]
-            if t["package"] != own and any(could_match(p) for p in t["patterns"])]
+    # Match the manifest dataset below. It can differ from the package directory.
+    return [t for t in _CATALOG_TRANSFORMS[packages_root] if t["package"] != own]
 
 
 # --- detection rules -------------------------------------------------------------------- #
@@ -750,9 +757,20 @@ def strip_cluster(pattern):
     return pattern.split(":", 1)[1] if ":" in pattern else pattern
 
 
-def pattern_matches(pattern, index_name):
+def pattern_matches(pattern, dataset):
+    """Can this positive index pattern read the dataset in any namespace?"""
     pattern = strip_cluster(pattern)
-    return bool(pattern) and not pattern.startswith("-") and fnmatch.fnmatchcase(index_name, pattern)
+    if not pattern or pattern.startswith("-"):
+        return False
+    prefix = f"logs-{dataset}-"
+    if pattern.startswith(prefix):
+        return len(pattern) > len(prefix)
+    # A broad glob can span the dataset and namespace. A scoped glob can
+    # constrain both independently, e.g. logs-sample.*-prod*.
+    if fnmatch.fnmatchcase(prefix + "default", pattern):
+        return True
+    stream, _, namespace = pattern.rpartition("-")
+    return bool(namespace) and fnmatch.fnmatchcase(prefix[:-1], stream)
 
 
 def esql_from_patterns(query):
@@ -798,7 +816,7 @@ def load_rules(rules_dir):
 
 def attribute_rules(rules, streams, pkg_name, template_streams):
     """stream -> (rules about it, rules that only match its indices). `streams` holds
-    (name, dataset, index name) of the package's logs streams. A rule is about the package
+    the package's logs stream names and datasets. A rule is about the package
     when `related_integrations` names it or a pattern starts with `logs-<pkg>`; then about
     the streams its query names by dataset, else its policy templates' streams, else all."""
     by_pattern = {}
@@ -806,11 +824,11 @@ def attribute_rules(rules, streams, pkg_name, template_streams):
         for pattern in rule["patterns"]:
             by_pattern.setdefault(pattern, []).append(idx)
     matched = {}
-    for name, _, index_name in streams:
-        for idx in (i for p, idxs in by_pattern.items() if pattern_matches(p, index_name) for i in idxs):
+    for name, dataset in streams.items():
+        for idx in (i for p, idxs in by_pattern.items() if pattern_matches(p, dataset) for i in idxs):
             if name not in matched.setdefault(idx, []):
                 matched[idx].append(name)
-    datasets, out = {n: d for n, d, _ in streams}, {n: ([], []) for n, _, _ in streams}
+    out = {n: ([], []) for n in streams}
     for idx in sorted(matched):
         rule, names = rules[idx], matched[idx]
         if not any(p == pkg_name for p, _ in rule["related"]) and \
@@ -821,7 +839,7 @@ def attribute_rules(rules, streams, pkg_name, template_streams):
         else:
             query = rule["query"].lower()
             by_ds = {n for n in names
-                     if re.search(rf"(?<![\w.]){re.escape(datasets[n].lower())}(?!\w)", query)}
+                     if re.search(rf"(?<![\w.]){re.escape(streams[n].lower())}(?!\w)", query)}
             via = {ds for p, t in rule["related"] if p == pkg_name and t
                    for ds in (template_streams.get(t) or [t])}
             about = by_ds or (via & set(names)) or set(names)
@@ -851,9 +869,15 @@ def lookup_candidates(direct, filter_fields, fields, sort_fields, limit=10):
 
 # --- package and data streams ----------------------------------------------------------- #
 
-def index_name(pkg_name, ds_name, manifest):
-    dataset = manifest.get("dataset") if isinstance(manifest.get("dataset"), str) else None
-    return f"logs-{dataset or f'{pkg_name}.{ds_name}'}-default"
+@dataclass
+class PackageContext:
+    directory: str
+    columnar: str | None
+    datasets: dict
+    filtered: Counter
+    kibana: list
+    transforms: list
+    rules_scanned: bool
 
 
 def audit_package(pkg_dir, dashboards=True, rules_dir="auto"):
@@ -887,13 +911,14 @@ def audit_package(pkg_dir, dashboards=True, rules_dir="auto"):
     manifests = {d: read_yaml(os.path.join(ds_root, d, "manifest.yml"))
                  for d in sorted(os.listdir(ds_root)) if os.path.isdir(os.path.join(ds_root, d))}
     manifests = {d: m if isinstance(m, dict) else {} for d, m in manifests.items()}
-    logs = [(d, m["dataset"] if isinstance(m.get("dataset"), str) else f"{pkg_name}.{d}",
-             index_name(pkg_name, d, m)) for d, m in manifests.items() if m.get("type") == "logs"]
+    logs = {d: m["dataset"] if isinstance(m.get("dataset"), str) else f"{pkg_name}.{d}"
+            for d, m in manifests.items() if m.get("type") == "logs"}
     attribution = attribute_rules(rules, logs, pkg_name, {str(t["name"]): [
         str(ds) for ds in t.get("data_streams") or []] for t in templates})
+    context = PackageContext(directory=pkg_dir, columnar=result["logsdb_columnar"], datasets=logs,
+                             filtered=filtered, kibana=kibana, transforms=transforms, rules_scanned=bool(rules))
     for ds_name, ds_manifest in manifests.items():
-        context = (pkg_name, own_dir, result["logsdb_columnar"], filtered, kibana, transforms, bool(rules))
-        stream = audit_stream(pkg_dir, ds_name, ds_manifest, attribution.get(ds_name, ([], [])), *context)
+        stream = audit_stream(context, ds_name, ds_manifest, attribution.get(ds_name, ([], [])))
         result["data_streams"].append(stream)
         result["status"] = max(result["status"], stream["status"], key=STATUS_ORDER.index)
     # Fixed modes and non-logs streams do not participate in Fleet's installation-wide choice.
@@ -921,8 +946,8 @@ def audit_package(pkg_dir, dashboards=True, rules_dir="auto"):
     return result
 
 
-def audit_stream(pkg_dir, ds_name, manifest, rules, pkg_name, own_dir, package_value, filtered, kibana,
-                 transforms, rules_scanned):
+def audit_stream(context, ds_name, manifest, rules):
+    pkg_dir = context.directory
     ds_dir = os.path.join(pkg_dir, "data_stream", ds_name)
     es = manifest.get("elasticsearch") if isinstance(manifest.get("elasticsearch"), dict) else {}
     itpl = es.get("index_template") if isinstance(es.get("index_template"), dict) else {}
@@ -935,7 +960,7 @@ def audit_stream(pkg_dir, ds_name, manifest, rules, pkg_name, own_dir, package_v
     if mode:
         stream["out_of_scope_reason"] = f"fixed `index_mode: {mode}`"
         return stream
-    stream["logsdb_columnar_effective"] = own if own is not None else package_value
+    stream["logsdb_columnar_effective"] = own if own is not None else context.columnar
     stream["inputs"] = inputs = sorted({s.get("input") for s in manifest.get("streams") or []
                                         if isinstance(s, dict) and s.get("input")})
     if "otelcol" in inputs:
@@ -950,12 +975,18 @@ def audit_stream(pkg_dir, ds_name, manifest, rules, pkg_name, own_dir, package_v
     findings.extend(rejected_mappings(entries, itpl, ds_dir, pkg_dir))
     findings.extend(nested_object_children(entries))
     findings.extend(object_arrays(ds_dir, pkg_dir, fields))
-    findings.extend(finding("source_consumer_kibana", "review", f"Reads `_source`: {', '.join(a['hits'])}.",
-                            a["file"]) for a in kibana)
-    name = index_name(pkg_name, ds_name, manifest)
-    for tr in (t for t in transforms if any(pattern_matches(p, name) for p in t["patterns"])):
+    for asset in context.kibana:
+        if "skipped" in asset:
+            findings.append(finding("kibana_not_scanned", "review",
+                                    f"Check saved object manually ({asset['skipped']}).", asset["file"]))
+        else:
+            findings.append(finding("source_consumer_kibana", "review",
+                                    f"Reads `_source`: {', '.join(asset['hits'])}.", asset["file"]))
+    for tr in context.transforms:
+        if not any(pattern_matches(p, context.datasets[ds_name]) for p in tr["patterns"]):
+            continue
         owner = tr.get("package")
-        where = f"packages/{owner}/{tr['file']}" if owner and owner != own_dir else tr["file"]
+        where = f"packages/{owner}/{tr['file']}" if owner else tr["file"]
         findings.append(finding(
             "source_consumer_latest_transform", "review", f"`latest` transform `{tr['name']}` copies "
             f"`_source` into `{tr['dest_index']}`" + (f" through the pipeline `{tr['dest_pipeline']}`"
@@ -970,17 +1001,18 @@ def audit_stream(pkg_dir, ds_name, manifest, rules, pkg_name, own_dir, package_v
                     for r in direct + other if r["reads_source"])
     sample = read_json(os.path.join(ds_dir, "sample_event.json"))
     sample = sample if isinstance(sample, dict) else {}
-    sort = recommend_sort(inputs, fields, sources, filtered, sample_arrays(sample), Pipelines(ds_dir), sample)
+    sort = recommend_sort(inputs, fields, sources, context.filtered, sample_arrays(sample),
+                          Pipelines(ds_dir), sample)
     sort["existing"] = existing_sort(itpl.get("settings"))
     sort["declaration"] = sort_declaration(sort["undeclared_fields"], ds_dir, pkg_dir) \
         if sort["undeclared_fields"] and not sort["existing"] else None
     stream["sort"] = sort
-    stream["rules"] = {"scanned": rules_scanned, "direct": len(direct), "other": len(other),
+    stream["rules"] = {"scanned": context.rules_scanned, "direct": len(direct), "other": len(other),
                        "by_language": dict(sorted(Counter(r["language"] for r in direct).items())),
                        "names": [r["name"] for r in direct][:25],
                        "reading_source": [r["name"] for r in direct + other if r["reads_source"]]}
     kept = sort["existing"]["field"] if sort["existing"] else sort["fields"]
-    stream["lookup_candidates"] = lookup_candidates(direct, filtered, fields, kept)
+    stream["lookup_candidates"] = lookup_candidates(direct, context.filtered, fields, kept)
     severities = {f["severity"] for f in findings}
     stream["status"] = "BLOCKED" if "blocker" in severities else \
         "NEEDS_REVIEW" if "review" in severities else "READY"
