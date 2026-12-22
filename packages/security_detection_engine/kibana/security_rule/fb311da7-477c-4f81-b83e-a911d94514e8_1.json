@@ -1,0 +1,149 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects the first time a GCP service account successfully reads a Terraform state object from a source ASN outside common cloud and carrier networks. The objects are default.tfstate and .tfstate.backup in a Cloud Storage bucket. Service accounts with terraform in the email are excluded, as are Google, Amazon, Microsoft, and Verizon Business egress. Terraform state often contains credentials and infrastructure details, so a non-Terraform service account retrieving it from an unfamiliar network is consistent with a stolen key or token.",
+        "false_positives": [
+            "A workload service account that reads state during a deploy from a new VPN, office, or CI network will alert once for that account and ASN. Confirm the principal and the source organization, then exclude that user.email if the job is approved.",
+            "GeoIP can label the same cloud egress with a different organization name than the exclusions. Baseline any recurring cloud or carrier name after confirming the reads are expected."
+        ],
+        "from": "now-6m",
+        "history_window_start": "now-14d",
+        "index": [
+            "logs-gcp.audit-*"
+        ],
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "user.email",
+                "source.ip",
+                "source.as.organization.name",
+                "gcp.audit.resource_name",
+                "gcp.audit.resource.type",
+                "event.action",
+                "event.outcome",
+                "cloud.project.id"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "GCP Terraform State Read from Unusual ASN",
+        "new_terms_fields": [
+            "user.email",
+            "source.as.organization.name"
+        ],
+        "note": "## Triage and analysis\n\n### Investigating GCP Terraform State Read from Unusual ASN\n\nThis new-terms rule alerts when `user.email` successfully calls `storage.objects.get` for a `default.tfstate` or\n`.tfstate.backup` object from a `source.as.organization.name` that has not been seen for that service account in the\nprevious 14 days. The account must be a `*.gserviceaccount.com` identity and must not contain `terraform`. Google,\nAmazon, Microsoft, and Verizon Business networks are excluded, along with the other Google, Amazon, and Microsoft\norganization labels used by the GCP snapshot rule.\n\n### Possible investigation steps\n\n- Identify the service account in `user.email` and whether it should ever read Terraform state.\n- Review `source.ip` and `source.as.organization.name`. An unfamiliar ASN, or a hosting provider, is higher priority\n  than a known corporate egress that is missing from the exclusion list.\n- Read `gcp.audit.resource_name` and `cloud.project.id` for the bucket and the state object. A production state file\n  is higher priority than a sandbox bucket.\n- Pivot on the same `user.email` and `source.ip` for other `storage.objects.get` calls, IAM changes, and new\n  service-account keys. A burst of object reads after this event fits collection of the state contents.\n- Compare this ASN with the networks that service account normally uses. A move from Google egress to an external ASN\n  fits token or key replay.\n\n### False positive analysis\n\n- The first days after enablement surface existing readers. Treat those as baseline.\n- A new runner network for an approved non-Terraform automation account alerts once. Exclude that `user.email` after\n  the ASN and the state path are confirmed.\n\n### Response and remediation\n\n- If the read is not approved, revoke or rotate the service account key or token, and rotate secrets stored in the\n  state file.\n- Restrict `storage.objects.get` on state buckets to the Terraform automation identity, and keep state in a bucket\n  that other workload accounts cannot read.\n- Review follow-on use of credentials recovered from the state, including cloud logins and infrastructure changes.\n",
+        "query": "data_stream.dataset:gcp.audit and event.action:storage.objects.get and event.outcome:success and gcp.audit.resource.type:gcs_bucket and source.as.organization.name:(* and not (AMAZON-02 or AMAZON-AES or Amazon or \"Amazon.com, Inc.\" or GOOGLE-CLOUD-PLATFORM or \"Google LLC\" or MICROSOFT-CORP-MSN-AS-BLOCK or \"Microsoft Corporation\" or \"Verizon Business\")) and gcp.audit.resource_name:(projects/_/buckets/*/objects/*.tfstate.backup or projects/_/buckets/*default.tfstate) and user.email:(*@*.gserviceaccount.com and not *terraform*)\n",
+        "references": [
+            "https://cloud.google.com/storage/docs/audit-logging",
+            "https://developer.hashicorp.com/terraform/language/backend/gcs",
+            "https://developer.hashicorp.com/terraform/language/state/sensitive-data"
+        ],
+        "related_integrations": [
+            {
+                "integration": "audit",
+                "package": "gcp",
+                "version": ">=2.41.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.resource.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "gcp.audit.resource_name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.email",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "fb311da7-477c-4f81-b83e-a911d94514e8",
+        "setup": "The GCP Fleet integration (or Filebeat module) with Cloud Storage audit logs is required. `storage.objects.get` is a\ndata-access method. Enable DATA_READ audit logging for Cloud Storage so these events are ingested into\n`logs-gcp.audit-*`. `source.as.organization.name` must be enriched from `source.ip`.\n\nSee [Cloud Storage audit logging](https://cloud.google.com/storage/docs/audit-logging).\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: GCP",
+            "Data Source: Google Cloud Platform",
+            "Data Source: GCP Audit Logs",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Tactic: Collection",
+            "Resources: Investigation Guide",
+            "Rule Type: New Terms",
+            "Platform: GCP",
+            "Service: GCP Cloud Storage"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.001",
+                                "name": "Credentials In Files",
+                                "reference": "https://attack.mitre.org/techniques/T1552/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0009",
+                    "name": "Collection",
+                    "reference": "https://attack.mitre.org/tactics/TA0009/"
+                },
+                "technique": [
+                    {
+                        "id": "T1530",
+                        "name": "Data from Cloud Storage",
+                        "reference": "https://attack.mitre.org/techniques/T1530/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 1
+    },
+    "id": "fb311da7-477c-4f81-b83e-a911d94514e8_1",
+    "type": "security-rule"
+}

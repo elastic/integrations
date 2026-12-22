@@ -1,0 +1,164 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 70
+            },
+            "group_by": [
+                "aws.cloudtrail.request_id"
+            ],
+            "missing_fields_strategy": "doNotSuppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects an IAM Identity Center user enabling the sso:account:access scope on an application for their own token subject, followed by a JWT-bearer token issued with that scope and an AWS role-credential retrieval linked by the exact Identity Center credential ID. Scope enablement by a separate administrator during ordinary application onboarding does not match, because the rule requires the subject that receives the token to be the same identity that enabled the scope. Scope removal before issuance also cancels the match. This turns an application into a credential broker for its own operator; application assignment and the target permission set still constrain what the retrieved credentials can reach.",
+        "false_positives": [
+            "An authorized operator who both administers an application and legitimately consumes its tokens, for example a single-owner integration under test. Prefer validating that scope administration and token consumption are separated identities before creating an exception."
+        ],
+        "from": "now-65m",
+        "interval": "10m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "aws.cloudtrail.request_id",
+                "Esql.token_app",
+                "Esql.token_subject",
+                "Esql_priv.credential",
+                "Esql.target_account",
+                "Esql.role_name",
+                "Esql.self_enabled_at",
+                "Esql.token_request"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "AWS Identity Center Account-Access Scope Self-Granted and Used",
+        "note": "## Triage and analysis\n\n### Investigating AWS Identity Center Account-Access Scope Self-Granted and Used\n\nDetects an IAM Identity Center user enabling the sso:account:access scope on an application for their own token subject, followed by a JWT-bearer token issued with that scope and an AWS role-credential retrieval linked by the exact Identity Center credential ID. Scope enablement by a separate administrator during ordinary application onboarding does not match, because the rule requires the subject that receives the token to be the same identity that enabled the scope.\n\n### Possible investigation steps\n\n- Inspect the application ARN, token subject, and retrieved target account and role. The rule requires that the `sso:account:access` scope was enabled by an identity whose `on_behalf_of.user_id` equals the subject the token was later issued for; scope changes made by a different administrator are treated as ordinary onboarding and are not matched. Use `Esql.token_request` and `aws.cloudtrail.request_id` to recover the token and role-credential events.\n- Token-to-credential linkage is exact rather than inferred. The Identity Center credential ID is read from `additional_eventdata` on `CreateTokenWithIAM` and matched to `user_identity.credential_id` on `GetRoleCredentials`, so the alert names the specific token that produced the AWS credentials.\n- Confirm whether the same principal is expected to administer application scope and consume its tokens. Separation of those two roles is the control this behavior removes. A prior `DeleteApplicationAccessScope` immediately before the self-enablement is a strong signal that an administrator had deliberately closed the scope.\n- Review the target account and permission-set role from `service_event_details`. Successful credential retrieval does not by itself prove downstream access; pivot to activity performed under that role session.\n- Scope enablement alone is supported AWS behavior and is not sufficient evidence. Treat the self-enablement plus exact credential linkage as the finding.\n\n### False positive analysis\n\n- An authorized operator who both administers an application and legitimately consumes its tokens, for example a single-owner integration under test. Prefer validating that scope administration and token consumption are separated identities before creating an exception.\n\n### Response and remediation\n\n- Remove the account-access scope from the application and confirm the subject can no longer retrieve role credentials through it.\n- Treat credentials retrieved while the scope was enabled as compromised, and review what the resulting role sessions did in the target account.\n- Separate the permission to modify application scopes from the identities that consume the application.\n",
+        "query": "FROM logs-aws.cloudtrail-*\n| WHERE data_stream.dataset == \"aws.cloudtrail\"\n    AND aws.cloudtrail.request_id IS NOT NULL\n    AND event.outcome == \"success\"\n    AND ( (event.provider == \"sso.amazonaws.com\" AND event.action IN (\"PutApplicationAccessScope\", \"DeleteApplicationAccessScope\", \"DeleteApplication\", \"GetRoleCredentials\")) OR (event.provider == \"sso-oauth.amazonaws.com\" AND event.action == \"CreateTokenWithIAM\"))\n| EVAL Esql.app = COALESCE(FIELD_EXTRACT(aws.cloudtrail.flattened.request_parameters, \"applicationArn\"), FIELD_EXTRACT(aws.cloudtrail.flattened.request_parameters, \"clientId\")),\n    Esql.scope_val = MV_CONCAT(FIELD_EXTRACT(aws.cloudtrail.flattened.request_parameters, \"scope\"), \",\"),\n    Esql.subject = COALESCE(FIELD_EXTRACT(aws.cloudtrail.flattened.additional_eventdata, \"identitystore:UserId\"), aws.cloudtrail.user_identity.on_behalf_of.user_id),\n    Esql_priv.credential = COALESCE(FIELD_EXTRACT(aws.cloudtrail.flattened.additional_eventdata, \"identitycenter:CredentialId\"), aws.cloudtrail.user_identity.credential_id),\n    Esql.target_account_raw = FIELD_EXTRACT(aws.cloudtrail.flattened.service_event_details, \"account_id\"),\n    Esql.role_name_raw = FIELD_EXTRACT(aws.cloudtrail.flattened.service_event_details, \"role_name\")\n| EVAL Esql.stage = CASE(\n    event.action == \"PutApplicationAccessScope\" AND Esql.scope_val == \"sso:account:access\", \"scope_on\",\n    event.action == \"DeleteApplicationAccessScope\" AND Esql.scope_val == \"sso:account:access\", \"scope_off\",\n    event.action == \"DeleteApplication\", \"scope_off\",\n    event.action == \"CreateTokenWithIAM\" AND FIELD_EXTRACT(aws.cloudtrail.flattened.request_parameters, \"grantType\") == \"urn:ietf:params:oauth:grant-type:jwt-bearer\"\n    AND Esql.scope_val LIKE \"*sso:account:access*\" AND FIELD_EXTRACT(aws.cloudtrail.flattened.response_elements, \"tokenType\") == \"Bearer\", \"token\",\n    event.action == \"GetRoleCredentials\", \"use\")\n| EVAL Esql.scope_record = CASE(\n    Esql.stage IN (\"scope_on\", \"scope_off\")\n      AND Esql.app RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"\n      AND (Esql.stage == \"scope_off\"\n        OR aws.cloudtrail.user_identity.on_behalf_of.user_id RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"),\n    CONCAT(TO_STRING(TO_LONG(@timestamp)), \"|\", Esql.stage, \"|\", Esql.app, \"|\",\n      CASE(Esql.stage == \"scope_on\", aws.cloudtrail.user_identity.on_behalf_of.user_id, \"-\"))),\n    Esql.token_record = CASE(\n      Esql.stage == \"token\"\n        AND Esql.app RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"\n        AND Esql.subject RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"\n        AND Esql_priv.credential RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"\n        AND aws.cloudtrail.request_id RLIKE \"[-A-Za-z0-9+=,.@_:/]+\",\n      CONCAT(TO_STRING(TO_LONG(@timestamp)), \"|\", aws.cloudtrail.request_id, \"|\", Esql.app, \"|\", Esql.subject, \"|\", Esql_priv.credential)),\n    Esql.use_record = CASE(\n      Esql.stage == \"use\"\n        AND Esql_priv.credential RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"\n        AND Esql.target_account_raw RLIKE \"[0-9]{12}\"\n        AND Esql.role_name_raw RLIKE \"[-A-Za-z0-9+=,.@_/]+\"\n        AND aws.cloudtrail.request_id RLIKE \"[-A-Za-z0-9+=,.@_:/]+\",\n      CONCAT(TO_STRING(TO_LONG(@timestamp)), \"|\", aws.cloudtrail.request_id, \"|\", Esql_priv.credential, \"|\", Esql.target_account_raw, \"|\", Esql.role_name_raw))\n| STATS Esql.scope_history_values = VALUES(Esql.scope_record),\n    Esql.tokens_values = VALUES(Esql.token_record),\n    Esql.use_history_values = VALUES(Esql.use_record)\n| MV_EXPAND Esql.use_history_values\n| DISSECT Esql.use_history_values \"%{Esql.use_ms}|%{Esql.use_request}|%{Esql_priv.credential}|%{Esql.target_account}|%{Esql.role_name}\"\n| EVAL Esql.use_time = TO_DATETIME(TO_LONG(Esql.use_ms))\n| MV_EXPAND Esql.tokens_values\n| DISSECT Esql.tokens_values \"%{Esql.token_ms}|%{Esql.token_request}|%{Esql.token_app}|%{Esql.token_subject}|%{Esql.token_credential}\"\n| EVAL Esql.token_time = TO_DATETIME(TO_LONG(Esql.token_ms))\n| WHERE Esql.token_credential == Esql_priv.credential\n    AND Esql.token_time <= Esql.use_time\n    AND Esql.token_time >= Esql.use_time - 30 minutes\n| MV_EXPAND Esql.scope_history_values\n| DISSECT Esql.scope_history_values \"%{Esql.sc_ms}|%{Esql.sc_stage}|%{Esql.sc_app}|%{Esql.sc_subject}\"\n| EVAL Esql.sc_time = TO_DATETIME(TO_LONG(Esql.sc_ms))\n| WHERE Esql.sc_app == Esql.token_app\n    AND Esql.sc_time < Esql.token_time\n    AND Esql.sc_time >= Esql.use_time - 30 minutes\n| STATS Esql.scope_removed_at = MAX(CASE(Esql.sc_stage == \"scope_off\", Esql.sc_time)),\n    Esql.self_enabled_at = MAX(CASE(Esql.sc_stage == \"scope_on\" AND Esql.sc_subject == Esql.token_subject, Esql.sc_time))\n    BY Esql.token_app,\n    Esql.token_subject,\n    Esql_priv.credential,\n    Esql.target_account,\n    Esql.role_name,\n    Esql.use_request,\n    Esql.use_time,\n    Esql.token_request,\n    Esql.token_time\n| WHERE Esql.self_enabled_at IS NOT NULL\n    AND (Esql.scope_removed_at IS NULL OR Esql.scope_removed_at < Esql.self_enabled_at)\n| EVAL @timestamp = Esql.use_time,\n    aws.cloudtrail.request_id = Esql.use_request\n| KEEP @timestamp, aws.cloudtrail.request_id, Esql.token_app, Esql.token_subject,\n    Esql_priv.credential, Esql.target_account, Esql.role_name, Esql.self_enabled_at,\n    Esql.token_request\n",
+        "references": [
+            "https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PutApplicationAccessScope.html",
+            "https://docs.aws.amazon.com/singlesignon/latest/OIDCAPIReference/API_CreateTokenWithIAM.html",
+            "https://docs.aws.amazon.com/singlesignon/latest/PortalAPIReference/API_GetRoleCredentials.html",
+            "https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-cloudtrail-use-cases.html",
+            "https://www.elastic.co/docs/reference/integrations/aws/cloudtrail",
+            "https://awsteele.com/blog/2026/07/01/apps-can-now-impersonate-human-access-to-aws-via-iam-identity-center.html"
+        ],
+        "related_integrations": [
+            {
+                "integration": "cloudtrail",
+                "package": "aws",
+                "version": ">=8.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.flattened.additional_eventdata",
+                "type": "flattened"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.flattened.request_parameters",
+                "type": "flattened"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.flattened.response_elements",
+                "type": "flattened"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.flattened.service_event_details",
+                "type": "flattened"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.request_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.credential_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.on_behalf_of.user_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.provider",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "6777528e-5de4-5719-81ae-5c0dafa31d80",
+        "setup": "## Setup\n\nThis rule reads the AWS integration CloudTrail data stream `logs-aws.cloudtrail-*`.\n\n- Collect management read and write events from the Identity Center owner account, and from the member accounts the rules correlate into.\n- Keep the integration's default Keyword and Flattened event-information setting; it is what stores the request and response payloads these queries read.\n- No custom pipeline, mappings, registry, enrich policy or lookup index is required. The standard Fleet final pipeline may remove `event.original`; these queries do not use it.\n- Verified on Elasticsearch 9.6.0 with AWS integration 8.1.3.\n- This rule reads Identity Center attribution fields that the AWS integration only maps from version 7.4.0 onward: aws.cloudtrail.user_identity.on_behalf_of.user_id, aws.cloudtrail.user_identity.on_behalf_of.identity_store_arn and aws.cloudtrail.user_identity.credential_id. On an earlier integration those fields are absent and the rule cannot match, so AWS integration 7.4.0 or later is required rather than recommended.\n\nQueries order stages by AWS event time, so measure CloudTrail delivery latency in your environment before shortening any lookback.",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Platform: AWS",
+            "Data Source: AWS",
+            "Data Source: Amazon Web Services",
+            "Data Source: AWS CloudTrail",
+            "Service: AWS IAM Identity Center",
+            "Tactic: Privilege Escalation",
+            "Rule Type: ES|QL",
+            "Use Case: Threat Detection",
+            "Resources: Investigation Guide",
+            "Profile: Beta"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1098",
+                        "name": "Account Manipulation",
+                        "reference": "https://attack.mitre.org/techniques/T1098/",
+                        "subtechnique": [
+                            {
+                                "id": "T1098.001",
+                                "name": "Additional Cloud Credentials",
+                                "reference": "https://attack.mitre.org/techniques/T1098/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "6777528e-5de4-5719-81ae-5c0dafa31d80_1",
+    "type": "security-rule"
+}
