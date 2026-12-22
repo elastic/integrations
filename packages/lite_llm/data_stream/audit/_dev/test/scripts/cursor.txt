@@ -2,13 +2,14 @@
 #
 # The mock serves six audit logs, oldest first, with batch_size 2. A3, A4 and
 # A5 share one updated_at, like the keys removed by one bulk delete, and the
-# tie group is larger than a page. Each request starts at the cursor's
-# timestamp, so the audit log at the cursor comes back and must not be
-# published again; inside the tie group the input reads the next offset page.
-# The first request for the tie group's second page fails with a 400, which
-# the input does not retry. The cursor has already moved past the published
-# audit logs, so the next poll resumes at the tie group without re-sending A3
-# or A4 and collects A5 and A6.
+# group is larger than a page. Each request starts at the cursor's timestamp,
+# so the audit log at the cursor comes back and must not be published again.
+# The first request that reaches the group fails with a 400, which the input
+# does not retry; the next poll resumes at the cursor. The group is then read
+# on its own (start_date and end_date at its timestamp), and the mock returns
+# its rows in a different order on every request, so the first pass misses A5
+# and the input reads the group again until it has the 3 audit logs that the
+# API reports, before it continues after that timestamp with A6.
 #
 # The pipeline fingerprints the audit log id into _id and data stream writes
 # use create, so a republished audit log would be rejected as a version
@@ -79,7 +80,49 @@ services:
 
 -- audit-mock/config.yml --
 rules:
-  # At the newest timestamp: only A6, which was already published.
+  # The tie group read on its own. The rows come back in a different order on every request: the
+  # first pass returns A4,A3 then A4 and misses A5, so the input reads the group again and gets A5.
+  - path: /audit
+    methods: ['GET']
+    query_params:
+      page: '1'
+      page_size: '2'
+      sort_order: 'asc'
+      start_date: '2026-07-18T10:00:03.100000Z'
+      end_date: '2026-07-18T10:00:03.100000Z'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"audit_logs":[{"id":"A4","updated_at":"2026-07-18T10:00:03.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000004","before_value":{"key_alias":"key-4","models":["gpt-4o"]},"updated_values":null},{"id":"A3","updated_at":"2026-07-18T10:00:03.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000003","before_value":{"key_alias":"key-3","models":["gpt-4o"]},"updated_values":null}],"total":3,"page":1,"page_size":2,"total_pages":2}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"audit_logs":[{"id":"A5","updated_at":"2026-07-18T10:00:03.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000005","before_value":{"key_alias":"key-5","models":["gpt-4o"]},"updated_values":null},{"id":"A3","updated_at":"2026-07-18T10:00:03.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000003","before_value":{"key_alias":"key-3","models":["gpt-4o"]},"updated_values":null}],"total":3,"page":1,"page_size":2,"total_pages":2}
+  - path: /audit
+    methods: ['GET']
+    query_params:
+      page: '2'
+      page_size: '2'
+      sort_order: 'asc'
+      start_date: '2026-07-18T10:00:03.100000Z'
+      end_date: '2026-07-18T10:00:03.100000Z'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"audit_logs":[{"id":"A4","updated_at":"2026-07-18T10:00:03.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000004","before_value":{"key_alias":"key-4","models":["gpt-4o"]},"updated_values":null}],"total":3,"page":2,"page_size":2,"total_pages":2}
+  # Polls after the last audit log: only A6 again, which was already published.
   - path: /audit
     methods: ['GET']
     query_params:
@@ -96,12 +139,29 @@ rules:
             - 'application/json'
         body: |-
           {"audit_logs":[{"id":"A6","updated_at":"2026-07-18T10:00:04.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000006","before_value":{"key_alias":"key-6","models":["gpt-4o"]},"updated_values":null}],"total":1,"page":1,"page_size":2,"total_pages":1}
-  # The second page of the tie group fails the first time; later requests succeed. A 5xx would
-  # be retried by the HTTP client and never reach the program.
+  # After the tie group has been read whole.
   - path: /audit
     methods: ['GET']
     query_params:
-      page: '2'
+      page: '1'
+      page_size: '2'
+      sort_order: 'asc'
+      start_date: '2026-07-18T10:00:03.100001Z'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"audit_logs":[{"id":"A6","updated_at":"2026-07-18T10:00:04.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000006","before_value":{"key_alias":"key-6","models":["gpt-4o"]},"updated_values":null}],"total":1,"page":1,"page_size":2,"total_pages":1}
+  # A3, A4 and A5 share a timestamp, more than a page. The first request fails with a 400, which the
+  # input does not retry; the next poll starts again at the cursor.
+  - path: /audit
+    methods: ['GET']
+    query_params:
+      page: '1'
       page_size: '2'
       sort_order: 'asc'
       start_date: '2026-07-18T10:00:03.100000Z'
@@ -114,23 +174,6 @@ rules:
             - 'application/json'
         body: |-
           {"detail":"Bad Request"}
-      - status_code: 200
-        headers:
-          Content-Type:
-            - 'application/json'
-        body: |-
-          {"audit_logs":[{"id":"A5","updated_at":"2026-07-18T10:00:03.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000005","before_value":{"key_alias":"key-5","models":["gpt-4o"]},"updated_values":null},{"id":"A6","updated_at":"2026-07-18T10:00:04.100000Z","changed_by":"admin@example.com","changed_by_api_key":"litellm_proxy_master_key","action":"deleted","table_name":"LiteLLM_VerificationToken","object_id":"0000000000000000000000000000000000000000000000000000000000000006","before_value":{"key_alias":"key-6","models":["gpt-4o"]},"updated_values":null}],"total":4,"page":2,"page_size":2,"total_pages":2}
-  # A3, A4 and A5 share a timestamp, more than a page: the first page at that timestamp.
-  - path: /audit
-    methods: ['GET']
-    query_params:
-      page: '1'
-      page_size: '2'
-      sort_order: 'asc'
-      start_date: '2026-07-18T10:00:03.100000Z'
-    request_headers:
-      Authorization: 'Bearer xxxx'
-    responses:
       - status_code: 200
         headers:
           Content-Type:

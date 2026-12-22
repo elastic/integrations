@@ -17,109 +17,157 @@ state:
   api_key: {{api_key}}
   initial_interval: {{initial_interval}}
   batch_size: {{batch_size}}
-  page: 1
 redact:
   fields:
     - api_key
 # The audit API filters on updated_at >= start_date and sorts on updated_at
 # only, so audit logs that share a timestamp, such as the keys removed by one
-# bulk delete, come back in an unstable order across offset pages. The input
+# bulk delete, can come back in a different order on every request. The input
 # therefore pages by timestamp (keyset pagination): every request starts at the
-# cursor's timestamp in ascending order, the cursor keeps the IDs already
-# published for that timestamp so they are not published twice, and it moves
-# after every page, so a restart or a failed request resumes where it stopped.
-# Offset pages are only used inside one timestamp, when a whole page shares the
-# cursor's timestamp.
+# cursor's timestamp in ascending order and the cursor keeps the IDs already
+# published for that timestamp, so they are not published twice. A group of
+# audit logs that share the cursor's timestamp sorts before every newer audit
+# log, so it is read whole unless it fills a page. A group larger than a page
+# is read on its own (start_date and end_date at its timestamp) until the
+# number of IDs collected reaches the total that the API reports, and the
+# input then continues after that timestamp. The cursor moves after every
+# page, so a restart or a failed request resumes where it stopped.
 program: |-
-  state.?cursor.last_timestamp.orValue(string(now - duration(state.initial_interval))).as(start, state.with(
-    request(
-      "GET",
-      state.url.trim_right("/") + "/audit?" + {
-        "page": [string(state.?page.orValue(1))],
-        "page_size": [string(state.batch_size)],
-        "start_date": [start],
-        "sort_order": ["asc"],
-      }.format_query()
-    ).with(
-      {
-        "Header": {
-          "Authorization": ["Bearer " + string(state.api_key)],
-        },
-      }
-    ).do_request().as(resp, (resp.StatusCode == 200) ?
-      resp.Body.decode_json().as(body, body.?audit_logs.orValue([]).as(rows,
+  state.?cursor.last_timestamp.orValue(string(now - duration(state.initial_interval))).as(start,
+    (state.?group_page.orValue(0) > 0).as(in_group, state.with(
+      request(
+        "GET",
+        state.url.trim_right("/") + "/audit?" + (
+          in_group ?
+            {
+              "page": [string(state.group_page)],
+              "page_size": [string(state.batch_size)],
+              "start_date": [start],
+              "end_date": [start],
+              "sort_order": ["asc"],
+            }
+          :
+            {
+              "page": ["1"],
+              "page_size": [string(state.batch_size)],
+              "start_date": [
+                state.?cursor.after.orValue(false) ? string(timestamp(start) + duration("1us")) : start,
+              ],
+              "sort_order": ["asc"],
+            }
+        ).format_query()
+      ).with(
         {
-          "rows": rows,
-          "seen_ids": state.?cursor.last_ids.orValue([]),
-          "newest_timestamp": (size(rows) > 0) ? rows[size(rows) - 1].updated_at : start,
-          "full_page": size(rows) >= int(state.batch_size),
+          "Header": {
+            "Authorization": ["Bearer " + string(state.api_key)],
+          },
         }
-      )).as(batch,
-        batch.with(
+      ).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
           {
-            "events": batch.rows.map(r,
-              !(r.updated_at == start && r.id in batch.seen_ids),
-              {
-                "message": r.encode_json(),
-              }
-            ),
-            "newest_ids": ((batch.newest_timestamp == start) ? batch.seen_ids : []).as(ids,
-              ids + batch.rows.map(r,
-                r.updated_at == batch.newest_timestamp && !(r.id in ids),
-                r.id
-              )
-            ),
+            "rows": body.?audit_logs.orValue([]),
+            "total": int(body.?total.orValue(0)),
+            "seen": state.?cursor.last_ids.orValue([]),
           }
-        )
-      ).as(batch,
-        {
-          // The input does not persist the cursor of an empty batch and ends
-          // the run, so publish a placeholder, dropped by the drop_event
-          // processor, when the page continues pagination or changes the
-          // cursor.
-          "events": (
-            size(batch.events) == 0 && (
-              batch.full_page || batch.newest_timestamp != start ||
-              size(batch.newest_ids) != size(batch.seen_ids)
-            )
-          ) ?
-            dyn([{"retry": true}])
-          :
-            dyn(batch.events),
-          ?"cursor": (size(batch.rows) > 0) ?
-            optional.of(
+        ).as(b, in_group ?
+          // Group mode: every row has the cursor's timestamp.
+          (b.seen + b.rows.map(r, !(r.id in b.seen), r.id)).as(ids,
+            {
+              "events": b.rows.map(r, !(r.id in b.seen), {"message": r.encode_json()}),
+              "ids": ids,
+              "complete": size(ids) >= b.total,
+              "at_end": int(state.group_page) * int(state.batch_size) >= b.total,
+              "pass": int(state.?group_pass.orValue(1)),
+            }
+          ).as(g, (g.complete || (g.at_end && g.pass >= 3)).as(done,
+            {
+              // The rows of a group come back in a different order on every
+              // request, so a missed row is read on the next pass. After three
+              // passes the input reports the gap and moves on.
+              "events": (
+                (done && !g.complete) ?
+                  [{"error": {"message": "GET:" + state.url.trim_right("/") + "/audit: collected " + string(size(g.ids)) + " of " + string(b.total) + " audit logs with updated_at " + start}}]
+                :
+                  []
+              ).as(extra, (size(g.events) + size(extra) == 0) ? dyn([{"retry": true}]) : dyn(g.events + extra)),
+              "cursor": {
+                "last_timestamp": start,
+                "last_ids": g.ids,
+                "after": done,
+              },
+              "want_more": true,
+              "group_page": done ? 0 : (g.at_end ? 1 : int(state.group_page) + 1),
+              "group_pass": g.at_end ? (g.pass + 1) : g.pass,
+            }
+          ))
+        :
+          // Normal mode: rows from the cursor's timestamp, or after it once a
+          // group has been read whole.
+          ((size(b.rows) > 0) ? b.rows[size(b.rows) - 1].updated_at : start).as(newest,
+            ((newest == start) ? b.seen : []).as(base,
               {
-                "last_timestamp": batch.newest_timestamp,
-                "last_ids": batch.newest_ids,
+                "events": b.rows.map(r, !(r.updated_at == start && r.id in b.seen), {"message": r.encode_json()}),
+                "newest": newest,
+                "ids": base + b.rows.map(r, r.updated_at == newest && !(r.id in base), r.id),
+                "full": size(b.rows) >= int(state.batch_size),
+                "moved": size(b.rows) > 0,
               }
             )
-          :
-            state.?cursor,
-          "want_more": batch.full_page,
-          // A full page that did not move past the cursor's timestamp is a tie
-          // group larger than a page: read its next offset page.
-          "page": (batch.full_page && batch.newest_timestamp == start) ? (int(state.?page.orValue(1)) + 1) : 1,
+          ).as(n,
+            {
+              // The input does not persist the cursor of an empty batch and ends
+              // the run, so publish a placeholder, dropped by the drop_event
+              // processor, when the page continues pagination or changes the
+              // cursor.
+              "events": (
+                size(n.events) == 0 && (
+                  n.full || (
+                    n.moved && (n.newest != start || size(n.ids) != size(b.seen) || state.?cursor.after.orValue(false))
+                  )
+                )
+              ) ?
+                dyn([{"retry": true}])
+              :
+                dyn(n.events),
+              ?"cursor": n.moved ?
+                optional.of(
+                  {
+                    "last_timestamp": n.newest,
+                    "last_ids": n.ids,
+                    "after": false,
+                  }
+                )
+              :
+                state.?cursor,
+              "want_more": n.full,
+              // A full page that did not move past the cursor's timestamp is a
+              // group larger than a page.
+              "group_page": (n.full && n.newest == start) ? 1 : 0,
+              "group_pass": 1,
+            }
+          )
+        )
+      :
+        {
+          "events": {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": resp.Status,
+              "message": "GET:" + state.url.trim_right("/") + "/audit: " + (
+                (size(resp.Body) != 0) ?
+                  string(resp.Body)
+                :
+                  resp.Status + " (" + string(resp.StatusCode) + ")"
+              ),
+            },
+          },
+          "want_more": false,
+          "group_page": 0,
+          "group_pass": 1,
         }
       )
-    :
-      {
-        "events": {
-          "error": {
-            "code": string(resp.StatusCode),
-            "id": resp.Status,
-            "message": "GET:" + state.url.trim_right("/") + "/audit: " + (
-              (size(resp.Body) != 0) ?
-                string(resp.Body)
-              :
-                resp.Status + " (" + string(resp.StatusCode) + ")"
-            ),
-          },
-        },
-        "want_more": false,
-        "page": 1,
-      }
-    )
-  ))
+    ))
+  )
 tags:
 {{#if preserve_original_event}}
   - preserve_original_event

@@ -42,7 +42,7 @@ To collect data via the API, you need an **API key** that can read the `/spend/l
 
 Allowing the routes on a key with `allowed_routes` is not enough: `/audit` requires a proxy admin role, and `/spend/logs/v2` only returns the key's own spend logs unless its owner can read all spend logs.
 
-Audit logs are a LiteLLM Enterprise feature. LiteLLM records them only when a valid `LITELLM_LICENSE` is configured and `litellm_settings.store_audit_logs` is `true`; otherwise the `/audit` API returns no records.
+Audit logs are a LiteLLM Enterprise feature. LiteLLM records them only when a valid `LITELLM_LICENSE` is configured and `litellm_settings.store_audit_logs` is `true`. Otherwise, the `/audit` API returns no records.
 
 For more information on configuring API keys in LiteLLM, refer to the [LiteLLM API documentation](https://docs.litellm.ai/docs/proxy/virtual_keys).
 
@@ -117,7 +117,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 * **Pagination or rate limiting (CEL)**: If data collection is incomplete, verify batch size and interval settings. LiteLLM may enforce rate limits on the endpoint.
 * **No audit logs (CEL)**: Audit logs require a LiteLLM Enterprise license and `litellm_settings.store_audit_logs: true`. An API key that is not owned by a proxy admin or proxy admin viewer receives `403` from `/audit`.
 * **Collection delay**: Events are indexed only when they are collected, so the **Interval** setting is the minimum delay between an action in LiteLLM and the event in Elasticsearch. Keep it short (the default is `5m`) if detection rules use the data.
-* **Missing `client.ip`**: LiteLLM records the requester IP address in spend logs. Behind a load balancer, set `general_settings.use_x_forwarded_for: true` in LiteLLM; when the `X-Forwarded-For` header lists several addresses, `client.ip` is the first one and `related.ip` holds all of them. LiteLLM 1.114 does not record the requester IP address or user agent for successful requests that ran a `pre_call` guardrail.
+* **Missing `client.ip`**: LiteLLM records the requester IP address in spend logs. Behind a load balancer, set `general_settings.use_x_forwarded_for: true` in LiteLLM. When the `X-Forwarded-For` header lists several addresses, `client.ip` is the first one and `related.ip` holds all the addresses. LiteLLM 1.114 does not record the requester IP address or user agent for successful requests that ran a `pre_call` guardrail.
 * **S3 access denied**: Verify IAM permissions include S3:GetObject, S3:ListBucket, and optionally SQS:ReceiveMessage, SQS:DeleteMessage (for SQS-based collection).
 * **SQS visibility timeout**: If messages are being reprocessed, increase the visibility timeout to allow sufficient processing time.
 

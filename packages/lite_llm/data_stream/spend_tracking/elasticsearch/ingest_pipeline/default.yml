@@ -2160,7 +2160,10 @@ processors:
         if (spend.requester_ip_address instanceof String && spend.requester_ip_address.contains(',')) {
           List chain = split(spend.requester_ip_address);
           spend.requester_ip_address = chain.isEmpty() ? null : chain[0];
-          if (spend.metadata instanceof Map && (spend.metadata.requester_ip_address == null || spend.metadata.requester_ip_address instanceof String)) {
+          if (!(spend.metadata instanceof Map)) {
+            spend.metadata = [:];
+          }
+          if (spend.metadata.requester_ip_address == null || spend.metadata.requester_ip_address instanceof String) {
             spend.metadata.requester_ip_address = chain;
           }
         }
