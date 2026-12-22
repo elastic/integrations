@@ -417,10 +417,15 @@ processors:
       ignore_empty_value: true
   - set:
       tag: set_rule_description_1e2f3a4b
+      description: >-
+        Only rule-based alerts describe the rule here. Other alerts describe
+        the detection.
       field: rule.description
       copy_from: sentinel_one_cloud_funnel.alert.finding_info.desc
       ignore_empty_value: true
-      if: ctx.sentinel_one_cloud_funnel.alert.finding_info?.desc != 'Not available'
+      if: >-
+        ctx.sentinel_one_cloud_funnel.alert.finding_info?.analytic?.type == 'Rule' &&
+        ctx.sentinel_one_cloud_funnel.alert.finding_info.desc != 'Not available'
   - set:
       tag: set_observer_vendor_5c6d7e8f
       field: observer.vendor
