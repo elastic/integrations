@@ -119,7 +119,17 @@ This rate ensures that if all ERUs are fully allocated for a full year, the tota
 
 ## Post-Installation Setup
 
-After adding this integration, the bootstrap transform runs automatically and discovers existing deployments. Complete the following steps to enable billing.
+Complete the following steps to enable billing.
+
+### Step 0: Discover Deployments (New Installs Only)
+
+Once `monitoring-indices*` contains data, start the bootstrap transform. It runs once, adds a row with default values for each deployment it finds, and stops:
+
+```json
+POST _transform/logs-onprem_billing.config_bootstrap-default-0.3.5/_start
+```
+
+> **Warning:** Do not start it again after configuring deployments. It overwrites their rows with defaults.
 
 ### Step 1: Configure Organization Settings
 
@@ -148,7 +158,7 @@ PUT onprem_billing_config/_doc/organization
 
 ### Step 2: Configure ALL Deployments
 
-Wait a few minutes for the bootstrap transform to discover deployments, then view them:
+After the bootstrap transform has run, view the discovered deployments:
 
 ```json
 GET onprem_billing_config/_search
@@ -235,6 +245,10 @@ POST onprem_billing_config/_update/<document_id>
 }
 ```
 
+Changes apply from the next UTC day, because each day's row is emitted once. Rows already written are not changed.
+
+> **Upgrading to 0.3.5:** Start the `billing` transform after upgrading (Step 4). Do not start `config_bootstrap`; your existing `onprem_billing_config` rows are kept. Billing starts on the day of the upgrade; earlier days are not backfilled.
+
 > **Upgrading from 0.3.3 to 0.3.4:** Restart the `billing` transform after upgrading.
 
 > **Upgrading from 0.3.2 to 0.3.3:** The billing transform now includes `deployment_tags` in its pivot group_by, which is required for Chargeback group assignment. After upgrading, reset and restart the `billing` transform so the lookup index is recreated with the updated pivot key. Your existing `onprem_billing_config` deployment tags are preserved; no re-configuration is needed.
@@ -244,10 +258,12 @@ POST onprem_billing_config/_update/<document_id>
 ### Step 4: Start the Billing Transform
 
 ```json
-POST _transform/logs-onprem_billing.billing-*/_start
+POST _transform/logs-onprem_billing.billing-default-0.3.5/_start
 ```
 
 Or via Kibana: **Stack Management → Transforms** → Find `billing` transform → **Start**
+
+The transform writes one row per deployment for the current UTC day when it starts, then one per day, up to about an hour after 00:00 UTC. Days when it does not run at all are not backfilled.
 
 ### Step 5: Verify Data
 
@@ -351,7 +367,7 @@ PUT onprem_billing_config/_doc/<new-cluster-uuid>
 }
 ```
 
-After adding the deployment, start (or restart) the billing transform so today's billing rows are emitted.
+Set `daily_meru` as well (ERU × 1000). If the billing transform is already running, billing for the new deployment starts on the next UTC day.
 
 > **Warning:** Do not re-run the bootstrap transform — it would overwrite existing configurations with defaults.
 
@@ -370,7 +386,7 @@ GET _transform/logs-onprem_billing.billing-*/_stats
 If `state` is `stopped`, start it:
 
 ```json
-POST _transform/logs-onprem_billing.billing-*/_start
+POST _transform/logs-onprem_billing.billing-default-0.3.5/_start
 ```
 
 **Check Stack Monitoring data availability:**
@@ -389,7 +405,7 @@ GET monitoring-indices*/_count
 GET onprem_billing_config/_count
 ```
 
-If 0, the bootstrap transform hasn't run or found no deployments.
+If 0, the bootstrap transform hasn't been started, or it ran before `monitoring-indices*` had data. In the second case, reset it and start it again.
 
 **Check bootstrap transform status:**
 
@@ -415,7 +431,7 @@ GET onprem_billing_config/_search
 GET onprem_billing_config/_doc/organization
 ```
 
-**After config changes (0.3.0+):** Update `daily_meru` on deployment docs, then reset/start the billing transform.
+**After config changes (0.3.0+):** Update `daily_meru` on deployment docs. The new value applies from the next UTC day. Do not reset the billing transform: a reset deletes `metrics-ess_billing.billing-onprem`, including past days.
 
 ### Common Errors
 
