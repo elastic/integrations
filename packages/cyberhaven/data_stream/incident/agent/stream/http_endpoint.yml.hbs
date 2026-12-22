@@ -2,7 +2,9 @@ listen_address: {{listen_address}}
 listen_port: {{listen_port}}
 url: {{escape_string url}}
 prefix: json
-content_type: '{{content_type}}'
+{{#if content_type}}
+content_type: {{escape_string content_type}}
+{{/if}}
 {{#if basic_auth}}
 basic_auth: {{basic_auth}}
 username: {{escape_string username}}
@@ -29,7 +31,7 @@ tags:
   - preserve_original_event
 {{/if}}
 {{#each tags as |tag|}}
-  - {{tag}}
+  - {{escape_string tag}}
 {{/each}}
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true

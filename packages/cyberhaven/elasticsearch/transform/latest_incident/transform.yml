@@ -35,6 +35,14 @@ sync:
   time:
     field: "event.ingested"
     delay: 120s
+# An incident that has not changed in Cyberhaven for 90 days is removed from the destination
+# index, so closed incidents do not stay there forever. Cyberhaven sends an incident again only
+# when it changes, so an open incident unchanged for 90 days leaves the index too; every version
+# stays in the logs-cyberhaven.incident-* data stream.
+retention_policy:
+  time:
+    field: "cyberhaven.incident.last_modified"
+    max_age: 90d
 _meta:
   managed: false
   # Bump this version to delete, reinstall, and restart the transform during

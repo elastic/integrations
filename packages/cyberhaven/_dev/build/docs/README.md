@@ -25,7 +25,7 @@ The integration uses the HTTP Endpoint (`http_endpoint`) input. Elastic Agent ru
 
 The Cyberhaven integration collects log messages of the following types:
 
-* `incident`: incidents raised by Cyberhaven policies or Linea AI, including the matched dataset and policy, severity, risk score, whether the action was blocked, the warning shown to the user and their reaction, assignee, status, and resolution. Cyberhaven delivers every update to an incident again with the same ID; each version is stored as its own document. The `latest_incident` transform keeps only the latest version of each incident in the `logs-cyberhaven_latest.incident` index alias, which the incident dashboard uses for the current state of incidents.
+* `incident`: incidents raised by Cyberhaven policies or Linea AI, including the matched dataset and policy, severity, risk score, whether the action was blocked, the warning shown to the user and their reaction, assignee, status, and resolution. Cyberhaven delivers every update to an incident again with the same ID; each version is stored as its own document. The `latest_incident` transform keeps only the latest version of each incident in the `logs-cyberhaven_latest.incident` index alias, which the incident dashboard uses for the current state of incidents. An incident that has not changed for 90 days is removed from that index; all of its versions stay in the data stream.
 * `event`: data movement events from endpoint, browser, and cloud sensors, including the action (for example copy, upload, email, print), user, endpoint, source and destination locations, and file, web, email, cloud application, and removable storage details.
 * `audit`: administrative actions in the Cyberhaven console and API, such as logins, user, role, and group management, policy and configuration changes, searches, and exports, with the actor, source IP address, and user agent.
 
@@ -137,7 +137,7 @@ For more information on architectures that can be used for scaling this integrat
 
 #### incident
 
-The `incident` data stream provides incidents raised by Cyberhaven policies or Linea AI, including updates to existing incidents. The `latest_incident` transform keeps only the latest version of each incident in the `logs-cyberhaven_latest.incident` index alias, which the incident dashboard uses for the current state of incidents.
+The `incident` data stream provides incidents raised by Cyberhaven policies or Linea AI, including updates to existing incidents. The `latest_incident` transform keeps only the latest version of each incident in the `logs-cyberhaven_latest.incident` index alias, which the incident dashboard uses for the current state of incidents. An incident that has not changed for 90 days is removed from that index; all of its versions stay in the data stream.
 
 ##### incident fields
 
