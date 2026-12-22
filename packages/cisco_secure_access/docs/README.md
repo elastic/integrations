@@ -9,7 +9,7 @@ The Cisco Secure Access integration for Elastic collects logs that Cisco Secure 
 This integration supports Cisco Secure Access log export to Amazon S3.
 
 ### How it works
-Cisco Secure Access writes gzip-compressed CSV log files to an Amazon S3 bucket every ten minutes, in one folder per log type. Elastic Agent uses the AWS S3 input to collect logs with **S3 bucket list polling** or **Amazon SQS**. Cisco-managed buckets support only S3 bucket list polling with the access keys from Log Management; you cannot attach S3 event notifications to a Cisco-managed bucket, so SQS is not available there. Customer-owned buckets support S3 bucket list polling or SQS. Each data stream selects the objects for its log type. Elastic Agent decodes each CSV row with the AWS S3 input's CSV codec, and an ingest pipeline maps the decoded columns to ECS.
+Cisco Secure Access writes gzip-compressed CSV log files to an Amazon S3 bucket every ten minutes, in one folder per log type. Elastic Agent uses the AWS S3 input to collect logs with **S3 bucket list polling** or **Amazon SQS**. Cisco-managed buckets support only S3 bucket list polling with the access keys from Log Management; you cannot attach S3 event notifications to a Cisco-managed bucket, so SQS is not available there. Customer-owned buckets support S3 bucket list polling or SQS. The web data stream lists the `proxylogs` prefix or, for SQS, uses a dedicated queue whose S3 notification is filtered to that prefix. Elastic Agent decodes each CSV row with the AWS S3 input's CSV codec, and an ingest pipeline maps the decoded columns to ECS.
 
 ## What data does this integration collect?
 The Cisco Secure Access integration collects log messages of the following types:
@@ -57,17 +57,19 @@ Log files usually appear in the bucket within two hours.
 5. Configure the integration using the combination that matches your Cisco Secure Access storage and collection method:
 
    **Cisco-managed bucket — S3 bucket list polling** (only supported method)
-   - Set **Bucket ARN** (for example `arn:aws:s3:::cisco-managed-us-west-1`), **Bucket Region** (for example `us-west-1`), **Bucket List Prefix** (the organization folder from the Data Path), **Access Key ID**, and **Secret Access Key** from Log Management.
-   - Leave **Queue URL** empty on each data stream.
+   - Set **Bucket ARN** (for example `arn:aws:s3:::cisco-managed-us-west-1`), **Bucket Region** (for example `us-west-1`), **Access Key ID**, and **Secret Access Key** from Log Management.
+   - On the web data stream, set **Bucket List Prefix** to `<organization_folder>/proxylogs`, for example `1234567_0123456789abcdef0123456789abcdef01234567/proxylogs`. The organization folder is the Data Path after the bucket name.
+   - Leave **Queue URL** empty.
 
    **Customer-owned bucket — S3 bucket list polling**
    - Set **Bucket ARN** to your bucket, **Bucket Region**, and AWS credentials or a **Role ARN**.
-   - Leave **Queue URL** empty on each data stream.
-   - Adjust **Bucket List Interval** and file selectors per data stream if needed.
+   - Leave **Queue URL** empty. Keep the default **Bucket List Prefix** (`proxylogs`) unless your objects use a different folder.
+   - Adjust **Bucket List Interval** if needed.
 
    **Customer-owned bucket — SQS**
    - Leave **Bucket ARN** empty.
-   - Set **Queue URL** on each enabled data stream.
+   - On the bucket, add an `s3:ObjectCreated:*` notification with prefix `proxylogs/` pointing at its own queue.
+   - Set **Queue URL** on the web data stream to that queue.
    - Provide AWS credentials or a **Role ARN** if the agent does not have an instance profile.
 
 6. Save the integration and assign it to an agent policy.
@@ -82,9 +84,9 @@ Run only one Elastic Agent against a Cisco-managed bucket when using S3 bucket l
 - No data is being collected from a Cisco-managed bucket: Cisco-managed access keys expire after 90 days. Cisco keeps writing logs, but reads fail until you regenerate the keys under **Admin > Log Management** and update the integration.
 - Elastic Agent reports CSV decoding errors about the number of fields: Upgrade the log schema to the current version under **Admin > Log Management > Manage**.
 - Documents with a date parsing error contain CSV column names: **Include Optional Log Headers in S3 Export** in Cisco and **Optional log headers in S3 export (Cisco)** in Fleet do not match. Use both disabled (default), or enable both.
-- Bucket List Prefix returns no objects: Enter only the organization folder from the Data Path, without the bucket name or a trailing slash.
+- Bucket List Prefix returns no objects: Include the log-type folder. For Cisco-managed S3 use `<organization_folder>/proxylogs`, without the bucket name or a trailing slash.
 - Cisco-managed S3 suspends downloads: Cisco writes objects every ten minutes. Increase **Bucket List Interval** (the input default is 120s) so the agent lists the bucket less often.
-- A data stream receives no SQS messages: Match the S3 event notification prefix to that data stream’s file selectors, and use a separate queue when multiple log types share one bucket.
+- The web data stream receives no SQS messages: Use a dedicated queue and match the S3 event notification prefix (`proxylogs/`) to that queue.
 
 ## Performance and scaling
 For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.

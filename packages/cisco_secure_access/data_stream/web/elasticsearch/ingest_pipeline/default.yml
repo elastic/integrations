@@ -35,6 +35,72 @@ processors:
               {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
               {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
               failed with message '{{{ _ingest.on_failure_message }}}'
+  - script:
+      tag: script_convert_space_case_to_snake_case
+      lang: painless
+      description: Convert space-separated keys to snake_case
+      if: ctx.json != null
+      source: |
+        // Helper: "AI Model Name" -> "ai_model_name", "Destination IP" -> "destination_ip"
+        String spaceToSnake(String str) {
+          if (str == null || str.length() == 0) {
+            return str;
+          }
+          def result = "";
+          def lastWasUnderscore = false;
+          for (int i = 0; i < str.length(); i++) {
+            String c = str.substring(i, i + 1);
+            if (c == " " || c == "-" || c == "_") {
+              if (result.length() > 0 && !lastWasUnderscore) {
+                result += "_";
+                lastWasUnderscore = true;
+              }
+            } else {
+              result += c.toLowerCase();
+              lastWasUnderscore = false;
+            }
+          }
+          return result;
+        }
+        // Recursive function to handle nested fields
+        def convertToSnakeCase(def obj) {
+          if (obj instanceof Map) {
+            def newObj = [:];
+            for (entry in obj.entrySet()) {
+              // Skip fields that contain '@' in their name
+              if (!entry.getKey().contains("@")) {
+                String newKey = spaceToSnake(entry.getKey());
+                newObj[newKey] = convertToSnakeCase(entry.getValue());
+              }
+            }
+            return newObj;
+          } else if (obj instanceof List) {
+            def newList = [];
+            for (item in obj) {
+              newList.add(convertToSnakeCase(item));
+            }
+            return newList;
+          } else {
+            return obj;
+          }
+        }
+        // Apply the conversion — change the target field if needed
+        ctx.json = convertToSnakeCase(ctx.json);
+  - rename:
+      field: json.sha256_hash
+      tag: rename_sha256_hash_to_sha256
+      target_field: json.sha256
+      ignore_missing: true
+  - rename:
+      field: json.host_name
+      tag: rename_host_name_to_hostname
+      target_field: json.hostname
+      ignore_missing: true
+  - rename:
+      field: json.isolate_profile_id
+      tag: rename_isolate_profile_id_to_isolation_profile_id
+      target_field: json.isolation_profile_id
+      ignore_missing: true
 
   - rename:
       field: json.internal_client_ip
