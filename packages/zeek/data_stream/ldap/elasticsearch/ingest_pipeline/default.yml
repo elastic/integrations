@@ -160,13 +160,17 @@ processors:
   # Zeek replaces simple bind passwords with REDACTED unless
   # LDAP::default_capture_password is set, but logs the values of modify
   # operations as sent, so `replace(userPassword=...)` carries a clear text
-  # password. Zeek joins the changes without escaping, so a password can itself
-  # contain `),replace(` and the end of its value cannot be found reliably.
-  # Fail closed: redact everything from the first password value to the end.
+  # password. Redact the values of attributes that hold passwords or password
+  # hashes: userPassword (2.5.4.35), unicodePwd (1.2.840.113556.1.4.90), the
+  # Samba clearTextPassword, sambaNTPassword and sambaLMPassword, and the LAPS
+  # ms-Mcs-AdmPwd and msLAPS-Password. Clients may name an attribute by its OID.
+  # Zeek joins the changes without escaping, so a password can itself contain
+  # `),replace(` and the end of its value cannot be found reliably. Fail
+  # closed: redact everything from the first password value to the end.
   - gsub:
       tag: gsub_redact_password_values_in_zeek_ldap_argument
       field: zeek.ldap.argument
-      pattern: '(?is)((?:^|,)(?:add|replace|delete)\((?:userPassword|unicodePwd|clearTextPassword)(?:;[^=]*)?=).*$'
+      pattern: '(?is)((?:^|,)(?:add|replace|delete)\((?:userPassword|2\.5\.4\.35|unicodePwd|1\.2\.840\.113556\.1\.4\.90|clearTextPassword|sambaNTPassword|sambaLMPassword|ms-Mcs-AdmPwd|msLAPS-Password)(?:;[^=]*)?=).*$'
       replacement: '$1REDACTED)'
       ignore_missing: true
   - script:

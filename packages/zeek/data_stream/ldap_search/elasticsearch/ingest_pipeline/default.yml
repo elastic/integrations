@@ -157,6 +157,19 @@ processors:
           }
           search.put(entry.getValue(), value);
         }
+  # Some applications check a password by searching for it, for example
+  # `(&(uid=bob)(userPassword=secret))`, and Zeek logs the filter as sent.
+  # Redact the values of assertions on attributes that hold passwords or
+  # password hashes (the same attributes as in the ldap data stream, also by
+  # OID). Zeek escapes `(` and `)` in filter values as `\28` and `\29`, so a
+  # value ends at the next `)`. Presence filters such as `(userPassword=*)`
+  # carry no value and are kept.
+  - gsub:
+      tag: gsub_redact_password_values_in_zeek_ldap_search_filter
+      field: zeek.ldap_search.filter
+      pattern: '(?i)(\((?:userPassword|2\.5\.4\.35|unicodePwd|1\.2\.840\.113556\.1\.4\.90|clearTextPassword|sambaNTPassword|sambaLMPassword|ms-Mcs-AdmPwd|msLAPS-Password)(?:[;:][^=~<>()]*)?[~<>]?=)(?!\*\))[^)]*\)'
+      replacement: '$1REDACTED)'
+      ignore_missing: true
   - set:
       tag: set_event_action
       field: event.action
