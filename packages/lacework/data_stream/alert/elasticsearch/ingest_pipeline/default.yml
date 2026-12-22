@@ -1,0 +1,250 @@
+---
+description: Pipeline for processing Lacework FortiCNAPP Alerts.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: lacework.alert
+    if: ctx.event?.original != null
+    tag: json_event_original_9b8af4a0
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_9b8af4a0_d26c28ec
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: lacework
+      ds: alert
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: lacework.alert.start_time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.lacework?.alert?.start_time != null
+    tag: date_lacework_alert_start_time_db2d7abe
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_lacework_alert_start_time_db2d7abe_ececc4d7
+- date:
+    field: lacework.alert.end_time
+    target_field: event.end
+    formats:
+    - ISO8601
+    if: ctx.lacework?.alert?.end_time != null
+    tag: date_lacework_alert_end_time_0a58a007
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_lacework_alert_end_time_0a58a007_dba5273a
+- set:
+    field: event.kind
+    value: alert
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    tag: append_event_category_384a897c
+- append:
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+    tag: append_event_type_e97102f0
+- set:
+    field: event.id
+    copy_from: lacework.alert.alert_id
+    ignore_empty_value: true
+    if: ctx.lacework?.alert?.alert_id != null
+    tag: set_event_id_d4d7a71d
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: rule.name
+    copy_from: lacework.alert.alert_name
+    ignore_empty_value: true
+    if: ctx.lacework?.alert?.alert_name != null
+    tag: set_rule_name_3bf010b7
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: rule.category
+    copy_from: lacework.alert.alert_type
+    ignore_empty_value: true
+    if: ctx.lacework?.alert?.alert_type != null
+    tag: set_rule_category_5b20006b
+- convert:
+    field: rule.category
+    type: string
+    ignore_missing: true
+    tag: convert_rule_category_1ed1160c
+    on_failure:
+    - remove:
+        field: rule.category
+        ignore_missing: true
+        tag: remove_bad_rule_category_0ac7a9f7
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_category_1ed1160c_be5086b9
+- set:
+    field: message
+    copy_from: lacework.alert.alert_info.description
+    ignore_empty_value: true
+    if: ctx.lacework?.alert?.alert_info?.description != null
+    tag: set_message_3c117ea1
+- set:
+    field: event.action
+    copy_from: lacework.alert.alert_type
+    ignore_empty_value: true
+    if: ctx.lacework?.alert?.alert_type != null
+    tag: set_event_action_c6e10a9c
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.start
+    copy_from: '@timestamp'
+    if: ctx['@timestamp'] != null
+    tag: set_event_start_3f660ccf
+- set:
+    field: event.severity
+    value: 99
+    if: ctx.lacework?.alert?.severity == 'Critical'
+    tag: set_event_severity_fc91e3ec
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.lacework?.alert?.severity == 'High'
+    tag: set_event_severity_19a48de5
+- set:
+    field: event.severity
+    value: 47
+    if: ctx.lacework?.alert?.severity == 'Medium'
+    tag: set_event_severity_316a1bc7
+- set:
+    field: event.severity
+    value: 21
+    if: ctx.lacework?.alert?.severity == 'Low' || ctx.lacework?.alert?.severity == 'Info'
+    tag: set_event_severity_0dd9d919
+- fingerprint:
+    fields:
+    - lacework.alert.alert_id
+    - lacework.alert.status
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_lacework_alert_alert_id_lacework_alert_status_46ab11b9
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_alert_1465f3cf
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_alert_07f46543
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_alert_452a4d25

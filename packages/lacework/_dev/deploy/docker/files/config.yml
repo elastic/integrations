@@ -1,0 +1,39 @@
+rules:
+- path: /api/v2/access/tokens
+  methods:
+  - POST
+  request_headers:
+    X-LW-UAKS:
+    - test-secret-key
+  request_body: /test-key-id/
+  responses:
+  - status_code: 201
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"token\": \"lw-tok-1\",\n  \"expiresAt\": \"2099-01-01T00:00:00.000Z\"\n}"
+- path: /api/v2/Alerts/QWxlcnRzUGFnZTI
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer lw-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"paging\": {\n    \"rows\": 1,\n    \"totalRows\": 3,\n    \"urls\": {}\n  },\n  \"data\": [\n    {\n      \"alertId\": 855641,\n      \"startTime\": \"2026-12-01T10:40:00.000Z\",\n      \"endTime\": \"2026-12-01T11:00:00.000Z\",\n      \"alertType\": \"Compliance\",\n      \"alertName\": \"Storage bucket made public\",\n      \"severity\": \"Medium\",\n      \"status\": \"Closed\",\n      \"alertInfo\": {\n        \"subject\": \"Bucket example-logs is public\",\n        \"description\": \"A storage bucket policy now allows public read access.\"\n      },\n      \"derivedFields\": {\n        \"category\": \"Policy\",\n        \"sub_category\": \"Compliance\",\n        \"source\": \"AWS\"\n      }\n    }\n  ]\n}"
+- path: /api/v2/Alerts
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer lw-tok-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"paging\": {\n    \"rows\": 2,\n    \"totalRows\": 3,\n    \"urls\": {\n      \"nextPage\": \"https://youraccount.lacework.net/api/v2/Alerts/QWxlcnRzUGFnZTI\"\n    }\n  },\n  \"data\": [\n    {\n      \"alertId\": 855628,\n      \"startTime\": \"2026-12-01T10:00:00.000Z\",\n      \"endTime\": \"2026-12-01T11:00:00.000Z\",\n      \"alertType\": \"MaliciousFile\",\n      \"alertName\": \"Malicious file detected\",\n      \"severity\": \"Critical\",\n      \"status\": \"Open\",\n      \"alertInfo\": {\n        \"subject\": \"Malicious file on web-01\",\n        \"description\": \"A file matching a known malware hash was found on host web-01.\"\n      },\n      \"derivedFields\": {\n        \"category\": \"Anomaly\",\n        \"sub_category\": \"Host Files\",\n        \"source\": \"Agent\"\n      },\n      \"entityMap\": {\n        \"Machine\": [\n          {\n            \"hostname\": \"web-01.example.com\",\n            \"external_ip\": \"203.0.113.30\"\n          }\n    \
+      \    ]\n      }\n    },\n    {\n      \"alertId\": 855630,\n      \"startTime\": \"2026-12-01T10:20:00.000Z\",\n      \"endTime\": \"2026-12-01T11:00:00.000Z\",\n      \"alertType\": \"CloudActivityLogIngestion\",\n      \"alertName\": \"Root account used\",\n      \"severity\": \"High\",\n      \"status\": \"Open\",\n      \"alertInfo\": {\n        \"subject\": \"AWS root account sign-in\",\n        \"description\": \"The root account signed in to the AWS console from 198.51.100.7.\"\n      },\n      \"derivedFields\": {\n        \"category\": \"Policy\",\n        \"sub_category\": \"Cloud Activity\",\n        \"source\": \"AWS\"\n      }\n    }\n  ]\n}"
