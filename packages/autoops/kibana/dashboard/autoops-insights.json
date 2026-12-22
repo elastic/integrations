@@ -719,7 +719,8 @@
                                             "c1a7e0b2-0006-4c3e-9a11-5e7f00000002",
                                             "c1a7e0b2-0006-4c3e-9a11-5e7f00000003",
                                             "c1a7e0b2-0006-4c3e-9a11-5e7f00000004",
-                                            "c1a7e0b2-0006-4c3e-9a11-5e7f00000005"
+                                            "c1a7e0b2-0006-4c3e-9a11-5e7f00000005",
+                                            "c1a7e0b2-0006-4c3e-9a11-5e7f00000006"
                                         ],
                                         "layerType": "data",
                                         "seriesType": "bar_horizontal_stacked",
@@ -751,6 +752,11 @@
                                                 "forAccessor": "c1a7e0b2-0006-4c3e-9a11-5e7f00000005",
                                                 "color": "#98A2B3",
                                                 "axisMode": "auto"
+                                            },
+                                            {
+                                                "forAccessor": "c1a7e0b2-0006-4c3e-9a11-5e7f00000006",
+                                                "color": "#D3DAE6",
+                                                "axisMode": "auto"
                                             }
                                         ]
                                     }
@@ -762,7 +768,7 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL name = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", insights = COUNT(*), name = MAX(name) BY resource_id = COALESCE(service.id, autoops.insights.elasticsearch.cluster.id)\n| EVAL cluster = CONCAT(COALESCE(name, resource_id), \" (\", LEFT(resource_id, 6), \")\")\n| DROP resource_id, name\n| SORT insights DESC\n| LIMIT 15\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL name = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", unspecified = COUNT(*) WHERE autoops.insights.severity IS NULL, insights = COUNT(*), name = MAX(name) BY resource_id = COALESCE(service.id, autoops.insights.elasticsearch.cluster.id)\n| EVAL cluster = CONCAT(COALESCE(name, resource_id), \" (\", LEFT(resource_id, 6), \")\")\n| DROP resource_id, name\n| SORT insights DESC\n| LIMIT 15\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -770,7 +776,7 @@
                                     "layers": {
                                         "f7afeebc-db7b-8a92-63fc-bad481806d20": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL name = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", insights = COUNT(*), name = MAX(name) BY resource_id = COALESCE(service.id, autoops.insights.elasticsearch.cluster.id)\n| EVAL cluster = CONCAT(COALESCE(name, resource_id), \" (\", LEFT(resource_id, 6), \")\")\n| DROP resource_id, name\n| SORT insights DESC\n| LIMIT 15\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL name = CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", unspecified = COUNT(*) WHERE autoops.insights.severity IS NULL, insights = COUNT(*), name = MAX(name) BY resource_id = COALESCE(service.id, autoops.insights.elasticsearch.cluster.id)\n| EVAL cluster = CONCAT(COALESCE(name, resource_id), \" (\", LEFT(resource_id, 6), \")\")\n| DROP resource_id, name\n| SORT insights DESC\n| LIMIT 15\n"
                                             },
                                             "columns": [
                                                 {
@@ -859,6 +865,25 @@
                                                     "fieldName": "info",
                                                     "columnId": "c1a7e0b2-0006-4c3e-9a11-5e7f00000005",
                                                     "label": "Info",
+                                                    "customLabel": true,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true,
+                                                    "params": {
+                                                        "format": {
+                                                            "id": "number",
+                                                            "params": {
+                                                                "decimals": 0
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                {
+                                                    "fieldName": "unspecified",
+                                                    "columnId": "c1a7e0b2-0006-4c3e-9a11-5e7f00000006",
+                                                    "label": "Unspecified",
                                                     "customLabel": true,
                                                     "meta": {
                                                         "type": "number",
@@ -1028,7 +1053,8 @@
                                             "c1a7e0b2-0007-4c3e-9a11-5e7f00000002",
                                             "c1a7e0b2-0007-4c3e-9a11-5e7f00000003",
                                             "c1a7e0b2-0007-4c3e-9a11-5e7f00000004",
-                                            "c1a7e0b2-0007-4c3e-9a11-5e7f00000005"
+                                            "c1a7e0b2-0007-4c3e-9a11-5e7f00000005",
+                                            "c1a7e0b2-0007-4c3e-9a11-5e7f00000006"
                                         ],
                                         "layerType": "data",
                                         "seriesType": "bar_horizontal_stacked",
@@ -1060,6 +1086,11 @@
                                                 "forAccessor": "c1a7e0b2-0007-4c3e-9a11-5e7f00000005",
                                                 "color": "#98A2B3",
                                                 "axisMode": "auto"
+                                            },
+                                            {
+                                                "forAccessor": "c1a7e0b2-0007-4c3e-9a11-5e7f00000006",
+                                                "color": "#D3DAE6",
+                                                "axisMode": "auto"
                                             }
                                         ]
                                     }
@@ -1071,7 +1102,7 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL rule = CASE(rule.name IS NULL OR rule.name == \"\", rule.id, rule.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", insights = COUNT(*) BY rule\n| SORT insights DESC\n| LIMIT 15\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL rule = CASE(rule.name IS NULL OR rule.name == \"\", rule.id, rule.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", unspecified = COUNT(*) WHERE autoops.insights.severity IS NULL, insights = COUNT(*) BY rule\n| SORT insights DESC\n| LIMIT 15\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1079,7 +1110,7 @@
                                     "layers": {
                                         "d8ed3bf1-92ca-1943-ad11-7b010fec6fb6": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL rule = CASE(rule.name IS NULL OR rule.name == \"\", rule.id, rule.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", insights = COUNT(*) BY rule\n| SORT insights DESC\n| LIMIT 15\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| EVAL rule = CASE(rule.name IS NULL OR rule.name == \"\", rule.id, rule.name)\n| STATS critical = COUNT(*) WHERE autoops.insights.severity == \"critical\", high = COUNT(*) WHERE autoops.insights.severity == \"high\", medium = COUNT(*) WHERE autoops.insights.severity == \"medium\", low = COUNT(*) WHERE autoops.insights.severity == \"low\", info = COUNT(*) WHERE autoops.insights.severity == \"info\", unspecified = COUNT(*) WHERE autoops.insights.severity IS NULL, insights = COUNT(*) BY rule\n| SORT insights DESC\n| LIMIT 15\n"
                                             },
                                             "columns": [
                                                 {
@@ -1168,6 +1199,25 @@
                                                     "fieldName": "info",
                                                     "columnId": "c1a7e0b2-0007-4c3e-9a11-5e7f00000005",
                                                     "label": "Info",
+                                                    "customLabel": true,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true,
+                                                    "params": {
+                                                        "format": {
+                                                            "id": "number",
+                                                            "params": {
+                                                                "decimals": 0
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                {
+                                                    "fieldName": "unspecified",
+                                                    "columnId": "c1a7e0b2-0007-4c3e-9a11-5e7f00000006",
+                                                    "label": "Unspecified",
                                                     "customLabel": true,
                                                     "meta": {
                                                         "type": "number",
@@ -1337,7 +1387,8 @@
                                             "c1a7e0b2-0002-4c3e-9a11-5e7f00000002",
                                             "c1a7e0b2-0003-4c3e-9a11-5e7f00000003",
                                             "c1a7e0b2-0004-4c3e-9a11-5e7f00000004",
-                                            "c1a7e0b2-0005-4c3e-9a11-5e7f00000005"
+                                            "c1a7e0b2-0005-4c3e-9a11-5e7f00000005",
+                                            "c1a7e0b2-0005-4c3e-9a11-5e7f00000006"
                                         ],
                                         "layerType": "data",
                                         "seriesType": "bar_horizontal_stacked",
@@ -1369,6 +1420,11 @@
                                                 "forAccessor": "c1a7e0b2-0005-4c3e-9a11-5e7f00000005",
                                                 "color": "#98A2B3",
                                                 "axisMode": "auto"
+                                            },
+                                            {
+                                                "forAccessor": "c1a7e0b2-0005-4c3e-9a11-5e7f00000006",
+                                                "color": "#D3DAE6",
+                                                "axisMode": "auto"
                                             }
                                         ]
                                     }
@@ -1380,7 +1436,7 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", insights = COUNT_DISTINCT(event.id), cluster = MAX(CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)) BY cluster_id = autoops.insights.elasticsearch.cluster.id, node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| SORT insights DESC\n| LIMIT 10\n"
+                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", unspecified = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity IS NULL, insights = COUNT_DISTINCT(event.id), cluster = MAX(CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)) BY cluster_id = autoops.insights.elasticsearch.cluster.id, node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| SORT insights DESC\n| LIMIT 10\n"
                             },
                             "filters": [],
                             "datasourceStates": {
@@ -1388,7 +1444,7 @@
                                     "layers": {
                                         "a5b0401a-9bd4-b6d5-6595-a3c0e0f1bb37": {
                                             "query": {
-                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", insights = COUNT_DISTINCT(event.id), cluster = MAX(CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)) BY cluster_id = autoops.insights.elasticsearch.cluster.id, node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| SORT insights DESC\n| LIMIT 10\n"
+                                                "esql": "FROM autoops-insights\n| WHERE ?visibility == \"All insights\" OR (?visibility == \"Open insights\" AND event.end IS NULL) OR (?visibility == \"Closed insights\" AND event.end IS NOT NULL)\n| WHERE autoops.insights.elasticsearch.node.name IS NOT NULL\n| MV_EXPAND autoops.insights.elasticsearch.node.name\n| STATS critical = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"critical\", high = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"high\", medium = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"medium\", low = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"low\", info = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity == \"info\", unspecified = COUNT_DISTINCT(event.id) WHERE autoops.insights.severity IS NULL, insights = COUNT_DISTINCT(event.id), cluster = MAX(CASE(service.name IS NULL OR service.name == \"\", autoops.insights.elasticsearch.cluster.name, service.name)) BY cluster_id = autoops.insights.elasticsearch.cluster.id, node = autoops.insights.elasticsearch.node.name\n| EVAL entity = CONCAT(COALESCE(cluster, cluster_id), \" / \", node)\n| DROP cluster_id, cluster, node\n| SORT insights DESC\n| LIMIT 10\n"
                                             },
                                             "columns": [
                                                 {
@@ -1477,6 +1533,25 @@
                                                     "fieldName": "info",
                                                     "columnId": "c1a7e0b2-0005-4c3e-9a11-5e7f00000005",
                                                     "label": "Info",
+                                                    "customLabel": true,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true,
+                                                    "params": {
+                                                        "format": {
+                                                            "id": "number",
+                                                            "params": {
+                                                                "decimals": 0
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                {
+                                                    "fieldName": "unspecified",
+                                                    "columnId": "c1a7e0b2-0005-4c3e-9a11-5e7f00000006",
+                                                    "label": "Unspecified",
                                                     "customLabel": true,
                                                     "meta": {
                                                         "type": "number",
