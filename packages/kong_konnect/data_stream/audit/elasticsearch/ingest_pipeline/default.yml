@@ -1,0 +1,369 @@
+---
+description: Pipeline for processing Kong Konnect Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: kong_konnect.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_29dcf153
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_29dcf153_465802ed
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: kong_konnect
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: kong_konnect.audit.ts
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.kong_konnect?.audit?.ts != null
+    tag: date_kong_konnect_audit_ts_c6b4023b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_kong_konnect_audit_ts_c6b4023b_c56161bc
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: user.id
+    copy_from: kong_konnect.audit.principal_id
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.principal_id != null
+    tag: set_user_id_132ec224
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: source.ip
+    copy_from: kong_konnect.audit.client_ip
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.client_ip != null
+    tag: set_source_ip_929c13fe
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user_agent.original
+    copy_from: kong_konnect.audit.user_agent
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.user_agent != null
+    tag: set_user_agent_original_238fec0c
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: url.path
+    copy_from: kong_konnect.audit.uri
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.uri != null
+    tag: set_url_path_7dc55ad5
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: url.query
+    copy_from: kong_konnect.audit.query
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.query != null
+    tag: set_url_query_32fbdeea
+- convert:
+    field: url.query
+    type: string
+    ignore_missing: true
+    tag: convert_url_query_2da75cf8
+    on_failure:
+    - remove:
+        field: url.query
+        ignore_missing: true
+        tag: remove_bad_url_query_16046ce1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_query_2da75cf8_88c4c10d
+- set:
+    field: http.request.method
+    copy_from: kong_konnect.audit.method
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.method != null
+    tag: set_http_request_method_bd00eb29
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: http.response.status_code
+    copy_from: kong_konnect.audit.status_code
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.status_code != null
+    tag: set_http_response_status_code_d75cb3e0
+- convert:
+    field: http.response.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_http_response_status_code_ac5b3e66
+    on_failure:
+    - remove:
+        field: http.response.status_code
+        ignore_missing: true
+        tag: remove_bad_http_response_status_code_9c1ae35d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_response_status_code_ac5b3e66_dae904ae
+- set:
+    field: trace.id
+    copy_from: kong_konnect.audit.trace_id
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.trace_id != null
+    tag: set_trace_id_cf80d9fb
+- convert:
+    field: trace.id
+    type: string
+    ignore_missing: true
+    tag: convert_trace_id_325a7762
+    on_failure:
+    - remove:
+        field: trace.id
+        ignore_missing: true
+        tag: remove_bad_trace_id_6db98b95
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_trace_id_325a7762_d4cb0e6e
+- set:
+    field: organization.id
+    copy_from: kong_konnect.audit.org_id
+    ignore_empty_value: true
+    if: ctx.kong_konnect?.audit?.org_id != null
+    tag: set_organization_id_3cea9724
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: event.action
+    value: '{{{kong_konnect.audit.type}}}'
+    if: ctx.kong_konnect?.audit?.type != null
+    tag: set_event_action_dfd0298a
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.kong_konnect?.audit?.type == 'authentication'
+    tag: append_event_category_1abcc94b
+- append:
+    field: event.type
+    value: start
+    if: ctx.kong_konnect?.audit?.type == 'authentication'
+    tag: append_event_type_43908555
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.kong_konnect?.audit?.successful == true || ctx.kong_konnect?.audit?.granted == true
+    tag: set_event_outcome_11769696
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.kong_konnect?.audit?.successful == false || ctx.kong_konnect?.audit?.granted == false
+    tag: set_event_outcome_0f564971
+- set:
+    field: event.reason
+    value: '{{{kong_konnect.audit.outcome}}}'
+    if: ctx.kong_konnect?.audit?.outcome != null
+    tag: set_event_reason_c44ba58f
+- append:
+    field: event.category
+    value: iam
+    if: ctx.kong_konnect?.audit?.type == 'authorization'
+    tag: append_event_category_d87daff3
+- append:
+    field: event.type
+    value: info
+    if: ctx.kong_konnect?.audit?.type == 'authorization'
+    tag: append_event_type_6a940b6a
+- set:
+    field: event.action
+    value: '{{{kong_konnect.audit.service}}}.{{{kong_konnect.audit.action}}}'
+    override: true
+    if: ctx.kong_konnect?.audit?.type == 'authorization' && ctx.kong_konnect?.audit?.service != null && ctx.kong_konnect?.audit?.action != null
+    tag: set_event_action_8b9d8c55
+- set:
+    field: message
+    value: '{{{kong_konnect.audit.action}}} on {{{kong_konnect.audit.resource}}}'
+    if: ctx.kong_konnect?.audit?.resource != null && ctx.kong_konnect?.audit?.action != null
+    tag: set_message_b1ec6a5c
+- append:
+    field: event.category
+    value: web
+    if: ctx.kong_konnect?.audit?.type == 'gateway_access'
+    tag: append_event_category_d452caa8
+- append:
+    field: event.type
+    value: access
+    if: ctx.kong_konnect?.audit?.type == 'gateway_access'
+    tag: append_event_type_fcd139ca
+- fingerprint:
+    fields:
+    - kong_konnect.audit.signature
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_kong_konnect_audit_signature_6b0a27f3
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
