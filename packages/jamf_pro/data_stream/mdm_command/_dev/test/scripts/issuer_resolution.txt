@@ -1,0 +1,42 @@
+# The system test only checks that four documents arrive. Computer 104 is the
+# acknowledged lock resolved from command history. This asserts that fallback
+# matched lock.admin. A no_match regression would still satisfy hit_count.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker jamf_pro
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} jamf_pro
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[]._source | select(.event.id == "44444444-4444-4444-8444-444444444444") | "\(.jamf_pro.mdm_command.issuer.resolution)|\(.user.name)"' got_docs.json
+stdout '^matched\|lock\.admin$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down jamf_pro
+
+-- test_config.yaml --
+input: cel
+vars:
+  api_host: http://jamf_pro_mdm_command:8090
+  client_id: test-client-id
+  client_secret: test-client-secret
+data_stream:
+  vars:
+    interval: 2s
+    initial_interval: 876000h
+    page_size: 2
+    command_types: ERASE_DEVICE,DEVICE_LOCK,ENABLE_LOST_MODE,DISABLE_LOST_MODE
+    client_types: ""
+    resolve_issuer: true
+    http_client_timeout: 30s
+    enable_request_tracer: false

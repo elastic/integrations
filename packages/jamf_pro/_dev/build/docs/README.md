@@ -20,7 +20,7 @@ This data stream requires opening a port on the Elastic Agent host.
 
 - **`change_management`** Receives Jamf Pro Log Stream change management logs. These arrive on the `access` input and are rerouted to this data stream by ingest routing rules; no separate input is configured.
 
-- **`mdm_command`** Collects Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from `GET /api/v2/mdm/commands`. Each document records the command type, state, when it was sent, and when the device acknowledged it. When issuer resolution is enabled, computer erase and lock commands also record who sent them.
+- **`mdm_command`** Collects Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from `GET /api/v2/mdm/commands`. Each document records the command type, state, when it was sent, and when the device acknowledged it. When issuer resolution is enabled, computer erase and lock commands also record who sent them. Lost Mode and mobile commands have no issuer. A command older than Jamf's computer-history flush window resolves to `no_match`. A failed lookup is not retried.
 
 
 ## Requirements
@@ -218,7 +218,7 @@ The mdm_command data stream collects Jamf Pro MDM commands such as Erase Device,
 Device Lock, and Lost Mode from `GET /api/v2/mdm/commands`. Each document records
 the command type, its state, when it was sent, and when the device acknowledged
 it. For computer erase and lock commands, the stream can also record who sent
-the command.
+the command. Lost Mode and mobile commands have no issuer. A command older than Jamf's computer-history flush window resolves to `no_match`. A failed lookup is not retried.
 
 Documents from the mdm_command data stream can be found with the filter
 `event.dataset: "jamf_pro.mdm_command"`.
@@ -233,6 +233,7 @@ The following non-ECS fields are used in MDM command documents:
 
 The integration ships a **Log Stream Overview** dashboard that summarizes
 access and change management events — event volume over time, top actors,
-and a breakdown of change management operations by object type. It is tagged
-**Security Solution**, so it also appears in the Security app, and can be found
-in Kibana under **Dashboards** after installing the integration.
+and a breakdown of change management operations by object type. It also ships
+an **MDM Commands** dashboard for erase, lock, and Lost Mode commands. Both
+are tagged **Security Solution**, so they also appear in the Security app, and
+can be found in Kibana under **Dashboards** after installing the integration.

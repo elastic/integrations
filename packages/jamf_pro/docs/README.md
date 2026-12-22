@@ -20,7 +20,7 @@ This data stream requires opening a port on the Elastic Agent host.
 
 - **`change_management`** Receives Jamf Pro Log Stream change management logs. These arrive on the `access` input and are rerouted to this data stream by ingest routing rules; no separate input is configured.
 
-- **`mdm_command`** Collects Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from `GET /api/v2/mdm/commands`. Each document records the command type, state, when it was sent, and when the device acknowledged it. When issuer resolution is enabled, computer erase and lock commands also record who sent them.
+- **`mdm_command`** Collects Jamf Pro MDM commands, including Erase Device, Device Lock, and Lost Mode, from `GET /api/v2/mdm/commands`. Each document records the command type, state, when it was sent, and when the device acknowledged it. When issuer resolution is enabled, computer erase and lock commands also record who sent them. Lost Mode and mobile commands have no issuer. A command older than Jamf's computer-history flush window resolves to `no_match`. A failed lookup is not retried.
 
 
 ## Requirements
@@ -1007,7 +1007,7 @@ The mdm_command data stream collects Jamf Pro MDM commands such as Erase Device,
 Device Lock, and Lost Mode from `GET /api/v2/mdm/commands`. Each document records
 the command type, its state, when it was sent, and when the device acknowledged
 it. For computer erase and lock commands, the stream can also record who sent
-the command.
+the command. Lost Mode and mobile commands have no issuer. A command older than Jamf's computer-history flush window resolves to `no_match`. A failed lookup is not retried.
 
 Documents from the mdm_command data stream can be found with the filter
 `event.dataset: "jamf_pro.mdm_command"`.
@@ -1153,8 +1153,8 @@ The following non-ECS fields are used in MDM command documents:
 | jamf_pro.mdm_command.error.english_description | English command error from commandError.errorEnglishDescription. | keyword |
 | jamf_pro.mdm_command.error.localized_description | Localized command error from commandError.errorLocalizedDescription. | keyword |
 | jamf_pro.mdm_command.issuer.audit_event | Computer history record paired to the command. Wipe commands use the audit log, for example Issued Wipe Computer Command. Device lock uses management command history, for example DeviceLock. | keyword |
-| jamf_pro.mdm_command.issuer.lookup_error | Why an issuer lookup failed. Examples are inventory: 403, audits: transport, commands: bad body, and api-integrations: 403. Empty when the lookup was not attempted or it succeeded. | keyword |
-| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when an audit is within 10 seconds of dateSent, a completed management command is within 10 seconds of dateCompleted, or a pending management command is within 10 seconds of dateSent. Failed command-history records are ignored. no_match when history was read and nothing paired. lookup_failed when inventory or history could not be read. | keyword |
+| jamf_pro.mdm_command.issuer.lookup_error | Why an issuer lookup did not finish. Examples are inventory: 403, inventory: missing management id, inventory: no computer, audits: transport, commands: bad body, and api-integrations: 403. An api-integrations error can be present while resolution is matched, when the command was paired but the API client display name could not be read. Empty when the lookup was not attempted or it finished without an error. | keyword |
+| jamf_pro.mdm_command.issuer.resolution | Result of the optional computer issuer lookup. matched when an audit is within 10 seconds of dateSent, a completed management command is within 10 seconds of dateCompleted, or a pending management command is within 10 seconds of dateSent. Failed command-history records are ignored. no_match when history was read and nothing paired. lookup_failed when the management id is missing, the computer is not in inventory, or inventory or history could not be read. | keyword |
 | jamf_pro.mdm_command.profile_id | Profile id when the command is scoped to a configuration profile. | long |
 | observer.product | The product name of the observer. | constant_keyword |
 | observer.vendor | Vendor name of the observer. | constant_keyword |
@@ -1171,6 +1171,7 @@ The following non-ECS fields are used in MDM command documents:
 
 The integration ships a **Log Stream Overview** dashboard that summarizes
 access and change management events — event volume over time, top actors,
-and a breakdown of change management operations by object type. It is tagged
-**Security Solution**, so it also appears in the Security app, and can be found
-in Kibana under **Dashboards** after installing the integration.
+and a breakdown of change management operations by object type. It also ships
+an **MDM Commands** dashboard for erase, lock, and Lost Mode commands. Both
+are tagged **Security Solution**, so they also appear in the Security app, and
+can be found in Kibana under **Dashboards** after installing the integration.

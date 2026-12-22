@@ -11,6 +11,119 @@
 # page-size is 2 in the test config. Pagination stops on an empty page,
 # a short page, or (page+1)*page-size >= totalCount.
 rules:
+  # DEVICE_LOCK-only requests belong to the pagination script test. The system
+  # test filter lists several command types, so these rules do not match it.
+  # Page 0 fails once, then returns two in-window locks. Page 1 is full and
+  # totalCount says another page exists, but one dateSent is after until, so
+  # pagination must stop. Page 2 exists only to show up if that stop fails.
+  - path: /api/v2/mdm/commands
+    methods: ["GET"]
+    query_params:
+      page: "0"
+      page-size: "2"
+      sort: "dateSent:asc,uuid:asc"
+      filter: '{filter:.*command=in=\(DEVICE_LOCK\);.*dateSent=gt=19.*}'
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {"error":"unavailable"}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {
+            "totalCount": 6,
+            "results": [
+              {
+                "uuid": "d1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1",
+                "dateSent": "2026-11-01T00:00:00.000Z",
+                "dateCompleted": "1970-01-01T00:00:00Z",
+                "client": {"managementId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "clientType": "COMPUTER"},
+                "commandState": "PENDING",
+                "commandType": "DEVICE_LOCK"
+              },
+              {
+                "uuid": "d2d2d2d2-d2d2-4d2d-8d2d-d2d2d2d2d2d2",
+                "dateSent": "2026-11-02T00:00:00.000Z",
+                "dateCompleted": "2026-11-02T00:01:00.000Z",
+                "client": {"managementId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc2", "clientType": "COMPUTER"},
+                "commandState": "ACKNOWLEDGED",
+                "commandType": "DEVICE_LOCK"
+              }
+            ]
+          }
+  - path: /api/v2/mdm/commands
+    methods: ["GET"]
+    query_params:
+      page: "1"
+      page-size: "2"
+      sort: "dateSent:asc,uuid:asc"
+      filter: '{filter:.*command=in=\(DEVICE_LOCK\);.*dateSent=gt=19.*}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {
+            "totalCount": 6,
+            "results": [
+              {
+                "uuid": "d3d3d3d3-d3d3-4d3d-8d3d-d3d3d3d3d3d3",
+                "dateSent": "2026-11-03T00:00:00.000Z",
+                "dateCompleted": "2026-11-03T00:01:00.000Z",
+                "client": {"managementId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc3", "clientType": "COMPUTER"},
+                "commandState": "ACKNOWLEDGED",
+                "commandType": "DEVICE_LOCK"
+              },
+              {
+                "uuid": "d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4",
+                "dateSent": "2099-01-01T00:00:00.000Z",
+                "dateCompleted": "2099-01-01T00:01:00.000Z",
+                "client": {"managementId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc4", "clientType": "COMPUTER"},
+                "commandState": "ACKNOWLEDGED",
+                "commandType": "DEVICE_LOCK"
+              }
+            ]
+          }
+  - path: /api/v2/mdm/commands
+    methods: ["GET"]
+    query_params:
+      page: "2"
+      page-size: "2"
+      sort: "dateSent:asc,uuid:asc"
+      filter: '{filter:.*command=in=\(DEVICE_LOCK\);.*dateSent=gt=19.*}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          {
+            "totalCount": 6,
+            "results": [
+              {
+                "uuid": "d5d5d5d5-d5d5-4d5d-8d5d-d5d5d5d5d5d5",
+                "dateSent": "2026-11-04T00:00:00.000Z",
+                "dateCompleted": "2026-11-04T00:01:00.000Z",
+                "client": {"managementId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc5", "clientType": "COMPUTER"},
+                "commandState": "ACKNOWLEDGED",
+                "commandType": "DEVICE_LOCK"
+              },
+              {
+                "uuid": "d6d6d6d6-d6d6-4d6d-8d6d-d6d6d6d6d6d6",
+                "dateSent": "2026-11-05T00:00:00.000Z",
+                "dateCompleted": "2026-11-05T00:01:00.000Z",
+                "client": {"managementId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc6", "clientType": "COMPUTER"},
+                "commandState": "ACKNOWLEDGED",
+                "commandType": "DEVICE_LOCK"
+              }
+            ]
+          }
   - path: /api/v1/oauth/token
     methods: ["POST"]
     query_params:

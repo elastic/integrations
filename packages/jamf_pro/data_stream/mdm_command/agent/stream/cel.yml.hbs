@@ -110,7 +110,7 @@ program: |-
           :
             try(resp.Body.decode_json()).as(body,
               // try() turns a decode error into a string, so is_error() is not usable here.
-              type(body) != type({}) ?
+              (type(body) != type({})) ?
                 {
                   "failed": true,
                   "raw": [],
@@ -123,8 +123,9 @@ program: |-
                     "failed": false,
                     "raw": raw,
                     "totalCount": body.?totalCount.orValue(null),
-                    "want_more": size(raw) > 0 && size(raw) >= win.page_size && !(body.?totalCount.orValue(null) != null &&
-                    (win.page + 1) * win.page_size >= int(body.totalCount)) && !raw.exists(cmd,
+                    "want_more": size(raw) > 0 && size(raw) >= win.page_size && !(
+                      body.?totalCount.orValue(null) != null && (win.page + 1) * win.page_size >= int(body.totalCount)
+                    ) && !raw.exists(cmd,
                       [try(string(cmd.?dateSent.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(sent,
                         type(sent) == type(win.until_ts) && sent > win.until_ts
                       )[0]
@@ -174,64 +175,65 @@ program: |-
                   (mgmt == "") ?
                     win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": "inventory: missing management id"})
                   :
-                    try(request(
-                      "GET",
-                      state.url.trim_right("/") + "/api/v4/computers-inventory?" + {
-                        "filter": ["general.managementId==" + mgmt],
-                        "section": ["GENERAL", "HARDWARE"],
-                        "page-size": ["1"],
-                      }.format_query()
-                    ).with(
-                      {
-                        "Header": {"Accept": ["application/json"]},
-                      }
-                    ).do_request()
-                  ).as(inv,
+                    try(
+                      request(
+                        "GET",
+                        state.url.trim_right("/") + "/api/v4/computers-inventory?" + {
+                          "filter": ["general.managementId==" + mgmt],
+                          "section": ["GENERAL", "HARDWARE"],
+                          "page-size": ["1"],
+                        }.format_query()
+                      ).with(
+                        {
+                          "Header": {"Accept": ["application/json"]},
+                        }
+                      ).do_request()
+                    ).as(inv,
                       (type(inv) != type({})) ?
                         win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": "inventory: transport"})
-                      :
-                      (inv.?StatusCode.orValue(0) != 200) ?
+                      : (inv.?StatusCode.orValue(0) != 200) ?
                         win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": "inventory: " + string(inv.StatusCode)})
                       :
-                      [try(inv.Body.decode_json())].map(inv_body,
-                        [
-                          (
-                            type(inv_body) != type({}) || size(inv_body.?results.orValue([])) == 0 ||
-                            string(inv_body.results[0].?general.managementId.orValue("")) != mgmt
-                          ) ?
-                            ""
-                          :
-                            [try(string(int(inv_body.results[0].?id.orValue(0))))].map(id_try,
-                              (type(id_try) == type("") && id_try.matches("^[0-9]+$") && id_try != "0") ?
-                                id_try
-                              :
-                                [string(inv_body.results[0].?id.orValue(""))].map(raw_id,
-                                  raw_id.matches("^[0-9]+$") ? raw_id : ""
-                                )[0]
-                            )[0],
-                        ].map(comp_id,
-                          (comp_id == "") ?
-                            win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": (type(inv_body) != type({})) ? "inventory: bad body" : "inventory: no computer"})
-                          :
-                            win.template.with(
-                              {
-                                "cmd": cmd,
-                                "resolution": "pending_audit",
-                                "has_computer": true,
-                                "computer": {
-                                  "id": comp_id,
-                                  "udid": string(inv_body.results[0].?udid.orValue("")),
-                                  "name": string(inv_body.results[0].?general.name.orValue("")),
-                                  "managementId": string(inv_body.results[0].?general.managementId.orValue("")),
-                                  "serialNumber": string(inv_body.results[0].?hardware.serialNumber.orValue("")),
-                                  "macAddress": string(inv_body.results[0].?hardware.macAddress.orValue("")),
-                                  "make": string(inv_body.results[0].?hardware.make.orValue("")),
-                                  "model": string(inv_body.results[0].?hardware.model.orValue("")),
-                                },
-                              }
-                            )
+                        [try(inv.Body.decode_json())].map(inv_body,
+                          [
+                            (
+                              type(inv_body) != type({}) || size(inv_body.?results.orValue([])) == 0 ||
+                              string(inv_body.results[0].?general.managementId.orValue("")) != mgmt
+                            ) ?
+                              ""
+                            :
+                              [try(string(int(inv_body.results[0].?id.orValue(0))))].map(id_try,
+                                (type(id_try) == type("") && id_try.matches("^[0-9]+$") &&
+                                id_try != "0") ?
+                                  id_try
+                                :
+                                  [string(inv_body.results[0].?id.orValue(""))].map(raw_id,
+                                    raw_id.matches("^[0-9]+$") ? raw_id : ""
+                                  )[0]
+                              )[0],
+                          ].map(comp_id,
+                            (comp_id == "") ?
+                              win.template.with({"cmd": cmd, "resolution": "lookup_failed", "lookup_error": (type(inv_body) != type({})) ? "inventory: bad body" : "inventory: no computer"})
+                            :
+                              win.template.with(
+                                {
+                                  "cmd": cmd,
+                                  "resolution": "pending_audit",
+                                  "has_computer": true,
+                                  "computer": {
+                                    "id": comp_id,
+                                    "udid": string(inv_body.results[0].?udid.orValue("")),
+                                    "name": string(inv_body.results[0].?general.name.orValue("")),
+                                    "managementId": string(inv_body.results[0].?general.managementId.orValue("")),
+                                    "serialNumber": string(inv_body.results[0].?hardware.serialNumber.orValue("")),
+                                    "macAddress": string(inv_body.results[0].?hardware.macAddress.orValue("")),
+                                    "make": string(inv_body.results[0].?hardware.make.orValue("")),
+                                    "model": string(inv_body.results[0].?hardware.model.orValue("")),
+                                  },
+                                }
+                              )
+                          )[0]
                         )[0]
-                      )[0]
                     )
                 )[0])
               :
@@ -240,232 +242,233 @@ program: |-
               (row.resolution != "pending_audit") ?
                 row
               :
-                try(request(
-                  "GET",
-                  state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Audits"
-                ).with(
-                  {
-                    "Header": {"Accept": ["application/json"]},
-                  }
-                ).do_request()).as(aud,
+                try(
+                  request(
+                    "GET",
+                    state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Audits"
+                  ).with(
+                    {
+                      "Header": {"Accept": ["application/json"]},
+                    }
+                  ).do_request()
+                ).as(aud,
                   (type(aud) != type({})) ?
                     row.with({"resolution": "lookup_failed", "lookup_error": "audits: transport"})
-                  :
-                  (aud.?StatusCode.orValue(0) != 200) ?
+                  : (aud.?StatusCode.orValue(0) != 200) ?
                     row.with({"resolution": "lookup_failed", "lookup_error": "audits: " + string(aud.StatusCode)})
                   :
-                  [try(aud.Body.decode_json())].map(aud_body,
-                    (type(aud_body) != type({})) ?
-                      row.with({"resolution": "lookup_failed", "lookup_error": "audits: bad body"})
-                    :
-                      [try(int(string(row.cmd.dateSent).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]) - win.epoch) / 1000000)].map(sent_ms,
-                        (type(sent_ms) != type(1) && type(sent_ms) != type(1.0)) ?
-                          row.with({"resolution": "no_match"})
-                        :
-                          [
-                            (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
-                              ["Issued Wipe Computer Command", "Wipe Computer"]
-                            :
-                              ["DeviceLockCommand", "Device Lock", "Remote Lock"],
-                          ].map(audit_names,
-                            aud_body.?audits.orValue(aud_body.?computer_history.audits.orValue([])).as(raw_audits,
-                              (
-                                (type(raw_audits) == type([])) ?
-                                  raw_audits.map(item,
-                                    (type(item) == type({}) && has(item.audit)) ?
-                                      (
-                                        (type(item.audit) == type([])) ?
-                                          item.audit
-                                        :
-                                          ((type(item.audit) == type({})) ? [item.audit] : [])
-                                      )
-                                    :
-                                      [item]
-                                  ).flatten()
-                                :
-                                  (type(raw_audits) == type({}) && has(raw_audits.audit)) ?
+                    [try(aud.Body.decode_json())].map(aud_body,
+                      (type(aud_body) != type({})) ?
+                        row.with({"resolution": "lookup_failed", "lookup_error": "audits: bad body"})
+                      :
+                        [try(int(string(row.cmd.dateSent).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]) - win.epoch) / 1000000)].map(sent_ms,
+                          (type(sent_ms) != type(1) && type(sent_ms) != type(1.0)) ?
+                            row.with({"resolution": "no_match"})
+                          :
+                            [
+                              (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
+                                ["Issued Wipe Computer Command", "Wipe Computer"]
+                              :
+                                ["DeviceLockCommand", "Device Lock", "Remote Lock"],
+                            ].map(audit_names,
+                              aud_body.?audits.orValue(aud_body.?computer_history.audits.orValue([])).as(raw_audits,
+                                (
+                                  (type(raw_audits) == type([])) ?
+                                    raw_audits.map(item,
+                                      (type(item) == type({}) && has(item.audit)) ?
+                                        (
+                                          (type(item.audit) == type([])) ?
+                                            item.audit
+                                          : (type(item.audit) == type({})) ? [item.audit] : []
+                                        )
+                                      :
+                                        [item]
+                                    ).flatten()
+                                  : (type(raw_audits) == type({}) && has(raw_audits.audit)) ?
                                     (
                                       (type(raw_audits.audit) == type([])) ?
                                         raw_audits.audit
-                                      :
-                                        ((type(raw_audits.audit) == type({})) ? [raw_audits.audit] : [])
+                                      : (type(raw_audits.audit) == type({})) ? [raw_audits.audit] : []
                                     )
-                                  :
-                                    ((type(raw_audits) == type({}) && (has(raw_audits.event) || has(raw_audits.name))) ? [raw_audits] : [])
-                              ).map(rec,
-                                {
-                                  "event": string(rec.?event.orValue(rec.?name.orValue(""))),
-                                  "username": string(rec.?username.orValue("")),
-                                  "epoch": rec.?date_time_epoch.orValue(rec.?issued_epoch.orValue(null)).as(value,
-                                    (
-                                      (type(value) == type(1.0) || type(value) == type(1)) ?
-                                        int(value)
-                                      :
-                                        ((type(value) == type("") && string(value).matches("^[0-9]+$")) ? int(value) : -1)
-                                    ).as(raw,
-                                      (raw < 0) ? -1 : (raw < 1000000000000 ? raw * 1000 : raw)
-                                    )
-                                  ),
-                                }
-                              ).map(rec,
-                                {
-                                  "rec": rec,
-                                  "delta": (rec.epoch < 0 || rec.username == "" || !audit_names.exists(name, name == rec.event)) ?
-                                    -1
-                                  :
-                                    ((rec.epoch > sent_ms) ? (rec.epoch - sent_ms) : (sent_ms - rec.epoch)),
-                                }
-                              ).filter(s, s.delta >= 0 && s.delta <= 10000).as(scored,
-                                (size(scored) > 0) ?
-                                  [scored.map(s, s.delta).min()].map(best,
-                                    [scored.filter(s, s.delta == best)[0]].map(hit,
-                                      row.with(
-                                        {
-                                          "resolution": "matched",
-                                          "username": hit.rec.username,
-                                          "audit_event": hit.rec.event,
-                                          "uuid_user": hit.rec.username.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
-                                        }
+                                  : (type(raw_audits) == type({}) && (has(raw_audits.event) ||
+                                  has(raw_audits.name))) ? [raw_audits] : []
+                                ).map(rec,
+                                  {
+                                    "event": string(rec.?event.orValue(rec.?name.orValue(""))),
+                                    "username": string(rec.?username.orValue("")),
+                                    "epoch": rec.?date_time_epoch.orValue(rec.?issued_epoch.orValue(null)).as(value,
+                                      (
+                                        (type(value) == type(1.0) || type(value) == type(1)) ?
+                                          int(value)
+                                        : (type(value) == type("") && string(value).matches("^[0-9]+$")) ? int(value) : -1
+                                      ).as(raw,
+                                        (raw < 0) ? -1 : ((raw < 1000000000000) ? (raw * 1000) : raw)
                                       )
-                                    )[0]
-                                  )[0]
-                                :
-                                  try(request(
-                                    "GET",
-                                    state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Commands"
-                                  ).with(
-                                    {
-                                      "Header": {"Accept": ["application/json"]},
-                                    }
-                                  ).do_request()).as(cmd_resp,
-                                    (type(cmd_resp) != type({})) ?
-                                      row.with({"resolution": "lookup_failed", "lookup_error": "commands: transport"})
-                                    :
-                                    (cmd_resp.?StatusCode.orValue(0) != 200) ?
-                                      row.with({"resolution": "lookup_failed", "lookup_error": "commands: " + string(cmd_resp.StatusCode)})
-                                    :
-                                    [try(cmd_resp.Body.decode_json())].map(cmd_body,
-                                      (type(cmd_body) != type({})) ?
-                                        row.with({"resolution": "lookup_failed", "lookup_error": "commands: bad body"})
+                                    ),
+                                  }
+                                ).map(rec,
+                                  {
+                                    "rec": rec,
+                                    "delta": (rec.epoch < 0 || rec.username == "" ||
+                                    !audit_names.exists(name, name == rec.event)) ?
+                                      -1
+                                    : (rec.epoch > sent_ms) ? (rec.epoch - sent_ms) : (sent_ms - rec.epoch),
+                                  }
+                                ).filter(s, s.delta >= 0 && s.delta <= 10000).as(scored,
+                                  (size(scored) > 0) ?
+                                    ([scored.map(s, s.delta).min()].map(best,
+                                      [scored.filter(s, s.delta == best)[0]].map(hit,
+                                        row.with(
+                                          {
+                                            "resolution": "matched",
+                                            "username": hit.rec.username,
+                                            "audit_event": hit.rec.event,
+                                            "uuid_user": hit.rec.username.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                                          }
+                                        )
+                                      )[0]
+                                    )[0])
+                                  :
+                                    try(
+                                      request(
+                                        "GET",
+                                        state.url.trim_right("/") + "/JSSResource/computerhistory/id/" + row.computer.id + "/subset/Commands"
+                                      ).with(
+                                        {
+                                          "Header": {"Accept": ["application/json"]},
+                                        }
+                                      ).do_request()
+                                    ).as(cmd_resp,
+                                      (type(cmd_resp) != type({})) ?
+                                        row.with({"resolution": "lookup_failed", "lookup_error": "commands: transport"})
+                                      : (cmd_resp.?StatusCode.orValue(0) != 200) ?
+                                        row.with({"resolution": "lookup_failed", "lookup_error": "commands: " + string(cmd_resp.StatusCode)})
                                       :
-                                        [
-                                          (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
-                                            ["EraseDevice", "Erase Device", "Wipe Computer", "WipeComputer", "Issued Wipe Computer Command"]
+                                        [try(cmd_resp.Body.decode_json())].map(cmd_body,
+                                          (type(cmd_body) != type({})) ?
+                                            row.with({"resolution": "lookup_failed", "lookup_error": "commands: bad body"})
                                           :
-                                            ["DeviceLock", "Device Lock", "DeviceLockCommand", "Remote Lock", "Lock Device"],
-                                        ].map(command_names,
-                                          cmd_body.?computer_history.commands.orValue(cmd_body.?commands.orValue({})).as(commands,
                                             [
-                                              {"bucket": "completed", "group": commands.?completed.orValue([])},
-                                              {"bucket": "pending", "group": commands.?pending.orValue([])},
-                                            ].map(src,
-                                              (
-                                                (type(src.group) == type([])) ?
-                                                  src.group.map(item,
-                                                    (type(item) == type({}) && has(item.command)) ?
-                                                      (
-                                                        (type(item.command) == type([])) ?
-                                                          item.command
-                                                        :
-                                                          ((type(item.command) == type({})) ? [item.command] : [])
-                                                      )
-                                                    :
-                                                      [item]
-                                                  ).flatten()
-                                                :
-                                                  (type(src.group) == type({}) && has(src.group.command)) ?
-                                                    (
-                                                      (type(src.group.command) == type([])) ?
-                                                        src.group.command
-                                                      :
-                                                        ((type(src.group.command) == type({})) ? [src.group.command] : [])
-                                                    )
-                                                  :
-                                                    ((type(src.group) == type({}) && (has(src.group.name) || has(src.group.event))) ? [src.group] : [])
-                                              ).map(rec, rec.with({"bucket": src.bucket}))
-                                            ).flatten().map(rec,
-                                              {
-                                                "event": string(rec.?name.orValue(rec.?event.orValue(""))),
-                                                "username": string(rec.?username.orValue("")),
-                                                "bucket": rec.bucket,
-                                                "epoch": ((rec.bucket == "completed") ? rec.?completed_epoch.orValue(null) : rec.?issued_epoch.orValue(null)).as(value,
-                                                  (
-                                                    (type(value) == type(1.0) || type(value) == type(1)) ?
-                                                      int(value)
-                                                    :
-                                                      ((type(value) == type("") && string(value).matches("^[0-9]+$")) ? int(value) : -1)
-                                                  ).as(raw,
-                                                    (raw < 0) ? -1 : (raw < 1000000000000 ? raw * 1000 : raw)
-                                                  )
-                                                ),
-                                              }
-                                            ).map(rec,
-                                              (
-                                                (rec.bucket == "completed") ?
-                                                  [try(string(row.cmd.?dateCompleted.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(done,
-                                                    (type(done) == type(win.since_ts) && !string(row.cmd.?dateCompleted.orValue("")).has_prefix("1970-01-01T00:00:00")) ?
-                                                      int(done - win.epoch) / 1000000
-                                                    :
-                                                      -1
-                                                  )[0]
-                                                :
-                                                  sent_ms
-                                              ).as(ref_ms,
-                                                {
-                                                  "rec": rec,
-                                                  "delta": (rec.epoch < 0 || ref_ms < 0 || rec.username == "" || !command_names.exists(name, name == rec.event)) ?
-                                                    -1
-                                                  :
-                                                    ((rec.epoch > ref_ms) ? (rec.epoch - ref_ms) : (ref_ms - rec.epoch)),
-                                                }
-                                              )
-                                            ).filter(s, s.delta >= 0 && s.delta <= 10000).as(command_scored,
-                                              (size(command_scored) == 0) ?
-                                                row.with({"resolution": "no_match"})
+                                              (string(row.cmd.?commandType.orValue("")) == "ERASE_DEVICE") ?
+                                                ["EraseDevice", "Erase Device", "Wipe Computer", "WipeComputer", "Issued Wipe Computer Command"]
                                               :
-                                                [command_scored.map(s, s.delta).min()].map(best,
-                                                  [command_scored.filter(s, s.delta == best)[0]].map(hit,
-                                                    row.with(
-                                                      {
-                                                        "resolution": "matched",
-                                                        "username": hit.rec.username,
-                                                        "audit_event": hit.rec.event,
-                                                        "uuid_user": hit.rec.username.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
-                                                      }
-                                                    )
-                                                  )[0]
-                                                )[0]
-                                            )
-                                          )
+                                                ["DeviceLock", "Device Lock", "DeviceLockCommand", "Remote Lock", "Lock Device"],
+                                            ].map(command_names,
+                                              cmd_body.?computer_history.commands.orValue(cmd_body.?commands.orValue({})).as(commands,
+                                                [
+                                                  {"bucket": "completed", "group": commands.?completed.orValue([])},
+                                                  {"bucket": "pending", "group": commands.?pending.orValue([])},
+                                                ].map(src,
+                                                  (
+                                                    (type(src.group) == type([])) ?
+                                                      src.group.map(item,
+                                                        (type(item) == type({}) &&
+                                                        has(item.command)) ?
+                                                          (
+                                                            (type(item.command) == type([])) ?
+                                                              item.command
+                                                            : (type(item.command) == type({})) ? [item.command] : []
+                                                          )
+                                                        :
+                                                          [item]
+                                                      ).flatten()
+                                                    : (type(src.group) == type({}) &&
+                                                    has(src.group.command)) ?
+                                                      (
+                                                        (type(src.group.command) == type([])) ?
+                                                          src.group.command
+                                                        : (type(src.group.command) == type({})) ? [src.group.command] : []
+                                                      )
+                                                    : (type(src.group) == type({}) &&
+                                                    (has(src.group.name) || has(src.group.event))) ? [src.group] : []
+                                                  ).map(rec, rec.with({"bucket": src.bucket}))
+                                                ).flatten().map(rec,
+                                                  {
+                                                    "event": string(rec.?name.orValue(rec.?event.orValue(""))),
+                                                    "username": string(rec.?username.orValue("")),
+                                                    "bucket": rec.bucket,
+                                                    "epoch": ((rec.bucket == "completed") ? rec.?completed_epoch.orValue(null) : rec.?issued_epoch.orValue(null)).as(value,
+                                                      (
+                                                        (type(value) == type(1.0) ||
+                                                        type(value) == type(1)) ?
+                                                          int(value)
+                                                        : (type(value) == type("") &&
+                                                        string(value).matches("^[0-9]+$")) ? int(value) : -1
+                                                      ).as(raw,
+                                                        (raw < 0) ? -1 : ((raw < 1000000000000) ? (raw * 1000) : raw)
+                                                      )
+                                                    ),
+                                                  }
+                                                ).map(rec,
+                                                  (
+                                                    (rec.bucket == "completed") ?
+                                                      ([try(string(row.cmd.?dateCompleted.orValue("")).parse_time([time_layout.RFC3339Nano, time_layout.RFC3339]))].map(done,
+                                                        (type(done) == type(win.since_ts) &&
+                                                        !string(row.cmd.?dateCompleted.orValue("")).has_prefix("1970-01-01T00:00:00")) ?
+                                                          (int(done - win.epoch) / 1000000)
+                                                        :
+                                                          -1
+                                                      )[0])
+                                                    :
+                                                      sent_ms
+                                                  ).as(ref_ms,
+                                                    {
+                                                      "rec": rec,
+                                                      "delta": (rec.epoch < 0 ||
+                                                      ref_ms < 0 || rec.username == "" ||
+                                                      !command_names.exists(name, name == rec.event)) ?
+                                                        -1
+                                                      : (rec.epoch > ref_ms) ? (rec.epoch - ref_ms) : (ref_ms - rec.epoch),
+                                                    }
+                                                  )
+                                                ).filter(s, s.delta >= 0 && s.delta <= 10000).as(command_scored,
+                                                  (size(command_scored) == 0) ?
+                                                    row.with({"resolution": "no_match"})
+                                                  :
+                                                    [command_scored.map(s, s.delta).min()].map(best,
+                                                      [command_scored.filter(s, s.delta == best)[0]].map(hit,
+                                                        row.with(
+                                                          {
+                                                            "resolution": "matched",
+                                                            "username": hit.rec.username,
+                                                            "audit_event": hit.rec.event,
+                                                            "uuid_user": hit.rec.username.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                                                          }
+                                                        )
+                                                      )[0]
+                                                    )[0]
+                                                )
+                                              )
+                                            )[0]
                                         )[0]
-                                    )[0]
-                                  )
+                                    )
+                                )
                               )
-                            )
-                          )[0]
-                      )[0]
-                  )[0]
+                            )[0]
+                        )[0]
+                    )[0]
                 )
             ).as(rows,
               (
                 (state.?issuer_clients.orValue(null) != null) ?
                   {"ok": true, "clients": state.issuer_clients}
                 : rows.exists(row, row.uuid_user) ?
-                  try(request(
-                    "GET",
-                    state.url.trim_right("/") + "/api/v1/api-integrations?" + {
-                      "page": ["0"],
-                      "page-size": ["200"],
-                    }.format_query()
-                  ).with(
-                    {
-                      "Header": {"Accept": ["application/json"]},
-                    }
-                  ).do_request()).as(api,
+                  try(
+                    request(
+                      "GET",
+                      state.url.trim_right("/") + "/api/v1/api-integrations?" + {
+                        "page": ["0"],
+                        "page-size": ["200"],
+                      }.format_query()
+                    ).with(
+                      {
+                        "Header": {"Accept": ["application/json"]},
+                      }
+                    ).do_request()
+                  ).as(api,
                     (type(api) != type({})) ?
                       {"ok": false, "clients": [], "error": "api-integrations: transport"}
-                    :
-                    (api.?StatusCode.orValue(0) != 200) ?
+                    : (api.?StatusCode.orValue(0) != 200) ?
                       {"ok": false, "clients": [], "error": "api-integrations: " + string(api.StatusCode)}
                     :
                       [try(api.Body.decode_json())].map(api_body,
@@ -482,25 +485,28 @@ program: |-
                             ),
                           }.as(first,
                             (
-                              (first.total != null && int(first.total) <= size(first.clients)) ||
-                              (first.total == null && size(first.clients) < 200)
+                              first.total != null && int(first.total) <= size(first.clients) ||
+                              first.total == null && size(first.clients) < 200
                             ) ?
                               {"ok": true, "clients": first.clients}
                             :
                               [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(n,
-                                first.total != null && n * 200 < int(first.total) && int(first.total) <= 2000
+                                first.total != null && n * 200 < int(first.total) &&
+                                int(first.total) <= 2000
                               ).map(n,
-                                try(request(
-                                  "GET",
-                                  state.url.trim_right("/") + "/api/v1/api-integrations?" + {
-                                    "page": [string(n)],
-                                    "page-size": ["200"],
-                                  }.format_query()
-                                ).with(
-                                  {
-                                    "Header": {"Accept": ["application/json"]},
-                                  }
-                                ).do_request()).as(page_resp,
+                                try(
+                                  request(
+                                    "GET",
+                                    state.url.trim_right("/") + "/api/v1/api-integrations?" + {
+                                      "page": [string(n)],
+                                      "page-size": ["200"],
+                                    }.format_query()
+                                  ).with(
+                                    {
+                                      "Header": {"Accept": ["application/json"]},
+                                    }
+                                  ).do_request()
+                                ).as(page_resp,
                                   (type(page_resp) != type({}) || page_resp.?StatusCode.orValue(0) != 200) ?
                                     {"ok": false, "clients": []}
                                   :
@@ -521,7 +527,8 @@ program: |-
                                 )
                               ).as(rest,
                                 (first.clients + rest.map(p, p.ok ? p.clients : []).flatten()).as(all_clients,
-                                  (size(rest) > 0 && !rest.exists(p, !p.ok) && first.total != null && size(all_clients) >= int(first.total)) ?
+                                  (size(rest) > 0 && !rest.exists(p, !p.ok) && first.total != null &&
+                                  size(all_clients) >= int(first.total)) ?
                                     {"ok": true, "clients": all_clients}
                                   :
                                     {"ok": false, "clients": all_clients, "error": "api-integrations: incomplete"}
@@ -571,13 +578,19 @@ program: |-
                             (cat.ok || row.event.lookup.issuer.?lookup_error.orValue("") != "") ?
                               row.event
                             :
-                              row.event.with({
-                                "lookup": row.event.lookup.with({
-                                  "issuer": row.event.lookup.issuer.with({
-                                    "lookup_error": cat.?error.orValue("api-integrations: unavailable"),
-                                  }),
-                                }),
-                              })
+                              row.event.with(
+                                {
+                                  "lookup": row.event.lookup.with(
+                                    {
+                                      "issuer": row.event.lookup.issuer.with(
+                                        {
+                                          "lookup_error": cat.?error.orValue("api-integrations: unavailable"),
+                                        }
+                                      ),
+                                    }
+                                  ),
+                                }
+                              )
                           )
                         :
                           row.event.with(
