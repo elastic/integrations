@@ -2,10 +2,10 @@ dashboards:
   - id: github-dependency-inventory
     name: '[Logs GitHub] Dependency inventory'
     description: >-
-      Dependency inventory of GitHub repositories from SPDX SBOMs. Each sweep adds one document per repository, so counts are per document in the time range. The default time range is one day, which is one sweep with the default 24 hour interval.
+      Dependency inventory of GitHub repositories from SPDX SBOMs. Panels about the current inventory read the latest index (logs-github_latest.dependencies), which keeps the newest SBOM of each repository for 30 days after it was ingested (retention), so each repository is shown once (a repository that you collect in two namespaces has one document in each namespace, and the counts of repositories count it once). Panels about collection sweeps and errors read the data stream (logs-github.dependencies-*), which has one document per repository and sweep. All panels follow the time range of the dashboard. It opens on 30 days, which covers the whole latest index. A shorter range shows only the repositories whose newest SBOM was generated in that range.
     minimum_kibana_version: "9.5.0"
     time_range:
-      from: "now-1d"
+      from: "now-30d"
       to: "now"
     settings:
       margins: true
@@ -39,106 +39,130 @@ dashboards:
         section:
           collapsed: false
           panels:
-            - title: Repositories collected
+            - id: 0e59c3ee-bbe2-5f87-24df-ca28d44bec86
+              title: Repositories in the latest index
               hide_title: true
               size: {w: 8, h: 5}
               esql:
                 type: metric
+                id: a79ac9db-23c9-aad2-f33a-92e7c51cc8ec
                 query:
-                  - FROM logs-github.dependencies-*
-                  - "WHERE event.kind == \"asset\""
-                  - "STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id)"
+                  - FROM logs-github_latest.dependencies
+                  - "WHERE github.dependencies.repository.id IS NOT NULL"
+                  - "STATS c = COUNT(*) BY github.dependencies.repository.id"
+                  - "STATS repositories = COUNT(*)"
                 primary:
                   field: repositories
-                  label: Repositories collected (distinct)
+                  id: 65674472-a6ff-6045-5e18-b1886fcb0931
+                  label: Repositories (latest SBOM of each)
                   format:
                     type: number
                     decimals: 0
-            - title: SBOM documents
+            - id: 5ab6978a-3e6e-d95b-d66e-e6dd1c96b178
+              title: SBOM documents (data stream)
               hide_title: true
               size: {w: 8, h: 5}
               esql:
                 type: metric
+                id: e1d34a8c-939a-10a0-91ce-761846d67d23
                 query:
                   - FROM logs-github.dependencies-*
                   - "WHERE event.kind == \"asset\""
                   - "STATS documents = COUNT(*)"
                 primary:
                   field: documents
+                  id: 2bba7d7c-4de3-3629-1c1d-b1182302a904
                   label: SBOM documents (one per repository and sweep)
                   format:
                     type: number
                     decimals: 0
-            - title: Repositories with errors
+            - id: 5db40f7c-eca9-60ee-4cc9-486b683580ea
+              title: Repositories with errors
               hide_title: true
               size: {w: 8, h: 5}
               esql:
                 type: metric
+                id: 633aa52a-4554-ce7a-86cf-855e4094e467
                 query:
                   - FROM logs-github.dependencies-*
                   - "WHERE event.outcome == \"failure\""
-                  - "STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name)"
+                  - "WHERE github.dependencies.repository.full_name IS NOT NULL"
+                  - "STATS c = COUNT(*) BY github.dependencies.repository.full_name"
+                  - "STATS repositories = COUNT(*)"
                 primary:
                   field: repositories
+                  id: 4ee88bae-a5c4-3cd3-8307-7d9fc114d199
                   label: Repositories with errors (distinct)
                   format:
                     type: number
                     decimals: 0
-            - title: Error documents
+            - id: 64eb8196-188d-c36a-27fa-b5f1f1c31ddf
+              title: Error documents
               hide_title: true
               size: {w: 8, h: 5}
               esql:
                 type: metric
+                id: 8900c7ce-52e6-9523-cb1e-40b663323700
                 query:
                   - FROM logs-github.dependencies-*
                   - "WHERE event.outcome == \"failure\""
                   - "STATS failures = COUNT(*)"
                 primary:
                   field: failures
+                  id: fe104aee-e8e6-40e6-7d51-1ca9b9450beb
                   label: Error documents
                   format:
                     type: number
                     decimals: 0
-            - title: Packages in SBOM documents
+            - id: 961a3279-089c-5cdd-1862-8eba4487dc04
+              title: Packages in the latest SBOMs
               hide_title: true
               size: {w: 8, h: 5}
               esql:
                 type: metric
+                id: fcd0d80c-7b54-6904-b460-ccccb66aac25
                 query:
-                  - FROM logs-github.dependencies-*
-                  - "WHERE event.kind == \"asset\""
-                  - "STATS packages = SUM(github.dependencies.snapshot.package_count)"
+                  - FROM logs-github_latest.dependencies
+                  - "STATS p = MAX(github.dependencies.snapshot.package_count) BY github.dependencies.repository.id"
+                  - "STATS packages = SUM(p)"
                 primary:
                   field: packages
-                  label: Packages in SBOM documents (counted for each document)
+                  id: 6b4c2426-44fb-4af4-b287-df6a4d565f54
+                  label: Packages in the latest SBOM of each repository (a repository counts once)
                   format:
                     type: number
                     compact: true
-            - title: Last collection
+            - id: 88310aa7-6292-a491-000c-138d1ae86fff
+              title: Last collection
               hide_title: true
               size: {w: 8, h: 5}
               esql:
                 type: metric
+                id: 2bb3612f-0dbc-f06b-6d10-ef8ae62969db
                 query:
                   - FROM logs-github.dependencies-*
                   - "STATS last_collection = MAX(event.created)"
                   - "EVAL minutes_ago = DATE_DIFF(\"minutes\", last_collection, NOW())"
                 primary:
                   field: minutes_ago
+                  id: e15bf078-4b97-4aac-3098-691708f8aea4
                   label: Minutes since the last document
                   format:
                     type: number
                     decimals: 0
-            - hide_title: true
+            - id: 6efb71d3-2781-9616-8ee9-1470c40a1ee1
+              hide_title: true
               size: {w: 48, h: 5}
               markdown:
                 content: |
-                  Each collection sweep stores one new SBOM document per repository, and there is no "latest only" view. The time range decides which sweeps are counted: with one day, you see one sweep. A longer range counts the same repository once per sweep.
+                  The panels **Repositories in the latest index** and **Packages in the latest SBOMs**, and all panels of the **Packages**, **Package search** and **Raw data** sections read the latest index `logs-github_latest.dependencies`. It holds the newest SBOM of each repository collected in the last 30 days (the retention of the latest index), so each repository is shown once for each namespace and the counts of repositories count a repository once, even when you collect it in two namespaces. The dashboard opens on 30 days, which covers the whole latest index. A shorter time range shows only the repositories whose newest SBOM was generated in that range (`@timestamp` is the SBOM creation time, or the collection time when the SBOM has none). The other panels (**SBOM documents**, **Repositories with errors**, **Error documents**, **Last collection**, **Collection sweeps** and the **Errors** section) read the data stream `logs-github.dependencies-*`, which has one SBOM document per repository and sweep and the error documents, and also follow the time range of the dashboard.
                   To find a package at a version, use the **Package at version (name@version)** control. Do not combine the package name and version from other fields, because they do not keep the pairing.
-            - title: Collection sweeps
+            - id: 980b46a8-6de6-21aa-2f5e-580523af8ccd
+              title: Collection sweeps
               size: {w: 48, h: 10}
               esql:
                 type: datatable
+                id: 5a2e015e-3f4c-88fd-7573-c90d090609d1
                 query:
                   - FROM logs-github.dependencies-*
                   - "EVAL is_sbom = TO_INTEGER(event.kind == \"asset\"), is_error = TO_INTEGER(event.outcome == \"failure\"), sbom_packages = CASE(event.kind == \"asset\", github.dependencies.snapshot.package_count, 0)"
@@ -147,125 +171,164 @@ dashboards:
                   - "LIMIT 50"
                 breakdowns:
                   - field: sweep_started
+                    id: 60c257b8-a81a-74c5-31e7-583e0999017f
                     label: Sweep started
                 metrics:
                   - field: repositories_collected
+                    id: 38d283f8-eac7-dafd-e94b-994bfc32741d
                     label: Repositories collected
                   - field: repositories_failed
+                    id: 41b6e118-7a08-eaf2-c931-97ed6d11442a
                     label: Error documents
                   - field: packages
+                    id: 641b3d00-c0a0-f3d8-f84d-dfb5e3edce79
                     label: Packages
                   - field: last_document
+                    id: 87b52ffc-aff6-341d-02c7-00568e27fb02
                     label: Last document
       - title: Packages
         size: {w: 48, h: 1}
         section:
           collapsed: false
           panels:
-            - hide_title: true
+            - id: a8fc4e5b-abf9-c7e5-bff7-f442a2fc4f56
+              hide_title: true
               size: {w: 48, h: 3}
               markdown:
                 content: |
-                  The package breakdowns count distinct repositories, so a longer time range does not multiply the numbers by the number of sweeps. They group by package, which can be slow over many repositories and many sweeps, so use them with the default one day time range. A repository has many packages, so it is counted in every ecosystem and in every license it uses. The counts add up to more than the number of repositories.
-            - title: Repositories by package ecosystem (a repository counts in every ecosystem it uses)
+                  These package breakdowns read the latest index, so each repository is counted once, with its newest SBOM (also when you collect it in two namespaces), and they follow the time range of the dashboard. The default 30 days covers the whole latest index. A repository has many packages, so it is counted in every ecosystem and in every license it uses. The counts add up to more than the number of repositories.
+            - id: 83f8b7dd-78a5-0ee0-80e2-dbb67b345b44
+              title: Repositories by package ecosystem (a repository counts in every ecosystem it uses)
               size: {w: 16, h: 12}
               esql:
                 type: datatable
+                id: 07571806-9337-37d7-8b70-d121f2b8f2e2
                 query:
-                  - FROM logs-github.dependencies-*
+                  - FROM logs-github_latest.dependencies
                   - "WHERE package.type IS NOT NULL"
-                  - "STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.type"
+                  - "WHERE github.dependencies.repository.id IS NOT NULL"
+                  - "STATS c = COUNT(*) BY package.type, github.dependencies.repository.id"
+                  - "STATS repositories = COUNT(*) BY package.type"
                   - "SORT repositories DESC"
                   - "LIMIT 10"
                 breakdowns:
                   - field: package.type
+                    id: 18dd8f87-22e6-bf02-9bdc-3e7ce5309d5b
                     label: Ecosystem
                 metrics:
                   - field: repositories
+                    id: 1001daa6-0d23-c3a7-b1e1-0577bc4b097e
                     label: Repositories
-            - title: Repositories by package license (a repository counts in every license it uses)
+            - id: fb6c721d-b123-d014-9f27-c751954f7830
+              title: Repositories by package license (a repository counts in every license it uses)
               size: {w: 16, h: 12}
               esql:
                 type: datatable
+                id: 7a5f2ec2-8540-c985-dc70-98eb1cb057c8
                 query:
-                  - FROM logs-github.dependencies-*
+                  - FROM logs-github_latest.dependencies
                   - "WHERE package.license IS NOT NULL"
-                  - "STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.license"
+                  - "WHERE github.dependencies.repository.id IS NOT NULL"
+                  - "STATS c = COUNT(*) BY package.license, github.dependencies.repository.id"
+                  - "STATS repositories = COUNT(*) BY package.license"
                   - "SORT repositories DESC"
                   - "LIMIT 10"
                 breakdowns:
                   - field: package.license
+                    id: 237d221e-45bb-46ce-ad8b-d30ffbdb9557
                     label: License
                 metrics:
                   - field: repositories
+                    id: 1001daa6-0d23-c3a7-b1e1-0577bc4b097e
                     label: Repositories
-            - title: Most used packages (repositories that use the package)
+            - id: 18cef738-2739-578d-06b8-1e28ccce0499
+              title: Most used packages (repositories that use the package)
               size: {w: 16, h: 12}
               esql:
                 type: datatable
+                id: ab2b612e-02fd-ec13-717e-4061081cf294
                 query:
-                  - FROM logs-github.dependencies-*
+                  - FROM logs-github_latest.dependencies
                   - "WHERE package.name IS NOT NULL"
-                  - "STATS repositories = COUNT_DISTINCT(github.dependencies.repository.id) BY package.name"
+                  - "WHERE github.dependencies.repository.id IS NOT NULL"
+                  - "STATS c = COUNT(*) BY package.name, github.dependencies.repository.id"
+                  - "STATS repositories = COUNT(*) BY package.name"
                   - "SORT repositories DESC"
                   - "LIMIT 20"
                 breakdowns:
                   - field: package.name
+                    id: 8c4741e6-04cc-f4e9-847f-69f4f960d089
                     label: Package
                 metrics:
                   - field: repositories
+                    id: 1001daa6-0d23-c3a7-b1e1-0577bc4b097e
                     label: Repositories
-            - title: Repositories with the most packages
+            - id: 17dd333b-6fad-07ab-941a-9b6243da8111
+              title: Repositories with the most packages
               size: {w: 48, h: 12}
               esql:
                 type: bar
+                id: 13aa5712-c9ef-ab4d-9502-5ee51282f133
                 query:
-                  - FROM logs-github.dependencies-*
-                  - "WHERE event.kind == \"asset\""
-                  - "STATS packages = MAX(github.dependencies.snapshot.package_count) BY repository = github.dependencies.repository.full_name"
+                  - FROM logs-github_latest.dependencies
+                  - "STATS packages = MAX(github.dependencies.snapshot.package_count), repository = MAX(TO_STRING(github.dependencies.repository.full_name)) BY github.dependencies.repository.id"
+                  - "KEEP packages, repository"
                   - "SORT packages DESC"
                   - "LIMIT 20"
                 dimension:
                   field: repository
+                  id: 3ecd0415-d5b9-0ce6-d922-a83c1e7c26d8
                 metrics:
                   - field: packages
+                    id: 5553090b-a715-2977-ed23-7c26f17978d9
                     label: Packages
       - title: Package search
         size: {w: 48, h: 1}
         section:
           collapsed: false
           panels:
-            - hide_title: true
+            - id: d0fd6a24-d178-4588-af11-2e467dc1c2ee
+              hide_title: true
               size: {w: 48, h: 3}
               markdown:
                 content: |
-                  Select a value in the **Package at version (name@version)** control, for example `lodash@4.17.21`, to list the repositories that have that package.
-            - title: Repositories (use the package control)
+                  Select a value in the **Package at version (name@version)** control, for example `lodash@4.17.21`, to list the repositories that have that package in their newest SBOM. The control lists values of the time range of the dashboard.
+            - id: ca2c4323-29f1-57a7-5128-a75682a6f0b9
+              title: Repositories (use the package control)
               size: {w: 48, h: 14}
               esql:
                 type: datatable
+                id: ba18c02d-8cf8-6f6c-d53b-e7603d9c7707
                 query:
-                  - FROM logs-github.dependencies-*
-                  - "WHERE event.kind == \"asset\""
-                  - "STATS packages = MAX(github.dependencies.snapshot.package_count), last_collection = MAX(event.created) BY repository = github.dependencies.repository.full_name, url = github.dependencies.repository.html_url"
+                  - FROM logs-github_latest.dependencies
+                  - "STATS packages = MAX(github.dependencies.snapshot.package_count), last_collection = MAX(event.created), repository = MAX(TO_STRING(github.dependencies.repository.full_name)), visibility = MAX(TO_STRING(github.dependencies.repository.visibility)), url = MAX(TO_STRING(github.dependencies.repository.html_url)) BY github.dependencies.repository.id"
+                  - "KEEP repository, visibility, url, packages, last_collection"
                   - "SORT repository ASC"
-                  - "LIMIT 500"
+                  - "LIMIT 10000"
                 breakdowns:
                   - field: repository
+                    id: fa9d5837-cadd-47a4-0529-0b2ed9b016d0
                     label: Repository
+                  - field: visibility
+                    id: 5c413d72-6f07-4179-ae2c-0e0163f46ed2
+                    label: Visibility
                   - field: url
+                    id: 3b415786-2842-c121-5967-e8e3ad5f2bf9
                     label: URL
                 metrics:
                   - field: packages
+                    id: 641b3d00-c0a0-f3d8-f84d-dfb5e3edce79
                     label: Packages
                   - field: last_collection
+                    id: 2d13f8f6-fab0-95e1-ad46-fde22f345a41
                     label: Last collection
       - title: Raw data
         size: {w: 48, h: 1}
         section:
           collapsed: false
           panels:
-            - title: Dependency documents
+            - id: 36023d43-8cf9-b162-4015-58414f82b10d
+              title: Dependency documents (latest SBOM of each repository and namespace)
               description: >-
                 Each row is a repository document. Package versions and licenses are independent lists; use name@version to identify a specific package version. Expand a row to inspect the full document.
               size: {w: 48, h: 16}
@@ -276,10 +339,12 @@ dashboards:
         section:
           collapsed: false
           panels:
-            - title: Error documents by error type
+            - id: b7e0cad4-6694-53f5-bd3e-4625a5d5f213
+              title: Error documents by error type
               size: {w: 16, h: 12}
               esql:
                 type: datatable
+                id: 8c708eae-5df2-61a7-0e3d-caa3f168b86f
                 query:
                   - FROM logs-github.dependencies-*
                   - "WHERE event.outcome == \"failure\""
@@ -288,31 +353,48 @@ dashboards:
                   - "LIMIT 10"
                 breakdowns:
                   - field: error.type
+                    id: fc307011-3343-6488-9823-abc6bf0f9e56
                     label: Error type
                 metrics:
                   - field: errors
+                    id: 04aa9d52-845d-e058-6eda-5c1446eb5dea
                     label: Error documents
-            - title: Repositories with errors
+            # kb-dashboard-cli 0.4.1 emits every metric column with meta number/long and cannot
+            # emit a string value column. So Message (a string) is a metric with number meta, and
+            # Visibility is a breakdown. Kibana takes the real column types from the query result.
+            # Do not edit the JSON by hand: change this file and compile it again.
+            - id: 494b2a36-f444-871a-6e6f-12bb9c4b0aaa
+              title: Repositories with errors
               size: {w: 32, h: 12}
               esql:
                 type: datatable
+                id: bc65d7a5-cca0-5c54-26b3-27b78b3403be
                 query:
                   - FROM logs-github.dependencies-*
                   - "WHERE event.outcome == \"failure\""
-                  - "STATS documents = COUNT(*), last_error = MAX(@timestamp), message = MAX(TO_STRING(error.message)) BY repository = github.dependencies.repository.full_name, error.type, http.response.status_code"
+                  - "STATS documents = COUNT(*), last_error = MAX(@timestamp), message = MAX(TO_STRING(error.message)), visibility = MAX(TO_STRING(github.dependencies.repository.visibility)) BY repository = github.dependencies.repository.full_name, error.type, http.response.status_code"
                   - "SORT last_error DESC"
                   - "LIMIT 100"
                 breakdowns:
                   - field: repository
+                    id: fa9d5837-cadd-47a4-0529-0b2ed9b016d0
                     label: Repository
+                  - field: visibility
+                    id: cdab2df4-9ec6-41e0-b0fc-932d438a0f94
+                    label: Visibility
                   - field: error.type
+                    id: fc307011-3343-6488-9823-abc6bf0f9e56
                     label: Error type
                   - field: http.response.status_code
+                    id: c9759406-0db4-68c0-bac7-7a973d33e946
                     label: HTTP status
                 metrics:
                   - field: documents
+                    id: 58f85c1b-b494-124c-cf70-e96375e6ced7
                     label: Documents
                   - field: last_error
+                    id: b600c258-2d55-ea1f-238a-688fc63bdde1
                     label: Last error
                   - field: message
+                    id: 27301123-78bf-041d-84f5-f05972ba3704
                     label: Message
