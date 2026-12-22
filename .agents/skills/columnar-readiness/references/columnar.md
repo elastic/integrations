@@ -55,11 +55,12 @@ the field limit) or `dynamic: strict`, or `type: flattened` for open-ended objec
 `enabled: false`, prefer `flattened`. Say in the PR which fields you mapped. If none of
 that fits yet, the package stays undeclared.
 
-**`index.sort`** (errors; `SVR00016` warning). Sort fields must be defined in the
+**`index.sort`** (errors). Sort fields must be defined in the
 stream's fields (only `@timestamp` is implicit; a custom sort must map `host.name`),
 keep their doc values, not be `text`, `match_only_text`, `wildcard`, `flattened`,
-`nested`, `object` or `group`, and `order` needs one entry per field. Leaving
-`@timestamp` out is allowed but rarely right.
+`nested`, `object` or `group`, and `order` needs one entry per field. Fields inside a `nested` object cannot be sort keys. Binary sort fields need
+explicit `doc_values: true`. Omitting `@timestamp` produces the filterable package
+validation error `SVR00015`.
 
 **`logsdb_columnar` on a non-logs stream, or with `index_mode`** (errors). Remove it
 from that stream's manifest.
@@ -81,7 +82,7 @@ integration blocked: don't declare readiness, and say why in the report. Remove
 `store: true` only when that is justified for LogsDB as well, and name the reason in the
 PR and the changelog.
 
-**`doc_values: false`** needs no change. Elasticsearch 9.7 ignores it in columnar modes
+**`doc_values: false`** needs no change outside sort keys. Elasticsearch 9.7 ignores it in columnar modes
 with a deprecation warning, so `event.original` and the other ECS fields that set it, and
 the ECS dynamic templates of `import_mappings: true`, are fine as they are.
 
@@ -211,7 +212,7 @@ exact value; if the benchmark shows it too slow and it cannot join the sort key,
   (`geo_point` stays `{lat, lon}`); single-element arrays as scalars; object arrays as
   parallel arrays; multi-value order preserved; objects inside `nested` elements split
   off (until fixed); `normalizer: lowercase` values
-  lowercased. elastic-package without #4113 fails columnar runs with "expected array,
+  lowercased. elastic-package without #4349 fails columnar runs with "expected array,
   found <scalar>": tooling, not a package bug; check the values and note it. Anything else
   (a changed value, a dropped mapped field, precision loss) is a bug to report with
   the input document and both indexed versions.

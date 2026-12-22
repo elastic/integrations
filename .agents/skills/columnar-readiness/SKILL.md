@@ -16,25 +16,25 @@ finding: [`references/columnar.md`](references/columnar.md).
 
 ## Current status
 
-Last reviewed 2026-12-04; update these facts here when they change.
+Last reviewed 2026-12-22; update these facts here when they change.
 
 - **Elasticsearch:** `logsdb_columnar` is tech preview since 9.5, GA targeted for 9.7.
   Keyword doc-value skippers and bloom filters are still to come, so benchmarks move.
-- **package-spec 3.8.0** is unreleased (3.7.0 shipped without it): elastic/package-spec#1250
-  adds `elasticsearch.logsdb_columnar` and the columnar validator. Until it ships, build
-  elastic-package against that branch (`go mod edit -replace
-  github.com/elastic/package-spec/v3=/path/to/package-spec`).
-- **Fleet** (elastic/kibana#292285, Kibana 9.7, unmerged) offers one toggle per
-  integration and only sets the index mode: the package's mappings go in as they are.
-  The toggle needs every logs stream ready: one that is `unsupported`, undeclared or
-  has an `index_mode` keeps the whole integration on LogsDB. Fleet doesn't look at
-  inputs, so it doesn't keep a stream fed by an OpenTelemetry input on LogsDB by
-  itself: leave such a package undeclared (rule 4).
-- **elastic-package#4113** (unmerged) adds a `logsdb_columnar: true` system test
-  option, which turns the toggle on for the test.
+- **package-spec 3.8.0** (elastic/package-spec#1325) is unreleased. The runner in
+  elastic/elastic-package#4349 still pins v3.7.2 and rejects these declarations.
+  For local checks, create a temporary Go workspace with both PR checkouts using
+  `go work init /path/to/elastic-package /path/to/package-spec` in an empty directory.
+  From the CLI checkout, run `GOWORK=/absolute/path/to/go.work go build -o /tmp/elastic-package .`
+  and use that binary. Record both revisions. Verify the released CLI before rollout.
+- **Fleet** (elastic/kibana#292285) offers **Columnar index mode** under Advanced
+  options. Every logs stream without a fixed `index_mode` must be ready. These are
+  the eligible streams throughout this guide. Metrics and fixed modes are unaffected.
+  Fleet does not check input types. This skill excludes eligible OTel inputs.
+- **System tests** (elastic/elastic-package#4349) can request columnar (`true`) or
+  ordinary storage (`false`). Omitting the option inherits the installed choice.
 - **`doc_values: false`** is accepted and ignored in columnar modes from Elasticsearch
   9.7 (elasticsearch#164157, #165690), with a deprecation warning. This includes the
-  `event.original` about 50 packages import from ECS, so it no longer blocks anything.
+  `event.original` imported from ECS. Sort keys still require doc values.
   **`store: true`** is still rejected, and from 9.7 so are `include_in_parent` and
   `include_in_root` on `nested` fields (#167177).
 - **Objects inside `nested` fields** are split off their element on columnar (9.5.4 up
@@ -56,13 +56,13 @@ profile adds the default sort `host.name asc, @timestamp desc` (Elasticsearch ma
 ## Rollout rules — decisions, not preferences
 
 1. **Logs data streams only.** Metrics, traces and synthetics streams, input packages,
-   and streams fed by an OpenTelemetry input (`otelcol`) are out of scope.
+   streams with a fixed `index_mode`, and streams fed by an OpenTelemetry input (`otelcol`) are out of scope.
 2. **Per-field inverted indexes are a per-stream human decision** from the queries the
    stream's dashboards and rules run; "none" is valid. Never add `index: true` without
    a named query that needs it.
 3. **Index sorting is the first lever.** A field in the sort key needs no index.
-4. **Every logs stream, or none.** Declare `opt_in` in the root manifest only when all
-   logs streams pass. One stream that has to stay on LogsDB (a blocker you cannot fix
+4. **Every eligible logs stream, or none.** Declare `opt_in` in the root manifest only when all
+   eligible logs streams pass. One stream that has to stay on LogsDB (a blocker you cannot fix
    yet, an OpenTelemetry input) leaves the package undeclared and reported as blocked.
    Readiness, once released, is never withdrawn.
 5. **Only for the chosen tech-preview targets**, never catalog-wide: declaring raises
@@ -82,8 +82,8 @@ A data stream manifest can override it with its own `elasticsearch.logsdb_column
 | Value | Effect |
 | --- | --- |
 | `opt_in` | Fleet offers the integration's toggle; LogsDB stays the default. Write this for the tech preview. |
-| `default` | When every logs stream defaults to it, new installations get columnar; existing streams keep their mode, also on an `opt_in` → `default` upgrade. |
-| `unsupported` (stream only) | The stream stays on LogsDB, and so does the whole integration: Fleet's toggle needs every logs stream ready, so this is no partial migration. Never put it on a stream a released version declared ready: Fleet assumes readiness is kept. Users go back to LogsDB by turning the toggle off, at the next rollover. |
+| `default` | When every eligible logs stream defaults to it, new installations get columnar; existing streams keep their mode, also on an `opt_in` → `default` upgrade. |
+| `unsupported` (stream only) | One unsupported or undeclared eligible stream blocks the whole installation. An incompatible upgrade falls back to LogsDB at rollover and preserves the saved choice. Clear it in Fleet to stay off when readiness returns. |
 
 - `type: logs` streams only: the package value is ignored elsewhere, and a non-logs
   stream that sets it fails validation.
@@ -106,9 +106,9 @@ In the root `manifest.yml`:
 - `conditions.kibana.version: "^9.7.0"`, replacing the whole range (every `||` branch
   must be 9.7+), and a **major** version bump.
 - `elasticsearch.logsdb_columnar: opt_in`, merged into an existing `elasticsearch:` key.
-- No stream may stay on LogsDB. With an OTel-input logs stream, or one that steps 2 or
+- All eligible streams must pass. With an eligible OTel-input logs stream, or one that steps 2 or
   3 leave blocked, revert the declaration this change added and report the package
-  blocked. Never remove one a released version shipped: every new logs stream of a
+  blocked. Never remove one a released version shipped: every new eligible logs stream of a
   ready package must be ready, so fix the stream or leave it out of the release. A manifest
   has one `elasticsearch:` key: merge, never paste a second one (YAML keeps only one).
 - Changelog: one `enhancement` entry with a placeholder link, for example "Add opt-in
@@ -129,10 +129,11 @@ says how:
   Elasticsearch rejects them in columnar modes: fix the mapping; one you cannot fix
   leaves the package undeclared;
 - error on `store: true`, also in dynamic templates: the integration stays blocked, so
-  don't declare readiness. `doc_values: false` needs no change;
-- warning: a custom `index.sort` without `@timestamp` (`SVR00016`).
+  don't declare readiness. Sort keys need doc values. Set `doc_values: true` explicitly
+  for a binary sort field.
+- filterable error `SVR00015` when a custom `index.sort` omits `@timestamp`.
 
-Never exclude a columnar finding in `validation.yml`, except `SVR00016` with a comment
+Never exclude a columnar finding in `validation.yml`, except `SVR00015` with a comment
 when the dataset is never queried by time range. A stream you cannot fix now keeps the
 package undeclared: revert the declaration this change added (never a released one) and
 report the finding.
@@ -154,8 +155,8 @@ it is missing. Flags: `--no-dashboards`, `--rules DIR` (default
 stream it reports a status (`READY`, `NEEDS_REVIEW`, `BLOCKED`, `OUT_OF_SCOPE`; `READY`
 only means this script found nothing), the effective `logsdb_columnar`, and findings:
 
-- `stream_not_ready`: an `unsupported` logs stream, or, once readiness is declared, one
-  left undeclared or with a fixed `index_mode`. Fleet keeps the whole integration off
+- `stream_not_ready`: an `unsupported` eligible logs stream, or, once readiness is declared, one
+  left undeclared. Fleet keeps the whole integration off
   (`BLOCKED`);
 - `store_true`, `nested_include_in`: the validator's `store` and `include_in_*` errors,
   found before readiness is declared (`BLOCKED`). `store: true` keeps the integration
@@ -207,12 +208,14 @@ query in the PR. "None" is a valid decision.
 
 ### 6. Validate on a stack and benchmark
 
-`opt_in` alone never produces a columnar index. Get one with a Kibana that has the Fleet
-support: a system test config with `logsdb_columnar: true` (elastic-package#4113, for
-example `test-columnar-config.yml` next to the default one), the toggle, or,
-temporarily and uncommitted, `logsdb_columnar: default` and a fresh install. On any
-9.5+ stack, a `logs-<pkg>.<ds>@custom` component template that sets
-`index.mode: logsdb_columnar` works too. Run `elastic-package lint`, `build`, `test pipeline`
+On a compatible Fleet stack, copy an existing logs system test configuration
+and set `logsdb_columnar: true` in one copy and `logsdb_columnar: false` in the other.
+Use an isolated installation. Confirm the saved choice is restored after teardown.
+For each case write an event, inspect `GET _data_stream/<name>`, ensure no rollover
+is pending and check the **last** backing index. Older generations can retain their
+previous mode. If there is no logs system test, report that gap explicitly.
+
+Run `elastic-package lint`, `build`, `test pipeline`
 (identical in both modes; no `-g` unless a fix moved logic into the pipeline),
 `test static`, and `test system` in both modes, diff, then benchmark the dashboard and
 rule queries (Query DSL and EQL, not only ES|QL), needle-in-a-haystack lookups first.

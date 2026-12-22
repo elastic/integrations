@@ -8,7 +8,7 @@ cannot see.
 
 `elastic-package check` (package-spec >= 3.8.0) reports the mappings and index sort
 settings Elasticsearch rejects in `logsdb_columnar`. This script covers the rest, per logs
-data stream: scope and effective readiness (Fleet needs every logs stream ready),
+data stream: scope and effective readiness (Fleet needs every eligible logs stream ready),
 `store: true` and `include_in_parent`/`include_in_root` on `nested` before readiness is
 declared (the validator reports them once it is), `_source` consumers, objects inside `nested` fields, the index sort
 proposal, the detection rules and dashboards to benchmark, and the lookup candidates for
@@ -678,7 +678,7 @@ def scan_kibana(pkg_dir, count_fields):
             text = read(path, lambda fh: fh.read(), "replace") if small else None
             if text is None:
                 continue
-            if ("_source" in text or "script" in text) and len(consumers) < 12:
+            if "_source" in text or "script" in text:
                 hits = (source_hits(text) if "_source" in text else []) + \
                     (["scripted field"] if SCRIPTED_FIELD_RE.search(text) else [])
                 if hits:
@@ -896,11 +896,8 @@ def audit_package(pkg_dir, dashboards=True, rules_dir="auto"):
         stream = audit_stream(pkg_dir, ds_name, ds_manifest, attribution.get(ds_name, ([], [])), *context)
         result["data_streams"].append(stream)
         result["status"] = max(result["status"], stream["status"], key=STATUS_ORDER.index)
-    # Fleet switches an integration only when every logs stream is ready. An `unsupported` stream
-    # blocks it, and so does, once readiness is declared, any other logs stream that is not ready;
-    # package-spec skips the columnar checks of both.
+    # Fixed modes and non-logs streams do not participate in Fleet's installation-wide choice.
     ready = ("opt_in", "default")
-    # The package value counts even when every logs stream ignores it through `index_mode`.
     declared = result["logsdb_columnar"] in ready \
         or any(s.get("logsdb_columnar_effective") in ready for s in result["data_streams"])
     for s in result["data_streams"]:
@@ -909,20 +906,17 @@ def audit_package(pkg_dir, dashboards=True, rules_dir="auto"):
                 or (effective != "unsupported" and not declared):
             continue
         why = "`logsdb_columnar: unsupported` keeps it on LogsDB" if effective == "unsupported" \
-            else f"`index_mode: {s['index_mode']}` keeps it off columnar" if s.get("index_mode") \
             else "neither it nor the package declares `logsdb_columnar`"
         s["findings"].append(finding(
             "stream_not_ready", "blocker", f"Not ready: {why}. Fleet only switches an integration whose "
-            "logs streams are all ready.", f"data_stream/{s['data_stream']}/manifest.yml"))
+            "eligible logs streams are all ready.", f"data_stream/{s['data_stream']}/manifest.yml"))
         s["status"] = result["status"] = "BLOCKED"
-    # Fleet switches an integration only when every logs stream is ready.
-    otel = [s["data_stream"] for s in result["data_streams"]
-            if s.get("type") == "logs" and s["status"] == "OUT_OF_SCOPE"]
+    # OTel is a rollout exclusion for this skill, not a Fleet input-type check.
+    otel = [s["data_stream"] for s in result["data_streams"] if "otelcol" in s.get("inputs", [])]
     if otel:
         result["status"] = "BLOCKED"
         result["blocked_reason"] = (f"OpenTelemetry-input logs stream(s) {', '.join(f'`{d}`' for d in otel)} "
-                                    "stay on LogsDB, and Fleet only switches an integration whose logs "
-                                    "streams are all ready")
+                                    "are outside the columnar rollout")
     result["ecs"] = ecs() and _ECS_SOURCE[0]
     return result
 
@@ -938,9 +932,10 @@ def audit_stream(pkg_dir, ds_name, manifest, rules, pkg_name, own_dir, package_v
     if stream["type"] != "logs":
         stream["out_of_scope_reason"] = f"data stream type is `{stream['type']}` (logs only)"
         return stream
-    # The stream's own value wins; a fixed index_mode (time_series) ignores the package value.
-    stream["logsdb_columnar_effective"] = effective = own if own in ("opt_in", "default", "unsupported") \
-        else package_value if package_value in ("opt_in", "default") and not mode else None
+    if mode:
+        stream["out_of_scope_reason"] = f"fixed `index_mode: {mode}`"
+        return stream
+    stream["logsdb_columnar_effective"] = own if own is not None else package_value
     stream["inputs"] = inputs = sorted({s.get("input") for s in manifest.get("streams") or []
                                         if isinstance(s, dict) and s.get("input")})
     if "otelcol" in inputs:
