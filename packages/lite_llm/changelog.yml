@@ -3,25 +3,25 @@
   changes:
     - description: 'Map `lite_llm.audit.before_value.max_budget` and `lite_llm.audit.updated_values.max_budget` as `double` instead of `long`. The conversion to `long` failed for every decimal value, even a whole amount such as `20.0`, and LiteLLM records budgets read from its database as decimals, so the budget was removed and the event was marked as a pipeline error. ES|QL queries over backing indices created before and after this change must convert the fields with `TO_DOUBLE`.'
       type: breaking-change
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Fix rejection of guardrail audit logs when LiteLLM records `litellm_params.mode` both as a hook name or a list and as a tag-based object. The field was not mapped, so the first guardrail audit log in a backing index decided its type. An object mode is now stored in `litellm_params.mode_config`.'
       type: bugfix
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Fix the audit CEL input republishing the newest audit log on every poll, and skipping or repeating audit logs that share a timestamp, such as the keys removed by one bulk delete, when they span two pages. The input now pages by timestamp in ascending order and moves its cursor after every page, so a restart or a failed request no longer skips the remaining pages.'
       type: bugfix
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Fix the loss of `client.ip` when LiteLLM records an `X-Forwarded-For` header that lists more than one address. `client.ip` is the first address and `related.ip` holds all of them.'
       type: bugfix
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, and guardrail, team and model deployment fields, instead of relying on dynamic mapping.'
       type: enhancement
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Add `lite_llm.audit.before_value_empty_lists` and `lite_llm.audit.updated_values_empty_lists`, which keep the paths of empty lists that are removed from the document. LiteLLM treats some empty lists as unrestricted access, for example a key with `models: []` can call every model.'
       type: enhancement
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Change the default collection interval of the CEL inputs from 24h to 5m, and document the LiteLLM license and API key role that audit log collection requires.'
       type: enhancement
-      link: https://github.com/elastic/integrations/pull/99999999
+      link: https://github.com/elastic/integrations/pull/23343
 - version: '0.3.0'
   changes:
     - description: Map `lite_llm.spend_tracking.metadata.guardrail_information.guardrail_response` as `flattened` so that string, object, and list values from any guardrail provider are indexed. String values, such as the `REDACTED_BY_LITELM` redaction marker, are stored under the `value` key, and `guardrail_response.flagged` is no longer mapped as `boolean`.
