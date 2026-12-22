@@ -1,0 +1,63 @@
+# Use of "*" to use all namespaces defined.
+source:
+  index:
+    - "logs-github.dependencies-*"
+  # Only SBOM documents. Error documents (event.kind: event) stay in the source data stream.
+  query:
+    term:
+      event.kind: asset
+# The version suffix on the dest.index should be incremented if a breaking
+# change is made to the index mapping. You must also bump the
+# fleet_transform_version for any change to this transform configuration to
+# take effect. The old destination index is not automatically removed. We are
+# dependent on https://github.com/elastic/package-spec/issues/523 to give us
+# that ability in order to prevent having duplicate data and prevent query
+# time field type conflicts.
+dest:
+  index: "logs-github_latest.dest_dependencies-1"
+  aliases:
+    - alias: "logs-github_latest.dependencies"
+      move_on_creation: true
+latest:
+  # One document per repository and namespace: each namespace keeps its newest SBOM
+  # of a repository. This differs from the other GitHub latest transforms
+  # (latest_dependabot, latest_code_scanning, latest_issues, latest_secret_scanning),
+  # which still map data_stream.namespace as constant_keyword and accept one
+  # namespace only. They should get the same change later.
+  unique_key:
+    - github.dependencies.repository.id
+    - data_stream.namespace
+  sort: "event.ingested"
+description: >-
+  Latest SBOM of each GitHub repository. Each collection sweep stores a new SBOM document per repository. This transform keeps only the newest SBOM document of each repository and namespace (by repository ID and data_stream.namespace) in the destination index. A repository is removed from the destination index 30 days after its newest SBOM was ingested.
+frequency: 30s
+settings:
+  # This is required to prevent the transform from clobbering the Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+  # SBOM documents can be very large: up to 8.5 MB and about 45,000 array objects
+  # in the largest document of an organization with 3,600 repositories. The
+  # default of 500 documents per search page could return gigabytes. 10 is the
+  # lowest value that Elasticsearch accepts (a value of 5 is rejected). The worst
+  # page (10 documents of 8.5 MB, about 85 MB) is below the 100 MB limit of an
+  # HTTP request, so a page can be written to the destination index, but with
+  # little margin: do not raise this value.
+  max_page_search_size: 10
+sync:
+  time:
+    field: "event.ingested"
+    # Updated to 120s because of refresh delay in Serverless. With default 60s,
+    # sometimes transform wouldn't process all documents.
+    delay: 120s
+# A repository that no sweep collected for 30 days leaves the latest index, for
+# example a deleted or archived repository. It must be longer than the collection interval.
+retention_policy:
+  time:
+    field: "event.ingested"
+    max_age: 30d
+_meta:
+  managed: false
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation.
+  fleet_transform_version: 1.0.0
+  run_as_kibana_system: false
