@@ -1,0 +1,409 @@
+---
+description: Parse F5 BIG-IP ASM KV, CEF, and CSV syslog.
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_asm
+      value: asm
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-cef" }}'
+      tag: route_asm_cef
+      if: ctx._temp?.message != null && ctx._temp.message.contains('CEF:')
+  - csv:
+      field: _temp.message
+      tag: csv_asm
+      quote: '"'
+      separator: ','
+      ignore_missing: true
+      target_fields:
+        - _temp.kv.attack_type
+        - _temp.kv.date_time
+        - _temp.kv.dest_ip
+        - _temp.kv.dest_port
+        - _temp.kv.geo_location
+        - _temp.kv.http_class_name
+        - _temp.kv.ip_address_intelligence
+        - _temp.kv.ip_client
+        - _temp.kv.ip_with_route_domain
+        - _temp.kv.management_ip_address
+        - _temp.kv.method
+        - _temp.kv.policy_apply_date
+        - _temp.kv.policy_name
+        - _temp.kv.protocol
+        - _temp.kv.query_string
+        - _temp.kv.request
+        - _temp.kv.request_status
+        - _temp.kv.response
+        - _temp.kv.response_code
+        - _temp.kv.route_domain
+        - _temp.kv.session_id
+        - _temp.kv.severity
+        - _temp.kv.sig_ids
+        - _temp.kv.sig_names
+        - _temp.kv.src_port
+        - _temp.kv.sub_violations
+        - _temp.kv.support_id
+        - _temp.kv.unit_hostname
+        - _temp.kv.uri
+        - _temp.kv.username
+        - _temp.kv.violations
+        - _temp.kv.virus_name
+        - _temp.kv.x_forwarded_for_header_value
+        - _temp.kv.unused
+      if: ctx._temp?.kv == null && ctx._temp?.message != null && ctx._temp.message.startsWith('"')
+  - kv:
+      field: _temp.message
+      tag: kv_asm
+      field_split: ',(?=[a-zA-Z0-9_]+=)'
+      value_split: '='
+      target_field: _temp.kv
+      trim_key: ' '
+      trim_value: ' "'
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.kv == null && ctx._temp?.message != null
+  - set:
+      field: _temp.kv.unit_hostname
+      tag: alias_asm_unit_host
+      copy_from: _temp.kv.unit_host
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.unit_hostname == null && ctx._temp?.kv?.unit_host != null
+  - set:
+      field: _temp.kv.unit_hostname
+      tag: alias_asm_dvchost
+      copy_from: _temp.kv.dvchost
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.unit_hostname == null && ctx._temp?.kv?.dvchost != null
+  - set:
+      field: _temp.kv.management_ip_address
+      tag: alias_asm_manage_ip_addr
+      copy_from: _temp.kv.manage_ip_addr
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.management_ip_address == null && ctx._temp?.kv?.manage_ip_addr != null
+  - set:
+      field: _temp.kv.management_ip_address
+      tag: alias_asm_dvc
+      copy_from: _temp.kv.dvc
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.management_ip_address == null && ctx._temp?.kv?.dvc != null
+  - set:
+      field: _temp.kv.http_class_name
+      tag: alias_asm_http_class
+      copy_from: _temp.kv.http_class
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.http_class_name == null && ctx._temp?.kv?.http_class != null
+  - set:
+      field: _temp.kv.geo_location
+      tag: alias_asm_geo_info
+      copy_from: _temp.kv.geo_info
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.geo_location == null && ctx._temp?.kv?.geo_info != null
+  - set:
+      field: _temp.kv.ip_address_intelligence
+      tag: alias_asm_ip_addr_intelli
+      copy_from: _temp.kv.ip_addr_intelli
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.ip_address_intelligence == null && ctx._temp?.kv?.ip_addr_intelli != null
+  - set:
+      field: _temp.kv.query_string
+      tag: alias_asm_query_str
+      copy_from: _temp.kv.query_str
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.query_string == null && ctx._temp?.kv?.query_str != null
+  - set:
+      field: _temp.kv.request_status
+      tag: alias_asm_req_status
+      copy_from: _temp.kv.req_status
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.request_status == null && ctx._temp?.kv?.req_status != null
+  - set:
+      field: _temp.kv.request_status
+      tag: alias_asm_act
+      copy_from: _temp.kv.act
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.request_status == null && ctx._temp?.kv?.act != null
+  - set:
+      field: _temp.kv.response_code
+      tag: alias_asm_resp_code
+      copy_from: _temp.kv.resp_code
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.response_code == null && ctx._temp?.kv?.resp_code != null
+  - set:
+      field: _temp.kv.sub_violations
+      tag: alias_asm_sub_violates
+      copy_from: _temp.kv.sub_violates
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.sub_violations == null && ctx._temp?.kv?.sub_violates != null
+  - set:
+      field: _temp.kv.x_forwarded_for_header_value
+      tag: alias_asm_x_fwd_hdr_val
+      copy_from: _temp.kv.x_fwd_hdr_val
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.x_forwarded_for_header_value == null && ctx._temp?.kv?.x_fwd_hdr_val != null
+  - set:
+      field: _temp.kv.ip_client
+      tag: alias_asm_src
+      copy_from: _temp.kv.src
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.ip_client == null && ctx._temp?.kv?.src != null
+  - set:
+      field: _temp.kv.src_port
+      tag: alias_asm_spt
+      copy_from: _temp.kv.spt
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.src_port == null && ctx._temp?.kv?.spt != null
+  - set:
+      field: _temp.kv.dest_ip
+      tag: alias_asm_dst
+      copy_from: _temp.kv.dst
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.dest_ip == null && ctx._temp?.kv?.dst != null
+  - set:
+      field: _temp.kv.dest_port
+      tag: alias_asm_dpt
+      copy_from: _temp.kv.dpt
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.dest_port == null && ctx._temp?.kv?.dpt != null
+  - set:
+      field: _temp.kv.method
+      tag: alias_asm_request_method
+      copy_from: _temp.kv.requestMethod
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.method == null && ctx._temp?.kv?.requestMethod != null
+  - set:
+      field: _temp.kv.protocol
+      tag: alias_asm_app
+      copy_from: _temp.kv.app
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.protocol == null && ctx._temp?.kv?.app != null
+  - set:
+      field: _temp.kv.username
+      tag: alias_asm_suser
+      copy_from: _temp.kv.suser
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.username == null && ctx._temp?.kv?.suser != null
+  - set:
+      field: _temp.kv.session_id
+      tag: alias_asm_suid
+      copy_from: _temp.kv.suid
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.session_id == null && ctx._temp?.kv?.suid != null
+  - set:
+      field: _temp.kv.support_id
+      tag: alias_asm_external_id
+      copy_from: _temp.kv.externalId
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.support_id == null && ctx._temp?.kv?.externalId != null
+  - set:
+      field: _temp.kv.date_time
+      tag: alias_asm_rt
+      copy_from: _temp.kv.rt
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.date_time == null && ctx._temp?.kv?.rt != null
+  - set:
+      field: _temp.kv.uri
+      tag: alias_asm_request_to_uri
+      copy_from: _temp.kv.request
+      ignore_empty_value: true
+      if: >-
+        (ctx._temp?.kv?.uri == null || ctx._temp.kv.uri == '') &&
+        ctx._temp?.kv?.request instanceof String &&
+        ctx._temp.kv.request.indexOf(' ') == -1 &&
+        ctx._temp.kv.request.startsWith('/')
+  - date:
+      field: _temp.kv.date_time
+      tag: date_asm_date_time
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - yyyy-MM-dd HH:mm:ss
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+        - ISO8601
+      if: ctx._temp?.kv?.date_time != null && ctx._temp.kv.date_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: source.ip
+      tag: set_asm_source_ip
+      copy_from: _temp.kv.ip_client
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.ip_client != null && ctx._temp.kv.ip_client != ''
+  - set:
+      field: source.port
+      tag: set_asm_source_port
+      copy_from: _temp.kv.src_port
+      ignore_empty_value: true
+  - set:
+      field: destination.ip
+      tag: set_asm_destination_ip
+      copy_from: _temp.kv.dest_ip
+      ignore_empty_value: true
+  - set:
+      field: destination.port
+      tag: set_asm_destination_port
+      copy_from: _temp.kv.dest_port
+      ignore_empty_value: true
+  - set:
+      field: http.request.method
+      tag: set_asm_http_method
+      copy_from: _temp.kv.method
+      ignore_empty_value: true
+  - set:
+      field: url.path
+      tag: set_asm_url_path
+      copy_from: _temp.kv.uri
+      ignore_empty_value: true
+  - set:
+      field: url.query
+      tag: set_asm_url_query
+      copy_from: _temp.kv.query_string
+      ignore_empty_value: true
+  - set:
+      field: url.scheme
+      tag: set_asm_url_scheme
+      copy_from: _temp.kv.protocol
+      ignore_empty_value: true
+  - set:
+      field: network.protocol
+      tag: set_asm_network_protocol
+      copy_from: _temp.kv.protocol
+      ignore_empty_value: true
+  - set:
+      field: http.response.status_code
+      tag: set_asm_response_code
+      copy_from: _temp.kv.response_code
+      ignore_empty_value: true
+  - set:
+      field: user.name
+      tag: set_asm_user_name
+      copy_from: _temp.kv.username
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.username != null && ctx._temp.kv.username != '' && ctx._temp.kv.username != 'N/A' && ctx._temp.kv.username != 'NA'
+  - set:
+      field: observer.hostname
+      tag: set_asm_observer_hostname
+      copy_from: _temp.kv.unit_hostname
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.unit_hostname != null && ctx._temp.kv.unit_hostname != ''
+  - append:
+      field: observer.ip
+      tag: set_asm_observer_ip
+      value: '{{{_temp.kv.management_ip_address}}}'
+      allow_duplicates: false
+      if: ctx._temp?.kv?.management_ip_address != null && ctx._temp.kv.management_ip_address != '' && ctx._temp.kv.management_ip_address != '::'
+  - set:
+      field: rule.name
+      tag: set_asm_rule_name
+      copy_from: _temp.kv.policy_name
+      ignore_empty_value: true
+  - set:
+      field: event.action
+      tag: set_asm_event_action
+      copy_from: _temp.kv.request_status
+      ignore_empty_value: true
+  - set:
+      field: event.id
+      tag: set_asm_event_id
+      copy_from: _temp.kv.support_id
+      ignore_empty_value: true
+  - rename:
+      field: _temp.kv.session_id
+      target_field: f5_bigip.syslog.session.id
+      tag: rename_asm_session_id
+      ignore_missing: true
+      if: ctx._temp?.kv?.session_id != null && ctx._temp.kv.session_id != ''
+  - rename:
+      field: _temp.kv.vs_name
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_asm_virtual_server
+      ignore_missing: true
+      if: ctx._temp?.kv?.vs_name != null && ctx._temp.kv.vs_name != ''
+  - rename:
+      field: _temp.kv.http_class_name
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_asm_virtual_server_from_http_class
+      ignore_missing: true
+      if: ctx.f5_bigip?.syslog?.virtual_server == null && ctx._temp?.kv?.http_class_name != null && ctx._temp.kv.http_class_name != ''
+  - rename:
+      field: _temp.kv.request
+      target_field: f5_bigip.syslog.request
+      tag: rename_asm_request
+      ignore_missing: true
+      if: ctx._temp?.kv?.request != null && ctx._temp.kv.request.indexOf(' ') > 0
+  - rename:
+      field: _temp.kv.full_request
+      target_field: f5_bigip.syslog.request
+      tag: rename_asm_request_from_full_request
+      ignore_missing: true
+      if: ctx.f5_bigip?.syslog?.request == null && ctx._temp?.kv?.full_request != null && ctx._temp.kv.full_request != ''
+  - dissect:
+      field: f5_bigip.syslog.request
+      tag: dissect_asm_user_agent_escaped
+      pattern: '%{}User-Agent: %{user_agent.original}\r\n%{}'
+      ignore_failure: true
+      if: ctx.f5_bigip?.syslog?.request != null
+  - dissect:
+      field: f5_bigip.syslog.request
+      tag: dissect_asm_user_agent
+      pattern: "%{}User-Agent: %{user_agent.original}\r\n%{}"
+      ignore_failure: true
+      if: ctx.user_agent?.original == null && ctx.f5_bigip?.syslog?.request != null
+  - set:
+      field: log.level
+      tag: set_asm_log_level
+      copy_from: _temp.kv.severity
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.severity != null && ctx._temp.kv.severity != ''
+  - lowercase:
+      field: log.level
+      tag: lowercase_asm_log_level
+      ignore_missing: true
+  - gsub:
+      field: log.level
+      tag: normalize_asm_log_level
+      pattern: '^informational$'
+      replacement: info
+      ignore_missing: true
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_asm_blocked
+      value: asm:blocked
+      if: ctx.event?.action != null && (ctx.event.action.equalsIgnoreCase('blocked') || ctx.event.action.equalsIgnoreCase('block'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_asm_passed
+      value: asm:passed
+      if: ctx._temp?.cat_key == null && ctx.event?.action != null && (ctx.event.action.equalsIgnoreCase('passed') || ctx.event.action.equalsIgnoreCase('pass'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_asm_alerted
+      value: asm:alerted
+      if: ctx._temp?.cat_key == null && ctx.event?.action != null && (ctx.event.action.equalsIgnoreCase('alerted') || ctx.event.action.equalsIgnoreCase('alarmed'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_asm
+      value: asm
+      if: ctx._temp?.cat_key == null
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

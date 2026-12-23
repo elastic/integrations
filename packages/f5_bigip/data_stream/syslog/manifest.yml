@@ -1,0 +1,223 @@
+title: Collect syslog from F5 BIG-IP
+type: logs
+streams:
+  - input: udp
+    template_path: udp.yml.hbs
+    title: Collect F5 BIG-IP syslog via UDP
+    description: Collect native syslog from F5 BIG-IP over UDP (GUI Remote Logging, tmsh remote-servers, or HSL UDP).
+    enabled: false
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: Bind address for the UDP syslog listener. Use `0.0.0.0` to accept remote BIG-IP. `localhost` only receives local traffic.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: UDP port the Agent listens on. Must match F5 `remote-port` (GUI Remote Logging / `tmsh` `remote-servers`) or the HSL pool member port. F5 default is 514; Elastic Agent typically uses an unprivileged port. If TCP syslog is also enabled on the same Agent, keep UDP on 9514 and set TCP to 9515.
+        multi: false
+        required: true
+        show_user: true
+        default: 9514
+      - name: tz_offset
+        type: text
+        title: Timezone Offset
+        description: >-
+          IANA timezone name or UTC offset (e.g. `America/New_York` or `-05:00`) to use when the syslog messages do not include a timezone. BIG-IP BSD `MMM dd HH:mm:ss` is device-local. Defaults to `UTC`.
+        multi: false
+        required: true
+        show_user: true
+        default: UTC
+      - name: max_message_size
+        type: text
+        title: Max Message Size
+        description: Maximum size of a UDP syslog datagram. ASM and Bot Defense full-request dumps can exceed Filebeat's 10KiB default.
+        multi: false
+        required: false
+        show_user: false
+        default: 64KiB
+      - name: read_buffer_size
+        type: text
+        title: Read Buffer Size
+        description: UDP socket receive buffer size (for example `100MiB`). Increase this for high-volume HSL to reduce packet drops.
+        multi: false
+        required: false
+        show_user: false
+        default: 100MiB
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - forwarded
+          - f5_bigip-syslog
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
+  - input: tcp
+    template_path: tcp.yml.hbs
+    title: Collect F5 BIG-IP syslog via TCP
+    description: Collect native syslog from F5 BIG-IP over TCP (syslog-ng `include`, ASM logging profile, or HSL; HSL protocol default is TCP).
+    enabled: false
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: Bind address for the TCP syslog listener. Use `0.0.0.0` to accept remote BIG-IP. `localhost` only receives local traffic.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: TCP port the Agent listens on. Must match F5 `tcp("..." port (N))` include or HSL pool member port (HSL protocol default is TCP). Defaults to 9515 so it does not collide with the UDP syslog default of 9514. Elastic Agent cannot bind TCP and UDP on the same port.
+        multi: false
+        required: true
+        show_user: true
+        default: 9515
+      - name: tz_offset
+        type: text
+        title: Timezone Offset
+        description: >-
+          IANA timezone name or UTC offset (e.g. `America/New_York` or `-05:00`) to use when the syslog messages do not include a timezone. RFC 5424 messages that already include an offset do not depend on this. Defaults to `UTC`.
+        multi: false
+        required: true
+        show_user: true
+        default: UTC
+      - name: framing
+        type: text
+        title: Framing
+        description: How TCP splits incoming syslog messages. Use `delimiter` (default) for newline-delimited syslog-ng/HSL, or `rfc6587` for octet-counted RFC 5424.
+        multi: false
+        required: false
+        show_user: false
+        default: delimiter
+      - name: max_message_size
+        type: text
+        title: Max Message Size
+        description: Maximum size of a TCP syslog message. ASM and Bot Defense full-request dumps can exceed typical syslog sizes.
+        multi: false
+        required: false
+        show_user: false
+        default: 64KiB
+      - name: ssl
+        type: yaml
+        title: SSL Configuration
+        description: >-
+          TLS for the Agent TCP listener. Leave empty for native BIG-IP syslog: syslog-ng `tls()` does not create TLS connections (K13080). Only set this if the customer terminates TLS on an F5 encrypting virtual server (Server SSL) or a syslog relay. See [SSL configuration](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          #certificate: |
+          #    -----BEGIN CERTIFICATE-----
+          #    ...
+          #    -----END CERTIFICATE-----
+          #key: |
+          #    -----BEGIN PRIVATE KEY-----
+          #    ...
+          #    -----END PRIVATE KEY-----
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - forwarded
+          - f5_bigip-syslog
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
+  - input: filestream
+    template_path: filestream.yml.hbs
+    title: Collect F5 BIG-IP syslog from files
+    description: Collect syslog-formatted files from a central syslog cluster (or copies of BIG-IP `/var/log/*`). Do not point this input at Telemetry Streaming JSON dumps.
+    enabled: false
+    vars:
+      - name: paths
+        type: text
+        title: Paths
+        description: Glob paths of syslog-formatted files (central syslog cluster output, or copies of BIG-IP `/var/log/ltm`, `/var/log/audit`, `/var/log/apm`, `/var/log/asm`, `/var/log/secure`, `/var/log/messages`). Not Telemetry Streaming JSON dumps.
+        multi: true
+        required: true
+        show_user: true
+      - name: exclude_files
+        type: text
+        title: Exclude Files
+        description: Filename patterns to skip. Rotated gzip files are typically excluded.
+        multi: true
+        required: false
+        show_user: false
+        default:
+          - \.gz$
+      - name: tz_offset
+        type: text
+        title: Timezone Offset
+        description: >-
+          IANA timezone name or UTC offset (e.g. `America/New_York` or `-05:00`) to use when the syslog messages do not include a timezone. BIG-IP BSD `MMM dd HH:mm:ss` is device-local. Defaults to `UTC`.
+        multi: false
+        required: true
+        show_user: true
+        default: UTC
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - forwarded
+          - f5_bigip-syslog
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false

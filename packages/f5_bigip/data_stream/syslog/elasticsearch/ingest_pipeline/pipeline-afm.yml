@@ -1,0 +1,415 @@
+---
+description: Parse F5 BIG-IP AFM KV, CSV, CEF, and RFC5424 syslog.
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_afm
+      value: afm
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-cef" }}'
+      tag: route_afm_cef
+      if: ctx._temp?.message != null && ctx._temp.message.contains('CEF:')
+  - dissect:
+      field: _temp.message
+      tag: dissect_afm_rfc5424_sd
+      pattern: '%{}[F5@12276 %{_temp.sd}] %{_temp.csv_trailer}'
+      ignore_failure: true
+      if: ctx._temp?.kv == null && ctx._temp?.message != null && ctx._temp.message.contains('[F5@12276')
+  - dissect:
+      field: _temp.message
+      tag: dissect_afm_rfc5424_sd_no_trailer
+      pattern: '%{}[F5@12276 %{_temp.sd}]'
+      ignore_failure: true
+      if: ctx._temp?.kv == null && ctx._temp?.sd == null && ctx._temp?.message != null && ctx._temp.message.contains('[F5@12276')
+  - kv:
+      field: _temp.sd
+      tag: kv_afm_sd
+      field_split: ' (?=[a-zA-Z_][a-zA-Z0-9_]*=)'
+      value_split: '='
+      target_field: _temp.kv
+      trim_value: '"'
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.kv == null && ctx._temp?.sd != null && ctx._temp.sd != ''
+  - dissect:
+      field: _temp.message
+      tag: dissect_afm_csv_prefix
+      pattern: '%{_temp.csv_msgno} %{_temp.csv}'
+      ignore_failure: true
+      if: >-
+        ctx._temp?.kv == null && ctx._temp?.message != null &&
+        ctx._temp.message.length() > 0 && Character.isDigit(ctx._temp.message.charAt(0))
+  - set:
+      field: event.code
+      tag: set_afm_event_code_from_csv_msgno
+      copy_from: _temp.csv_msgno
+      ignore_empty_value: true
+      if: ctx.event?.code == null && ctx._temp?.csv_msgno != null
+  - csv:
+      field: _temp.csv
+      tag: csv_afm_nat
+      quote: '"'
+      separator: ','
+      ignore_missing: true
+      target_fields:
+        - _temp.kv.context_name
+        - _temp.kv.event_name
+        - _temp.kv.source_ip
+        - _temp.kv.dest_ip
+        - _temp.kv.source_port
+        - _temp.kv.dest_port
+        - _temp.kv.route_domain
+        - _temp.kv.ip_protocol
+        - _temp.kv.translated_source_ip
+        - _temp.kv.translated_dest_ip
+        - _temp.kv.translated_source_port
+        - _temp.kv.translated_dest_port
+        - _temp.kv.translated_route_domain
+        - _temp.kv.timestamp
+      if: >-
+        ctx._temp?.kv == null && ctx._temp?.csv != null &&
+        (ctx._temp.csv_msgno == '23003161' || ctx.event?.code == '23003161' || ctx._temp?.msgid == '23003161')
+  - csv:
+      field: _temp.csv
+      tag: csv_afm_ipintel
+      quote: '"'
+      separator: ','
+      ignore_missing: true
+      target_fields:
+        - _temp.kv.date_time
+        - _temp.kv.bigip_mgmt_ip
+        - _temp.kv.hostname
+        - _temp.kv.unused1
+        - _temp.kv.unused2
+        - _temp.kv.unused3
+        - _temp.kv.context_type
+        - _temp.kv.context_name
+        - _temp.kv.ip_intelligence_policy_name
+        - _temp.kv.source_ip
+        - _temp.kv.dest_ip
+        - _temp.kv.source_port
+        - _temp.kv.dest_port
+        - _temp.kv.vlan
+        - _temp.kv.ip_protocol
+        - _temp.kv.route_domain
+        - _temp.kv.ip_intelligence_threat_name
+        - _temp.kv.action
+        - _temp.kv.attack_type
+      if: >-
+        ctx._temp?.kv == null && ctx._temp?.csv != null &&
+        (ctx._temp.csv_msgno == '23003142' || ctx.event?.code == '23003142' || ctx._temp?.msgid == '23003142')
+  - csv:
+      field: _temp.csv
+      tag: csv_afm_default
+      quote: '"'
+      separator: ','
+      ignore_missing: true
+      target_fields:
+        - _temp.kv.management_ip_address
+        - _temp.kv.hostname
+        - _temp.kv.context_type
+        - _temp.kv.context_name
+        - _temp.kv.source_ip
+        - _temp.kv.dest_ip
+        - _temp.kv.source_port
+        - _temp.kv.dest_port
+        - _temp.kv.vlan
+        - _temp.kv.ip_protocol
+        - _temp.kv.route_domain
+        - _temp.kv.acl_rule_name
+        - _temp.kv.action
+        - _temp.kv.drop_reason
+      if: ctx._temp?.kv == null && ctx._temp?.csv != null && ctx._temp.csv.trim().startsWith('"')
+  - csv:
+      field: _temp.csv
+      tag: csv_afm_legacy
+      separator: ','
+      ignore_missing: true
+      target_fields:
+        - _temp.kv.acl_rule_name
+        - _temp.kv.action
+        - _temp.kv.hostname
+        - _temp.kv.context_name
+        - _temp.kv.context_type
+        - _temp.kv.date_time
+        - _temp.kv.dest_ip
+        - _temp.kv.dest_port
+        - _temp.kv.drop_reason
+        - _temp.kv.bigip_mgmt_ip
+        - _temp.kv.ip_protocol
+        - _temp.kv.route_domain
+        - _temp.kv.source_ip
+        - _temp.kv.source_port
+        - _temp.kv.vlan
+      if: ctx._temp?.kv == null && ctx._temp?.csv != null && !ctx._temp.csv.trim().startsWith('"')
+  - kv:
+      field: _temp.message
+      tag: kv_afm
+      field_split: ',(?=[a-zA-Z_][a-zA-Z0-9_]*=)'
+      value_split: '='
+      target_field: _temp.kv
+      trim_key: ' '
+      trim_value: ' "'
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.kv == null && ctx._temp?.message != null && ctx._temp.message.contains('=')
+  - set:
+      field: _temp.kv.source_ip
+      tag: alias_afm_src_ip
+      copy_from: _temp.kv.src_ip
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.source_ip == null && ctx._temp?.kv?.src_ip != null
+  - set:
+      field: _temp.kv.source_ip
+      tag: alias_afm_src
+      copy_from: _temp.kv.src
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.source_ip == null && ctx._temp?.kv?.src != null
+  - set:
+      field: _temp.kv.source_port
+      tag: alias_afm_src_port
+      copy_from: _temp.kv.src_port
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.source_port == null && ctx._temp?.kv?.src_port != null
+  - set:
+      field: _temp.kv.source_port
+      tag: alias_afm_spt
+      copy_from: _temp.kv.spt
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.source_port == null && ctx._temp?.kv?.spt != null
+  - set:
+      field: _temp.kv.dest_ip
+      tag: alias_afm_dst
+      copy_from: _temp.kv.dst
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.dest_ip == null && ctx._temp?.kv?.dst != null
+  - set:
+      field: _temp.kv.dest_port
+      tag: alias_afm_dpt
+      copy_from: _temp.kv.dpt
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.dest_port == null && ctx._temp?.kv?.dpt != null
+  - set:
+      field: _temp.kv.ip_protocol
+      tag: alias_afm_proto
+      copy_from: _temp.kv.proto
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.ip_protocol == null && ctx._temp?.kv?.proto != null
+  - set:
+      field: _temp.kv.bigip_mgmt_ip
+      tag: alias_afm_dvc
+      copy_from: _temp.kv.dvc
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.bigip_mgmt_ip == null && ctx._temp?.kv?.dvc != null
+  - set:
+      field: _temp.kv.bigip_mgmt_ip
+      tag: alias_afm_management_ip_address
+      copy_from: _temp.kv.management_ip_address
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.bigip_mgmt_ip == null && ctx._temp?.kv?.management_ip_address != null
+  - set:
+      field: _temp.kv.hostname
+      tag: alias_afm_dvchost
+      copy_from: _temp.kv.dvchost
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.hostname == null && ctx._temp?.kv?.dvchost != null
+  - set:
+      field: _temp.kv.action
+      tag: alias_afm_act
+      copy_from: _temp.kv.act
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.action == null && ctx._temp?.kv?.act != null
+  - set:
+      field: _temp.kv.date_time
+      tag: alias_afm_rt
+      copy_from: _temp.kv.rt
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.date_time == null && ctx._temp?.kv?.rt != null
+  - date:
+      field: _temp.kv.date_time
+      tag: date_afm_date_time
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+        - yyyy-MM-dd HH:mm:ss
+        - ISO8601
+      if: ctx._temp?.kv?.date_time != null && ctx._temp.kv.date_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: _temp.kv.timestamp
+      tag: date_afm_timestamp
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+        - ISO8601
+      if: ctx._temp?.kv?.date_time == null && ctx._temp?.kv?.timestamp != null && ctx._temp.kv.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: source.ip
+      tag: set_afm_source_ip
+      copy_from: _temp.kv.source_ip
+      ignore_empty_value: true
+      if: ctx.source?.ip == null && ctx._temp?.kv?.source_ip != null && ctx._temp.kv.source_ip != ''
+  - set:
+      field: source.port
+      tag: set_afm_source_port
+      copy_from: _temp.kv.source_port
+      ignore_empty_value: true
+      if: ctx.source?.port == null
+  - set:
+      field: destination.ip
+      tag: set_afm_destination_ip
+      copy_from: _temp.kv.dest_ip
+      ignore_empty_value: true
+      if: ctx.destination?.ip == null
+  - set:
+      field: destination.port
+      tag: set_afm_destination_port
+      copy_from: _temp.kv.dest_port
+      ignore_empty_value: true
+      if: ctx.destination?.port == null
+  - set:
+      field: network.transport
+      tag: set_afm_network_transport
+      copy_from: _temp.kv.ip_protocol
+      ignore_empty_value: true
+      if: ctx.network?.transport == null
+  - set:
+      field: event.action
+      tag: set_afm_event_action
+      copy_from: _temp.kv.action
+      ignore_empty_value: true
+      if: ctx.event?.action == null
+  - set:
+      field: rule.name
+      tag: set_afm_rule_name
+      copy_from: _temp.kv.acl_policy_name
+      ignore_empty_value: true
+      if: ctx.rule?.name == null
+  - set:
+      field: rule.id
+      tag: set_afm_rule_id
+      copy_from: _temp.kv.acl_rule_name
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.acl_rule_name != null && ctx._temp.kv.acl_rule_name != ''
+  - set:
+      field: rule.name
+      tag: set_afm_rule_name_from_acl_rule
+      copy_from: _temp.kv.acl_rule_name
+      ignore_empty_value: true
+      if: ctx.rule?.name == null && ctx._temp?.kv?.acl_rule_name != null && ctx._temp.kv.acl_rule_name != ''
+  - set:
+      field: observer.hostname
+      tag: set_afm_observer_hostname
+      copy_from: _temp.kv.hostname
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.hostname != null && ctx._temp.kv.hostname != ''
+  - append:
+      field: observer.ip
+      tag: set_afm_observer_ip
+      value: '{{{_temp.kv.bigip_mgmt_ip}}}'
+      allow_duplicates: false
+      if: ctx._temp?.kv?.bigip_mgmt_ip != null && ctx._temp.kv.bigip_mgmt_ip != '' && ctx._temp.kv.bigip_mgmt_ip != '::'
+  - append:
+      field: observer.ip
+      tag: set_afm_observer_ip_mgmt
+      value: '{{{_temp.kv.management_ip_address}}}'
+      allow_duplicates: false
+      if: ctx._temp?.kv?.management_ip_address != null && ctx._temp.kv.management_ip_address != '' && ctx._temp.kv.management_ip_address != '::'
+  - set:
+      field: event.code
+      tag: set_afm_event_code
+      copy_from: _temp.kv.errdefs_msgno
+      ignore_empty_value: true
+      if: ctx.event?.code == null
+  - set:
+      field: source.nat.ip
+      tag: set_afm_source_nat_ip
+      copy_from: _temp.kv.translated_source_ip
+      ignore_empty_value: true
+      if: ctx.source?.nat?.ip == null
+  - set:
+      field: source.nat.port
+      tag: set_afm_source_nat_port
+      copy_from: _temp.kv.translated_source_port
+      ignore_empty_value: true
+      if: ctx.source?.nat?.port == null
+  - set:
+      field: destination.nat.ip
+      tag: set_afm_destination_nat_ip
+      copy_from: _temp.kv.translated_dest_ip
+      ignore_empty_value: true
+      if: ctx.destination?.nat?.ip == null
+  - set:
+      field: destination.nat.port
+      tag: set_afm_destination_nat_port
+      copy_from: _temp.kv.translated_dest_port
+      ignore_empty_value: true
+      if: ctx.destination?.nat?.port == null
+  - rename:
+      field: _temp.kv.context_name
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_afm_virtual_server
+      ignore_missing: true
+      if: ctx._temp?.kv?.context_name != null && ctx._temp.kv.context_name != ''
+  - rename:
+      field: _temp.kv.vlan
+      target_field: f5_bigip.syslog.vlan
+      tag: rename_afm_vlan
+      ignore_missing: true
+      if: ctx._temp?.kv?.vlan != null && ctx._temp.kv.vlan != ''
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_afm_drop
+      value: afm:drop
+      if: >-
+        ctx.event?.action instanceof String &&
+        (ctx.event.action.toLowerCase().contains('drop') ||
+         ctx.event.action.toLowerCase().contains('reject') ||
+         ctx.event.action.toLowerCase().contains('deny'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_afm_accept
+      value: afm:accept
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.action instanceof String &&
+        (ctx.event.action.toLowerCase().contains('accept') || ctx.event.action.toLowerCase().contains('allow'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_afm
+      value: afm
+      if: ctx._temp?.cat_key == null
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

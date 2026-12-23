@@ -1,0 +1,187 @@
+---
+description: Map F5 BIG-IP syslog families to ECS categorization fields.
+processors:
+  - script:
+      lang: painless
+      tag: set_ecs_categorization
+      description: Map log family and action to ECS category, type, and outcome.
+      if: ctx._temp?.cat_key != null || ctx._temp?.route != null
+      params:
+        "ltm":
+          category: [network]
+          type: [info]
+        "ltm:error":
+          category: [network]
+          type: [info]
+        "ltm:ssl":
+          category: [network]
+          type: [connection]
+          outcome: failure
+        "ltm:tcl":
+          category: [network]
+          type: [info]
+          outcome: failure
+        "ltm:monitor_down":
+          category: [network]
+          type: [info]
+          outcome: failure
+        "gtm":
+          category: [network]
+          type: [info]
+        "gtm:error":
+          category: [network]
+          type: [info]
+        "audit":
+          category: [configuration]
+          type: [change]
+        "audit:success":
+          category: [configuration]
+          type: [change]
+          outcome: success
+        "audit:failure":
+          category: [configuration]
+          type: [change]
+          outcome: failure
+        "auth":
+          category: [authentication]
+          type: [info]
+        "auth:start":
+          category: [authentication]
+          type: [start]
+          outcome: success
+        "auth:end":
+          category: [authentication]
+          type: [end]
+          outcome: success
+        "auth:failure":
+          category: [authentication]
+          type: [start]
+          outcome: failure
+        "linux":
+          category: [host]
+          type: [info]
+        "linux:error":
+          category: [host]
+          type: [info]
+        "httpd":
+          category: [web, authentication]
+          type: [access]
+        "apm":
+          category: [session]
+          type: [info]
+        "apm:start":
+          category: [session, authentication]
+          type: [start]
+        "apm:end":
+          category: [session, authentication]
+          type: [end]
+        "apm:allow":
+          category: [session, authentication]
+          type: [info]
+          outcome: success
+        "apm:deny":
+          category: [session, authentication]
+          type: [info]
+          outcome: failure
+        "apm_acl:allow":
+          category: [network]
+          type: [allowed]
+        "apm_acl:deny":
+          category: [network]
+          type: [denied]
+        "asm":
+          category: [web, intrusion_detection]
+          type: [access]
+        "asm:blocked":
+          category: [web, intrusion_detection]
+          type: [access, denied]
+          outcome: failure
+        "asm:passed":
+          category: [web, intrusion_detection]
+          type: [access, allowed]
+          outcome: success
+        "asm:alerted":
+          category: [web, intrusion_detection]
+          type: [access]
+        "afm":
+          category: [network]
+          type: [info]
+        "afm:accept":
+          category: [network]
+          type: [allowed]
+        "afm:allow":
+          category: [network]
+          type: [allowed]
+        "afm:drop":
+          category: [network]
+          type: [denied]
+        "afm:reject":
+          category: [network]
+          type: [denied]
+        "bot":
+          category: [web, intrusion_detection]
+          type: [info]
+        "bot:denied":
+          category: [web, intrusion_detection]
+          type: [denied]
+        "bot:block":
+          category: [web, intrusion_detection]
+          type: [denied]
+        "bot:accepted":
+          category: [web, intrusion_detection]
+          type: [allowed]
+        "dos":
+          category: [web, intrusion_detection]
+          type: [info]
+        "dos:blocking":
+          category: [web, intrusion_detection]
+          type: [denied]
+        "dos:drop":
+          category: [web, intrusion_detection]
+          type: [denied]
+        "ncsa":
+          category: [web, network]
+          type: [access, connection]
+        "irule":
+          category: [network]
+          type: [info]
+        "rfc5424":
+          category: [network]
+          type: [info]
+      source: |-
+        ctx.event = ctx.event ?: [:];
+        def key = null;
+        if (ctx._temp != null) {
+          key = ctx._temp.cat_key;
+          if (key == null) {
+            key = ctx._temp.route;
+          }
+        }
+        if (key == null) {
+          return;
+        }
+        def mapping = params[key];
+        if (mapping == null) {
+          return;
+        }
+        ctx.event.category = mapping.category;
+        ctx.event.type = mapping.type;
+        if (mapping.containsKey('outcome')) {
+          ctx.event.outcome = mapping.outcome;
+        }
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

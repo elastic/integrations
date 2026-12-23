@@ -1,0 +1,137 @@
+---
+description: Parse the syslog envelope from F5 BIG-IP native syslog.
+processors:
+  - grok:
+      field: event.original
+      tag: grok_syslog_header
+      pattern_definitions:
+        F5HOST: '(?:slot[0-9]+/)?(?:%{IP}|%{HOSTNAME})'
+        F5LEVEL: '(?:emerg|alert|crit|err|error|warning|warn|notice|info|debug)'
+        F5PROC: '[A-Za-z0-9._()-]+'
+      patterns:
+        - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.bsd_timestamp} %{F5HOST:_temp.hostname} %{POSINT:_temp.rfc5424_version} %{TIMESTAMP_ISO8601:_temp.timestamp} %{NOTSPACE:_temp.hostname} %{NOTSPACE:process.name} %{NOTSPACE:_temp.procid} %{NOTSPACE:_temp.msgid} %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{POSINT:_temp.rfc5424_version} %{TIMESTAMP_ISO8601:_temp.timestamp} %{NOTSPACE:_temp.hostname} %{NOTSPACE:process.name} %{NOTSPACE:_temp.procid} %{NOTSPACE:_temp.msgid} %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} ASM:%{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{F5LEVEL:log.level} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
+        - '^%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{F5LEVEL:log.level} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
+        - '^%{F5LEVEL:log.level} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
+        - '^%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{GREEDYDATA:_temp.message}$'
+        - '^%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{TIMESTAMP_ISO8601:_temp.timestamp} %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{GREEDYDATA:_temp.message}$'
+        - '^<%{NONNEGINT:_temp.priority}>%{GREEDYDATA:_temp.message}$'
+        - '^%{GREEDYDATA:_temp.message}$'
+      ignore_failure: true
+  - script:
+      lang: painless
+      tag: decode_syslog_priority
+      description: Decode syslog PRI into facility and severity codes.
+      if: ctx._temp?.priority != null
+      source: |-
+        def pri = ctx._temp.priority;
+        if (pri instanceof String) {
+          pri = Long.parseLong(pri);
+        }
+        ctx.log = ctx.log ?: [:];
+        ctx.log.syslog = ctx.log.syslog ?: [:];
+        ctx.log.syslog.priority = pri;
+        def facility = new HashMap();
+        facility.put('code', (int)(pri / 8));
+        ctx.log.syslog.facility = facility;
+        def severity = new HashMap();
+        severity.put('code', (int)(pri % 8));
+        ctx.log.syslog.severity = severity;
+  - dissect:
+      field: _temp.hostname
+      tag: dissect_vcmp_slot_hostname
+      pattern: 'slot%{f5_bigip.syslog.slot}/%{_temp.hostname}'
+      ignore_failure: true
+      if: ctx._temp?.hostname != null && ctx._temp.hostname.contains('/')
+  - set:
+      field: observer.hostname
+      tag: set_observer_hostname
+      copy_from: _temp.hostname
+      ignore_empty_value: true
+      if: ctx._temp?.hostname != null && ctx._temp.hostname != '-'
+  - set:
+      field: host.name
+      tag: set_host_name
+      copy_from: _temp.hostname
+      ignore_empty_value: true
+      if: ctx._temp?.hostname != null && ctx._temp.hostname != '-'
+  - convert:
+      field: _temp.procid
+      tag: convert_rfc5424_procid
+      target_field: process.pid
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.procid != null && ctx._temp.procid != '-' && ctx.process?.pid == null
+  - set:
+      field: event.code
+      tag: set_event_code_from_msgid
+      copy_from: _temp.msgid
+      ignore_empty_value: true
+      if: ctx._temp?.msgid != null && ctx._temp.msgid != '-' && ctx.event?.code == null
+  - remove:
+      field: process.name
+      tag: remove_nil_process_name
+      ignore_missing: true
+      if: ctx.process?.name == '-'
+  - set:
+      field: _temp.date_timezone
+      tag: copy_event_timezone_for_date
+      copy_from: event.timezone
+      ignore_empty_value: true
+  - set:
+      field: _temp.date_timezone
+      tag: set_date_timezone_utc_when_local
+      value: UTC
+      if: ctx.event?.timezone != null && ctx.event.timezone.toLowerCase() == 'local'
+  - set:
+      field: _temp.date_timezone
+      tag: set_date_timezone_utc_fallback
+      value: UTC
+      if: ctx._temp?.date_timezone == null || ctx._temp.date_timezone == ''
+  - date:
+      field: _temp.timestamp
+      tag: date_header_timestamp
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - ISO8601
+        - MMM  d HH:mm:ss
+        - MMM dd HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+        - MMM dd yyyy HH:mm:ss
+        - yyyy-MM-dd HH:mm:ss
+        - yyyy/MM/dd HH:mm:ss
+        - dd/MMM/yyyy:HH:mm:ss Z
+        - EEE MMM dd HH:mm:ss yyyy
+      if: ctx._temp?.timestamp != null && ctx._temp.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

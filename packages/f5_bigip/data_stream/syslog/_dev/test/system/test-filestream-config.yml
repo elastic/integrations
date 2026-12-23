@@ -1,0 +1,18 @@
+wait_for_data_timeout: 1m
+deployer: docker
+service: f5-bigip-syslog-filestream
+input: filestream
+data_stream:
+  vars:
+    paths:
+      - '{{SERVICE_LOGS_DIR}}/f5_bigip-syslog.log'
+    tz_offset: UTC
+    preserve_original_event: true
+numeric_keyword_fields:
+  - log.file.device_id
+  - log.file.inode
+  - log.file.idxhi
+  - log.file.idxlo
+  - log.file.vol
+assert:
+  hit_count: 97

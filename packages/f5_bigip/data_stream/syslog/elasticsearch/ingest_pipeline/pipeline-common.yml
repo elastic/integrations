@@ -1,0 +1,417 @@
+---
+description: Shared enrichment, leftover KV copy, related fields, and cleanup for F5 BIG-IP syslog.
+processors:
+  - script:
+      tag: copy_kv_leftovers
+      description: Copy unmapped vendor keys under f5_bigip.syslog.
+      lang: painless
+      if: ctx._temp?.kv instanceof Map
+      params:
+        mapped:
+          - act
+          - action
+          - app
+          - bigip_hostname
+          - bigip_mgmt_ip
+          - bigip_mgmt_ip2
+          - bytes_in
+          - bytes_out
+          - client_ip
+          - client_port
+          - client_request_uri
+          - cookie
+          - date_time
+          - dest_ip
+          - dest_port
+          - destinationTranslatedAddress
+          - destinationTranslatedPort
+          - destination_ip
+          - destination_port
+          - device_vendor
+          - dpt
+          - dst
+          - dvc
+          - dvchost
+          - errdefs_msgno
+          - externalId
+          - host
+          - hostname
+          - http_host
+          - http_method
+          - http_referrer
+          - http_status
+          - http_uri
+          - http_url
+          - http_user_agent
+          - http_version
+          - ip_client
+          - ip_protocol
+          - manage_ip_addr
+          - management_ip_address
+          - management_ip_address_2
+          - method
+          - node
+          - node_port
+          - policy_name
+          - proto
+          - protocol
+          - query_str
+          - query_string
+          - reason
+          - req_status
+          - request
+          - requestMethod
+          - request_date_time
+          - request_status
+          - resp_code
+          - response_code
+          - rt
+          - session_id
+          - sourceTranslatedAddress
+          - sourceTranslatedPort
+          - source_ip
+          - source_port
+          - spt
+          - src
+          - src_ip
+          - src_port
+          - suser
+          - suid
+          - support_id
+          - timestamp
+          - translated_dest_ip
+          - translated_dest_port
+          - translated_source_ip
+          - translated_source_port
+          - translated_src_ip
+          - translated_src_port
+          - unit_host
+          - unit_hostname
+          - uri
+          - user
+          - username
+          - vip
+          - virtual_server
+          - vs_name
+          - f5_irule
+          - question_name
+          - question_type
+          - question_class
+          - virtual_server_name
+          - event_type
+          - ssl_version
+          - ssl_cipher
+          - acl_policy_name
+          - acl_rule_name
+          - deviceSeverity
+          - requestClientApplication
+          - requestUrlQuery
+          - time-taken
+          - in
+          - out
+          - cs1
+          - cs2
+          - cs3
+          - cs4
+          - cs5
+          - cs6
+          - cn1
+          - cn2
+          - cn3
+          - cn4
+          - cn5
+          - cn6
+          - c6a1
+          - c6a2
+          - c6a3
+          - c6a4
+          - full_request
+          - http_request
+          - client_request_uri
+      source: |-
+        def kv = ctx._temp.kv;
+        ctx.f5_bigip = ctx.f5_bigip ?: [:];
+        ctx.f5_bigip.syslog = ctx.f5_bigip.syslog ?: [:];
+        for (def entry : kv.entrySet()) {
+          def key = entry.getKey();
+          def value = entry.getValue();
+          if (key == null || params.mapped.contains(key)) {
+            continue;
+          }
+          if (!(key instanceof String) || !(key ==~ /^[a-z][a-z0-9_]*$/)) {
+            continue;
+          }
+          if (key.endsWith('label')) {
+            continue;
+          }
+          if (value == null || value == '') {
+            continue;
+          }
+          if (!(value instanceof String) && !(value instanceof Number) && !(value instanceof Boolean)) {
+            continue;
+          }
+          if (ctx.f5_bigip.syslog[key] == null) {
+            ctx.f5_bigip.syslog[key] = value;
+          }
+        }
+  - convert:
+      field: source.port
+      tag: convert_source_port
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.source?.port instanceof String && ctx.source.port != ''
+  - convert:
+      field: destination.port
+      tag: convert_destination_port
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.destination?.port instanceof String && ctx.destination.port != ''
+  - convert:
+      field: source.nat.port
+      tag: convert_source_nat_port
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.source?.nat?.port instanceof String && ctx.source.nat.port != ''
+  - convert:
+      field: destination.nat.port
+      tag: convert_destination_nat_port
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.destination?.nat?.port instanceof String && ctx.destination.nat.port != ''
+  - convert:
+      field: http.response.status_code
+      tag: convert_http_status
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.http?.response?.status_code instanceof String && ctx.http.response.status_code != ''
+  - convert:
+      field: process.pid
+      tag: convert_process_pid
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.process?.pid instanceof String && ctx.process.pid != ''
+  - convert:
+      field: source.bytes
+      tag: convert_source_bytes
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.source?.bytes instanceof String && ctx.source.bytes != ''
+  - convert:
+      field: destination.bytes
+      tag: convert_destination_bytes
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.destination?.bytes instanceof String && ctx.destination.bytes != ''
+  - lowercase:
+      field: network.transport
+      tag: lowercase_network_transport
+      ignore_missing: true
+  - lowercase:
+      field: network.protocol
+      tag: lowercase_network_protocol
+      ignore_missing: true
+  - lowercase:
+      field: url.scheme
+      tag: lowercase_url_scheme
+      ignore_missing: true
+  - set:
+      field: source.address
+      tag: set_source_address
+      copy_from: source.ip
+      ignore_empty_value: true
+      if: ctx.source?.ip != null && ctx.source?.address == null
+  - set:
+      field: destination.address
+      tag: set_destination_address
+      copy_from: destination.ip
+      ignore_empty_value: true
+      if: ctx.destination?.ip != null && ctx.destination?.address == null
+  - user_agent:
+      field: user_agent.original
+      tag: enrich_user_agent
+      ignore_missing: true
+      if: ctx.user_agent?.original != null
+  - geoip:
+      field: source.ip
+      target_field: source.geo
+      tag: enrich_source_geo
+      ignore_missing: true
+      if: ctx.source?.ip != null && ctx.source.geo == null
+  - geoip:
+      field: destination.ip
+      target_field: destination.geo
+      tag: enrich_destination_geo
+      ignore_missing: true
+      if: ctx.destination?.ip != null && ctx.destination.geo == null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      tag: enrich_source_asn
+      if: ctx.source?.ip != null && ctx.source.as == null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: destination.ip
+      target_field: destination.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      tag: enrich_destination_asn
+      if: ctx.destination?.ip != null && ctx.destination.as == null
+  - rename:
+      field: source.as.asn
+      target_field: source.as.number
+      ignore_missing: true
+      tag: rename_source_asn
+  - rename:
+      field: source.as.organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+      tag: rename_source_as_org
+  - rename:
+      field: destination.as.asn
+      target_field: destination.as.number
+      ignore_missing: true
+      tag: rename_destination_asn
+  - rename:
+      field: destination.as.organization_name
+      target_field: destination.as.organization.name
+      ignore_missing: true
+      tag: rename_destination_as_org
+  - community_id:
+      tag: add_community_id
+      ignore_missing: true
+      if: ctx.source?.ip != null && ctx.destination?.ip != null
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_ip_to_related
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      field: related.ip
+      tag: append_observer_ip_to_related
+      value: '{{{observer.ip}}}'
+      allow_duplicates: false
+      if: ctx.observer?.ip instanceof String
+  - foreach:
+      field: observer.ip
+      tag: foreach_observer_ip_to_related
+      ignore_missing: true
+      if: ctx.observer?.ip instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_observer_ip_list_to_related
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.ip
+      tag: append_source_nat_ip_to_related
+      value: '{{{source.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.nat?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_nat_ip_to_related
+      value: '{{{destination.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.nat?.ip != null
+  - append:
+      field: related.ip
+      tag: append_virtual_ip_to_related
+      value: '{{{f5_bigip.syslog.virtual_ip}}}'
+      allow_duplicates: false
+      if: ctx.f5_bigip?.syslog?.virtual_ip != null && ctx.f5_bigip.syslog.virtual_ip != ''
+  - append:
+      field: related.user
+      tag: append_user_name_to_related
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null && ctx.user.name != '' && ctx.user.name != 'N/A' && ctx.user.name != 'NA'
+  - append:
+      field: related.hosts
+      tag: append_observer_hostname_to_related
+      value: '{{{observer.hostname}}}'
+      allow_duplicates: false
+      if: ctx.observer?.hostname != null && ctx.observer.hostname != ''
+  - append:
+      field: related.hosts
+      tag: append_host_name_to_related
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null && ctx.host.name != ''
+  - set:
+      field: event.outcome
+      tag: set_http_outcome_success
+      value: success
+      if: ctx.event?.outcome == null && ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+  - set:
+      field: event.outcome
+      tag: set_http_outcome_failure
+      value: failure
+      if: ctx.event?.outcome == null && ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+  - script:
+      tag: drop_na_and_empty
+      description: Drop N/A, NA, null, and empty values recursively.
+      lang: painless
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '' || object == 'null' || object == 'N/A' || object == 'NA') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return (((Map) object).size() == 0);
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return (((List) object).size() == 0);
+          }
+          return false;
+        }
+        dropEmptyFields(ctx);
+  - set:
+      field: event.provider
+      tag: set_event_provider_from_route
+      copy_from: _temp.route
+      ignore_empty_value: true
+      if: ctx._temp?.route != null && ctx._temp.route != ''
+  - remove:
+      field:
+        - _temp
+      tag: remove_temp
+      ignore_missing: true
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

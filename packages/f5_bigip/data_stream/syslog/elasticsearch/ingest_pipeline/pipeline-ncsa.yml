@@ -1,0 +1,68 @@
+---
+description: Parse F5 BIG-IP Request Logging NCSA / Apache combined access lines.
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_ncsa
+      value: ncsa
+  - grok:
+      field: _temp.message
+      tag: grok_ncsa
+      ignore_failure: true
+      patterns:
+        - '^%{IPORHOST:source.ip} - %{DATA:_temp.ncsa_user} \[%{HTTPDATE:_temp.ncsa_time}\] "%{WORD:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?" %{NUMBER:http.response.status_code:int} (?:%{NUMBER:source.bytes:long}|-)(?: "%{DATA:http.request.referrer}" "%{DATA:user_agent.original}")?$'
+      if: ctx._temp?.message != null
+  - set:
+      field: user.name
+      tag: set_ncsa_user_name
+      copy_from: _temp.ncsa_user
+      ignore_empty_value: true
+      if: ctx._temp?.ncsa_user != null && ctx._temp.ncsa_user != '' && ctx._temp.ncsa_user != '-' && ctx._temp.ncsa_user != 'N/A'
+  - date:
+      field: _temp.ncsa_time
+      tag: date_ncsa_time
+      target_field: '@timestamp'
+      formats:
+        - dd/MMM/yyyy:HH:mm:ss Z
+        - ISO8601
+      if: ctx._temp?.ncsa_time != null && ctx._temp.ncsa_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: url.path
+      tag: set_ncsa_url_path
+      copy_from: url.original
+      ignore_empty_value: true
+      if: ctx.url?.original != null && ctx.url.original.startsWith('/') && ctx.url?.path == null
+  - set:
+      field: source.address
+      tag: set_ncsa_source_address
+      copy_from: source.ip
+      ignore_empty_value: true
+      if: ctx.source?.ip != null
+  - set:
+      field: _temp.cat_key
+      tag: set_ncsa_cat_key
+      value: ncsa
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

@@ -1,0 +1,227 @@
+---
+description: Parse F5 CEF events (ASM, AFM, and request-logging).
+processors:
+  - gsub:
+      field: _temp.message
+      tag: gsub_hostname_prefix_cef
+      pattern: '^[A-Za-z0-9._-]+ CEF:'
+      replacement: 'CEF:'
+      if: ctx._temp?.message != null && ctx._temp.message.contains(' CEF:')
+  - dissect:
+      field: _temp.message
+      tag: dissect_cef_header
+      pattern: 'CEF:%{_temp.cef_version}|%{_temp.cef_device_vendor}|%{_temp.cef_device_product}|%{_temp.cef_device_version}|%{_temp.cef_device_event_class_id}|%{_temp.cef_name}|%{_temp.cef_severity}|%{_temp.cef_extensions}'
+      ignore_failure: true
+      if: ctx._temp?.message != null && ctx._temp.message.startsWith('CEF:')
+  - trim:
+      field: _temp.cef_extensions
+      tag: trim_cef_extensions
+      if: ctx._temp?.cef_extensions != null
+  - kv:
+      field: _temp.cef_extensions
+      tag: kv_cef_extensions
+      field_split: ' (?=[a-zA-Z][a-zA-Z0-9]*=)'
+      value_split: '='
+      target_field: _temp.kv
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.cef_extensions != null && ctx._temp.cef_extensions != ''
+  - script:
+      lang: painless
+      tag: remap_cef_custom_labels
+      description: Remap CEF csN/cnN/c6aN fields to their Label names.
+      if: ctx._temp?.kv instanceof Map
+      source: |-
+        def kv = ctx._temp.kv;
+        def prefixes = ['cs', 'cn', 'c6a'];
+        for (def p : prefixes) {
+          for (int i = 1; i <= 6; i++) {
+            def labelKey = p + i + 'Label';
+            def valueKey = p + i;
+            if (kv.containsKey(labelKey) && kv.containsKey(valueKey)) {
+              def label = kv[labelKey];
+              if (label != null && label != '' && label != 'N/A') {
+                kv[label] = kv[valueKey];
+              }
+            }
+          }
+        }
+  - set:
+      field: source.ip
+      tag: set_cef_source_ip
+      copy_from: _temp.kv.src
+      ignore_empty_value: true
+      if: ctx.source?.ip == null && ctx._temp?.kv?.src != null && ctx._temp.kv.src != '' && ctx._temp.kv.src != 'N/A'
+  - set:
+      field: source.port
+      tag: set_cef_source_port
+      copy_from: _temp.kv.spt
+      ignore_empty_value: true
+      if: ctx.source?.port == null
+  - set:
+      field: destination.ip
+      tag: set_cef_destination_ip
+      copy_from: _temp.kv.dst
+      ignore_empty_value: true
+      if: ctx.destination?.ip == null && ctx._temp?.kv?.dst != null && ctx._temp.kv.dst != '' && ctx._temp.kv.dst != 'N/A'
+  - set:
+      field: destination.port
+      tag: set_cef_destination_port
+      copy_from: _temp.kv.dpt
+      ignore_empty_value: true
+      if: ctx.destination?.port == null
+  - set:
+      field: http.request.method
+      tag: set_cef_http_method
+      copy_from: _temp.kv.requestMethod
+      ignore_empty_value: true
+      if: ctx.http?.request?.method == null
+  - set:
+      field: url.path
+      tag: set_cef_url_path
+      copy_from: _temp.kv.request
+      ignore_empty_value: true
+      if: ctx.url?.path == null && ctx._temp?.kv?.request instanceof String && ctx._temp.kv.request.startsWith('/')
+  - set:
+      field: url.original
+      tag: set_cef_url_original
+      copy_from: _temp.kv.request
+      ignore_empty_value: true
+      if: >-
+        ctx.url?.original == null && ctx._temp?.kv?.request instanceof String &&
+        ctx._temp.kv.request != '' && ctx._temp.kv.request != 'N/A' &&
+        !ctx._temp.kv.request.startsWith('/')
+  - set:
+      field: user_agent.original
+      tag: set_cef_user_agent
+      copy_from: _temp.kv.requestClientApplication
+      ignore_empty_value: true
+      if: ctx.user_agent?.original == null
+  - set:
+      field: source.nat.ip
+      tag: set_cef_source_nat_ip
+      copy_from: _temp.kv.sourceTranslatedAddress
+      ignore_empty_value: true
+      if: ctx.source?.nat?.ip == null
+  - set:
+      field: source.nat.port
+      tag: set_cef_source_nat_port
+      copy_from: _temp.kv.sourceTranslatedPort
+      ignore_empty_value: true
+      if: ctx.source?.nat?.port == null
+  - set:
+      field: destination.nat.ip
+      tag: set_cef_destination_nat_ip
+      copy_from: _temp.kv.destinationTranslatedAddress
+      ignore_empty_value: true
+      if: ctx.destination?.nat?.ip == null
+  - set:
+      field: destination.nat.port
+      tag: set_cef_destination_nat_port
+      copy_from: _temp.kv.destinationTranslatedPort
+      ignore_empty_value: true
+      if: ctx.destination?.nat?.port == null
+  - set:
+      field: http.response.status_code
+      tag: set_cef_http_status_from_device_severity
+      copy_from: _temp.kv.deviceSeverity
+      ignore_empty_value: true
+      if: ctx.http?.response?.status_code == null && ctx._temp?.kv?.deviceSeverity != null && ctx._temp.kv.deviceSeverity.toString() ==~ /^[0-9]+$/
+  - set:
+      field: source.bytes
+      tag: set_cef_source_bytes
+      copy_from: _temp.kv.in
+      ignore_empty_value: true
+      if: ctx.source?.bytes == null
+  - set:
+      field: destination.bytes
+      tag: set_cef_destination_bytes
+      copy_from: _temp.kv.out
+      ignore_empty_value: true
+      if: ctx.destination?.bytes == null
+  - set:
+      field: url.query
+      tag: set_cef_url_query
+      copy_from: _temp.kv.requestUrlQuery
+      ignore_empty_value: true
+      if: ctx.url?.query == null
+  - script:
+      lang: painless
+      tag: set_event_duration_from_time_taken
+      description: Convert CEF time-taken milliseconds to event.duration nanoseconds.
+      if: ctx.event?.duration == null && ctx._temp?.kv != null && ctx._temp.kv['time-taken'] != null && ctx._temp.kv['time-taken'] != ''
+      source: |-
+        def taken = ctx._temp.kv['time-taken'];
+        try {
+          ctx.event = ctx.event ?: [:];
+          ctx.event.duration = Long.parseLong(taken.toString()) * 1000000L;
+        } catch (Exception e) {
+        }
+  - set:
+      field: observer.hostname
+      tag: set_cef_observer_hostname
+      copy_from: _temp.kv.dvchost
+      ignore_empty_value: true
+      if: ctx.observer?.hostname == null && ctx._temp?.kv?.dvchost != null && ctx._temp.kv.dvchost != ''
+  - append:
+      field: observer.ip
+      tag: append_cef_observer_ip
+      value: '{{{_temp.kv.dvc}}}'
+      allow_duplicates: false
+      if: ctx._temp?.kv?.dvc != null && ctx._temp.kv.dvc != '' && ctx._temp.kv.dvc != 'N/A'
+  - set:
+      field: event.id
+      tag: set_cef_event_id
+      copy_from: _temp.kv.externalId
+      ignore_empty_value: true
+      if: ctx.event?.id == null
+  - set:
+      field: event.action
+      tag: set_cef_event_action
+      copy_from: _temp.kv.act
+      ignore_empty_value: true
+      if: ctx.event?.action == null && ctx._temp?.kv?.act != null && ctx._temp.kv.act != '' && ctx._temp.kv.act != 'N/A'
+  - set:
+      field: event.code
+      tag: set_cef_event_code
+      copy_from: _temp.cef_device_event_class_id
+      ignore_empty_value: true
+      if: ctx.event?.code == null && ctx._temp?.cef_device_event_class_id != null && ctx._temp.cef_device_event_class_id != ''
+  - set:
+      field: _temp.route
+      tag: set_route_cef
+      value: cef
+      if: ctx._temp?.route == null
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_ncsa_for_cef
+      value: ncsa
+      if: ctx._temp?.cat_key == null && ctx._temp?.route == 'cef'
+  - set:
+      field: event.action
+      tag: set_event_action_from_cef_name
+      copy_from: _temp.cef_name
+      ignore_empty_value: true
+      if: ctx.event?.action == null && ctx._temp?.cef_name != null && ctx._temp.cef_name != ''
+  - set:
+      field: message
+      tag: set_message_from_cef_name
+      copy_from: _temp.cef_name
+      ignore_empty_value: true
+      if: ctx.message == null && ctx._temp?.cef_name != null && ctx._temp.cef_name != ''
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
