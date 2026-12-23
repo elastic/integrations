@@ -99,7 +99,7 @@
               description: Last key rotation time (VerificationToken only).
             - name: litellm_params
               type: group
-              description: Guardrail parameters (GuardrailsTable). ProxyModelTable snapshots also use this object; LiteLLM stores their model, api_base and api_key values encrypted.
+              description: Guardrail parameters (GuardrailsTable) or model deployment parameters (ProxyModelTable), whose string values LiteLLM stores encrypted. Provider credentials such as api_key are removed by the pipeline.
               fields:
                 - name: allow_client_keepalive_override
                   type: boolean
@@ -306,7 +306,7 @@
               description: User email address (UserTable only).
             - name: user_id
               type: keyword
-              description: User ID (UserTable only).
+              description: ID of the user (UserTable), or of the user that owns the key (VerificationToken). Copied to user.target.id.
             - name: user_role
               type: keyword
               description: User role (UserTable only).
@@ -321,7 +321,7 @@
           description: ID of the affected entity (team, user, key, or model UUID). No single ECS entity fits across all `table_name` values, so this is kept as a custom field rather than mapped to a `*.id` field.
         - name: table_name
           type: keyword
-          description: Table where the change occurred (LiteLLM_UserTable or LiteLLM_VerificationToken).
+          description: LiteLLM table of the changed object, such as LiteLLM_VerificationToken, LiteLLM_UserTable, LiteLLM_TeamTable, LiteLLM_GuardrailsTable or LiteLLM_ProxyModelTable.
         - name: updated_values
           type: group
           description: Snapshot of fields changed after the update.
@@ -365,6 +365,9 @@
             - name: budget_reset_at
               type: date
               description: Next budget reset time.
+            - name: changed_litellm_params
+              type: keyword
+              description: Names, not values, of the guardrail parameters that the update changed and that the audit log does not show, such as api_key (GuardrailsTable only).
             - name: config
               type: flattened
               description: Configuration object.
@@ -380,6 +383,9 @@
             - name: expires
               type: date
               description: Key expiry time (VerificationToken only).
+            - name: fields_changed
+              type: keyword
+              description: Names of the user fields that a change records without their values, such as password (UserTable only).
             - name: guardrail_id
               type: keyword
               description: Guardrail ID (GuardrailsTable only).
@@ -419,7 +425,7 @@
               description: Last key rotation time (VerificationToken only).
             - name: litellm_params
               type: group
-              description: Guardrail parameters (GuardrailsTable). ProxyModelTable snapshots also use this object; LiteLLM stores their model, api_base and api_key values encrypted.
+              description: Guardrail parameters (GuardrailsTable) or model deployment parameters (ProxyModelTable), whose string values LiteLLM stores encrypted. Provider credentials such as api_key are removed by the pipeline.
               fields:
                 - name: allow_client_keepalive_override
                   type: boolean
@@ -629,7 +635,7 @@
               description: User email address (UserTable only).
             - name: user_id
               type: keyword
-              description: User ID (UserTable only).
+              description: ID of the user (UserTable), or of the user that owns the key (VerificationToken). Copied to user.target.id.
             - name: user_role
               type: keyword
               description: User role (UserTable only).

@@ -10,6 +10,9 @@
     - description: 'Fix rejection of guardrail audit logs when LiteLLM records `litellm_params.mode` both as a hook name or a list and as a tag-based object. The field was not mapped, so the first guardrail audit log in a backing index decided its type. An object mode is now stored in `litellm_params.mode_config`.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix audit logs collected from S3, which LiteLLM exports with `before_value` and `updated_values` as JSON text: the pipeline now decodes them instead of failing to index the audit log.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Fix rejection of team audit logs from `/team/update`. LiteLLM records the objects of the change, such as `metadata`, `model_max_budget` and `router_settings`, as JSON text in `updated_values`, which the object mappings refused. The pipeline now decodes them. `updated_values.router_settings` is mapped as `flattened`, like `before_value.router_settings`, and `budget_limits` is mapped.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
@@ -22,7 +25,7 @@
     - description: 'Fix the loss of `client.ip` when LiteLLM records an `X-Forwarded-For` header that lists more than one address, or an address with a port. `client.ip` is the first address, `related.ip` holds every address, and entries that are not addresses, such as `unknown`, are dropped.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
-    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, the `guardrails` of a key, and guardrail, team and model deployment fields such as the custom token prices, instead of relying on dynamic mapping. Remove the provider credentials of model deployments (`api_key`, AWS keys, Vertex credentials and so on), which LiteLLM stores encrypted, from audit logs. `event.original` is not kept for an audit log that carried credentials.'
+    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, the `guardrails` of a key, and guardrail, team and model deployment fields such as the custom token prices, instead of relying on dynamic mapping. Remove the provider credentials of model deployments (`api_key`, AWS and S3 keys, Vertex credentials and so on), which LiteLLM stores encrypted, from audit logs. `event.original` is not kept for an audit log that carried credentials.'
       type: enhancement
       link: https://github.com/elastic/integrations/pull/23343
     - description: 'Parse the client user agent of spend logs into `user_agent.*`, and map the spend_tracking fields that recent LiteLLM versions add, including `error_information.normalized_error` (for example `429_BUDGET_EXCEEDED` or `403_MODEL_ACCESS_DENIED`), the budget that was exceeded and the request `cost`.'

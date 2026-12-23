@@ -617,12 +617,12 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.updated_by | Updated by user. | keyword |
 | lite_llm.audit.before_value.user_alias | User alias (UserTable only). | keyword |
 | lite_llm.audit.before_value.user_email | User email address (UserTable only). | keyword |
-| lite_llm.audit.before_value.user_id | User ID (UserTable only). | keyword |
+| lite_llm.audit.before_value.user_id | ID of the user (UserTable), or of the user that owns the key (VerificationToken). Copied to user.target.id. | keyword |
 | lite_llm.audit.before_value.user_role | User role (UserTable only). | keyword |
 | lite_llm.audit.before_value_empty_lists | Paths of empty lists in `before_value`, the stored row before the change. Empty lists are otherwise removed from the document, but LiteLLM treats some of them as unrestricted access, for example a key with `models: []` can call every model. | keyword |
 | lite_llm.audit.changed_by_api_key | API key that was used to perform the action. | keyword |
 | lite_llm.audit.object_id | ID of the affected entity (team, user, key, or model UUID). No single ECS entity fits across all `table_name` values, so this is kept as a custom field rather than mapped to a `\*.id` field. | keyword |
-| lite_llm.audit.table_name | Table where the change occurred (LiteLLM_UserTable or LiteLLM_VerificationToken). | keyword |
+| lite_llm.audit.table_name | LiteLLM table of the changed object, such as LiteLLM_VerificationToken, LiteLLM_UserTable, LiteLLM_TeamTable, LiteLLM_GuardrailsTable or LiteLLM_ProxyModelTable. | keyword |
 | lite_llm.audit.updated_values.access_group_ids | List of access group IDs. | keyword |
 | lite_llm.audit.updated_values.admins | List of team admin user IDs (TeamTable only). | keyword |
 | lite_llm.audit.updated_values.agent_id | ID of the agent the key belongs to (VerificationToken only). | keyword |
@@ -636,11 +636,13 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.budget_id | ID of the attached budget. | keyword |
 | lite_llm.audit.updated_values.budget_limits | Budget windows of a team or key, with their limits and reset times. | flattened |
 | lite_llm.audit.updated_values.budget_reset_at | Next budget reset time. | date |
+| lite_llm.audit.updated_values.changed_litellm_params | Names, not values, of the guardrail parameters that the update changed and that the audit log does not show, such as api_key (GuardrailsTable only). | keyword |
 | lite_llm.audit.updated_values.config | Configuration object. | flattened |
 | lite_llm.audit.updated_values.created_at | Creation timestamp. | date |
 | lite_llm.audit.updated_values.created_by | Created by user (set when action is created). | keyword |
 | lite_llm.audit.updated_values.default_team_member_models | Default models for new team members (TeamTable only). | keyword |
 | lite_llm.audit.updated_values.expires | Key expiry time (VerificationToken only). | date |
+| lite_llm.audit.updated_values.fields_changed | Names of the user fields that a change records without their values, such as password (UserTable only). | keyword |
 | lite_llm.audit.updated_values.guardrail_id | Guardrail ID (GuardrailsTable only). | keyword |
 | lite_llm.audit.updated_values.guardrail_info | Guardrail information (GuardrailsTable only). | flattened |
 | lite_llm.audit.updated_values.guardrail_name | Guardrail name (GuardrailsTable only). | keyword |
@@ -719,7 +721,7 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.updated_by | Updated by user (set when action is created). | keyword |
 | lite_llm.audit.updated_values.user_alias | User alias (UserTable only). | keyword |
 | lite_llm.audit.updated_values.user_email | User email address (UserTable only). | keyword |
-| lite_llm.audit.updated_values.user_id | User ID (UserTable only). | keyword |
+| lite_llm.audit.updated_values.user_id | ID of the user (UserTable), or of the user that owns the key (VerificationToken). Copied to user.target.id. | keyword |
 | lite_llm.audit.updated_values.user_role | User role (UserTable only). | keyword |
 | log.offset | Log offset. | long |
 | observer.product | The product name of the observer. | constant_keyword |

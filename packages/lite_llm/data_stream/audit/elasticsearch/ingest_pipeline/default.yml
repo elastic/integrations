@@ -44,10 +44,13 @@ processors:
       ignore_missing: true
   - script:
       description: >-
-        Decode the before_value and updated_values fields that LiteLLM records as JSON text. On /team/update,
-        LiteLLM serialises every object it stores, and members_with_roles and budget_limits, before it writes the
-        audit log, so updated_values holds for example metadata as the string '{"key": "value"}'. These fields are
-        mapped as objects, so the string would reject the whole audit log.
+        Decode the before_value and updated_values that LiteLLM records as JSON text. The audit logs that LiteLLM
+        exports to S3 hold both snapshots as JSON text; the /audit API returns them as objects. On /team/update,
+        LiteLLM also serialises every object it stores, and members_with_roles and budget_limits, before it writes
+        the audit log, so updated_values holds for example metadata as the string '{"key": "value"}'. These fields
+        are mapped as objects, so the string would reject the whole audit log. A value that is not JSON, such as
+        LiteLLM's 'failed-to-serialize-json', is removed and the event is tagged
+        lite_llm_audit_snapshot_not_json.
       tag: script_decode_json_snapshot_fields
       lang: painless
       params:
@@ -60,8 +63,20 @@ processors:
           - router_settings
       if: ctx.lite_llm?.audit != null
       source: |-
+        boolean notJson = false;
         for (String side : ['before_value', 'updated_values']) {
           def snapshot = ctx.lite_llm.audit[side];
+          if (snapshot instanceof String) {
+            String text = snapshot.trim();
+            if (text.startsWith('{')) {
+              snapshot = Processors.json(text);
+              ctx.lite_llm.audit[side] = snapshot;
+            } else {
+              ctx.lite_llm.audit.remove(side);
+              notJson = notJson || text != '' && text != 'null';
+              continue;
+            }
+          }
           if (!(snapshot instanceof Map)) {
             continue;
           }
@@ -71,8 +86,19 @@ processors:
               String text = value.trim();
               if (text.startsWith('{') || text.startsWith('[')) {
                 snapshot[field] = Processors.json(text);
+              } else {
+                snapshot.remove(field);
+                notJson = notJson || text != '';
               }
             }
+          }
+        }
+        if (notJson) {
+          if (!(ctx.tags instanceof List)) {
+            ctx.tags = ctx.tags == null ? [] : [ctx.tags];
+          }
+          if (!ctx.tags.contains('lite_llm_audit_snapshot_not_json')) {
+            ctx.tags.add('lite_llm_audit_snapshot_not_json');
           }
         }
       on_failure:
@@ -155,6 +181,8 @@ processors:
           - github_copilot_app_private_key
           - oauth_client_credentials
           - oauth_client_secret
+          - s3_access_key_id
+          - s3_secret_access_key
           - valkey_password
           - vertex_credentials
       if: ctx.lite_llm?.audit != null
@@ -586,11 +614,6 @@ processors:
       value: preserve_original_event
       allow_duplicates: false
 on_failure:
-  - set:
-      field: event.kind
-      tag: set_pipeline_error_to_event_kind
-      value: pipeline_error
-      if: ctx.error?.message != null
   - append:
       tag: append_pipeline_failure_message
       field: error.message
@@ -598,9 +621,12 @@ on_failure:
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
   - append:
       field: tags
       tag: append_preserve_original_event
       value: preserve_original_event
       allow_duplicates: false
-      if: ctx.error?.message != null
