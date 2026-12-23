@@ -439,6 +439,17 @@ processors:
       tag: set_user_name_from_primary_email
       copy_from: google_workspace.users.primary_email
       ignore_empty_value: true
+  # Email addresses are case-insensitive. Lowercase them so that the same user
+  # has the same identity in every data stream, and so that it matches the
+  # manager_email values of the user's reports.
+  - lowercase:
+      field: user.email
+      tag: lowercase_user_email
+      ignore_missing: true
+  - lowercase:
+      field: user.name
+      tag: lowercase_user_name
+      ignore_missing: true
   - set:
       field: user.entity.name
       tag: set_user_entity_name_from_primary_email
@@ -671,7 +682,10 @@ processors:
   - script:
       lang: painless
       tag: script_relations_to_manager_email
-      description: Sets manager_email from the values of the user's `manager` relations.
+      description: >-
+        Sets manager_email from the values of the user's `manager` relations,
+        lowercased like user.email so that they match the manager's own user
+        document, and without duplicates.
       if: ctx.google_workspace?.users?.relations instanceof List
       params:
         manager_type: manager
@@ -679,7 +693,7 @@ processors:
         Set managers = new LinkedHashSet();
         for (def r : ctx.google_workspace.users.relations) {
           if (r instanceof Map && r.type == params.manager_type && r.value instanceof String && !r.value.isEmpty()) {
-            managers.add(r.value);
+            managers.add(r.value.toLowerCase(Locale.ROOT));
           }
         }
         if (!managers.isEmpty()) {

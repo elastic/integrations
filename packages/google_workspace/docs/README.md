@@ -334,7 +334,7 @@ The data stream calls `https://admin.googleapis.com`. You can change this with t
   | `RETURN_REQUESTED`, `RETURN_ARRIVED`, `SHIPPED`, `UNKNOWN`, absent or any other value | not set |
 
 - ChromeOS devices have no hostname. `host.name` is the serial number, or else the device ID. The asset ID set by an administrator goes in `host.entity.display_name`.
-- The assigned user (`google_workspace.chromeos_devices.annotated_user`) is free text that administrators can edit. It is copied to `user.email`, `user.name` and `user.domain` only when it is an email address.
+- The assigned user (`google_workspace.chromeos_devices.annotated_user`) is free text that administrators can edit. It is copied to `user.email`, `user.name` and `user.domain`, in lowercase, only when it is an email address.
 - `host.ip` holds the devices' local IP addresses. The public (WAN) addresses are shared by many devices behind the same NAT, so they are only in `related.ip` and `google_workspace.chromeos_devices.last_known_network.wan_ip_address`.
 - Google returns some values in either camelCase or upper case, for example `chromeOs` or `CHROME_OS`. They are kept as received.
 - Telemetry reports, such as CPU, memory, disk volume and active time reports, are not indexed. They are only in `event.original` when **Preserve original event** is on.
@@ -880,7 +880,7 @@ An example event for `users` looks as following:
 | google_workspace.users.locations.floor_name | Floor name or number. | keyword |
 | google_workspace.users.locations.floor_section | Floor section. | keyword |
 | google_workspace.users.locations.type | The type of the location (`custom`, `default` or `desk`). | keyword |
-| google_workspace.users.manager_email | The value of the user's `manager` relations, normally the manager's email address. | keyword |
+| google_workspace.users.manager_email | The value of the user's `manager` relations, normally the manager's email address. Lowercased, like `user.email`. | keyword |
 | google_workspace.users.name.display_name | The user's display name. | keyword |
 | google_workspace.users.name.family_name | The user's last name. | keyword |
 | google_workspace.users.name.full_name | The user's full name formed by concatenating the first and last name values. Copied to `user.full_name`. | keyword |

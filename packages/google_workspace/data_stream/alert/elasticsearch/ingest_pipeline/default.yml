@@ -719,6 +719,21 @@ processors:
           ignore_failure: true
       ignore_missing: true
       ignore_failure: true
+  - script:
+      lang: painless
+      tag: script_lowercase_user_email
+      description: >-
+        Email addresses are case-insensitive. Lowercases the user.email values
+        so that the same user has the same identity in every data stream, and
+        drops the duplicates that this can create. user.name is a display name
+        and is kept as received.
+      if: ctx.user?.email instanceof List
+      source: |-
+        Set emails = new LinkedHashSet();
+        for (def e : ctx.user.email) {
+          emails.add(e instanceof String ? e.toLowerCase(Locale.ROOT) : e);
+        }
+        ctx.user.email = new ArrayList(emails);
   - rename:
       tag: rename_json_data_title_to_google_workspace_alert_data_title_d6f1eb61
       field: json.data.title
@@ -1187,6 +1202,11 @@ processors:
       field: source.user.email
       copy_from: google_workspace.alert.data.actor.email
       ignore_failure: true
+  - lowercase:
+      tag: lowercase_source_user_email
+      field: source.user.email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the actor's address so that the same user has the same identity in every data stream.
   - date:
       tag: date_json_data_eventTime_to_google_workspace_alert_data_event_time_137cb4f0
       field: json.data.eventTime
