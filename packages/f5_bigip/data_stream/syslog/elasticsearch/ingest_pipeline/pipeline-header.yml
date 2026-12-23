@@ -12,6 +12,7 @@ processors:
         - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.bsd_timestamp} %{F5HOST:_temp.bsd_hostname} %{POSINT:_temp.rfc5424_version} %{TIMESTAMP_ISO8601:_temp.timestamp} %{NOTSPACE:_temp.hostname} %{NOTSPACE:process.name} %{NOTSPACE:_temp.procid} %{NOTSPACE:_temp.msgid} %{GREEDYDATA:_temp.message}$'
         - '^<%{NONNEGINT:_temp.priority}>%{POSINT:_temp.rfc5424_version} %{TIMESTAMP_ISO8601:_temp.timestamp} %{NOTSPACE:_temp.hostname} %{NOTSPACE:process.name} %{NOTSPACE:_temp.procid} %{NOTSPACE:_temp.msgid} %{GREEDYDATA:_temp.message}$'
         - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} ASM:%{GREEDYDATA:_temp.message}$'
+        - '^%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} ASM:%{GREEDYDATA:_temp.message}$'
         - '^<%{NONNEGINT:_temp.priority}>%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{F5LEVEL:log.level} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
         - '^%{SYSLOGTIMESTAMP:_temp.timestamp} %{F5HOST:_temp.hostname} %{F5LEVEL:log.level} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
         - '^%{F5LEVEL:log.level} %{F5PROC:process.name}(?:\[%{POSINT:process.pid:long}\])?: %{GREEDYDATA:_temp.message}$'
@@ -80,6 +81,13 @@ processors:
       tag: remove_nil_process_name
       ignore_missing: true
       if: ctx.process?.name == '-'
+  - gsub:
+      field: _temp.message
+      tag: strip_rfc5424_nilvalue
+      pattern: '^- '
+      replacement: ''
+      ignore_missing: true
+      if: ctx._temp?.rfc5424_version != null && ctx._temp?.message != null && ctx._temp.message.startsWith('- ')
   - set:
       field: _temp.date_timezone
       tag: copy_event_timezone_for_date
@@ -95,6 +103,21 @@ processors:
       tag: set_date_timezone_utc_fallback
       value: UTC
       if: ctx._temp?.date_timezone == null || ctx._temp.date_timezone == ''
+  - script:
+      lang: painless
+      tag: set_date_timezone_from_envelope_offset
+      description: Prefer the syslog envelope offset over tz_offset for unzoned payload dates.
+      if: ctx._temp?.timestamp instanceof String
+      source: |-
+        def ts = ctx._temp.timestamp;
+        if (ts.endsWith('Z') || ts.endsWith('z')) {
+          ctx._temp.date_timezone = 'UTC';
+          return;
+        }
+        def m = /([+-][0-9]{2}:[0-9]{2})$/.matcher(ts);
+        if (m.find()) {
+          ctx._temp.date_timezone = m.group(1);
+        }
   - date:
       field: _temp.timestamp
       tag: date_header_timestamp

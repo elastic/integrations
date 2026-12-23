@@ -67,15 +67,16 @@ processors:
       name: '{{ IngestPipeline "pipeline-afm" }}'
       tag: route_afm
       if: >-
-        ctx._temp?.route == null && ctx.event?.original != null &&
-        (ctx.event.original.contains('CEF:0|F5|Advanced Firewall Module|') ||
-         ctx.event.original.contains('acl_policy_name=') ||
-         ctx.event.original.contains('device_product="Advanced Firewall Module"') ||
-         ctx.event.original.contains('acl_rule_name=') ||
-         ctx.event.original.contains('23003137') ||
-         ctx.event.original.contains('23003138') ||
-         ctx.event.original.contains('23003142') ||
-         ctx.event.original.contains('23003161'))
+        ctx._temp?.route == null && (
+          (ctx.event?.code != null && ['23003137','23003138','23003142','23003161'].contains(ctx.event.code.toString())) ||
+          (ctx._temp?.message != null && (
+            ctx._temp.message.contains('CEF:0|F5|Advanced Firewall Module|') ||
+            ctx._temp.message.contains('acl_policy_name=') ||
+            ctx._temp.message.contains('device_product="Advanced Firewall Module"') ||
+            ctx._temp.message.contains('acl_rule_name=') ||
+            /(^|[\s:])(23003137|23003138|23003142|23003161)([:\s,"]|$)/.matcher(ctx._temp.message).find()
+          ))
+        )
   - pipeline:
       name: '{{ IngestPipeline "pipeline-cef" }}'
       tag: route_request_cef
@@ -88,10 +89,40 @@ processors:
       name: '{{ IngestPipeline "pipeline-irule" }}'
       tag: route_irule
       if: ctx._temp?.route == null && ctx.event?.original != null && ctx.event.original.contains('f5_irule=')
+  - script:
+      lang: painless
+      tag: detect_ncsa_access_line
+      description: Detect NCSA/Apache combined lines, including named remote users.
+      if: ctx._temp?.route == null && ctx._temp?.message instanceof String
+      source: |-
+        def m = ctx._temp.message;
+        if (m.contains('[ssl_acc]') || m.contains('[ssl_req]')) {
+          return;
+        }
+        int i = m.indexOf(' [');
+        if (i < 0 || i + 13 >= m.length()) {
+          return;
+        }
+        int end = i + 15;
+        if (end > m.length()) {
+          end = m.length();
+        }
+        def slice = m.substring(i + 2, end);
+        if (slice.length() < 12) {
+          return;
+        }
+        if (slice.charAt(2) != (char)'/' || slice.charAt(6) != (char)'/' || slice.charAt(11) != (char)':') {
+          return;
+        }
+        def months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        if (!months.contains(slice.substring(3, 6))) {
+          return;
+        }
+        ctx._temp.is_ncsa = true;
   - pipeline:
       name: '{{ IngestPipeline "pipeline-ncsa" }}'
       tag: route_ncsa
-      if: ctx._temp?.route == null && ctx.event?.original != null && ctx.event.original.contains(' - - [')
+      if: ctx._temp?.route == null && ctx._temp?.is_ncsa == true
   - pipeline:
       name: '{{ IngestPipeline "pipeline-syslog" }}'
       tag: route_syslog

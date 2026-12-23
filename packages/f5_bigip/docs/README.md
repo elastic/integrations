@@ -929,24 +929,27 @@ An example event for `syslog` looks as following:
 {
     "@timestamp": "2012-02-24T08:47:40.000Z",
     "agent": {
-        "ephemeral_id": "68535a4e-9da4-4fa5-9185-a1b862e8b58b",
-        "id": "3b56a4ef-6350-4b1e-8215-21bdbd84446f",
-        "name": "elastic-agent-93692",
+        "ephemeral_id": "e5b6f5cd-8acd-4a62-bdda-277474d1a72d",
+        "id": "6e022488-9aea-4e06-89de-838fd7f0a661",
+        "name": "elastic-agent-80247",
         "type": "filebeat",
-        "version": "9.4.0"
+        "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "f5_bigip.syslog",
-        "namespace": "58703",
+        "namespace": "53853",
         "type": "logs"
+    },
+    "destination": {
+        "bytes": 222
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "3b56a4ef-6350-4b1e-8215-21bdbd84446f",
+        "id": "6e022488-9aea-4e06-89de-838fd7f0a661",
         "snapshot": false,
-        "version": "9.4.0"
+        "version": "9.6.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -955,13 +958,13 @@ An example event for `syslog` looks as following:
             "network"
         ],
         "dataset": "f5_bigip.syslog",
-        "ingested": "2026-12-20T13:34:15Z",
+        "ingested": "2026-12-23T14:04:05Z",
         "kind": "event",
         "module": "f5_bigip",
         "original": "81.2.69.144 - - [24/Feb/2012:03:47:40 -0500] \"GET / HTTP/1.1\" 200 222",
         "outcome": "success",
         "provider": "ncsa",
-        "timezone": "Local",
+        "timezone": "UTC",
         "type": [
             "access",
             "connection"
@@ -977,12 +980,16 @@ An example event for `syslog` looks as following:
         "version": "1.1"
     },
     "input": {
-        "type": "tcp"
+        "type": "filestream"
     },
     "log": {
-        "source": {
-            "address": "192.168.249.3:43760"
-        }
+        "file": {
+            "device_id": "44",
+            "fingerprint": "7782e16359c478d383b99f200d7c88e6e09bd04d759aae2d60aeb22d6c41ec5f",
+            "inode": "105",
+            "path": "/tmp/service_logs/f5_bigip-syslog.log"
+        },
+        "offset": 26755
     },
     "observer": {
         "product": "BIG-IP",
@@ -995,15 +1002,17 @@ An example event for `syslog` looks as following:
     },
     "source": {
         "address": "81.2.69.144",
-        "bytes": 222,
         "geo": {
             "city_name": "London",
             "continent_name": "Europe",
             "country_iso_code": "GB",
             "country_name": "United Kingdom",
             "location": {
-                "lat": 51.5142,
-                "lon": -0.0931
+                "coordinates": [
+                    -0.0931000616401434,
+                    51.514199981465936
+                ],
+                "type": "Point"
             },
             "region_iso_code": "GB-ENG",
             "region_name": "England"
@@ -1040,6 +1049,10 @@ An example event for `syslog` looks as following:
 | destination.geo.country_iso_code | Country ISO code. | keyword |
 | destination.geo.country_name | Country name. | keyword |
 | destination.geo.location | Longitude and latitude. | geo_point |
+| destination.geo.location.coordinates | Coordinates of the destination geo point as [lon, lat]. | object |
+| destination.geo.location.lat | Latitude of the destination geo point. | float |
+| destination.geo.location.lon | Longitude of the destination geo point. | float |
+| destination.geo.location.type | GeoJSON type of the destination geo point (always "Point"). | keyword |
 | destination.geo.region_iso_code | Region ISO code. | keyword |
 | destination.geo.region_name | Region name. | keyword |
 | destination.ip | IP address of the destination (IPv4 or IPv6). | ip |
@@ -1254,6 +1267,10 @@ An example event for `syslog` looks as following:
 | source.geo.country_iso_code | Country ISO code. | keyword |
 | source.geo.country_name | Country name. | keyword |
 | source.geo.location | Longitude and latitude. | geo_point |
+| source.geo.location.coordinates | Coordinates of the source geo point as [lon, lat]. | object |
+| source.geo.location.lat | Latitude of the source geo point. | float |
+| source.geo.location.lon | Longitude of the source geo point. | float |
+| source.geo.location.type | GeoJSON type of the source geo point (always "Point"). | keyword |
 | source.geo.region_iso_code | Region ISO code. | keyword |
 | source.geo.region_name | Region name. | keyword |
 | source.ip | IP address of the source (IPv4 or IPv6). | ip |

@@ -10,7 +10,7 @@ processors:
       tag: grok_ncsa
       ignore_failure: true
       patterns:
-        - '^%{IPORHOST:source.ip} - %{DATA:_temp.ncsa_user} \[%{HTTPDATE:_temp.ncsa_time}\] "%{WORD:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?" %{NUMBER:http.response.status_code:int} (?:%{NUMBER:source.bytes:long}|-)(?: "%{DATA:http.request.referrer}" "%{DATA:user_agent.original}")?$'
+        - '^%{IPORHOST:source.ip} - %{DATA:_temp.ncsa_user} \[%{HTTPDATE:_temp.ncsa_time}\] "%{WORD:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?" %{NUMBER:http.response.status_code:int} (?:%{NUMBER:destination.bytes:long}|-)(?: "%{DATA:http.request.referrer}" "%{DATA:user_agent.original}")?$'
       if: ctx._temp?.message != null
   - set:
       field: user.name

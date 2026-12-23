@@ -17,6 +17,13 @@ processors:
       pattern: 'AUDIT - %{_temp.body}'
       ignore_failure: true
       if: ctx._temp?.body == null && ctx._temp?.message != null && ctx._temp.message.startsWith('AUDIT - ')
+  - gsub:
+      field: _temp.body
+      tag: strip_audit_prefix_from_body
+      pattern: '^AUDIT - '
+      replacement: ''
+      ignore_missing: true
+      if: ctx._temp?.body != null && ctx._temp.body.startsWith('AUDIT - ')
   - dissect:
       field: _temp.message
       tag: dissect_apm_hsl_sd
@@ -180,11 +187,12 @@ processors:
       pattern: '%{}Pool %{f5_bigip.syslog.pool.name} member%{}'
       ignore_failure: true
       if: ctx.message != null && ctx.message.contains('Pool ')
-  - dissect:
+  - grok:
       field: message
-      tag: dissect_ltm_vip
-      pattern: '%{}vip=%{f5_bigip.syslog.virtual_server}'
+      tag: grok_ltm_vip
       ignore_failure: true
+      patterns:
+        - 'vip=%{DATA:f5_bigip.syslog.virtual_server}(?:[\s)]|$)'
       if: ctx.f5_bigip?.syslog?.virtual_server == null && ctx.message != null && ctx.message.contains('vip=')
   - dissect:
       field: _temp.body
@@ -239,8 +247,8 @@ processors:
       tag: grok_logger_ssl_acc
       ignore_failure: true
       patterns:
-        - '^\[ssl_acc\] %{IPORHOST:source.ip} - %{NOTSPACE:user.name} \[%{HTTPDATE:_temp.ncsa_time}\] "%{NOTSPACE:url.original}" %{NUMBER:http.response.status_code:int} %{NUMBER:source.bytes:long}$'
-        - '^\[ssl_req\]\[%{HTTPDATE:_temp.ncsa_time}\] %{IPORHOST:source.ip} %{NOTSPACE:tls.version} %{NOTSPACE:tls.cipher} "%{NOTSPACE:url.original}" %{NUMBER:source.bytes:long}$'
+        - '^\[ssl_acc\] %{IPORHOST:source.ip} - %{NOTSPACE:user.name} \[%{HTTPDATE:_temp.ncsa_time}\] "%{NOTSPACE:url.original}" %{NUMBER:http.response.status_code:int} %{NUMBER:destination.bytes:long}$'
+        - '^\[ssl_req\]\[%{HTTPDATE:_temp.ncsa_time}\] %{IPORHOST:source.ip} %{NOTSPACE:tls.version} %{NOTSPACE:tls.cipher} "%{NOTSPACE:url.original}" %{NUMBER:destination.bytes:long}$'
       if: ctx._temp?.message != null && (ctx._temp.message.contains('[ssl_acc]') || ctx._temp.message.contains('[ssl_req]'))
   - date:
       field: _temp.ncsa_time

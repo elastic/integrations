@@ -188,6 +188,14 @@ processors:
       ignore_missing: true
       ignore_failure: true
       if: ctx.destination?.nat?.port instanceof String && ctx.destination.nat.port != ''
+  - remove:
+      field: http.response.status_code
+      tag: drop_non_numeric_http_status
+      ignore_missing: true
+      if: >-
+        ctx.http?.response?.status_code instanceof String &&
+        (ctx.http.response.status_code == 'N/A' || ctx.http.response.status_code == 'NA' ||
+         ctx.http.response.status_code == '-')
   - convert:
       field: http.response.status_code
       tag: convert_http_status
@@ -526,6 +534,12 @@ processors:
       value: '{{{user.name}}}'
       allow_duplicates: false
       if: ctx.user?.name != null && ctx.user.name != '' && ctx.user.name != 'N/A' && ctx.user.name != 'NA'
+  - set:
+      field: host.name
+      tag: set_host_name_from_observer
+      copy_from: observer.hostname
+      ignore_empty_value: true
+      if: (ctx.host?.name == null || ctx.host.name == '') && ctx.observer?.hostname instanceof String && ctx.observer.hostname != ''
   - append:
       field: related.hosts
       tag: append_observer_hostname_to_related
