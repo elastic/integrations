@@ -50,7 +50,10 @@ processors:
         the audit log, so updated_values holds for example metadata as the string '{"key": "value"}'. These fields
         are mapped as objects, so the string would reject the whole audit log. A value that is not JSON, such as
         LiteLLM's 'failed-to-serialize-json', is removed and the event is tagged
-        lite_llm_audit_snapshot_not_json.
+        lite_llm_audit_snapshot_not_json. LiteLLM also writes some timestamps with a space instead of the T, such
+        as budget_reset_at '2027-01-01 00:00:00+00:00'; the date fields would drop them as malformed, so the space
+        is replaced. LiteLLM masks the values of fields whose name contains "key", such as key_rotation_at
+        '2027*******************000Z', so a masked date is removed.
       tag: script_decode_json_snapshot_fields
       lang: painless
       params:
@@ -61,8 +64,28 @@ processors:
           - model_max_budget
           - model_spend
           - router_settings
+        date_fields:
+          - budget_reset_at
+          - created_at
+          - expires
+          - key_rotation_at
+          - last_active
+          - last_rotation_at
+          - settings_updated_at
+          - updated_at
       if: ctx.lite_llm?.audit != null
       source: |-
+        boolean isSpacedTimestamp(String v) {
+          if (v.length() < 19 || v.charAt(4) != (char) '-' || v.charAt(7) != (char) '-' || v.charAt(10) != (char) ' ' || v.charAt(13) != (char) ':' || v.charAt(16) != (char) ':') {
+            return false;
+          }
+          for (int i : [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]) {
+            if (!Character.isDigit(v.charAt(i))) {
+              return false;
+            }
+          }
+          return true;
+        }
         boolean notJson = false;
         for (String side : ['before_value', 'updated_values']) {
           def snapshot = ctx.lite_llm.audit[side];
@@ -79,6 +102,14 @@ processors:
           }
           if (!(snapshot instanceof Map)) {
             continue;
+          }
+          for (String field : params.date_fields) {
+            def value = snapshot[field];
+            if (value instanceof String && isSpacedTimestamp(value)) {
+              snapshot[field] = value.substring(0, 10) + 'T' + value.substring(11);
+            } else if (value instanceof String && value.contains('*')) {
+              snapshot.remove(field);
+            }
           }
           for (String field : params.json_fields) {
             def value = snapshot[field];
@@ -350,6 +381,30 @@ processors:
             tag: append_date_updated_values_updated_at_error
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: lite_llm.audit.before_value.model_id
+      tag: convert_before_value_model_id_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
+      field: lite_llm.audit.before_value.litellm_params.timeout
+      tag: convert_before_value_litellm_params_timeout_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
+      field: lite_llm.audit.updated_values.model_id
+      tag: convert_updated_values_model_id_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
+      field: lite_llm.audit.updated_values.litellm_params.timeout
+      tag: convert_updated_values_litellm_params_timeout_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
   - convert:
       field: lite_llm.audit.before_value.max_budget
       tag: convert_before_value_max_budget_to_double

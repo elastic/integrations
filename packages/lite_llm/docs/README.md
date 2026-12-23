@@ -368,6 +368,7 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 | lite_llm.spend_tracking.metadata.user_api_key_project_alias | Human-readable alias of the project associated with the API key. | keyword |
 | lite_llm.spend_tracking.metadata.user_api_key_project_id | Identifier of the project associated with the API key. | keyword |
 | lite_llm.spend_tracking.metadata.user_api_key_team_id | Team identifier associated with the API key. | keyword |
+| lite_llm.spend_tracking.metadata.user_api_key_user_email | Email address of the user that owns the API key. | keyword |
 | lite_llm.spend_tracking.metadata.vector_store_request_metadata | Inferred: Vector-store request metadata associated with the LLM call (vector store ID, provider, query, response, timing); not yet observed populated in sample data. | flattened |
 | lite_llm.spend_tracking.model_group | LiteLLM routing model group used for the request. | keyword |
 | lite_llm.spend_tracking.model_id | Identifier of the LiteLLM model deployment used for the call. | keyword |
@@ -540,6 +541,8 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.created_at | Creation timestamp. | date |
 | lite_llm.audit.before_value.created_by | Created by user. | keyword |
 | lite_llm.audit.before_value.default_team_member_models | Default models for new team members (TeamTable only). | keyword |
+| lite_llm.audit.before_value.duration | Requested key lifetime, such as 30d (VerificationToken only). | keyword |
+| lite_llm.audit.before_value.enforced_params | Request parameters that every request with the key must set (VerificationToken only). | keyword |
 | lite_llm.audit.before_value.expires | Key expiry time (VerificationToken only). | date |
 | lite_llm.audit.before_value.guardrail_id | Guardrail ID (GuardrailsTable only). | keyword |
 | lite_llm.audit.before_value.guardrail_info | Guardrail information (GuardrailsTable only). | flattened |
@@ -552,6 +555,7 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.key_type | Key type (VerificationToken only). | keyword |
 | lite_llm.audit.before_value.last_active | Last time the key was used (VerificationToken only). | date |
 | lite_llm.audit.before_value.last_rotation_at | Last key rotation time (VerificationToken only). | date |
+| lite_llm.audit.before_value.litellm_budget_table | Budget row linked to the key or team, as LiteLLM returns it. | flattened |
 | lite_llm.audit.before_value.litellm_params.allow_client_keepalive_override | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.api_base | Model deployment API base, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.before_value.litellm_params.api_version | Provider API version of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
@@ -559,11 +563,17 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.litellm_params.default_on | Whether the guardrail runs on every request by default. | boolean |
 | lite_llm.audit.before_value.litellm_params.guardrail | Guardrail provider type, such as `generic_guardrail_api` or `presidio`. | keyword |
 | lite_llm.audit.before_value.litellm_params.input_cost_per_token | Custom price of an input token of the model deployment, in USD. | double |
+| lite_llm.audit.before_value.litellm_params.max_retries | Retries of a failed provider request. | long |
 | lite_llm.audit.before_value.litellm_params.merge_reasoning_content_in_choices | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.mode | Guardrail event hook, such as `pre_call`, `during_call`, `post_call` or `logging_only`, or a list of hooks. | keyword |
 | lite_llm.audit.before_value.litellm_params.mode_config | Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM records the guardrail mode as an object. | flattened |
 | lite_llm.audit.before_value.litellm_params.model | Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.litellm_params.organization | Provider organization ID. | keyword |
 | lite_llm.audit.before_value.litellm_params.output_cost_per_token | Custom price of an output token of the model deployment, in USD. | double |
+| lite_llm.audit.before_value.litellm_params.rpm | Requests per minute limit of the deployment. | long |
+| lite_llm.audit.before_value.litellm_params.s3_bucket_name | S3 bucket used by the deployment for batch files. | keyword |
+| lite_llm.audit.before_value.litellm_params.timeout | Provider request timeout, in seconds. LiteLLM stores a timeout given as a string encrypted, so the value is not always a number. | keyword |
+| lite_llm.audit.before_value.litellm_params.tpm | Tokens per minute limit of the deployment. | long |
 | lite_llm.audit.before_value.litellm_params.use_in_pass_through | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.use_litellm_proxy | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.use_xai_oauth | Model deployment flag (ProxyModelTable only). | boolean |
@@ -578,7 +588,9 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.model_info | Model deployment information (ProxyModelTable only). | flattened |
 | lite_llm.audit.before_value.model_max_budget | Per-model max budget. | flattened |
 | lite_llm.audit.before_value.model_name | Public model name (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.model_rpm_limit | Requests per minute limit per model. | flattened |
 | lite_llm.audit.before_value.model_spend | Per-model spend tracking. | flattened |
+| lite_llm.audit.before_value.model_tpm_limit | Tokens per minute limit per model. | flattened |
 | lite_llm.audit.before_value.models | List of models. | keyword |
 | lite_llm.audit.before_value.object_permission.agent_access_groups | List of agent access group IDs. | keyword |
 | lite_llm.audit.before_value.object_permission.agents | List of agent IDs. | keyword |
@@ -599,12 +611,15 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.policies | List of policies. | keyword |
 | lite_llm.audit.before_value.project_id | ID of the project. | keyword |
 | lite_llm.audit.before_value.rotation_count | Number of rotations (VerificationToken only). | long |
+| lite_llm.audit.before_value.rotation_interval | Interval of automatic key rotation, such as 30d (VerificationToken only). | keyword |
 | lite_llm.audit.before_value.router_settings | Router settings of a key or team. | flattened |
 | lite_llm.audit.before_value.rpm_limit | Requests per minute limit. | long |
 | lite_llm.audit.before_value.settings_updated_at | Last time the key settings changed (VerificationToken only). | date |
+| lite_llm.audit.before_value.soft_budget | Soft budget: spend at which LiteLLM sends an alert. | double |
 | lite_llm.audit.before_value.soft_budget_cooldown | Soft budget cooldown flag (VerificationToken only). | boolean |
 | lite_llm.audit.before_value.spend | Spend value. | double |
 | lite_llm.audit.before_value.status | Guardrail status (GuardrailsTable only). | keyword |
+| lite_llm.audit.before_value.tags | Tags of the key or team. | keyword |
 | lite_llm.audit.before_value.team_alias | Team alias (TeamTable only). | keyword |
 | lite_llm.audit.before_value.team_id | ID of the team. | keyword |
 | lite_llm.audit.before_value.team_member_permissions | Routes team members can call (TeamTable only). | keyword |
@@ -641,6 +656,8 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.created_at | Creation timestamp. | date |
 | lite_llm.audit.updated_values.created_by | Created by user (set when action is created). | keyword |
 | lite_llm.audit.updated_values.default_team_member_models | Default models for new team members (TeamTable only). | keyword |
+| lite_llm.audit.updated_values.duration | Requested key lifetime, such as 30d (VerificationToken only). | keyword |
+| lite_llm.audit.updated_values.enforced_params | Request parameters that every request with the key must set (VerificationToken only). | keyword |
 | lite_llm.audit.updated_values.expires | Key expiry time (VerificationToken only). | date |
 | lite_llm.audit.updated_values.fields_changed | Names of the user fields that a change records without their values, such as password (UserTable only). | keyword |
 | lite_llm.audit.updated_values.guardrail_id | Guardrail ID (GuardrailsTable only). | keyword |
@@ -655,6 +672,7 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.key_type | Key type (VerificationToken only). | keyword |
 | lite_llm.audit.updated_values.last_active | Last time the key was used (VerificationToken only). | date |
 | lite_llm.audit.updated_values.last_rotation_at | Last key rotation time (VerificationToken only). | date |
+| lite_llm.audit.updated_values.litellm_budget_table | Budget row linked to the key or team, as LiteLLM returns it. | flattened |
 | lite_llm.audit.updated_values.litellm_params.allow_client_keepalive_override | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.api_base | Model deployment API base, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.updated_values.litellm_params.api_version | Provider API version of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
@@ -662,11 +680,17 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.litellm_params.default_on | Whether the guardrail runs on every request by default. | boolean |
 | lite_llm.audit.updated_values.litellm_params.guardrail | Guardrail provider type, such as `generic_guardrail_api` or `presidio`. | keyword |
 | lite_llm.audit.updated_values.litellm_params.input_cost_per_token | Custom price of an input token of the model deployment, in USD. | double |
+| lite_llm.audit.updated_values.litellm_params.max_retries | Retries of a failed provider request. | long |
 | lite_llm.audit.updated_values.litellm_params.merge_reasoning_content_in_choices | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.mode | Guardrail event hook, such as `pre_call`, `during_call`, `post_call` or `logging_only`, or a list of hooks. | keyword |
 | lite_llm.audit.updated_values.litellm_params.mode_config | Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM records the guardrail mode as an object. | flattened |
 | lite_llm.audit.updated_values.litellm_params.model | Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.litellm_params.organization | Provider organization ID. | keyword |
 | lite_llm.audit.updated_values.litellm_params.output_cost_per_token | Custom price of an output token of the model deployment, in USD. | double |
+| lite_llm.audit.updated_values.litellm_params.rpm | Requests per minute limit of the deployment. | long |
+| lite_llm.audit.updated_values.litellm_params.s3_bucket_name | S3 bucket used by the deployment for batch files. | keyword |
+| lite_llm.audit.updated_values.litellm_params.timeout | Provider request timeout, in seconds. LiteLLM stores a timeout given as a string encrypted, so the value is not always a number. | keyword |
+| lite_llm.audit.updated_values.litellm_params.tpm | Tokens per minute limit of the deployment. | long |
 | lite_llm.audit.updated_values.litellm_params.use_in_pass_through | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.use_litellm_proxy | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.use_xai_oauth | Model deployment flag (ProxyModelTable only). | boolean |
@@ -681,7 +705,9 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.model_info | Model deployment information (ProxyModelTable only). | flattened |
 | lite_llm.audit.updated_values.model_max_budget | Per-model max budget. | flattened |
 | lite_llm.audit.updated_values.model_name | Public model name (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.model_rpm_limit | Requests per minute limit per model. | flattened |
 | lite_llm.audit.updated_values.model_spend | Per-model spend tracking. | flattened |
+| lite_llm.audit.updated_values.model_tpm_limit | Tokens per minute limit per model. | flattened |
 | lite_llm.audit.updated_values.models | List of models. | keyword |
 | lite_llm.audit.updated_values.object_permission.agent_access_groups | List of agent access group IDs. | keyword |
 | lite_llm.audit.updated_values.object_permission.agents | List of agent IDs. | keyword |
@@ -702,12 +728,15 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.policies | List of policies. | keyword |
 | lite_llm.audit.updated_values.project_id | ID of the project. | keyword |
 | lite_llm.audit.updated_values.rotation_count | Number of rotations (VerificationToken only). | long |
+| lite_llm.audit.updated_values.rotation_interval | Interval of automatic key rotation, such as 30d (VerificationToken only). | keyword |
 | lite_llm.audit.updated_values.router_settings | Router settings of a key or team. | flattened |
 | lite_llm.audit.updated_values.rpm_limit | Requests per minute limit. | long |
 | lite_llm.audit.updated_values.settings_updated_at | Last time the key settings changed (VerificationToken only). | date |
+| lite_llm.audit.updated_values.soft_budget | Soft budget: spend at which LiteLLM sends an alert. | double |
 | lite_llm.audit.updated_values.soft_budget_cooldown | Soft budget cooldown flag (VerificationToken only). | boolean |
 | lite_llm.audit.updated_values.spend | Spend value. | double |
 | lite_llm.audit.updated_values.status | Guardrail status (GuardrailsTable only). | keyword |
+| lite_llm.audit.updated_values.tags | Tags of the key or team. | keyword |
 | lite_llm.audit.updated_values.team_alias | Team alias (TeamTable only). | keyword |
 | lite_llm.audit.updated_values.team_id | ID of the team (TeamTable only). | keyword |
 | lite_llm.audit.updated_values.team_member_permissions | Routes team members can call (TeamTable only). | keyword |

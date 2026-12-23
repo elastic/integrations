@@ -60,6 +60,12 @@
             - name: default_team_member_models
               type: keyword
               description: Default models for new team members (TeamTable only).
+            - name: duration
+              type: keyword
+              description: Requested key lifetime, such as 30d (VerificationToken only).
+            - name: enforced_params
+              type: keyword
+              description: Request parameters that every request with the key must set (VerificationToken only).
             - name: expires
               type: date
               description: Key expiry time (VerificationToken only).
@@ -97,6 +103,9 @@
             - name: last_rotation_at
               type: date
               description: Last key rotation time (VerificationToken only).
+            - name: litellm_budget_table
+              type: flattened
+              description: Budget row linked to the key or team, as LiteLLM returns it.
             - name: litellm_params
               type: group
               description: Guardrail parameters (GuardrailsTable) or model deployment parameters (ProxyModelTable), whose string values LiteLLM stores encrypted. Provider credentials such as api_key are removed by the pipeline.
@@ -122,6 +131,9 @@
                 - name: input_cost_per_token
                   type: double
                   description: Custom price of an input token of the model deployment, in USD.
+                - name: max_retries
+                  type: long
+                  description: Retries of a failed provider request.
                 - name: merge_reasoning_content_in_choices
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -135,9 +147,24 @@
                 - name: model
                   type: keyword
                   description: Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only).
+                - name: organization
+                  type: keyword
+                  description: Provider organization ID.
                 - name: output_cost_per_token
                   type: double
                   description: Custom price of an output token of the model deployment, in USD.
+                - name: rpm
+                  type: long
+                  description: Requests per minute limit of the deployment.
+                - name: s3_bucket_name
+                  type: keyword
+                  description: S3 bucket used by the deployment for batch files.
+                - name: timeout
+                  type: keyword
+                  description: Provider request timeout, in seconds. LiteLLM stores a timeout given as a string encrypted, so the value is not always a number.
+                - name: tpm
+                  type: long
+                  description: Tokens per minute limit of the deployment.
                 - name: use_in_pass_through
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -182,9 +209,15 @@
             - name: model_name
               type: keyword
               description: Public model name (ProxyModelTable only).
+            - name: model_rpm_limit
+              type: flattened
+              description: Requests per minute limit per model.
             - name: model_spend
               type: flattened
               description: Per-model spend tracking.
+            - name: model_tpm_limit
+              type: flattened
+              description: Tokens per minute limit per model.
             - name: models
               type: keyword
               description: List of models.
@@ -250,6 +283,9 @@
             - name: rotation_count
               type: long
               description: Number of rotations (VerificationToken only).
+            - name: rotation_interval
+              type: keyword
+              description: Interval of automatic key rotation, such as 30d (VerificationToken only).
             - name: router_settings
               type: flattened
               description: Router settings of a key or team.
@@ -259,6 +295,9 @@
             - name: settings_updated_at
               type: date
               description: Last time the key settings changed (VerificationToken only).
+            - name: soft_budget
+              type: double
+              description: 'Soft budget: spend at which LiteLLM sends an alert.'
             - name: soft_budget_cooldown
               type: boolean
               description: Soft budget cooldown flag (VerificationToken only).
@@ -268,6 +307,9 @@
             - name: status
               type: keyword
               description: Guardrail status (GuardrailsTable only).
+            - name: tags
+              type: keyword
+              description: Tags of the key or team.
             - name: team_alias
               type: keyword
               description: Team alias (TeamTable only).
@@ -380,6 +422,12 @@
             - name: default_team_member_models
               type: keyword
               description: Default models for new team members (TeamTable only).
+            - name: duration
+              type: keyword
+              description: Requested key lifetime, such as 30d (VerificationToken only).
+            - name: enforced_params
+              type: keyword
+              description: Request parameters that every request with the key must set (VerificationToken only).
             - name: expires
               type: date
               description: Key expiry time (VerificationToken only).
@@ -423,6 +471,9 @@
             - name: last_rotation_at
               type: date
               description: Last key rotation time (VerificationToken only).
+            - name: litellm_budget_table
+              type: flattened
+              description: Budget row linked to the key or team, as LiteLLM returns it.
             - name: litellm_params
               type: group
               description: Guardrail parameters (GuardrailsTable) or model deployment parameters (ProxyModelTable), whose string values LiteLLM stores encrypted. Provider credentials such as api_key are removed by the pipeline.
@@ -448,6 +499,9 @@
                 - name: input_cost_per_token
                   type: double
                   description: Custom price of an input token of the model deployment, in USD.
+                - name: max_retries
+                  type: long
+                  description: Retries of a failed provider request.
                 - name: merge_reasoning_content_in_choices
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -461,9 +515,24 @@
                 - name: model
                   type: keyword
                   description: Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only).
+                - name: organization
+                  type: keyword
+                  description: Provider organization ID.
                 - name: output_cost_per_token
                   type: double
                   description: Custom price of an output token of the model deployment, in USD.
+                - name: rpm
+                  type: long
+                  description: Requests per minute limit of the deployment.
+                - name: s3_bucket_name
+                  type: keyword
+                  description: S3 bucket used by the deployment for batch files.
+                - name: timeout
+                  type: keyword
+                  description: Provider request timeout, in seconds. LiteLLM stores a timeout given as a string encrypted, so the value is not always a number.
+                - name: tpm
+                  type: long
+                  description: Tokens per minute limit of the deployment.
                 - name: use_in_pass_through
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -508,9 +577,15 @@
             - name: model_name
               type: keyword
               description: Public model name (ProxyModelTable only).
+            - name: model_rpm_limit
+              type: flattened
+              description: Requests per minute limit per model.
             - name: model_spend
               type: flattened
               description: Per-model spend tracking.
+            - name: model_tpm_limit
+              type: flattened
+              description: Tokens per minute limit per model.
             - name: models
               type: keyword
               description: List of models.
@@ -576,6 +651,9 @@
             - name: rotation_count
               type: long
               description: Number of rotations (VerificationToken only).
+            - name: rotation_interval
+              type: keyword
+              description: Interval of automatic key rotation, such as 30d (VerificationToken only).
             - name: router_settings
               type: flattened
               description: Router settings of a key or team.
@@ -585,6 +663,9 @@
             - name: settings_updated_at
               type: date
               description: Last time the key settings changed (VerificationToken only).
+            - name: soft_budget
+              type: double
+              description: 'Soft budget: spend at which LiteLLM sends an alert.'
             - name: soft_budget_cooldown
               type: boolean
               description: Soft budget cooldown flag (VerificationToken only).
@@ -594,6 +675,9 @@
             - name: status
               type: keyword
               description: Guardrail status (GuardrailsTable only).
+            - name: tags
+              type: keyword
+              description: Tags of the key or team.
             - name: team_alias
               type: keyword
               description: Team alias (TeamTable only).
