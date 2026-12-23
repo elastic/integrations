@@ -1,0 +1,58 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws
+      name: test-identity-federation-aws
+      streams:
+        - data_stream:
+            dataset: aws.natgateway
+          default_region: us-east-1
+          include_linked_accounts: true
+          metrics:
+            - name:
+                - BytesInFromDestination
+                - BytesInFromSource
+                - BytesOutToDestination
+                - BytesOutToSource
+                - ConnectionAttemptCount
+                - ConnectionEstablishedCount
+                - ErrorPortAllocation
+                - IdleTimeoutCount
+                - PacketsDropCount
+                - PacketsInFromDestination
+                - PacketsInFromSource
+                - PacketsOutToDestination
+                - PacketsOutToSource
+              namespace: AWS/NATGateway
+              statistic:
+                - Sum
+            - name:
+                - ActiveConnectionCount
+              namespace: AWS/NATGateway
+              statistic:
+                - Maximum
+          metricsets:
+            - cloudwatch
+          period: 1m
+          role_arn: arn:aws:iam::123456789012:role/ElasticAgentlessReadOnly
+          tags_filter: null
+          use_cloud_connectors: true
+      type: aws/metrics
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-aws.natgateway-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
