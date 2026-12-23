@@ -121,21 +121,53 @@ processors:
           - vertex_credentials
       if: ctx.lite_llm?.audit != null
       source: |-
+        // Replaces the value of every "key" in the raw JSON with "[REDACTED]": a string up to its closing
+        // quote, an object or a list up to its matching bracket. An unterminated value redacts the rest.
         String redact(String text, String key) {
           String needle = '"' + key + '"';
           int i = text.indexOf(needle);
           while (i >= 0) {
             int j = i + needle.length();
-            while (j < text.length() && (text.charAt(j) == (char) ' ' || text.charAt(j) == (char) ':')) {
+            while (j < text.length() && (text.charAt(j) == (char) ' ' || text.charAt(j) == (char) ':' ||
+                text.charAt(j) == (char) 9 || text.charAt(j) == (char) 10 || text.charAt(j) == (char) 13)) {
               j++;
             }
+            int end = -1;
             if (j < text.length() && text.charAt(j) == (char) '"') {
               int k = j + 1;
               while (k < text.length() && text.charAt(k) != (char) '"') {
                 k += text.charAt(k) == (char) '\\' ? 2 : 1;
               }
-              text = text.substring(0, j + 1) + '[REDACTED]' + text.substring(k < text.length() ? k : text.length());
-              j += 11;
+              end = k + 1;
+            } else if (j < text.length() && (text.charAt(j) == (char) '{' || text.charAt(j) == (char) '[')) {
+              int depth = 0;
+              boolean inString = false;
+              int k = j;
+              while (k < text.length()) {
+                char c = text.charAt(k);
+                if (inString) {
+                  if (c == (char) '\\') {
+                    k++;
+                  } else if (c == (char) '"') {
+                    inString = false;
+                  }
+                } else if (c == (char) '"') {
+                  inString = true;
+                } else if (c == (char) '{' || c == (char) '[') {
+                  depth++;
+                } else if (c == (char) '}' || c == (char) ']') {
+                  depth--;
+                  if (depth == 0) {
+                    break;
+                  }
+                }
+                k++;
+              }
+              end = k + 1;
+            }
+            if (end > 0) {
+              text = text.substring(0, j) + '"[REDACTED]"' + (end < text.length() ? text.substring(end) : '');
+              j += 12;
             }
             i = text.indexOf(needle, j);
           }
