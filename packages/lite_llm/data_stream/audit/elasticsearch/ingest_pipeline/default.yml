@@ -43,6 +43,44 @@ processors:
       target_field: _id
       ignore_missing: true
   - script:
+      description: >-
+        Decode the before_value and updated_values fields that LiteLLM records as JSON text. On /team/update,
+        LiteLLM serialises every object it stores, and members_with_roles and budget_limits, before it writes the
+        audit log, so updated_values holds for example metadata as the string '{"key": "value"}'. These fields are
+        mapped as objects, so the string would reject the whole audit log.
+      tag: script_decode_json_snapshot_fields
+      lang: painless
+      params:
+        json_fields:
+          - budget_limits
+          - members_with_roles
+          - metadata
+          - model_max_budget
+          - model_spend
+          - router_settings
+      if: ctx.lite_llm?.audit != null
+      source: |-
+        for (String side : ['before_value', 'updated_values']) {
+          def snapshot = ctx.lite_llm.audit[side];
+          if (!(snapshot instanceof Map)) {
+            continue;
+          }
+          for (String field : params.json_fields) {
+            def value = snapshot[field];
+            if (value instanceof String) {
+              String text = value.trim();
+              if (text.startsWith('{') || text.startsWith('[')) {
+                snapshot[field] = Processors.json(text);
+              }
+            }
+          }
+        }
+      on_failure:
+        - append:
+            tag: append_script_decode_json_snapshot_fields_error
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - script:
       description: >
         Convert field names from camelCase to snake_case recursively.
       tag: script_convert_camelcase_to_snake_case

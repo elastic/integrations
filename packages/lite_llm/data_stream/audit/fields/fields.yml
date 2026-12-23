@@ -42,6 +42,9 @@
             - name: budget_id
               type: keyword
               description: ID of the attached budget.
+            - name: budget_limits
+              type: flattened
+              description: Budget windows of a team or key, with their limits and reset times.
             - name: budget_reset_at
               type: date
               description: Next budget reset time.
@@ -116,6 +119,9 @@
                 - name: guardrail
                   type: keyword
                   description: Guardrail provider type, such as `generic_guardrail_api` or `presidio`.
+                - name: input_cost_per_token
+                  type: double
+                  description: Custom price of an input token of the model deployment, in USD.
                 - name: merge_reasoning_content_in_choices
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -129,6 +135,9 @@
                 - name: model
                   type: keyword
                   description: Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only).
+                - name: output_cost_per_token
+                  type: double
+                  description: Custom price of an output token of the model deployment, in USD.
                 - name: use_in_pass_through
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -243,7 +252,7 @@
               description: Number of rotations (VerificationToken only).
             - name: router_settings
               type: flattened
-              description: Router settings (VerificationToken only).
+              description: Router settings of a key or team.
             - name: rpm_limit
               type: long
               description: Requests per minute limit.
@@ -350,6 +359,9 @@
             - name: budget_id
               type: keyword
               description: ID of the attached budget.
+            - name: budget_limits
+              type: flattened
+              description: Budget windows of a team or key, with their limits and reset times.
             - name: budget_reset_at
               type: date
               description: Next budget reset time.
@@ -427,6 +439,9 @@
                 - name: guardrail
                   type: keyword
                   description: Guardrail provider type, such as `generic_guardrail_api` or `presidio`.
+                - name: input_cost_per_token
+                  type: double
+                  description: Custom price of an input token of the model deployment, in USD.
                 - name: merge_reasoning_content_in_choices
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -440,6 +455,9 @@
                 - name: model
                   type: keyword
                   description: Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only).
+                - name: output_cost_per_token
+                  type: double
+                  description: Custom price of an output token of the model deployment, in USD.
                 - name: use_in_pass_through
                   type: boolean
                   description: Model deployment flag (ProxyModelTable only).
@@ -553,12 +571,8 @@
               type: long
               description: Number of rotations (VerificationToken only).
             - name: router_settings
-              type: group
-              description: Router settings (VerificationToken only).
-              fields:
-                - name: model_group_alias
-                  type: flattened
-                  description: Model group alias mapping.
+              type: flattened
+              description: Router settings of a key or team.
             - name: rpm_limit
               type: long
               description: Requests per minute limit.

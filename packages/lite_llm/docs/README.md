@@ -528,6 +528,7 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.before_value.blocked | Whether the key, team or model is blocked. | boolean |
 | lite_llm.audit.before_value.budget_duration | Budget reset period, such as `30d`. | keyword |
 | lite_llm.audit.before_value.budget_id | ID of the attached budget. | keyword |
+| lite_llm.audit.before_value.budget_limits | Budget windows of a team or key, with their limits and reset times. | flattened |
 | lite_llm.audit.before_value.budget_reset_at | Next budget reset time. | date |
 | lite_llm.audit.before_value.config | Configuration object. | flattened |
 | lite_llm.audit.before_value.created_at | Creation timestamp. | date |
@@ -551,10 +552,12 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.before_value.litellm_params.aws_region_name | AWS region of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.before_value.litellm_params.default_on | Whether the guardrail runs on every request by default. | boolean |
 | lite_llm.audit.before_value.litellm_params.guardrail | Guardrail provider type, such as `generic_guardrail_api` or `presidio`. | keyword |
+| lite_llm.audit.before_value.litellm_params.input_cost_per_token | Custom price of an input token of the model deployment, in USD. | double |
 | lite_llm.audit.before_value.litellm_params.merge_reasoning_content_in_choices | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.mode | Guardrail event hook, such as `pre_call`, `during_call`, `post_call` or `logging_only`, or a list of hooks. | keyword |
 | lite_llm.audit.before_value.litellm_params.mode_config | Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM records the guardrail mode as an object. | flattened |
 | lite_llm.audit.before_value.litellm_params.model | Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.litellm_params.output_cost_per_token | Custom price of an output token of the model deployment, in USD. | double |
 | lite_llm.audit.before_value.litellm_params.use_in_pass_through | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.use_litellm_proxy | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.use_xai_oauth | Model deployment flag (ProxyModelTable only). | boolean |
@@ -590,7 +593,7 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.before_value.policies | List of policies. | keyword |
 | lite_llm.audit.before_value.project_id | ID of the project. | keyword |
 | lite_llm.audit.before_value.rotation_count | Number of rotations (VerificationToken only). | long |
-| lite_llm.audit.before_value.router_settings | Router settings (VerificationToken only). | flattened |
+| lite_llm.audit.before_value.router_settings | Router settings of a key or team. | flattened |
 | lite_llm.audit.before_value.rpm_limit | Requests per minute limit. | long |
 | lite_llm.audit.before_value.settings_updated_at | Last time the key settings changed (VerificationToken only). | date |
 | lite_llm.audit.before_value.soft_budget_cooldown | Soft budget cooldown flag (VerificationToken only). | boolean |
@@ -625,6 +628,7 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.updated_values.blocked | Whether the key, team or model is blocked. | boolean |
 | lite_llm.audit.updated_values.budget_duration | Budget reset period, such as `30d`. | keyword |
 | lite_llm.audit.updated_values.budget_id | ID of the attached budget. | keyword |
+| lite_llm.audit.updated_values.budget_limits | Budget windows of a team or key, with their limits and reset times. | flattened |
 | lite_llm.audit.updated_values.budget_reset_at | Next budget reset time. | date |
 | lite_llm.audit.updated_values.config | Configuration object. | flattened |
 | lite_llm.audit.updated_values.created_at | Creation timestamp. | date |
@@ -649,10 +653,12 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.updated_values.litellm_params.aws_region_name | AWS region of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.updated_values.litellm_params.default_on | Whether the guardrail runs on every request by default. | boolean |
 | lite_llm.audit.updated_values.litellm_params.guardrail | Guardrail provider type, such as `generic_guardrail_api` or `presidio`. | keyword |
+| lite_llm.audit.updated_values.litellm_params.input_cost_per_token | Custom price of an input token of the model deployment, in USD. | double |
 | lite_llm.audit.updated_values.litellm_params.merge_reasoning_content_in_choices | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.mode | Guardrail event hook, such as `pre_call`, `during_call`, `post_call` or `logging_only`, or a list of hooks. | keyword |
 | lite_llm.audit.updated_values.litellm_params.mode_config | Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM records the guardrail mode as an object. | flattened |
 | lite_llm.audit.updated_values.litellm_params.model | Model deployment provider model, encrypted by LiteLLM (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.litellm_params.output_cost_per_token | Custom price of an output token of the model deployment, in USD. | double |
 | lite_llm.audit.updated_values.litellm_params.use_in_pass_through | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.use_litellm_proxy | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.use_xai_oauth | Model deployment flag (ProxyModelTable only). | boolean |
@@ -688,7 +694,7 @@ The `audit` data stream provides audit log records collected from LiteLLM via AP
 | lite_llm.audit.updated_values.policies | List of policies. | keyword |
 | lite_llm.audit.updated_values.project_id | ID of the project. | keyword |
 | lite_llm.audit.updated_values.rotation_count | Number of rotations (VerificationToken only). | long |
-| lite_llm.audit.updated_values.router_settings.model_group_alias | Model group alias mapping. | flattened |
+| lite_llm.audit.updated_values.router_settings | Router settings of a key or team. | flattened |
 | lite_llm.audit.updated_values.rpm_limit | Requests per minute limit. | long |
 | lite_llm.audit.updated_values.settings_updated_at | Last time the key settings changed (VerificationToken only). | date |
 | lite_llm.audit.updated_values.soft_budget_cooldown | Soft budget cooldown flag (VerificationToken only). | boolean |
