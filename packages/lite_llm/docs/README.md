@@ -117,7 +117,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 * **Pagination or rate limiting (CEL)**: If data collection is incomplete, verify batch size and interval settings. LiteLLM may enforce rate limits on the endpoint.
 * **No audit logs (CEL)**: Audit logs require a LiteLLM Enterprise license and `litellm_settings.store_audit_logs: true`. An API key that is not owned by a proxy admin or proxy admin viewer receives `403` from `/audit`.
 * **Collection delay**: Events are indexed only when they are collected, so an event can reach Elasticsearch up to one **Interval** after LiteLLM recorded it. Keep the interval short (the default is `5m`) if detection rules use the data.
-* **No `event.original` for some audit logs**: The audit pipeline removes the provider credentials of model deployments (for example `api_key` or the AWS keys) and does not keep `event.original` for such an audit log, even when **Preserve original event** is on, because the raw copy would still hold them.
+* **No `event.original` for some audit logs**: The audit pipeline removes the provider credentials of model deployments (for example `api_key` or the AWS keys) and does not keep `event.original` for such an audit log, even when **Preserve original event** is on, because the raw copy would still hold them. The same applies to the password hash that LiteLLM 1.91 includes in the snapshot of a deleted user.
 * **Actions without audit or spend logs**: LiteLLM 1.114 does not write audit logs when organizations, budgets or MCP servers are created, changed or deleted, or when a team is blocked or unblocked. A request rejected because its API key is invalid does not produce a spend log.
 * **Missing spend logs of long requests**: LiteLLM writes a spend log when the request ends, with the time the request started, so a long or streaming request is written after newer requests have been collected. The **Look-back** setting of the spend tracking data stream (default `10m`) collects these spend logs again; a request that takes longer than the look-back is missed. Increase it if your requests can take longer. Spend logs collected again are dropped because they are already stored, but the document `_id` is unique only within one backing index: right after a rollover of the data stream, the spend logs of the look-back can be stored a second time, which adds them to spend and request totals twice.
 * **Missing `client.ip`**: LiteLLM records the requester IP address in spend logs. Behind a load balancer, set `general_settings.use_x_forwarded_for: true` in LiteLLM. When the `X-Forwarded-For` header lists several addresses, `client.ip` is the first one and `related.ip` holds all the addresses. LiteLLM 1.114 does not record the requester IP address or user agent for successful requests that ran a `pre_call` guardrail.
@@ -585,7 +585,7 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.members | List of team member user IDs (TeamTable only). | keyword |
 | lite_llm.audit.before_value.members_with_roles | Team members and their roles (TeamTable only). | flattened |
 | lite_llm.audit.before_value.metadata | Custom metadata. | flattened |
-| lite_llm.audit.before_value.model_id | Model deployment ID (ProxyModelTable only). | keyword |
+| lite_llm.audit.before_value.model_id | Model deployment ID (ProxyModelTable), or the ID of the team's model alias row, which LiteLLM writes as a number (TeamTable). | keyword |
 | lite_llm.audit.before_value.model_info | Model deployment information (ProxyModelTable only). | flattened |
 | lite_llm.audit.before_value.model_max_budget | Per-model max budget. | flattened |
 | lite_llm.audit.before_value.model_name | Public model name (ProxyModelTable only). | keyword |
@@ -703,7 +703,7 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.members | List of team member user IDs (TeamTable only). | keyword |
 | lite_llm.audit.updated_values.members_with_roles | Team members and their roles (TeamTable only). | flattened |
 | lite_llm.audit.updated_values.metadata | Custom metadata. | flattened |
-| lite_llm.audit.updated_values.model_id | Model deployment ID (ProxyModelTable only). | keyword |
+| lite_llm.audit.updated_values.model_id | Model deployment ID (ProxyModelTable), or the ID of the team's model alias row, which LiteLLM writes as a number (TeamTable). | keyword |
 | lite_llm.audit.updated_values.model_info | Model deployment information (ProxyModelTable only). | flattened |
 | lite_llm.audit.updated_values.model_max_budget | Per-model max budget. | flattened |
 | lite_llm.audit.updated_values.model_name | Public model name (ProxyModelTable only). | keyword |

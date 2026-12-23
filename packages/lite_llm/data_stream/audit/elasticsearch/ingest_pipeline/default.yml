@@ -603,6 +603,13 @@ processors:
       if: ctx.user?.target?.id == null && ctx.lite_llm?.audit?.before_value?.user_id != null
       ignore_empty_value: true
   - set:
+      field: user.target.id
+      tag: set_user_target_id_from_user_table_object_id
+      description: The object of a UserTable audit log is the user, for example on a password change that records only fields_changed.
+      copy_from: lite_llm.audit.object_id
+      if: ctx.user?.target?.id == null && ctx.lite_llm?.audit?.table_name == 'LiteLLM_UserTable' && ctx.lite_llm.audit.object_id != null
+      ignore_empty_value: true
+  - set:
       field: user.target.email
       tag: set_user_target_email_from_updated_values
       copy_from: lite_llm.audit.updated_values.user_email
