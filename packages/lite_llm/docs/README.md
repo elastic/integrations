@@ -556,6 +556,7 @@ The user fields of an audit log:
 | lite_llm.audit.before_value.last_active | Last time the key was used (VerificationToken only). | date |
 | lite_llm.audit.before_value.last_rotation_at | Last key rotation time (VerificationToken only). | date |
 | lite_llm.audit.before_value.litellm_budget_table | Budget row linked to the key or team, as LiteLLM returns it. | flattened |
+| lite_llm.audit.before_value.litellm_model_table | Model alias table of the team, as LiteLLM returns it (TeamTable only). | flattened |
 | lite_llm.audit.before_value.litellm_params.allow_client_keepalive_override | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.before_value.litellm_params.api_base | Model deployment API base, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.before_value.litellm_params.api_version | Provider API version of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |
@@ -673,6 +674,7 @@ The user fields of an audit log:
 | lite_llm.audit.updated_values.last_active | Last time the key was used (VerificationToken only). | date |
 | lite_llm.audit.updated_values.last_rotation_at | Last key rotation time (VerificationToken only). | date |
 | lite_llm.audit.updated_values.litellm_budget_table | Budget row linked to the key or team, as LiteLLM returns it. | flattened |
+| lite_llm.audit.updated_values.litellm_model_table | Model alias table of the team, as LiteLLM returns it (TeamTable only). | flattened |
 | lite_llm.audit.updated_values.litellm_params.allow_client_keepalive_override | Model deployment flag (ProxyModelTable only). | boolean |
 | lite_llm.audit.updated_values.litellm_params.api_base | Model deployment API base, encrypted by LiteLLM (ProxyModelTable only). | keyword |
 | lite_llm.audit.updated_values.litellm_params.api_version | Provider API version of the model deployment, encrypted by LiteLLM (ProxyModelTable only). | keyword |

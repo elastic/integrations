@@ -53,7 +53,9 @@ processors:
         lite_llm_audit_snapshot_not_json. LiteLLM also writes some timestamps with a space instead of the T, such
         as budget_reset_at '2027-01-01 00:00:00+00:00'; the date fields would drop them as malformed, so the space
         is replaced. LiteLLM masks the values of fields whose name contains "key", such as key_rotation_at
-        '2027*******************000Z', so a masked date is removed.
+        '2027*******************000Z', so a masked date is removed. Older LiteLLM versions write an absent object
+        as the text 'None' (for example object_permission), which is removed, and include the user's password
+        hash in the snapshot of a deleted user, which is removed too, with event.original.
       tag: script_decode_json_snapshot_fields
       lang: painless
       params:
@@ -63,6 +65,7 @@ processors:
           - metadata
           - model_max_budget
           - model_spend
+          - object_permission
           - router_settings
         date_fields:
           - budget_reset_at
@@ -103,6 +106,10 @@ processors:
           if (!(snapshot instanceof Map)) {
             continue;
           }
+          if (snapshot.remove('password') != null && ctx.event instanceof Map) {
+            ctx.event.remove('original');
+          }
+          snapshot.values().removeIf(v -> v instanceof String && v == 'None');
           for (String field : params.date_fields) {
             def value = snapshot[field];
             if (value instanceof String && isSpacedTimestamp(value)) {
