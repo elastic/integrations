@@ -99,7 +99,8 @@ processors:
         because empty values are removed later and LiteLLM treats some empty lists, such as models, as unrestricted
         access. updated_values is not recorded: LiteLLM fills it with the request's default empty lists even for
         fields that the change did not touch. The provider credentials of a model deployment's litellm_params
-        (LiteLLM's CredentialLiteLLMParams, which LiteLLM stores encrypted) are removed.
+        (LiteLLM's CredentialLiteLLMParams, which LiteLLM stores encrypted) are removed, and their values are
+        replaced with [REDACTED] in event.original.
       tag: script_normalise_audit_snapshots
       lang: painless
       params:
@@ -120,6 +121,26 @@ processors:
           - vertex_credentials
       if: ctx.lite_llm?.audit != null
       source: |-
+        String redact(String text, String key) {
+          String needle = '"' + key + '"';
+          int i = text.indexOf(needle);
+          while (i >= 0) {
+            int j = i + needle.length();
+            while (j < text.length() && (text.charAt(j) == (char) ' ' || text.charAt(j) == (char) ':')) {
+              j++;
+            }
+            if (j < text.length() && text.charAt(j) == (char) '"') {
+              int k = j + 1;
+              while (k < text.length() && text.charAt(k) != (char) '"') {
+                k += text.charAt(k) == (char) '\\' ? 2 : 1;
+              }
+              text = text.substring(0, j + 1) + '[REDACTED]' + text.substring(k < text.length() ? k : text.length());
+              j += 11;
+            }
+            i = text.indexOf(needle, j);
+          }
+          return text;
+        }
         void collectEmptyLists(def value, String path, List out) {
           if (value instanceof Map) {
             for (def entry : value.entrySet()) {
@@ -130,6 +151,7 @@ processors:
             out.add(path);
           }
         }
+        boolean removedCredentials = false;
         for (String side : ['before_value', 'updated_values']) {
           def snapshot = ctx.lite_llm.audit[side];
           if (!(snapshot instanceof Map)) {
@@ -141,7 +163,9 @@ processors:
               litellmParams.mode_config = litellmParams.remove('mode');
             }
             for (String credential : params.credential_keys) {
-              litellmParams.remove(credential);
+              if (litellmParams.remove(credential) != null) {
+                removedCredentials = true;
+              }
             }
           }
           if (side == 'before_value') {
@@ -152,6 +176,13 @@ processors:
               ctx.lite_llm.audit.before_value_empty_lists = empty;
             }
           }
+        }
+        if (removedCredentials && ctx.event?.original instanceof String) {
+          String original = ctx.event.original;
+          for (String credential : params.credential_keys) {
+            original = redact(original, credential);
+          }
+          ctx.event.original = original;
         }
       on_failure:
         - append:

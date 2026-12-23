@@ -4,9 +4,9 @@
 # request. The first poll collects L2 and L1. Afterwards, L3, a request that
 # started at 09:57:00 and ended at 10:00:06, is written with a startTime five
 # seconds after L1 and three minutes before the cursor. With lookback 5m, the
-# next polls start at 09:55:05 and collect L3. L1 is in the look-back window
-# too, but it ended long before the newest spend log of the first poll, so it
-# is not published again. Every spend log must be indexed once.
+# next polls start at 09:55:05 and collect L3. They also send L1 and L2 again,
+# which the data stream rejects because they are already stored, so every
+# spend log must be indexed once.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -57,7 +57,7 @@ services:
 -- spend-mock/config.yml --
 rules:
   # Later polls start 5 minutes before the cursor (10:00:05). L3 started at 09:57:00 but
-  # ended, and was written, after the first poll. L1 ended long before the first poll.
+  # ended, and was written, after the first poll.
   - path: /spend/logs/v2
     methods: ['GET']
     query_params:

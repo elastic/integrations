@@ -10,13 +10,13 @@
     - description: 'Fix the audit CEL input republishing the newest audit log on every poll, and skipping or repeating audit logs that share a timestamp, such as the keys removed by one bulk delete, when they span two pages. The input now pages by timestamp in ascending order, reads a group of audit logs that share a timestamp until it has the number the API reports, and moves its cursor after every page, so a restart or a failed request no longer skips the remaining pages.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
-    - description: 'Fix the spend_tracking CEL input missing the spend logs of long or streaming requests. LiteLLM writes a spend log when the request ends, with the time the request started, so the cursor had already moved past it. The new `lookback` setting (default `10m`) makes each poll start again that far before the cursor. Only spend logs that can have been written after the previous poll are published again, and the ones already stored are dropped.'
+    - description: 'Fix the spend_tracking CEL input missing the spend logs of long or streaming requests. LiteLLM writes a spend log when the request ends, with the time the request started, so the cursor had already moved past it. The new `lookback` setting (default `10m`) makes each poll read that window again; spend logs that are already stored are dropped.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
     - description: 'Fix the loss of `client.ip` when LiteLLM records an `X-Forwarded-For` header that lists more than one address, or an address with a port. `client.ip` is the first address, `related.ip` holds every address, and entries that are not addresses, such as `unknown`, are dropped.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
-    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, the `guardrails` of a key, and guardrail, team and model deployment fields, instead of relying on dynamic mapping. Remove the provider credentials of model deployments (`api_key`, AWS keys, Vertex credentials and so on), which LiteLLM stores encrypted, from audit logs.'
+    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, the `guardrails` of a key, and guardrail, team and model deployment fields, instead of relying on dynamic mapping. Remove the provider credentials of model deployments (`api_key`, AWS keys, Vertex credentials and so on), which LiteLLM stores encrypted, from audit logs, including `event.original`.'
       type: enhancement
       link: https://github.com/elastic/integrations/pull/23343
     - description: 'Parse the client user agent of spend logs into `user_agent.*`, and map the spend_tracking fields that recent LiteLLM versions add, including `error_information.normalized_error` (for example `429_BUDGET_EXCEEDED` or `403_MODEL_ACCESS_DENIED`), the budget that was exceeded and the request `cost`.'

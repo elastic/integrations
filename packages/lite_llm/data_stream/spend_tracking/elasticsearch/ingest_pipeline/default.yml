@@ -2168,17 +2168,46 @@ processors:
           }
           return true;
         }
-        boolean isIPv6(String s) {
-          if (s.indexOf(':') < 0) {
+        boolean isHexGroup(String g) {
+          if (g.length() == 0 || g.length() > 4) {
             return false;
           }
-          for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (!(Character.isDigit(c) || (c >= (char) 'a' && c <= (char) 'f') || (c >= (char) 'A' && c <= (char) 'F') || c == (char) ':' || c == (char) '.')) {
+          for (int i = 0; i < g.length(); i++) {
+            char c = g.charAt(i);
+            if (!(Character.isDigit(c) || (c >= (char) 'a' && c <= (char) 'f') || (c >= (char) 'A' && c <= (char) 'F'))) {
               return false;
             }
           }
           return true;
+        }
+        boolean isIPv6(String s) {
+          int compressed = s.indexOf('::');
+          if (s.indexOf(':') < 0 || (compressed >= 0 && s.indexOf('::', compressed + 1) >= 0)) {
+            return false;
+          }
+          List halves = compressed >= 0 ? [s.substring(0, compressed), s.substring(compressed + 2)] : [s];
+          int groups = 0;
+          for (int h = 0; h < halves.size(); h++) {
+            String half = halves[h];
+            if (half == '') {
+              continue;
+            }
+            String[] parts = half.splitOnToken(':');
+            for (int i = 0; i < parts.length; i++) {
+              boolean last = h == halves.size() - 1 && i == parts.length - 1;
+              if (last && parts[i].indexOf('.') >= 0) {
+                if (!isIPv4(parts[i])) {
+                  return false;
+                }
+                groups += 2;
+              } else if (isHexGroup(parts[i])) {
+                groups += 1;
+              } else {
+                return false;
+              }
+            }
+          }
+          return compressed >= 0 ? groups <= 7 : groups == 8;
         }
         List addresses(String value) {
           List out = [];
