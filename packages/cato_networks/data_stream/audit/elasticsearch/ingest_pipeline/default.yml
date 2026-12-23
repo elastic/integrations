@@ -78,13 +78,23 @@ processors:
             path = path.substring(dot + 1);
             dot = path.indexOf('.');
           }
+          // When a parent object already holds a terminal at this path (for
+          // example role.name from change.After.role: {name: ...}), keep the
+          // incoming dotted key at the group root so both values remain.
+          def existing = map.get(path);
+          if (existing != null && !(existing instanceof Map)) {
+            root.put(fullPath, value);
+            return;
+          }
           map.put(path, value);
         }
         Map audit = ctx.cato_networks.audit;
         List keys = new ArrayList(audit.keySet());
         // Sorting puts a key such as `role` before `role.name`. When a parent
         // is already a leaf, the deeper key keeps its dotted name, which the
-        // flattened field indexes under the same path.
+        // flattened field indexes under the same path. When a parent is already
+        // an object with a terminal at that path, put() also keeps the dotted
+        // key at the group root instead of overwriting the nested value.
         Collections.sort(keys);
         for (String key : keys) {
           for (String name : ['After', 'Before']) {
