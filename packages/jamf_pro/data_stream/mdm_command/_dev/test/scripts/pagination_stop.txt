@@ -12,8 +12,10 @@
 use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
 install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
 
-exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker jamf_pro
-docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} jamf_pro
+# The directory name has to match the compose service. The agent reaches it
+# as svc-<service>, which is the alias elastic-package adds on the agent network.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker jamf_pro_mdm_command
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} jamf_pro_mdm_command
 
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
@@ -33,12 +35,12 @@ stdout '^1$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
-docker_down jamf_pro
+docker_down jamf_pro_mdm_command
 
 -- test_config.yaml --
 input: cel
 vars:
-  api_host: http://jamf_pro_mdm_command:8090
+  api_host: http://svc-jamf_pro_mdm_command:8090
   client_id: test-client-id
   client_secret: test-client-secret
 data_stream:
