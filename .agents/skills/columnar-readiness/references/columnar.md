@@ -48,11 +48,13 @@ processor (port `doc[...]`/`emit()` to `ctx` assignments), or move the logic to 
 time (ES|QL `EVAL`, a search-request runtime field). `runtime: true` without a script
 just becomes the plain type.
 
-**`dynamic: false`, `dynamic: runtime`, `enabled: false`** (errors). Package-spec
-rejects all three. Elasticsearch behavior depends on the build. On 9.7.0-SNAPSHOT
-`0d1b0577`, a columnar index rejected `dynamic: runtime`, ignored `dynamic: false`
-and made an unlisted child searchable. With `enabled: false`, the index accepted
-the document but the child was missing from reconstructed `_source`.
+**`dynamic: runtime`** (error), **`dynamic: false`, `enabled: false`** (filterable
+error `SVR00016`). Columnar indices reject `dynamic: runtime`. They accept
+`dynamic: false` and `enabled: false` but ignore them and map the subfields
+dynamically, so unlisted children become searchable. Elasticsearch behavior depends on
+the build. On 9.7.0-SNAPSHOT `0d1b0577`, an `enabled: false` child was missing from
+reconstructed `_source`; on `5782e1f0` it was mapped and returned. Exclude `SVR00016`
+only after the checks below pass on the target build.
 
 Check why the object was disabled or restricted. Test an unlisted child on the target
 build with an exact query and a source read in each mode. Explicitly map only the

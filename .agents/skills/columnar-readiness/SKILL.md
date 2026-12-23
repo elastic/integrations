@@ -20,8 +20,8 @@ metadata:
 
 Run in `elastic/integrations`. The audit needs Python 3.9+ and PyYAML 6+ (`uv run`
 installs it). Validation requires `elastic-package` built with a `package-spec` release
-containing `elasticsearch.logsdb_columnar` support (v3.7.3+, available across all
-`format_version` values). Stack tests of the toggle require Kibana 9.7+ (`elastic/kibana#292285`).
+containing `elasticsearch.logsdb_columnar` support (`elastic/package-spec#1325`, available
+across all `format_version` values). Stack tests of the toggle require Kibana 9.7+ (`elastic/kibana#292285`).
 See [fixes and examples](references/columnar.md).
 
 ## Current status
@@ -31,9 +31,9 @@ Last reviewed 2026-12-22; update these facts here when they change.
 - **Elasticsearch:** `logsdb_columnar` is tech preview since 9.5, GA targeted for 9.7.
   Record the exact build when measuring query and ingest performance.
 - **package-spec** (`elastic/package-spec#1325`): `elasticsearch.logsdb_columnar` is
-  available across all `format_version` values (pending release as v3.7.3) and ignored
-  by Kibana versions before 9.7.0. Until `elastic/elastic-package#4349` bumps its
-  `package-spec` dependency past v3.7.2, create a temporary Go workspace with both PR
+  available across all `format_version` values (not yet released) and ignored by Kibana
+  versions before 9.7.0. Until `elastic-package` depends on the first `package-spec`
+  release that includes it, create a temporary Go workspace with both PR
   checkouts using `go work init /path/to/elastic-package /path/to/package-spec` in an
   empty directory. From the CLI checkout, run
   `GOWORK=/absolute/path/to/go.work go build -o /tmp/elastic-package .` and use that
@@ -140,17 +140,20 @@ says how:
 
 - errors: `copy_to`, a keyword normalizer other than `lowercase`, a mapping-level
   runtime field, `nested` inside `nested`, `include_in_parent` or `include_in_root` on
-  `nested`, `dynamic: false`, `dynamic: runtime`, `enabled: false`, an invalid
-  `index.sort`, `logsdb_columnar` on a non-logs stream or together with `index_mode`.
+  `nested`, `dynamic: runtime`, an invalid `index.sort`, `logsdb_columnar` on a non-logs stream or together with `index_mode`.
   These are package-spec errors. Elasticsearch can accept a mapping and still
   change which values are searchable or returned. Check the target build.
 - error on `store: true`, also in dynamic templates: the integration stays blocked, so
   don't declare readiness. Sort keys need doc values. Set `doc_values: true` explicitly
   for a binary sort field.
 - filterable error `SVR00015` when a custom `index.sort` omits `@timestamp`.
+- filterable error `SVR00016` on `enabled: false` or `dynamic: false`. Columnar modes
+  ignore both and map the subfields dynamically.
 
-Never exclude a columnar finding in `validation.yml`, except `SVR00015` with a comment
-when the dataset is never queried by time range. A stream you cannot fix now keeps the
+Never exclude a columnar finding in `validation.yml`, except with a comment: `SVR00015`
+when the dataset is never queried by time range, and `SVR00016` when a test on the
+target build shows the dynamically mapped subfields are acceptable (see the reference).
+Prefer mapping the expected subfields or `flattened`. A stream you cannot fix now keeps the
 package undeclared: revert the declaration this change added (never a released one) and
 report the finding.
 

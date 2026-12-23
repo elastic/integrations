@@ -6,7 +6,7 @@
 """Columnar-readiness audit of one integration package: what the package-spec validator
 cannot see.
 
-`elastic-package check` (package-spec >= 3.7.3) reports the mappings and index sort
+`elastic-package check` (with package-spec#1325) reports the mappings and index sort
 settings that violate the package contract for `logsdb_columnar`. For each logs stream
 this script checks scope and readiness (Fleet needs every eligible logs stream ready),
 `store: true` and `include_in_parent`/`include_in_root` on `nested` before readiness is
@@ -1098,7 +1098,7 @@ def markdown(r):
            f"- format_version `{r.get('format_version')}`, Kibana `{r.get('kibana_condition')}`, "
            f"package `logsdb_columnar`: `{r.get('logsdb_columnar')}`"
            + (f"; {r['ecs']}" if r.get("ecs") else ""),
-           "- Mapping errors and warnings: run `elastic-package check` (package-spec >= 3.7.3)."]
+           "- Mapping errors and warnings: run `elastic-package check` (with package-spec#1325)."]
     out += [f"- **No ECS cache** (`{ECS_CACHE}`): fields declared `external: ecs` have no type beyond "
             "the sort and lookup candidates, so proposals can be weaker. Run `elastic-package build` on a "
             "package with an ECS dependency once, then run this again."] \
