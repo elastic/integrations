@@ -1,0 +1,147 @@
+# A response that is not a notification page must be indexed as one error
+# document per poll and must not move the cursor:
+#   - a body that is not JSON (an HTML page from a proxy or a login portal),
+#   - JSON whose content is not a list,
+#   - a full page with no notification id above the last one collected. The
+#     program cannot page past it (the id keyset would not advance), so it
+#     stops with an error instead of looping or skipping notifications.
+#
+# The mock (batch_size 2, window start in the 1970s from initial_interval
+# 438000h):
+#   poll 1: page 1      -> HTML                          -> error document
+#   poll 2: page 1      -> {"content": {...}}            -> error document
+#   poll 3: page 1      -> 5073, 5074 (full page)
+#           id=gt=5074  -> 5073, 5074 again (full page)  -> error document
+#   poll 4: id=gt=5074  -> 5075 (short page, window done)
+#   later polls (window start from the cursor, in the 2000s): empty page.
+# A fourth first-page request (cursor lost) gets the HTML page again and adds an
+# error document, so the exact count also guards the cursor.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} dragos-mock
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# 3 error documents and 3 notifications, holding steady through several later
+# polls.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 6 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# One error document per bad response. Documents are returned with flat field
+# names (subobjects: false).
+exec jq -r '.hits.hits[]._source | select(.["error.message"] != null) | .["error.message"]' got_docs.json
+stdout -count=3 '^GET '
+stdout '^GET /notifications/api/v2/notification: failed to unmarshal JSON message: invalid character .<. looking for beginning of value$'
+stdout '^GET /notifications/api/v2/notification: response is not a notification page with a content list$'
+stdout '^GET /notifications/api/v2/notification: full page without a notification id above 5074$'
+
+# The error documents carry no notification data and are not pipeline errors.
+exec jq '[.hits.hits[]._source | select(.["error.message"] != null) | select(any(keys[]; startswith("dragos.") or . == "message" or . == "event.original" or . == "event.kind"))] | length' got_docs.json
+stdout '^0$'
+
+# The notifications are collected once each: the repeated page added nothing
+# and the poll after it resumed after 5074.
+exec jq -r '[.hits.hits[]._source | select(.["error.message"] == null) | .["event.id"]] | sort | join(",")' got_docs.json
+stdout '^5073,5074,5075$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down dragos-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://svc-dragos-mock:8080
+  api_key_id: dGVzdC1rZXktaWQ=
+  api_key_secret: test-key-secret
+data_stream:
+  vars:
+    interval: 5s
+    initial_interval: 438000h
+    batch_size: 2
+-- dragos-mock/docker-compose.yml --
+version: '2.3'
+services:
+  dragos-mock:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: dragos-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- dragos-mock/config.yml --
+rules:
+  # First window, first page: a proxy page that is not JSON, then a body whose content is not a list, then a full page. A fourth request (cursor lost) gets the proxy page again.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - text/html
+        body: '<html><head><title>Gateway</title></head><body>Sign in to continue</body></html>'
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":1,"content":{"id":5073}}'
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":3,"totalPages":2,"content":[{"id":5073,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:13:24Z"},{"id":5074,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:14:24Z"}]}'
+  # First window, after 5074: a full page with no id above 5074, then the last notification.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';id=gt=5074;\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":3,"totalPages":2,"content":[{"id":5073,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:13:24Z"},{"id":5074,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:14:24Z"}]}'
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":3,"totalPages":2,"content":[{"id":5075,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:15:24Z"}]}'
+  # Later windows, which start from the persisted cursor: nothing new.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''20[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":0,"totalPages":0,"content":[]}'

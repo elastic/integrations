@@ -1,0 +1,70 @@
+# Real quoted key="value" notifications (the Dragos Syslog App test message) with
+# values that a template left unrendered or that Dragos filled with placeholders.
+# Each value that does not have the expected type is dropped and reported in
+# error.message, every other field is mapped, and the document is not a
+# pipeline_error:
+#
+# 1. FortiSIEM guide sample (2020), anonymized: severity="{severity}" and
+#    asset_ip=#"{asset_ip}" were not rendered.
+# 2. Secureworks Taegis guide sample (2022), verbatim: the IP addresses are
+#    the placeholders 00.000.000.0 and 00.00.00.0.
+#
+# This is a script test because the pipeline test runner treats any
+# error.message as a failure and cannot expect one.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^2$'
+
+# Both are mapped as Dragos Platform test messages from the kv payload.
+exec jq -s -r '.[] | "\(.event.kind)|\(.event.id)|\(.rule.name)|\(.dragos.notification.format)|\(.dragos.notification.type)"' got.json
+stdout -count=2 '^event\|1234567\|Test Message from Dragos App\|kv\|Test$'
+exec jq -s 'all(.tags | index("preserve_original_event") != null)' got.json
+stdout '^true$'
+exec jq -s 'all(has("_tmp") | not)' got.json
+stdout '^true$'
+
+# 1. The unrendered severity and asset_ip are dropped and reported; createdAt,
+#    the other assets and the detection fields are kept.
+exec jq -s -r '.[0].error.message | length' got.json
+stdout '^2$'
+exec jq -s -r '.[0].error.message[]' got.json
+stdout '^Dropped values that are not IP addresses: asset_ip=#"\{asset_ip\}"$'
+stdout 'with tag .convert_syslog_severity. in pipeline .*For input string: "\{severity\}"'
+exec jq -s -c '.[0] | [.["@timestamp"], (.event | has("severity")), .source.ip, .destination.ip, .rule.category, .rule.id, .dragos.notification.original_severity, .dragos.notification.matched_rule_ids]' got.json
+stdout '^\["2020-07-02T14:58:31.000Z",false,"198.51.100.109","198.51.100.109",\["Modeling"\],"test-detector-1111",0,\[16\]\]$'
+exec jq -s '.[0].dragos.notification.other_asset | (has("ip") | not) and .id == [111111]' got.json
+stdout '^true$'
+
+# 2. The placeholder IP addresses are dropped and reported; the MAC addresses
+#    and every other field are kept.
+exec jq -s -r '.[1].error.message | length' got.json
+stdout '^1$'
+exec jq -s -r '.[1].error.message[] | ltrimstr("Dropped values that are not IP addresses: ") | split(", ") | sort | join(" ")' got.json
+stdout '^asset_ip=00\.000\.000\.0 dst_asset_ip=00\.00\.00\.0 src_asset_ip=00\.000\.000\.0$'
+exec jq -s -c '.[1] | [.["@timestamp"], .event.severity, .source.mac, .destination.mac, (has("related") and (.related | has("ip")))]' got.json
+stdout '^\["2022-03-03T15:02:33.000Z",5,"00-00-00-00-00-00","02-00-00-20-0E-71",false\]$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<13>1 2020-07-02T14:58:31.538019Z dragos dragos_syslog - - system=\"Dragos Platform\" createdAt=\"2020-07-02T14:58:31Z\" summary=\"Test Message from Dragos App\" severity=\"{severity}\" content=\"This test message was created by the Dragos Syslog App\" asset_ip=#\"{asset_ip}\" asset_hostname=\"Test\" dst_asset_ip=\"198.51.100.109\" dst_asset_hostname=\"Test\" dst_asset_mac=\"00:00:5E:00:53:38\" dst_asset_domain=\"ip-10-10-255-1.ec2.test\" src_asset_ip=\"198.51.100.109\" src_asset_hostname=\"Test\" src_asset_mac=\"00:00:5E:00:53:D3\" src_asset_domain=\"ip-10-10-test.ec2.test\" id=\"1234567\" asset_domain=\"ip-10-10-255-1.ec2.test\" asset_id=\"111111\" asset_mac=\"06:92:1C:1B:F2:72\" detection_quad=\"Modeling\" detectorId=\"test-detector-1111\" dst_asset_id=\"333333\" matchedRuleId=\"16\" occurredAt=\"2020-07-02T14:58:31Z\" originalSeverity=\"0\" reviewed=\"False\" src_asset_id=\"222222\" type=\"Test\""
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<8>1 2022-03-03T15:02:28.652971Z dragos dragos_syslog - - system=\"Dragos Platform\" createdAt=\"2022-03-03T15:02:33Z\" summary=\"Test Message from Dragos App\" severity=\"5\" content=\"This test message was created by the Dragos Syslog App\" asset_ip=\"00.000.000.0\" asset_hostname=\"test\" dst_asset_ip=\"00.00.00.0\" dst_asset_hostname=\"test\" dst_asset_mac=\"02:00:00:20:0e:71\" dst_asset_domain=\"ip-10-10-255-1.ec2.test\" src_asset_ip=\"00.000.000.0\" src_asset_hostname=\"test\" src_asset_mac=\"00:00:00:00:00:00\" src_asset_domain=\"ip-10-10-test.ec2.test\" id=\"1234567\" asset_domain=\"ip-10-10-255-1.ec2.test\" asset_id=\"12783\" asset_mac=\"00:00:00:00:00:00\"  detection_quad=\"Indicator\" detectorId=\"test-detector-4444\" dst_asset_id=\"36263\" matchedRuleId=\"16\" occurredAt=\"2022-03-03T15:02:33Z\" originalSeverity=\"5\" reviewed=\"False\" src_asset_id=\"29596\" type=\"Test\""
+}

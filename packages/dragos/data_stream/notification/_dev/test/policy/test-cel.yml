@@ -1,0 +1,32 @@
+input: cel
+vars:
+  url: https://sitestore.example.com
+  api_key_id: test-key-id
+  api_key_secret: test-key-secret
+  proxy_url: http://proxy.example.com:3128
+  ssl: |
+    verification_mode: certificate
+    certificate_authorities:
+      - /etc/pki/dragos/sitestore-ca.crt
+data_stream:
+  vars:
+    interval: 10m
+    initial_interval: 72h
+    filter: type!='Baseline';content!='it''s a "test"'
+    batch_size: 250
+    lag_time: 5m
+    http_client_timeout: 45s
+    resource_rate_limit_limit: "2"
+    resource_rate_limit_burst: 3
+    enable_request_tracer: true
+    preserve_original_event: true
+    tags:
+      - forwarded
+      - dragos-notification
+      - site-a
+      - 'site #1: a'
+    processors: |
+      - add_fields:
+          target: ''
+          fields:
+            site: a

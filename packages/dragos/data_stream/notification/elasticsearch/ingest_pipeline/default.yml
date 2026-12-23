@@ -1,0 +1,84 @@
+---
+description: >-
+  Pipeline for Dragos Platform notifications. Routes each event by its content to a
+  format pipeline that writes the normalized dragos.notification object, then maps
+  that object to ECS in pipeline_common.
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.4.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+
+  # Route on content, not input.type: raw pipeline test inputs and events
+  # forwarded by Logstash have no input.type.
+  - pipeline:
+      tag: pipeline_api
+      name: '{{ IngestPipeline "pipeline_api" }}'
+      description: Dragos Platform API notification (one JSON object per event).
+      if: ctx.event?.original instanceof String && ctx.event.original.startsWith('{')
+  - pipeline:
+      tag: pipeline_syslog
+      name: '{{ IngestPipeline "pipeline_syslog" }}'
+      description: >-
+        Everything else is a Dragos syslog notification. pipeline_syslog parses a CEF or
+        quoted key="value" payload and fails any other payload (LEEF, JSON over syslog,
+        unquoted key=value, an empty or missing message) with a message that names the fix.
+      if: '!(ctx.event?.original instanceof String && ctx.event.original.startsWith(''{''))'
+  - pipeline:
+      tag: pipeline_common
+      name: '{{ IngestPipeline "pipeline_common" }}'
+      description: >-
+        Map the normalized dragos.notification object to ECS. Skipped when the format
+        pipeline failed: its on_failure handler already set event.kind to pipeline_error.
+      if: ctx.dragos?.notification instanceof Map && ctx.event?.kind != 'pipeline_error'
+
+  - remove:
+      tag: remove_temporary_fields
+      field: _tmp
+      ignore_missing: true
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_pipeline_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - remove:
+      tag: remove_temporary_fields_on_failure
+      field: _tmp
+      ignore_missing: true
+  - append:
+      tag: append_preserve_original_event_on_failure
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

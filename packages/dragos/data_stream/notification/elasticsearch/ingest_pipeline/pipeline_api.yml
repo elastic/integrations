@@ -1,0 +1,679 @@
+---
+description: >-
+  Normalize one Dragos Platform API notification (Notification Service v2 JSON) into
+  the dragos.notification object. No ECS mapping here: pipeline_common maps the
+  normalized object, so the syslog path can share it.
+processors:
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: _tmp.n
+  - fail:
+      tag: fail_not_a_notification
+      description: Routing sends any message that starts with { here. Without an id it is not a Dragos API notification (for example JSON sent over syslog), so reject it rather than index an empty alert.
+      if: '!(ctx._tmp?.n instanceof Map) || ctx._tmp.n.id == null'
+      message: "not a Dragos API notification (no id): set the Dragos syslog Output Message Format to CEF (see README)"
+  - set:
+      tag: set_format_api
+      field: dragos.notification.format
+      value: api
+
+  # Scalars, renamed to snake_case.
+  - rename:
+      tag: rename_id
+      field: _tmp.n.id
+      target_field: dragos.notification.id
+      ignore_missing: true
+  - convert:
+      tag: convert_id_to_string
+      description: The id is a keyword. A string keeps the event.id fingerprint equal to the one computed for the same notification received by syslog.
+      field: dragos.notification.id
+      type: string
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_id_on_failure
+            field: dragos.notification.id
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_id
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - rename:
+      tag: rename_type
+      field: _tmp.n.type
+      target_field: dragos.notification.type
+      ignore_missing: true
+  - rename:
+      tag: rename_source
+      field: _tmp.n.source
+      target_field: dragos.notification.source
+      ignore_missing: true
+  - rename:
+      tag: rename_summary
+      field: _tmp.n.summary
+      target_field: dragos.notification.summary
+      ignore_missing: true
+  - rename:
+      tag: rename_content
+      field: _tmp.n.content
+      target_field: dragos.notification.content
+      ignore_missing: true
+  - rename:
+      tag: rename_severity
+      field: _tmp.n.severity
+      target_field: dragos.notification.severity
+      ignore_missing: true
+  - rename:
+      tag: rename_original_severity
+      field: _tmp.n.originalSeverity
+      target_field: dragos.notification.original_severity
+      ignore_missing: true
+  - rename:
+      tag: rename_state
+      field: _tmp.n.state
+      target_field: dragos.notification.state
+      ignore_missing: true
+  - rename:
+      tag: rename_reviewed
+      field: _tmp.n.reviewed
+      target_field: dragos.notification.reviewed
+      ignore_missing: true
+  - rename:
+      tag: rename_retained
+      field: _tmp.n.retained
+      target_field: dragos.notification.retained
+      ignore_missing: true
+  # Type the scalars, as the syslog path does, so a bad value is reported
+  # instead of rejecting the whole document at index time.
+  - convert:
+      tag: convert_severity
+      field: dragos.notification.severity
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_severity_on_failure
+            field: dragos.notification.severity
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_severity
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - convert:
+      tag: convert_original_severity
+      field: dragos.notification.original_severity
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_original_severity_on_failure
+            field: dragos.notification.original_severity
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_original_severity
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - convert:
+      tag: convert_reviewed
+      field: dragos.notification.reviewed
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_reviewed_on_failure
+            field: dragos.notification.reviewed
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_reviewed
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - convert:
+      tag: convert_retained
+      field: dragos.notification.retained
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_retained_on_failure
+            field: dragos.notification.retained
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_retained
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - rename:
+      tag: rename_created_at
+      field: _tmp.n.createdAt
+      target_field: dragos.notification.created_at
+      ignore_missing: true
+  - rename:
+      tag: rename_updated_at
+      field: _tmp.n.updatedAt
+      target_field: dragos.notification.updated_at
+      ignore_missing: true
+  - rename:
+      tag: rename_occurred_at
+      field: _tmp.n.occurredAt
+      target_field: dragos.notification.occurred_at
+      ignore_missing: true
+  - rename:
+      tag: rename_first_seen_at
+      field: _tmp.n.firstSeenAt
+      target_field: dragos.notification.first_seen_at
+      ignore_missing: true
+  - rename:
+      tag: rename_last_seen_at
+      field: _tmp.n.lastSeenAt
+      target_field: dragos.notification.last_seen_at
+      ignore_missing: true
+  - rename:
+      tag: rename_muted_until
+      field: _tmp.n.mutedUntil
+      target_field: dragos.notification.muted_until
+      ignore_missing: true
+  - rename:
+      tag: rename_count
+      field: _tmp.n.count
+      target_field: dragos.notification.count
+      ignore_missing: true
+  - convert:
+      tag: convert_count
+      field: dragos.notification.count
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_count_on_failure
+            field: dragos.notification.count
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_count
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - rename:
+      tag: rename_detector_id
+      field: _tmp.n.detectorId
+      target_field: dragos.notification.detector_id
+      ignore_missing: true
+  - rename:
+      tag: rename_intel_reports
+      field: _tmp.n.intelReports
+      target_field: dragos.notification.intel_reports
+      ignore_missing: true
+  - rename:
+      tag: rename_parent_notification_id
+      field: _tmp.n.parentNotificationId
+      target_field: dragos.notification.parent_notification_id
+      ignore_missing: true
+  - rename:
+      tag: rename_unique_id
+      field: _tmp.n.uniqueId
+      target_field: dragos.notification.unique_id
+      ignore_missing: true
+  - rename:
+      tag: rename_analytic_event_id
+      field: _tmp.n.analyticEventId
+      target_field: dragos.notification.analytic_event_id
+      ignore_missing: true
+  - rename:
+      tag: rename_analytic_event_index
+      field: _tmp.n.analyticEventIndex
+      target_field: dragos.notification.analytic_event_index
+      ignore_missing: true
+  - rename:
+      tag: rename_source_index
+      field: _tmp.n.sourceIndex
+      target_field: dragos.notification.source_index
+      ignore_missing: true
+  - rename:
+      tag: rename_source_id_field
+      field: _tmp.n.sourceIdField
+      target_field: dragos.notification.source_id_field
+      ignore_missing: true
+  - rename:
+      tag: rename_source_ids
+      field: _tmp.n.sourceIds
+      target_field: dragos.notification.source_ids
+      ignore_missing: true
+  - rename:
+      tag: rename_file_ids
+      field: _tmp.n.fileIds
+      target_field: dragos.notification.file_ids
+      ignore_missing: true
+  - rename:
+      tag: rename_metadata
+      description: Baseline notification details. Their keys depend on metadata.type, so the object is mapped as flattened.
+      field: _tmp.n.metadata
+      target_field: dragos.notification.metadata
+      if: ctx._tmp?.n?.metadata instanceof Map
+  - rename:
+      tag: rename_packet_capture_state
+      field: _tmp.n.packetCapture.state
+      target_field: dragos.notification.packet_capture.state
+      ignore_missing: true
+  - rename:
+      tag: rename_packet_capture_file_id
+      field: _tmp.n.packetCapture.file.id
+      target_field: dragos.notification.packet_capture.file.id
+      ignore_missing: true
+  - rename:
+      tag: rename_packet_capture_file_hash_sha256
+      field: _tmp.n.packetCapture.file.hash.sha256
+      target_field: dragos.notification.packet_capture.file.hash.sha256
+      ignore_missing: true
+
+  # Dates (ISO 8601). A value that does not parse is removed and reported.
+  - date:
+      tag: date_created_at
+      field: dragos.notification.created_at
+      target_field: dragos.notification.created_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.created_at != null
+      on_failure:
+        - remove:
+            tag: remove_created_at_on_failure
+            field: dragos.notification.created_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_created_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_updated_at
+      field: dragos.notification.updated_at
+      target_field: dragos.notification.updated_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.updated_at != null
+      on_failure:
+        - remove:
+            tag: remove_updated_at_on_failure
+            field: dragos.notification.updated_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_updated_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_occurred_at
+      field: dragos.notification.occurred_at
+      target_field: dragos.notification.occurred_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.occurred_at != null
+      on_failure:
+        - remove:
+            tag: remove_occurred_at_on_failure
+            field: dragos.notification.occurred_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_occurred_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_first_seen_at
+      field: dragos.notification.first_seen_at
+      target_field: dragos.notification.first_seen_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.first_seen_at != null
+      on_failure:
+        - remove:
+            tag: remove_first_seen_at_on_failure
+            field: dragos.notification.first_seen_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_first_seen_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_last_seen_at
+      field: dragos.notification.last_seen_at
+      target_field: dragos.notification.last_seen_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.last_seen_at != null
+      on_failure:
+        - remove:
+            tag: remove_last_seen_at_on_failure
+            field: dragos.notification.last_seen_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_last_seen_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_muted_until
+      field: dragos.notification.muted_until
+      target_field: dragos.notification.muted_until
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.muted_until != null
+      on_failure:
+        - remove:
+            tag: remove_muted_until_on_failure
+            field: dragos.notification.muted_until
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_muted_until
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+
+  # Lists of objects and lists that need value filtering.
+  - script:
+      tag: script_normalize_lists
+      description: >-
+        Flatten collectors[] and threatInfo[] into arrays, drop placeholder values
+        (N/A, None, Unassigned, empty) from detection quads and threat names, and merge
+        the deprecated matchedRuleId into matched_rule_ids.
+      lang: painless
+      params:
+        absent_values:
+          - n/a
+          - none
+          - unassigned
+        collector_keys:
+          sensorId: sensor_id
+          collectorId: collector_id
+          customerId: customer_id
+        threat_parts:
+          - tactic
+          - technique
+      source: |-
+        String clean(def v, List absent) {
+          if (!(v instanceof String)) {
+            return null;
+          }
+          String s = ((String) v).trim();
+          if (s.isEmpty() || absent.contains(s.toLowerCase())) {
+            return null;
+          }
+          return s;
+        }
+        void addUnique(Map m, String key, def v) {
+          if (v == null) {
+            return;
+          }
+          List l = (List) m.get(key);
+          if (l == null) {
+            l = new ArrayList();
+            m.put(key, l);
+          }
+          if (!l.contains(v)) {
+            l.add(v);
+          }
+        }
+        List asList(def v) {
+          if (v instanceof List) {
+            return (List) v;
+          }
+          List l = new ArrayList();
+          if (v != null) {
+            l.add(v);
+          }
+          return l;
+        }
+        Map src = ctx._tmp.n;
+        Map out = ctx.dragos.notification;
+
+        Map collectors = new HashMap();
+        for (def c : asList(src.collectors)) {
+          if (!(c instanceof Map)) {
+            continue;
+          }
+          for (def e : params.collector_keys.entrySet()) {
+            addUnique(collectors, e.getValue(), clean(c.get(e.getKey()), params.absent_values));
+          }
+        }
+        if (!collectors.isEmpty()) {
+          out.collectors = collectors;
+        }
+
+        List quads = new ArrayList();
+        for (def q : asList(src.detectionQuads)) {
+          String s = clean(q, params.absent_values);
+          if (s != null && !quads.contains(s)) {
+            quads.add(s);
+          }
+        }
+        if (!quads.isEmpty()) {
+          out.detection_quads = quads;
+        }
+
+        List ruleIds = new ArrayList();
+        Set seenRuleIds = new HashSet();
+        List candidates = new ArrayList(asList(src.matchedRuleIds));
+        candidates.add(src.matchedRuleId);
+        for (def r : candidates) {
+          if ((r instanceof Number || (r instanceof String && !((String) r).trim().isEmpty())) && seenRuleIds.add(String.valueOf(r))) {
+            ruleIds.add(r);
+          }
+        }
+        if (!ruleIds.isEmpty()) {
+          out.matched_rule_ids = ruleIds;
+        }
+
+        Map threat = new HashMap();
+        Set seenThreat = new HashSet();
+        for (def t : asList(src.threatInfo)) {
+          if (!(t instanceof Map)) {
+            continue;
+          }
+          boolean used = false;
+          for (String part : params.threat_parts) {
+            def o = t.get(part);
+            if (!(o instanceof Map)) {
+              continue;
+            }
+            String id = clean(o.id, params.absent_values);
+            String name = clean(o.name, params.absent_values);
+            String reference = clean(o.reference, params.absent_values);
+            if (id == null && name == null && reference == null) {
+              continue;
+            }
+            used = true;
+            if (!seenThreat.add(part + '|' + id + '|' + name + '|' + reference)) {
+              continue;
+            }
+            Map p = (Map) threat.get(part);
+            if (p == null) {
+              p = new HashMap();
+              threat.put(part, p);
+            }
+            if (id != null) {
+              ((List) p.computeIfAbsent('id', k -> new ArrayList())).add(id);
+            }
+            if (name != null) {
+              ((List) p.computeIfAbsent('name', k -> new ArrayList())).add(name);
+            }
+            if (reference != null) {
+              ((List) p.computeIfAbsent('reference', k -> new ArrayList())).add(reference);
+            }
+          }
+          if (used) {
+            addUnique(threat, 'framework', clean(t.framework, params.absent_values));
+          }
+        }
+        if (!threat.isEmpty()) {
+          // ECS threat.framework is a single value: keep a list only when the
+          // notification names more than one framework.
+          if (threat.framework instanceof List && ((List) threat.framework).size() == 1) {
+            threat.framework = ((List) threat.framework).get(0);
+          }
+          out.threat_info = threat;
+        }
+
+  - script:
+      tag: script_split_assets_by_direction
+      description: >-
+        Split assets[] by directionalities into source_asset, destination_asset and
+        other_asset (no direction). Each holds arrays: the asset id and selected
+        attributes once per asset, and the asset addresses by type. The raw attributes
+        map is not copied, because its keys are customer-defined.
+      lang: painless
+      if: ctx._tmp?.n?.assets instanceof List
+      params:
+        directions:
+          source: source_asset
+          destination: destination_asset
+        other_group: other_asset
+        keyword_attributes:
+          name:
+            - host.name
+          zone:
+            - labels.zone_name
+            - host.zone.name
+          type:
+            - host.type
+          class:
+            - host.class
+          vendor:
+            - host.hardware.vendor
+        is_ot_attribute: host.is_ot
+        pera_level_attribute: host.pera_level
+        address_types:
+          IP: ip
+          MAC: mac
+          HOSTNAME: hostname
+          DOMAIN: domain
+      source: |-
+        String str(def v) {
+          if (!(v instanceof String)) {
+            return null;
+          }
+          String s = ((String) v).trim();
+          return s.isEmpty() ? null : s;
+        }
+        void add(Map g, String key, def v, boolean unique) {
+          if (v == null) {
+            return;
+          }
+          List l = (List) g.computeIfAbsent(key, k -> new ArrayList());
+          if (!unique || !l.contains(v)) {
+            l.add(v);
+          }
+        }
+        Map out = ctx.dragos.notification;
+        Map groups = new HashMap();
+        for (def a : ctx._tmp.n.assets) {
+          if (!(a instanceof Map)) {
+            continue;
+          }
+          List targets = new ArrayList();
+          def dirs = a.directionalities instanceof String ? [a.directionalities] : a.directionalities;
+          if (dirs instanceof List) {
+            for (def e : params.directions.entrySet()) {
+              if (dirs.contains(e.getKey())) {
+                targets.add(e.getValue());
+              }
+            }
+          }
+          if (targets.isEmpty()) {
+            targets.add(params.other_group);
+          }
+
+          Map values = new HashMap();
+          def id = a.id;
+          if (id instanceof Number || str(id) != null) {
+            values.id = id instanceof String ? str(id) : id;
+          }
+          Map attrs = a.attributes instanceof Map ? (Map) a.attributes : new HashMap();
+          for (def e : params.keyword_attributes.entrySet()) {
+            for (String key : e.getValue()) {
+              String v = str(attrs.get(key));
+              if (v != null) {
+                values.put(e.getKey(), v);
+                break;
+              }
+            }
+          }
+          def isOt = attrs.get(params.is_ot_attribute);
+          if (isOt instanceof Boolean) {
+            values.is_ot = isOt;
+          } else if (isOt instanceof String && (((String) isOt).equalsIgnoreCase('true') || ((String) isOt).equalsIgnoreCase('false'))) {
+            values.is_ot = Boolean.parseBoolean(((String) isOt).toLowerCase());
+          }
+          def pera = attrs.get(params.pera_level_attribute);
+          if (pera instanceof Number) {
+            values.pera_level = ((Number) pera).doubleValue();
+          }
+          Map addresses = new HashMap();
+          if (a.addresses instanceof List) {
+            for (def ad : a.addresses) {
+              if (!(ad instanceof Map) || !(ad.type instanceof String)) {
+                continue;
+              }
+              def key = params.address_types.get(((String) ad.type).toUpperCase());
+              if (key != null) {
+                add(addresses, key, str(ad.value), true);
+              }
+            }
+          }
+
+          for (String target : targets) {
+            Map g = (Map) groups.computeIfAbsent(target, k -> new HashMap());
+            for (def e : values.entrySet()) {
+              add(g, e.getKey(), e.getValue(), false);
+            }
+            for (def e : addresses.entrySet()) {
+              for (def v : e.getValue()) {
+                add(g, e.getKey(), v, true);
+              }
+            }
+          }
+        }
+        for (def e : groups.entrySet()) {
+          if (!e.getValue().isEmpty()) {
+            out.put(e.getKey(), e.getValue());
+          }
+        }
+
+  - script:
+      tag: script_remove_empty_values
+      description: Remove null values, empty strings, empty lists and empty objects from dragos.notification.
+      lang: painless
+      source: |-
+        boolean isEmpty(def v) {
+          if (v == null) {
+            return true;
+          }
+          if (v instanceof String) {
+            return ((String) v).trim().isEmpty();
+          }
+          if (v instanceof Map) {
+            Iterator it = ((Map) v).values().iterator();
+            while (it.hasNext()) {
+              if (isEmpty(it.next())) {
+                it.remove();
+              }
+            }
+            return ((Map) v).isEmpty();
+          }
+          if (v instanceof List) {
+            Iterator it = ((List) v).iterator();
+            while (it.hasNext()) {
+              if (isEmpty(it.next())) {
+                it.remove();
+              }
+            }
+            return ((List) v).isEmpty();
+          }
+          return false;
+        }
+        isEmpty(ctx.dragos.notification);
+on_failure:
+  - append:
+      tag: append_pipeline_api_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_api_error_to_event_kind
+      field: event.kind
+      value: pipeline_error

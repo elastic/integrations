@@ -1,0 +1,51 @@
+# An error document published by the CEL input (error.message set, no message)
+# must pass through the pipeline unchanged apart from ecs.version: the pipeline
+# stops before routing, so the document is not marked as a pipeline_error, gets
+# no event.original and keeps the input's error message as the only message.
+#
+# The end-to-end form of this case, with the agent, is in auth_errors.txt.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^2$'
+
+# The documents are unchanged apart from ecs.version.
+exec jq -s -S -c '.[] | del(.ecs)' got.json
+cmp stdout want.ndjson
+exec jq -s 'all(.ecs.version == "9.4.0")' got.json
+stdout '^true$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"error": {
+		"message": "GET /notifications/api/v2/notification: 401 Unauthorized: {\"statusCode\":401,\"message\":\"Unauthenticated\"}"
+	},
+	"tags": [
+		"forwarded",
+		"dragos-notification"
+	]
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"error": {
+		"message": "GET /notifications/api/v2/notification: full page without a notification id above 5074"
+	}
+}
+-- want.ndjson --
+{"@timestamp":"2026-01-01T00:00:00.000Z","error":{"message":"GET /notifications/api/v2/notification: 401 Unauthorized: {\"statusCode\":401,\"message\":\"Unauthenticated\"}"},"tags":["forwarded","dragos-notification"]}
+{"@timestamp":"2026-01-01T00:00:00.000Z","error":{"message":"GET /notifications/api/v2/notification: full page without a notification id above 5074"}}
