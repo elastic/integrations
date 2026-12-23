@@ -148,21 +148,25 @@ processors:
       ignore_missing: true
 
   ## IOC expiration
+  # Revoked wins over valid_until. A revoked STIX object is no longer valid,
+  # so a future valid_until must not keep it in the latest index.
+  - set:
+      field: stix.ioc_expiration_date
+      copy_from: threat.indicator.modified_at
+      if: >-
+        ctx.stix.revoked != null &&
+        ctx.stix.revoked == true &&
+        ctx.threat?.indicator?.modified_at != null
+      tag: set_ioc_expiration_revoked_38c27d2f
   - date:
       field: stix.valid_until
       target_field: stix.ioc_expiration_date
       formats:
         - ISO8601
-      if: ctx.stix.valid_until != null
-      tag: date_ioc_expiration_valid_until_762d1e10
-  - set:
-      field: stix.ioc_expiration_date
-      copy_from: threat.indicator.modified_at
       if: >-
         ctx.stix.ioc_expiration_date == null &&
-        ctx.stix.revoked != null &&
-        ctx.stix.revoked == true
-      tag: set_ioc_expiration_revoked_38c27d2f
+        ctx.stix.valid_until != null
+      tag: date_ioc_expiration_valid_until_762d1e10
 
   - script:
       lang: painless
@@ -221,10 +225,10 @@ processors:
         revoked: "Expiration set from revoked field"
         default: "Expiration set by Elastic from the integration's parameter `IOC Expiration Duration`"
       source: >
-        if (ctx.stix.valid_until != null) {
-          ctx.stix.ioc_expiration_reason = params.valid_until;
-        } else if (ctx.stix.revoked != null && ctx.stix.revoked == true) {
+        if (ctx.stix.revoked != null && ctx.stix.revoked == true && ctx.threat?.indicator?.modified_at != null) {
           ctx.stix.ioc_expiration_reason = params.revoked;
+        } else if (ctx.stix.valid_until != null) {
+          ctx.stix.ioc_expiration_reason = params.valid_until;
         } else {
           ctx.stix.ioc_expiration_reason = params.default;
         }
