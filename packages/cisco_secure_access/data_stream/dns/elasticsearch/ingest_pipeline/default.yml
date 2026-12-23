@@ -6,9 +6,8 @@ processors:
       tag: set_ecs_version
       value: '9.5.0'
 
-  # The agent decodes each CSV row with the aws-s3 CSV codec and JSON-encodes
-  # the column map in `message`. Parse before renaming so a preset
-  # `event.original` (for example a raw CSV copy) does not block parsing.
+  # Each S3 object line arrives in `message`. Parse that copy from
+  # `event.original` and do not modify `event.original` afterward.
   - rename:
       field: message
       tag: rename_message_to_event_original
@@ -22,15 +21,44 @@ processors:
       ignore_missing: true
       description: The `message` field is no longer required if the document has an `event.original` field.
       if: ctx.event?.original != null
-  - json:
+  # Cisco's optional header uses title-case names ("Timestamp","Most Granular Identity",...).
+  # Drop it before positional parsing. v10–v16 rows have 16 columns; v17 and later
+  # append `log type` as the 17th. The csv processor accepts both widths.
+  - drop:
+      tag: drop_csv_header
+      description: Drops Cisco's optional DNS CSV header row.
+      if: >-
+        ctx.event?.original != null && ctx.event.original.replace('"', '').toLowerCase().startsWith('timestamp,')
+  - csv:
       field: event.original
-      target_field: json
-      tag: parse_json
+      tag: csv_event_original
+      description: >-
+        Parses a Cisco Secure Access DNS CSV row. Column order is the v10 schema,
+        plus `log type` added in v17.
+      target_fields:
+        - json.timestamp
+        - json.most_granular_identity
+        - json.identities
+        - json.internal_ip
+        - json.external_ip
+        - json.action
+        - json.query_type
+        - json.response_code
+        - json.domain
+        - json.categories
+        - json.most_granular_identity_type
+        - json.identity_types
+        - json.blocked_categories
+        - json.rule_id
+        - json.destination_countries
+        - json.organization_id
+        - json.log_type
+      ignore_missing: true
       if: ctx.event?.original != null
       on_failure:
         - append:
             field: error.message
-            tag: append_error_parse_json
+            tag: append_error_csv_event_original
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - rename:
       field: json.internal_ip
