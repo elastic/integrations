@@ -151,7 +151,7 @@ To configure logging using AS3, refer to the link [here](https://clouddocs.f5.co
 
 ### Enabling the integration in Elastic
 
-1. In Kibana go to **Management > Integrations**.
+1. In Kibana go to **Management → Integrations**.
 2. In the "Search for integrations" search bar, type **F5 BIG-IP**.
 3. Click on **F5 BIG-IP** integration from the search results.
 4. Click on the **Add F5 BIG-IP** button to add F5 BIG-IP integration.
@@ -159,7 +159,7 @@ To configure logging using AS3, refer to the link [here](https://clouddocs.f5.co
 
 ### To collect native syslog from F5 BIG-IP
 
-BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote-port` / HSL pool member port / ASM logging-profile port to the Fleet **Listen Port**. The GUI **System > Logs > Configuration > Remote Logging** path is UDP only; TCP requires a syslog-ng `include`, an ASM logging profile, or HSL (HSL protocol default is TCP).
+BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote-port` / HSL pool member port / ASM logging-profile port to the Fleet **Listen Port**. The GUI **System → Logs → Configuration → Remote Logging** path is UDP only; TCP requires a syslog-ng `include`, an ASM logging profile, or HSL (HSL protocol default is TCP).
 
 - Prefer an unprivileged Agent port such as **9514**. Binding 514 on the Agent requires elevated privileges.
 - Use listen address `0.0.0.0` (or the interface IP) to receive remote BIG-IP traffic. The default `localhost` only receives local traffic.
@@ -167,7 +167,7 @@ BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote
 - syslog-ng destinations must be on the management network or route domain 0. Destinations outside RD0 need HSL.
 - Do not install Elastic Agent on BIG-IP (F5 does not support third-party software on TMOS).
 - The existing `log` filestream input is for Telemetry Streaming JSON / Bot-DoS key=value files. Point syslog files at the **syslog** filestream input instead.
-- If both UDP and TCP syslog are enabled on the same Agent, use two ports (typically **9514** UDP and **9515** TCP). Elastic Agent cannot bind both inputs on one port.
+- If both UDP and TCP syslog are enabled on the same Agent, consider using two ports (typically **9514** UDP and **9515** TCP) so the two listeners are easy to tell apart.
 
 Do not also list the same remote IP under syslog-ng `remote-servers` when using a TCP `include` (that duplicates UDP+TCP). After changes, `tmsh save /sys config` and ConfigSync on HA. Set `local-ip` per HA member (it is not synced).
 
@@ -1002,11 +1002,8 @@ An example event for `syslog` looks as following:
             "country_iso_code": "GB",
             "country_name": "United Kingdom",
             "location": {
-                "coordinates": [
-                    -0.0931,
-                    51.5142
-                ],
-                "type": "Point"
+                "lat": 51.5142,
+                "lon": -0.0931
             },
             "region_iso_code": "GB-ENG",
             "region_name": "England"
@@ -1082,14 +1079,10 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.answer | DNS answer from GTM or iRule logs. | keyword |
 | f5_bigip.syslog.application_display_name | Bot Defense application display name. | keyword |
 | f5_bigip.syslog.application_version | Bot Defense application version. | keyword |
-| f5_bigip.syslog.attack.type | ASM or AFM attack type. | keyword |
 | f5_bigip.syslog.attack_id | ASM anomaly attack identifier. | keyword |
 | f5_bigip.syslog.attack_status | ASM anomaly attack status. | keyword |
 | f5_bigip.syslog.attack_type | Vendor attack type string. | keyword |
-| f5_bigip.syslog.attempts | Authentication attempt count from audit logs. | keyword |
-| f5_bigip.syslog.bot.name | Detected bot name. | keyword |
-| f5_bigip.syslog.bot.signature | Bot signature. | keyword |
-| f5_bigip.syslog.bot.signature_category | Bot signature category. | keyword |
+| f5_bigip.syslog.attempts | Authentication attempt count from audit logs. | long |
 | f5_bigip.syslog.bot_name | Detected bot name. | keyword |
 | f5_bigip.syslog.bot_signature | Bot signature. | keyword |
 | f5_bigip.syslog.bot_signature_category | Bot signature category. | keyword |
@@ -1109,7 +1102,6 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.configured_mitigation_action_reason | Reason for the configured mitigation action. | keyword |
 | f5_bigip.syslog.context_name | Virtual server or context name. | keyword |
 | f5_bigip.syslog.context_type | AFM or Bot context type. | keyword |
-| f5_bigip.syslog.cookie | HTTP cookie from iRule request logging. | keyword |
 | f5_bigip.syslog.current_mitigation | ASM current mitigation mode. | keyword |
 | f5_bigip.syslog.data_center | GTM data center path from iRule DNS logs. | keyword |
 | f5_bigip.syslog.detection_mode | ASM anomaly detection mode. | keyword |
@@ -1119,9 +1111,8 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.device_id_status | Bot Defense device ID status. | keyword |
 | f5_bigip.syslog.device_product | F5 module name from the log payload. | keyword |
 | f5_bigip.syslog.device_version | BIG-IP software version from the log payload. | keyword |
-| f5_bigip.syslog.dns_len | DNS message length from iRule DNS logs. | keyword |
-| f5_bigip.syslog.dns_server_ip | DNS server IP from iRule DNS logs. | keyword |
-| f5_bigip.syslog.dos.attack_name | DoS attack name. | keyword |
+| f5_bigip.syslog.dns_len | DNS message length from iRule DNS logs. | long |
+| f5_bigip.syslog.dns_server_ip | DNS server IP from iRule DNS logs. | ip |
 | f5_bigip.syslog.dos_attack_detection_mode | DoS attack detection mode. | keyword |
 | f5_bigip.syslog.dos_attack_event | DoS attack event. | keyword |
 | f5_bigip.syslog.dos_attack_id | DoS attack identifier. | keyword |
@@ -1134,8 +1125,8 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.dos_current_traffic_percent | DoS current traffic percent. | keyword |
 | f5_bigip.syslog.dos_detection_condition | DoS detection condition. | keyword |
 | f5_bigip.syslog.dos_detection_threshold | DoS detection threshold. | keyword |
-| f5_bigip.syslog.dos_dropped_requests_count | Count of requests dropped by DoS mitigation. | keyword |
-| f5_bigip.syslog.dos_incoming_requests_count | Count of incoming requests during a DoS event. | keyword |
+| f5_bigip.syslog.dos_dropped_requests_count | Count of requests dropped by DoS mitigation. | long |
+| f5_bigip.syslog.dos_incoming_requests_count | Count of incoming requests during a DoS event. | long |
 | f5_bigip.syslog.dos_mitigate_to_threshold | DoS mitigate-to threshold. | keyword |
 | f5_bigip.syslog.dos_mitigation_action | DoS mitigation action. | keyword |
 | f5_bigip.syslog.dos_mitigation_reason | DoS mitigation reason. | keyword |
@@ -1148,14 +1139,12 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.folder | tmsh working folder from audit logs. | keyword |
 | f5_bigip.syslog.geo_location | Vendor geo location label. | keyword |
 | f5_bigip.syslog.gtm_server | GTM server path from iRule DNS logs. | keyword |
-| f5_bigip.syslog.http_class | ASM HTTP class name (short alias of http_class_name). | keyword |
 | f5_bigip.syslog.http_class_name | ASM HTTP class name. | keyword |
 | f5_bigip.syslog.http_content_type | HTTP content type from iRule request logging. | keyword |
 | f5_bigip.syslog.http_protocol_indication | HTTP or HTTPS protocol indication from Bot Defense logs. | keyword |
 | f5_bigip.syslog.human_behaviour | Bot Defense human behaviour label. | keyword |
 | f5_bigip.syslog.imei | Device IMEI from Bot Defense. | keyword |
 | f5_bigip.syslog.ip_address_intelligence | ASM IP intelligence categories. | keyword |
-| f5_bigip.syslog.ip_intelligence.threat_name | AFM IP intelligence threat categories. | keyword |
 | f5_bigip.syslog.ip_intelligence_policy_name | AFM IP intelligence policy name. | keyword |
 | f5_bigip.syslog.ip_intelligence_threat_name | AFM IP intelligence threat categories. | keyword |
 | f5_bigip.syslog.ip_route_domain | IP with route domain from ASM or AFM logs. | keyword |
@@ -1167,8 +1156,8 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.micro_service_matched_wildcard_url | Bot Defense micro-service matched wildcard URL. | keyword |
 | f5_bigip.syslog.micro_service_name | Bot Defense micro-service name. | keyword |
 | f5_bigip.syslog.micro_service_type | Bot Defense micro-service type. | keyword |
-| f5_bigip.syslog.mitigated_entity_failed_logins | Failed logins for the mitigated entity. | keyword |
-| f5_bigip.syslog.mitigated_entity_failed_logins_threshold | Failed logins threshold for the mitigated entity. | keyword |
+| f5_bigip.syslog.mitigated_entity_failed_logins | Failed logins for the mitigated entity. | long |
+| f5_bigip.syslog.mitigated_entity_failed_logins_threshold | Failed logins threshold for the mitigated entity. | long |
 | f5_bigip.syslog.mitigated_entity_name | ASM mitigated entity name. | keyword |
 | f5_bigip.syslog.mitigated_entity_value | ASM mitigated entity value. | keyword |
 | f5_bigip.syslog.mitigated_ipaddr_geo | Geo label for the mitigated IP. | keyword |
@@ -1188,7 +1177,7 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.profile_name | Bot or DoS profile name. | keyword |
 | f5_bigip.syslog.reported_entity_type | DoS reported entity type. | keyword |
 | f5_bigip.syslog.reputation | APM IP reputation label. | keyword |
-| f5_bigip.syslog.req_elapsed_time | iRule request elapsed time. | keyword |
+| f5_bigip.syslog.req_elapsed_time | iRule request elapsed time. | long |
 | f5_bigip.syslog.req_start_time | iRule request start time as sent by the device. | keyword |
 | f5_bigip.syslog.request | Full HTTP request dump. | keyword |
 | f5_bigip.syslog.res_start_time | iRule response start time as sent by the device. | keyword |
@@ -1200,25 +1189,18 @@ An example event for `syslog` looks as following:
 | f5_bigip.syslog.severity | Vendor severity string or number from the payload. | keyword |
 | f5_bigip.syslog.sig_ids | ASM attack signature identifiers. | keyword |
 | f5_bigip.syslog.sig_names | ASM attack signature names. | keyword |
-| f5_bigip.syslog.signature.id | ASM attack signature identifiers. | keyword |
-| f5_bigip.syslog.signature.name | ASM attack signature names. | keyword |
 | f5_bigip.syslog.slot | vCMP or chassis slot from the syslog hostname. | keyword |
 | f5_bigip.syslog.software_version | ASM software version. | keyword |
 | f5_bigip.syslog.src_geo_info | Source geo label from iRule DNS logs. | keyword |
-| f5_bigip.syslog.sub_violates | ASM sub-violations (short alias of sub_violations). | keyword |
 | f5_bigip.syslog.sub_violations | ASM sub-violations. | keyword |
 | f5_bigip.syslog.translated_ip_protocol | Translated IP protocol. | keyword |
 | f5_bigip.syslog.translated_route_domain | Translated route domain. | keyword |
 | f5_bigip.syslog.translated_vlan | Translated VLAN path. | keyword |
 | f5_bigip.syslog.tty | Audit tty or login path. | keyword |
-| f5_bigip.syslog.unused | Unused CSV placeholder. | keyword |
-| f5_bigip.syslog.unused1 | Unused CSV placeholder. | keyword |
-| f5_bigip.syslog.unused2 | Unused CSV placeholder. | keyword |
-| f5_bigip.syslog.unused3 | Unused CSV placeholder. | keyword |
 | f5_bigip.syslog.uri_path | URI path from RFC5424 JSON iRule logs. | keyword |
 | f5_bigip.syslog.violate_rate | ASM or DoS violation rate. | keyword |
 | f5_bigip.syslog.violations | ASM violations. | keyword |
-| f5_bigip.syslog.virtual_ip | Virtual server IP from iRule request logging. | keyword |
+| f5_bigip.syslog.virtual_ip | Virtual server IP from iRule request logging. | ip |
 | f5_bigip.syslog.virtual_server | Virtual server name or path. | keyword |
 | f5_bigip.syslog.virus_name | ASM virus name. | keyword |
 | f5_bigip.syslog.vlan | VLAN path. | keyword |

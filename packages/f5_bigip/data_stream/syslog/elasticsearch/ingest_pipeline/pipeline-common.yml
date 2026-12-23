@@ -128,6 +128,12 @@ processors:
           - full_request
           - http_request
           - client_request_uri
+          - http_class
+          - sub_violates
+          - unused
+          - unused1
+          - unused2
+          - unused3
       source: |-
         def kv = ctx._temp.kv;
         ctx.f5_bigip = ctx.f5_bigip ?: [:];
@@ -234,6 +240,178 @@ processors:
       copy_from: destination.ip
       ignore_empty_value: true
       if: ctx.destination?.ip != null && ctx.destination?.address == null
+  - gsub:
+      field: source.ip
+      tag: strip_source_ip_route_domain
+      pattern: '%[0-9]+$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.source?.ip instanceof String
+  - convert:
+      field: source.ip
+      tag: convert_source_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: source.ip
+            tag: remove_invalid_source_ip
+            ignore_missing: true
+  - gsub:
+      field: destination.ip
+      tag: strip_destination_ip_route_domain
+      pattern: '%[0-9]+$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.destination?.ip instanceof String
+  - convert:
+      field: destination.ip
+      tag: convert_destination_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: destination.ip
+            tag: remove_invalid_destination_ip
+            ignore_missing: true
+  - gsub:
+      field: source.nat.ip
+      tag: strip_source_nat_ip_route_domain
+      pattern: '%[0-9]+$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.source?.nat?.ip instanceof String
+  - convert:
+      field: source.nat.ip
+      tag: convert_source_nat_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: source.nat.ip
+            tag: remove_invalid_source_nat_ip
+            ignore_missing: true
+  - gsub:
+      field: destination.nat.ip
+      tag: strip_destination_nat_ip_route_domain
+      pattern: '%[0-9]+$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.destination?.nat?.ip instanceof String
+  - convert:
+      field: destination.nat.ip
+      tag: convert_destination_nat_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: destination.nat.ip
+            tag: remove_invalid_destination_nat_ip
+            ignore_missing: true
+  - gsub:
+      field: f5_bigip.syslog.virtual_ip
+      tag: strip_virtual_ip_route_domain
+      pattern: '%[0-9]+$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.f5_bigip?.syslog?.virtual_ip instanceof String
+  - convert:
+      field: f5_bigip.syslog.virtual_ip
+      tag: convert_virtual_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.virtual_ip
+            tag: remove_invalid_virtual_ip
+            ignore_missing: true
+  - gsub:
+      field: f5_bigip.syslog.dns_server_ip
+      tag: strip_dns_server_ip_route_domain
+      pattern: '%[0-9]+$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.f5_bigip?.syslog?.dns_server_ip instanceof String
+  - convert:
+      field: f5_bigip.syslog.dns_server_ip
+      tag: convert_dns_server_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.dns_server_ip
+            tag: remove_invalid_dns_server_ip
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.attempts
+      tag: convert_attempts
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.attempts
+            tag: remove_invalid_attempts
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.dns_len
+      tag: convert_dns_len
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.dns_len
+            tag: remove_invalid_dns_len
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.dos_dropped_requests_count
+      tag: convert_dos_dropped_requests_count
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.dos_dropped_requests_count
+            tag: remove_invalid_dos_dropped_requests_count
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.dos_incoming_requests_count
+      tag: convert_dos_incoming_requests_count
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.dos_incoming_requests_count
+            tag: remove_invalid_dos_incoming_requests_count
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.mitigated_entity_failed_logins
+      tag: convert_mitigated_entity_failed_logins
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.mitigated_entity_failed_logins
+            tag: remove_invalid_mitigated_entity_failed_logins
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.mitigated_entity_failed_logins_threshold
+      tag: convert_mitigated_entity_failed_logins_threshold
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.mitigated_entity_failed_logins_threshold
+            tag: remove_invalid_mitigated_entity_failed_logins_threshold
+            ignore_missing: true
+  - convert:
+      field: f5_bigip.syslog.req_elapsed_time
+      tag: convert_req_elapsed_time
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            field: f5_bigip.syslog.req_elapsed_time
+            tag: remove_invalid_req_elapsed_time
+            ignore_missing: true
   - user_agent:
       field: user_agent.original
       tag: enrich_user_agent
@@ -364,12 +542,12 @@ processors:
       field: event.outcome
       tag: set_http_outcome_success
       value: success
-      if: ctx.event?.outcome == null && ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+      if: ctx.event?.outcome == null && ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code < 400
   - set:
       field: event.outcome
       tag: set_http_outcome_failure
       value: failure
-      if: ctx.event?.outcome == null && ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+      if: ctx.event?.outcome == null && ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code >= 400
   - script:
       tag: drop_na_and_empty
       description: Drop N/A, NA, null, and empty values recursively.

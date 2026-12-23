@@ -151,7 +151,7 @@ To configure logging using AS3, refer to the link [here](https://clouddocs.f5.co
 
 ### Enabling the integration in Elastic
 
-1. In Kibana go to **Management > Integrations**.
+1. In Kibana go to **Management → Integrations**.
 2. In the "Search for integrations" search bar, type **F5 BIG-IP**.
 3. Click on **F5 BIG-IP** integration from the search results.
 4. Click on the **Add F5 BIG-IP** button to add F5 BIG-IP integration.
@@ -159,7 +159,7 @@ To configure logging using AS3, refer to the link [here](https://clouddocs.f5.co
 
 ### To collect native syslog from F5 BIG-IP
 
-BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote-port` / HSL pool member port / ASM logging-profile port to the Fleet **Listen Port**. The GUI **System > Logs > Configuration > Remote Logging** path is UDP only; TCP requires a syslog-ng `include`, an ASM logging profile, or HSL (HSL protocol default is TCP).
+BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote-port` / HSL pool member port / ASM logging-profile port to the Fleet **Listen Port**. The GUI **System → Logs → Configuration → Remote Logging** path is UDP only; TCP requires a syslog-ng `include`, an ASM logging profile, or HSL (HSL protocol default is TCP).
 
 - Prefer an unprivileged Agent port such as **9514**. Binding 514 on the Agent requires elevated privileges.
 - Use listen address `0.0.0.0` (or the interface IP) to receive remote BIG-IP traffic. The default `localhost` only receives local traffic.
@@ -167,7 +167,7 @@ BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote
 - syslog-ng destinations must be on the management network or route domain 0. Destinations outside RD0 need HSL.
 - Do not install Elastic Agent on BIG-IP (F5 does not support third-party software on TMOS).
 - The existing `log` filestream input is for Telemetry Streaming JSON / Bot-DoS key=value files. Point syslog files at the **syslog** filestream input instead.
-- If both UDP and TCP syslog are enabled on the same Agent, use two ports (typically **9514** UDP and **9515** TCP). Elastic Agent cannot bind both inputs on one port.
+- If both UDP and TCP syslog are enabled on the same Agent, consider using two ports (typically **9514** UDP and **9515** TCP) so the two listeners are easy to tell apart.
 
 Do not also list the same remote IP under syslog-ng `remote-servers` when using a TCP `include` (that duplicates UDP+TCP). After changes, `tmsh save /sys config` and ConfigSync on HA. Set `local-ip` per HA member (it is not synced).
 
