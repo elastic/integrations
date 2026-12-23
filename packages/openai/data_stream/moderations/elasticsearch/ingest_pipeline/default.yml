@@ -3,7 +3,7 @@ description: Pipeline for moderations usage.
 processors:
     - set:
         field: ecs.version
-        value: '9.3.0'
+        value: '9.6.0'
     - set:
         field: event.created
         copy_from: '@timestamp'
@@ -64,6 +64,22 @@ processors:
         description: Single token source — copy_from suffices; no summation needed unlike completions.
         copy_from: openai.moderations.input_tokens
         ignore_empty_value: true
+    - set:
+        tag: set_gen_ai_provider_name
+        field: gen_ai.provider.name
+        value: openai
+    - set:
+        tag: set_gen_ai_request_model
+        field: gen_ai.request.model
+        copy_from: openai.base.model
+        ignore_empty_value: true
+        if: ctx.openai?.base?.model != null
+    - set:
+        tag: set_gen_ai_usage_input_tokens
+        field: gen_ai.usage.input_tokens
+        copy_from: openai.moderations.input_tokens
+        ignore_empty_value: true
+        if: ctx.openai?.moderations?.input_tokens != null
     - date:
         field: openai.moderations.start_time
         target_field: openai.base.start_time

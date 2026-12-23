@@ -3,7 +3,7 @@ description: Pipeline for images usage.
 processors:
     - set:
         field: ecs.version
-        value: '9.3.0'
+        value: '9.6.0'
     - set:
         field: event.created
         copy_from: '@timestamp'
@@ -64,6 +64,16 @@ processors:
         description: Normalized image count for rate-limit headroom calculations.
         copy_from: openai.images.images
         ignore_empty_value: true
+    - set:
+        tag: set_gen_ai_provider_name
+        field: gen_ai.provider.name
+        value: openai
+    - set:
+        tag: set_gen_ai_request_model
+        field: gen_ai.request.model
+        copy_from: openai.base.model
+        ignore_empty_value: true
+        if: ctx.openai?.base?.model != null
     - date:
         field: openai.images.start_time
         target_field: openai.base.start_time
