@@ -3,6 +3,14 @@
   "processors": [
     {
       "set": {
+        "tag": "set_event_ingested",
+        "field": "event.ingested",
+        "copy_from": "_ingest.timestamp",
+        "if": "ctx.event?.ingested == null"
+      }
+    },
+    {
+      "set": {
         "tag": "set_ecs_version",
         "field": "ecs.version",
         "value": "9.3.0"
@@ -105,44 +113,110 @@
     },
     {
       "date": {
-        "tag": "date_timestamp",
+        "tag": "date_timestamp_iso",
         "field": "json.timestamp",
         "target_field": "_temp_ts",
         "formats": [
-          "ISO8601",
-          "UNIX_MS",
-          "UNIX"
-        ],
-        "ignore_failure": true,
-        "if": "ctx.json?.timestamp != null"
-      }
-    },
-    {
-      "date": {
-        "tag": "date_time",
-        "field": "json.time",
-        "target_field": "_temp_ts",
-        "formats": [
-          "UNIX",
-          "UNIX_MS",
           "ISO8601"
         ],
         "ignore_failure": true,
-        "if": "ctx._temp_ts == null && ctx.json?.time != null"
+        "if": "ctx.json?.timestamp != null && ctx.json.timestamp instanceof String && ctx.json.timestamp.contains('T')"
       }
     },
     {
       "date": {
-        "tag": "date_root_timestamp",
-        "field": "timestamp",
+        "tag": "date_timestamp_ms",
+        "field": "json.timestamp",
         "target_field": "_temp_ts",
         "formats": [
-          "ISO8601",
-          "UNIX_MS",
+          "UNIX_MS"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.json?.timestamp != null && ctx.json.timestamp.toString().length() >= 13"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_timestamp_s",
+        "field": "json.timestamp",
+        "target_field": "_temp_ts",
+        "formats": [
           "UNIX"
         ],
         "ignore_failure": true,
-        "if": "ctx._temp_ts == null && ctx.timestamp != null"
+        "if": "ctx._temp_ts == null && ctx.json?.timestamp != null && ctx.json.timestamp.toString().length() <= 11"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_time_iso",
+        "field": "json.time",
+        "target_field": "_temp_ts",
+        "formats": [
+          "ISO8601"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.json?.time != null && ctx.json.time instanceof String && ctx.json.time.contains('T')"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_time_ms",
+        "field": "json.time",
+        "target_field": "_temp_ts",
+        "formats": [
+          "UNIX_MS"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.json?.time != null && ctx.json.time.toString().length() >= 13"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_time_s",
+        "field": "json.time",
+        "target_field": "_temp_ts",
+        "formats": [
+          "UNIX"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.json?.time != null && ctx.json.time.toString().length() <= 11"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_root_timestamp_iso",
+        "field": "timestamp",
+        "target_field": "_temp_ts",
+        "formats": [
+          "ISO8601"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.timestamp != null && ctx.timestamp instanceof String && ctx.timestamp.contains('T')"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_root_timestamp_ms",
+        "field": "timestamp",
+        "target_field": "_temp_ts",
+        "formats": [
+          "UNIX_MS"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.timestamp != null && ctx.timestamp.toString().length() >= 13"
+      }
+    },
+    {
+      "date": {
+        "tag": "date_root_timestamp_s",
+        "field": "timestamp",
+        "target_field": "_temp_ts",
+        "formats": [
+          "UNIX"
+        ],
+        "ignore_failure": true,
+        "if": "ctx._temp_ts == null && ctx.timestamp != null && ctx.timestamp.toString().length() <= 11"
       }
     },
     {
@@ -491,10 +565,10 @@
       }
     },
     {
-      "set": {
+      "script": {
         "tag": "set_threat_technique_reference",
-        "field": "threat.technique.reference",
-        "value": "https://attack.mitre.org/techniques/{{{threat.technique.id}}}/",
+        "lang": "painless",
+        "source": "if (ctx.threat?.technique?.id != null) { ctx.threat.technique.reference = 'https://attack.mitre.org/techniques/' + ctx.threat.technique.id.toString().replace('.', '/') + '/'; }",
         "if": "ctx.threat?.technique?.id != null",
         "ignore_failure": true
       }
@@ -682,6 +756,42 @@
         "field": "event.original",
         "if": "ctx.tags == null || !ctx.tags.contains('preserve_original_event')",
         "ignore_missing": true
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_json_file_path",
+        "field": "json.file_path",
+        "target_field": "file.path",
+        "ignore_missing": true,
+        "if": "ctx.file?.path == null"
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_json_nested_file_path",
+        "field": "json.file.path",
+        "target_field": "file.path",
+        "ignore_missing": true,
+        "if": "ctx.file?.path == null"
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_json_canary_file",
+        "field": "json.canary_file",
+        "target_field": "file.path",
+        "ignore_missing": true,
+        "if": "ctx.file?.path == null"
+      }
+    },
+    {
+      "rename": {
+        "tag": "rename_json_sha256",
+        "field": "json.sha256",
+        "target_field": "file.hash.sha256",
+        "ignore_missing": true,
+        "if": "ctx.file?.hash?.sha256 == null"
       }
     },
     {
