@@ -463,13 +463,23 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
-      field: user.email
-      tag: set_user_email_from_changed_by
+      field: user.id
+      tag: set_user_id_from_changed_by
+      description: >-
+        changed_by is the user who made the change: the LiteLLM user ID of the API key that made the request, or the
+        proxy admin name for the master key. When the metadata of that key or its team sets
+        allow_litellm_changed_by_header, LiteLLM records the value of the request's LiteLLM-Changed-By header instead.
       copy_from: lite_llm.audit.changed_by
       ignore_empty_value: true
+  - set:
+      field: user.email
+      tag: set_user_email_from_changed_by
+      description: LiteLLM user IDs are often email addresses.
+      copy_from: lite_llm.audit.changed_by
+      if: ctx.lite_llm?.audit?.changed_by instanceof String && ctx.lite_llm.audit.changed_by.contains('@')
   - append:
       field: related.user
-      tag: append_user_email_into_related_user
+      tag: append_user_id_into_related_user
       if: ctx.lite_llm?.audit?.changed_by != null
       value: '{{{lite_llm.audit.changed_by}}}'
       allow_duplicates: false
@@ -491,15 +501,27 @@ processors:
       if: ctx.event?.created == null && ctx.lite_llm?.audit?.before_value?.created_at != null
       ignore_empty_value: true
   - set:
-      field: user.id
-      tag: set_user_id_from_updated_values
+      field: user.target.id
+      tag: set_user_target_id_from_updated_values
+      description: The user that the changed user or key belongs to.
       copy_from: lite_llm.audit.updated_values.user_id
       ignore_empty_value: true
   - set:
-      field: user.id
-      tag: set_user_id_from_before_value_fallback
+      field: user.target.id
+      tag: set_user_target_id_from_before_value_fallback
       copy_from: lite_llm.audit.before_value.user_id
-      if: ctx.user?.id == null && ctx.lite_llm?.audit?.before_value?.user_id != null
+      if: ctx.user?.target?.id == null && ctx.lite_llm?.audit?.before_value?.user_id != null
+      ignore_empty_value: true
+  - set:
+      field: user.target.email
+      tag: set_user_target_email_from_updated_values
+      copy_from: lite_llm.audit.updated_values.user_email
+      ignore_empty_value: true
+  - set:
+      field: user.target.email
+      tag: set_user_target_email_from_before_value_fallback
+      copy_from: lite_llm.audit.before_value.user_email
+      if: ctx.user?.target?.email == null && ctx.lite_llm?.audit?.before_value?.user_email != null
       ignore_empty_value: true
   - remove:
       field:
@@ -511,9 +533,15 @@ processors:
       ignore_missing: true
   - append:
       field: related.user
-      tag: append_user_id_to_related_user
-      value: '{{{user.id}}}'
-      if: ctx.user?.id != null
+      tag: append_user_target_id_to_related_user
+      value: '{{{user.target.id}}}'
+      if: ctx.user?.target?.id != null
+      allow_duplicates: false
+  - append:
+      field: related.user
+      tag: append_user_target_email_to_related_user
+      value: '{{{user.target.email}}}'
+      if: ctx.user?.target?.email != null
       allow_duplicates: false
   - script:
       tag: remove_null_values

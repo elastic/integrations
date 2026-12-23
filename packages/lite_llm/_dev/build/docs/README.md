@@ -162,6 +162,12 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 
 The `audit` data stream provides audit log records collected from LiteLLM via API or S3.
 
+The user fields of an audit log:
+
+* `user.id`: the user who made the change. LiteLLM records the user ID of the API key that made the request, or the proxy admin name (`default_user_id` by default) for the master key. When the metadata of that key or its team sets `allow_litellm_changed_by_header`, LiteLLM records the value of the request's `LiteLLM-Changed-By` header instead, which the caller chooses. `user.email` and `user.domain` are set when this ID is an email address.
+* `lite_llm.audit.changed_by_api_key`: the hash of the API key that made the request, or `litellm_proxy_master_key`.
+* `user.target.id` and `user.target.email`: the user that the changed user or virtual key belongs to.
+
 #### Audit fields
 
 {{fields "audit"}}

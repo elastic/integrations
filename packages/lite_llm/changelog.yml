@@ -4,6 +4,9 @@
     - description: 'Map `lite_llm.audit.before_value.max_budget` and `lite_llm.audit.updated_values.max_budget` as `double` instead of `long`. The conversion to `long` failed for every decimal value, even a whole amount such as `20.0`, and LiteLLM records budgets read from its database as decimals, so the budget was removed and the event was marked as a pipeline error. ES|QL queries over backing indices created before and after this change must convert the fields with `TO_DOUBLE`.'
       type: breaking-change
       link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Store the user who made an audit log change in `user.id`, and the user that the changed user or virtual key belongs to in `user.target.id` and `user.target.email`, as ECS defines them. `user.id` held the target user, and `user.email` held the ID of the user who made the change even when it was not an email address, such as `default_user_id`; `user.email` is now set only when that ID is an email address. Queries and rules that read the actor of an audit log from `user.email` must use `user.id`. The audit dashboard is updated.'
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23343
     - description: 'Fix rejection of guardrail audit logs when LiteLLM records `litellm_params.mode` both as a hook name or a list and as a tag-based object. The field was not mapped, so the first guardrail audit log in a backing index decided its type. An object mode is now stored in `litellm_params.mode_config`.'
       type: bugfix
       link: https://github.com/elastic/integrations/pull/23343
