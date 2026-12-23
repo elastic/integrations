@@ -292,6 +292,10 @@ processors:
       patterns: 
         - "%{DATA:cisco.ios.action} %{WORD:_temp_.event.action} \\[user: %{DATA:source.user.name}\\] \\[Source: %{DATA:source.address}\\]\\s*\\[localport: %{INT:destination.port}\\](?:\\s*\\[Reason: %{DATA:event.reason}\\])?"
       if: "['LOGIN_SUCCESS', 'LOGIN_FAILED'].contains(ctx.event?.code)"
+  - remove:
+      tag: remove_empty_source_user_name
+      field: source.user.name
+      if: "ctx.source?.user?.name == ''"
   - append:
       tag: append_event_category_authentication
       field: event.category
