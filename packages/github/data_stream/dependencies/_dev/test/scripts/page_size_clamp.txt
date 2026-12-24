@@ -1,0 +1,51 @@
+# A Page size above 100 is not rejected: the integration uses 100, the most that GitHub accepts.
+# The mock answers the organization listing only for per_page=100, so the repository is collected
+# only when the request was clamped (a request with per_page=500 gets 404 and the run stops).
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+mkdir github-dependencies-page-size
+cp ${PACKAGE_ROOT}/_dev/deploy/docker/files/config-page-size.yml github-dependencies-page-size/config.yml
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} github-dependencies-page-size
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 15s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+exec jq -r '.hits.hits[]._source | [.github.dependencies.repository.full_name, .event.kind, .event.outcome, (.error.type // "none")] | join(",")' got_docs.json
+stdout '^example-org/repo-root-only,asset,success,none$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down github-dependencies-page-size
+
+-- github-dependencies-page-size/docker-compose.yml --
+version: '2.3'
+services:
+  github-dependencies-page-size:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: github-dependencies-page-size
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml:ro
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-dependencies-page-size:8090
+    access_token: test-token
+    owner: example-org
+    batch_size: 500
+    interval: 24h
+    report_check_interval: 2s

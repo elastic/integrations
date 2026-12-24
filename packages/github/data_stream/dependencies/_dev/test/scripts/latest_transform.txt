@@ -1,0 +1,235 @@
+# The latest transform (logs-github.latest_dependencies-default-1.0.0) keeps the newest SBOM document of each
+# repository in logs-github_latest.dest_dependencies-1. System tests only preview transforms, so this test runs
+# the transform on the real stack.
+#
+# The mock (config-latest-transform.yml, repositories mode; the second SBOM that it serves for a repository has another
+# document namespace, because a document ID is built from the repository ID and the namespace, and an identical report is stored once) has three repositories: repo-alpha and repo-root-only give SBOM documents,
+# and repo-archived (archived, Include archived repositories off) gives an error document. The interval is 5m (a sweep every 5 minutes),
+# so two sweeps run: the source gets two SBOM documents for each of the two repositories, and two error documents.
+#   sweep 1: 3 documents, sweep 2: 3 documents (about 5 minutes later).
+# The destination must have one document for each of the two repositories (the key is the repository ID), with
+# the sweep that started last, and no error document. The sweep checks are made in the namespace of this test,
+# because the destination is shared by all namespaces of the stack (the key has the namespace, so each namespace
+# has its own newest document of a repository).
+
+# WARNING: this test deletes all data streams logs-github.dependencies-* and the destination index
+# logs-github_latest.dest_dependencies-1 of the stack, so it needs a dedicated test stack (not a shared stack with
+# other data of this package). It takes about 9 minutes: the second sweep needs the 5 minute interval, and the
+# transform reads only documents that are 120 seconds old (sync delay), so the run cannot be shorter without
+# making the check depend on a sweep that is still running.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[!exec:elastic-package] skip 'Skipping test requiring elastic-package in PATH'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+mkdir github-dependencies-repositories
+cp ${PACKAGE_ROOT}/_dev/deploy/docker/files/config-latest-transform.yml github-dependencies-repositories/config.yml
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} github-dependencies-repositories
+
+# Start from an empty source and an empty destination on this test stack, so that documents that earlier tests
+# left in other namespaces do not count in the checks. The destination accepts every namespace
+# (data_stream.namespace is a keyword there), see latest_transform_namespaces.txt.
+# Also, when Fleet uninstalls an uploaded package it keeps the destination index, and a leftover index can have
+# settings that stop a reinstalled transform.
+exec sh es.sh DELETE '_data_stream/logs-github.dependencies-*?expand_wildcards=all'
+exec sh es.sh DELETE 'logs-github_latest.dest_dependencies-1?ignore_unavailable=true'
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+
+# Workaround for a Serverless platform problem, not for the package: the destination index that Fleet creates
+# can get index.default_pipeline set to "", and the transform then fails with "pipeline cannot be an empty string".
+# Set it to _none on this test destination index only.
+exec sh es.sh PUT logs-github_latest.dest_dependencies-1/_settings default_pipeline.json
+stdout '"acknowledged":true'
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Two sweeps: 3 documents each. The second sweep starts about 5 minutes after the first.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 6 -confirm 15s -timeout 14m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset")] | length' got_docs.json
+stdout '^4$'
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "event")] | length' got_docs.json
+stdout '^2$'
+# Every repository with an SBOM has two SBOM documents, from two different sweeps.
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset")] | group_by(.github.dependencies.repository.id) | map([.[0].github.dependencies.repository.id, length, (map(.github.dependencies.sweep_started_at) | unique | length)] | join(":")) | join(" ")' got_docs.json
+stdout '^1001:2:2 1008:2:2$'
+# The newest SBOM document of each repository: repository ID and the sweep that it belongs to.
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset")] | group_by(.github.dependencies.repository.id) | map(max_by(.event.ingested) | [.github.dependencies.repository.id, .github.dependencies.sweep_started_at] | join(":")) | join(" ")' got_docs.json
+cp stdout expected_newest.txt
+
+# A transform reads only documents that were ingested more than 120s before its check. Wait for that, then
+# run the check now rather than at the next scheduled one.
+exec sh es.sh GET '_transform/logs-github.latest_dependencies-*'
+cp stdout transforms.json
+exec jq -j '.transforms[0].id' transforms.json
+cp stdout transform_id
+exec sleep 130
+exec sh -c 'sh es.sh POST "_transform/$(cat transform_id)/_schedule_now"'
+stdout '"acknowledged":true'
+
+# Wait until the destination holds the newest sweep of each repository of this namespace (not just any two
+# documents: the sweep 1 documents can be there before the checkpoint that writes the sweep 2 documents).
+exec sh -c 'ns=${DATA_STREAM_NAME##*-}; printf "{\"query\":{\"term\":{\"data_stream.namespace\":\"%s\"}}}" "$ns" > ns_query.json'
+exec sh wait_newest.sh
+exec sh es.sh GET logs-github_latest.dependencies/_search ns_query.json
+cp stdout dest_docs.json
+
+# One document for each repository with an SBOM, from the newest sweep, and nothing else.
+exec jq -r '[.hits.hits[]._source | [.github.dependencies.repository.id, .github.dependencies.sweep_started_at] | join(":")] | sort | join(" ")' dest_docs.json
+cmp stdout expected_newest.txt
+# No error document, and the archived repository (1009) is not in the destination.
+exec jq -r '[.hits.hits[]._source | select(.event.kind != "asset" or .event.outcome != "success" or (.error | has("message")?) or .github.dependencies.repository.id == 1009)] | length' dest_docs.json
+stdout '^0$'
+# The destination keeps the SBOM in the documents. labels.is_transform_source is a constant_keyword, so it is
+# not in _source: false in the destination (the transform output) and true in the source data stream.
+exec jq -r '[.hits.hits[]._source | (.github.dependencies.sbom.packages | length > 0)] | unique | join(" ")' dest_docs.json
+stdout '^true$'
+exec sh -c 'ns=${DATA_STREAM_NAME##*-}; printf "{\"query\":{\"bool\":{\"filter\":[{\"term\":{\"data_stream.namespace\":\"%s\"}},{\"term\":{\"labels.is_transform_source\":\"%s\"}}]}}}" "$ns" "false" > dest_label_query.json; printf "{\"query\":{\"bool\":{\"filter\":[{\"term\":{\"data_stream.namespace\":\"%s\"}},{\"term\":{\"labels.is_transform_source\":\"%s\"}}]}}}" "$ns" "true" > source_label_query.json'
+exec sh es.sh GET logs-github_latest.dependencies/_count dest_label_query.json
+stdout '"count":2,'
+exec sh -c 'sh es.sh GET "logs-github.dependencies-${DATA_STREAM_NAME##*-}/_count" source_label_query.json'
+stdout '"count":6,'
+# The key is unique in the whole destination.
+exec sh es.sh GET logs-github_latest.dependencies/_search agg_ids.json
+cp stdout ids.json
+exec jq -r '[.aggregations.ids.buckets[] | select(.doc_count > 1)] | length' ids.json
+stdout '^0$'
+
+# The transform is healthy and nothing failed.
+exec sh -c 'sh es.sh GET "_transform/$(cat transform_id)/_stats"'
+cp stdout stats.json
+exec jq -r '[.transforms[0].health.status, .transforms[0].stats.index_failures, .transforms[0].stats.search_failures] | join(",")' stats.json
+stdout '^green,0,0$'
+
+# The mappings of the destination match the mappings of the source for the key fields. The relationships are
+# not indexed in both, and the other fields are not dynamic fallbacks.
+exec sh -c 'sh es.sh GET "logs-github.dependencies-${DATA_STREAM_NAME##*-}/_mapping"'
+cp stdout source_mapping.json
+exec jq -r -f fieldtypes.jq source_mapping.json
+cp stdout source_types.txt
+exec sh es.sh GET logs-github_latest.dest_dependencies-1/_mapping
+cp stdout dest_mapping.json
+exec jq -r -f fieldtypes.jq dest_mapping.json
+cp stdout dest_types.txt
+cmp dest_types.txt source_types.txt
+
+# The mappings of all fields that the package defines are the same in the source and the destination: the
+# github.dependencies subtree and package, error, organization, http, tags, and event without kind and ingested.
+# Not compared, because they differ for a known reason: data_stream and labels (constant_keyword with a value
+# that comes from the first document or from the transform), event.kind (constant_keyword asset in the
+# destination), event.ingested (date format from the Fleet final pipeline), agent and host (dynamic or
+# ECS component mappings in the source, package field files in the destination) and github.repository (shared
+# transform fields that the dependencies data stream does not use).
+exec jq -S -f fullmap.jq source_mapping.json
+cp stdout source_full.json
+exec jq -S -f fullmap.jq dest_mapping.json
+cp stdout dest_full.json
+cmp dest_full.json source_full.json
+# None of the seven subtrees is missing.
+exec jq -r '[.[] | select(. == null)] | length' dest_full.json
+stdout '^0$'
+exec cat dest_types.txt
+stdout 'github.dependencies.repository.id=long'
+stdout 'package.name=keyword'
+stdout 'github.dependencies.sbom.relationships=enabled:false'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down github-dependencies-repositories
+
+-- github-dependencies-repositories/docker-compose.yml --
+version: '2.3'
+services:
+  github-dependencies-repositories:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: github-dependencies-repositories
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml:ro
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-dependencies-repositories:8090
+    access_token: test-token
+    repositories:
+      - example-org/repo-alpha
+      - example-org/repo-archived
+      - example-org/repo-root-only
+    interval: 5m
+    report_check_interval: 2s
+-- es.sh --
+#!/bin/sh
+# Usage: es.sh <method> <path> [<body file>]
+# Sends a request to Elasticsearch with the connection settings of the stack from elastic-package.
+eval "$(elastic-package stack shellinit --profile "${PROFILE}" 2>/dev/null)"
+if [ -n "$3" ]; then
+  set -- "$1" "$2" -H 'Content-Type: application/json' -d @"$3"
+else
+  set -- "$1" "$2"
+fi
+m=$1; p=$2; shift 2
+curl -s ${ELASTIC_PACKAGE_CA_CERT:+--cacert "$ELASTIC_PACKAGE_CA_CERT"} \
+  -u "${ELASTIC_PACKAGE_ELASTICSEARCH_USERNAME}:${ELASTIC_PACKAGE_ELASTICSEARCH_PASSWORD}" \
+  -X "$m" "$@" "${ELASTIC_PACKAGE_ELASTICSEARCH_HOST}/$p"
+-- wait_newest.sh --
+#!/bin/sh
+# Waits up to 4 minutes until the destination documents of the test namespace are exactly the expected newest
+# SBOM documents (repository ID and sweep, in expected_newest.txt). It asks the transform to check again every
+# 30 seconds. On failure it prints what the destination has and the state of the transform.
+want=$(cat expected_newest.txt)
+for i in $(seq 8); do
+  got=$(sh es.sh GET logs-github_latest.dependencies/_search ns_query.json | jq -r '[.hits.hits[]._source | [.github.dependencies.repository.id, .github.dependencies.sweep_started_at] | join(":")] | sort | join(" ")')
+  [ "$got" = "$want" ] && exit 0
+  sh es.sh POST "_transform/$(cat transform_id)/_schedule_now" > /dev/null
+  sleep 30
+done
+echo "expected the newest documents [$want] in logs-github_latest.dependencies, found [$got]" >&2
+sh es.sh GET "_transform/$(cat transform_id)/_stats" | jq -c '.transforms[0] | {state, reason, health, stats}' >&2
+sh es.sh GET logs-github_latest.dest_dependencies-1/_settings | jq -c . >&2
+sh es.sh GET "logs-github.dependencies-*/_count" >&2
+exit 1
+-- default_pipeline.json --
+{"index.default_pipeline": "_none"}
+-- fullmap.jq --
+# The mapping properties of the fields that the package defines, of the first index in a _mapping response.
+[.[]][0].mappings.properties
+| {github: .github.properties.dependencies, package, error, organization, http, tags, event: (.event.properties | del(.kind, .ingested))}
+-- agg_ids.json --
+{"size": 0, "aggs": {"ids": {"terms": {"field": "github.dependencies.repository.id", "size": 1000, "min_doc_count": 1}}}}
+-- fieldtypes.jq --
+# Prints the mapping type of the key fields of the first index in a _mapping response.
+def field($path): [($path | split(".")[] | ("properties", .))] as $p
+  | (.mappings | getpath($p)) as $f
+  | if $f == null then "missing"
+    elif $f.enabled == false then "enabled:false"
+    else $f.type end;
+[.[]][0] as $idx
+| [
+  "github.dependencies.repository.id",
+  "github.dependencies.repository.full_name",
+  "github.dependencies.sweep_started_at",
+  "github.dependencies.snapshot.package_count",
+  "github.dependencies.snapshot.package_name_versions",
+  "github.dependencies.sbom.packages.name",
+  "github.dependencies.sbom.packages.version_info",
+  "github.dependencies.sbom.packages.external_refs.reference_locator",
+  "github.dependencies.sbom.relationships",
+  "package.name",
+  "package.license",
+  "package.type",
+  "event.ingested"
+][] as $name
+| "\($name)=\($idx | field($name))"

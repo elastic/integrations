@@ -1,0 +1,604 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{api_url}}
+# The report download URL is on another host. Never forward the Authorization header to it.
+resource.redirect.forward_headers: false
+secret_state:
+  access_token: {{access_token}}
+state:
+{{#if owner}}
+  owner: {{escape_string owner}}
+{{/if}}
+{{#if repositories}}
+  repositories:
+{{#each repositories as |repository|}}
+    - {{escape_string repository}}
+{{/each}}
+{{/if}}
+{{#if include_repositories}}
+  include_repositories:
+{{#each include_repositories as |repository_name|}}
+    - {{escape_string repository_name}}
+{{/each}}
+{{/if}}
+{{#if exclude_repositories}}
+  exclude_repositories:
+{{#each exclude_repositories as |repository_name|}}
+    - {{escape_string repository_name}}
+{{/each}}
+{{/if}}
+  report_check_interval: {{report_check_interval}}
+  report_timeout: {{report_timeout}}
+  max_pending_reports: {{max_pending_reports}}
+  max_retries: {{max_retries}}
+  include_archived: {{include_archived}}
+  batch_size: {{batch_size}}
+  max_array_objects: {{max_array_objects}}
+redact:
+  fields: ~
+# Every evaluation does one step, so a full sweep of a large organization takes many thousands of evaluations.
+max_executions: 100000
+program: |-
+  // Collect one SPDX SBOM per GitHub repository with the asynchronous report flow:
+  // 1. generate the report (GET .../sbom/generate-report)
+  // 2. check the report until it is ready (GET .../sbom/fetch-report/{report_id}).
+  // GitHub answers 202 while the report is pending. When it is ready GitHub answers
+  // 302 and the HTTP client follows it to the download URL without the Authorization
+  // header, so the answer to this call is the SBOM itself.
+  //
+  // Every evaluation does one step. A sweep is one pass over all selected repositories.
+  // The settings are checked at the start of a sweep and after a restart.
+  // The cursor keeps what a restart needs to resume the sweep:
+  // - sweep: when the sweep started and how many repositories were handled
+  // - pending: reports that were requested and are not yet downloaded
+  // The work state is rebuilt after a restart: validated, queue (repositories without a
+  // report request), pending (reports, copied from the cursor), retries (tries of report
+  // checks), discovered and next_page_url (organization listing), attempts and
+  // resume_after (pause before a retry).
+  // A failed request is tried again after a pause that grows with each try.
+  // The program waits by returning status_code 429 with a Retry-After header: the input
+  // pauses and evaluates the program again with the same state.
+  state.with(
+    {
+      "now": int(now),
+      "api_url": state.url.trim_right("/"),
+      "work": state.?work.orValue({}),
+      "pending": state.?work.pending.orValue(state.?cursor.pending.orValue({})),
+      "sweep_started": state.?cursor.sweep.started_at.orValue(state.?work.sweep_started.orValue(string(now))),
+      "started_count": int(state.?cursor.sweep.started_count.orValue(0)),
+      "check_wait_seconds": int(duration(state.report_check_interval).getSeconds()),
+      "report_timeout_seconds": int(duration(state.report_timeout).getSeconds()),
+      "include_names": state.?include_repositories.orValue([]).map(name, name.to_lower()),
+      "exclude_names": state.?exclude_repositories.orValue([]).map(name, name.to_lower()),
+    }.as(ctx,
+      // Each stage below adds fields to ctx; the name ctx stays the same.
+      {
+        "queue": ctx.work.?queue.orValue([]),
+        "due_reports": ctx.pending.values().filter(report,
+          int(report.next_check_at) <= ctx.now || int(report.requested_at) + ctx.report_timeout_seconds <= ctx.now
+        ),
+        "paused": (ctx.work.?resume_after.optMap(until, int(until) > ctx.now)).orValue(false),
+        "sweep": {"started_at": ctx.sweep_started, "started_count": ctx.started_count},
+      }.with(ctx)
+    ).as(ctx,
+      {
+        "step": ctx.paused ?
+          "wait"
+        : !ctx.work.?validated.hasValue() ?
+          "begin"
+        : !ctx.work.?queue.hasValue() ?
+          (state.?owner.hasValue() ? "discover" : "list")
+        : (size(ctx.due_reports) > 0) ?
+          "check_report"
+        : (size(ctx.queue) > 0 && size(ctx.pending) < int(state.max_pending_reports)) ?
+          (ctx.queue[0].?id.hasValue() ? "generate_report" : "get_repository")
+        : (size(ctx.pending) > 0) ? "wait" : "finish",
+      }.with(ctx)
+    ).as(ctx,
+      {
+        // The repository or the report that this step is about.
+        ?"target": (ctx.step == "check_report") ?
+          optional.of(ctx.due_reports[0])
+        : (ctx.step == "get_repository" || ctx.step == "generate_report") ? optional.of(ctx.queue[0]) : optional.none(),
+        "stage": (ctx.step == "discover") ? "discover_repositories" : ((ctx.step == "check_report") ? "fetch_report" : ctx.step),
+      }.with(ctx)
+    ).as(ctx,
+      {
+        // The fields that every error document has.
+        "error_document": {
+          "record_type": "error",
+          "collected_at": string(now),
+          "sweep_started_at": ctx.sweep_started,
+          ?"repository": ctx.?target.optMap(target, (ctx.step == "check_report") ? target.repository : target),
+        },
+        // A step on the head of the queue starts the retry count again, a report check keeps it.
+        "work_for_repository": ctx.work.drop(["attempts", "resume_after"]),
+        "work_for_report": ctx.work.drop(["resume_after"]),
+        "retries": ctx.work.?retries.orValue({}),
+      }.with(ctx)
+    ).as(ctx,
+      (
+        (ctx.step == "wait") ?
+          {
+            "status_code": 429,
+            "header": {
+              "Retry-After": [
+                string(
+                  max(
+                    1,
+                    ctx.paused ?
+                      (int(ctx.work.resume_after) - ctx.now)
+                    :
+                      ctx.pending.values().map(report, int(report.next_check_at)).min() - ctx.now
+                  )
+                ),
+              ],
+            },
+            "events": [],
+          }
+        : (ctx.step == "begin") ?
+          (
+            (state.?owner.hasValue() == state.?repositories.optMap(listed, size(listed) > 0).orValue(false)) ?
+              optional.of("Set either Organization or Repositories, not both and not neither.")
+            : (state.?owner.hasValue() && !state.owner.matches("^[A-Za-z0-9-]{1,39}$")) ?
+              optional.of("Organization must be a GitHub login: 1 to 39 letters, digits or hyphens.")
+            : (
+              !state.?owner.hasValue() && state.repositories.exists(name,
+                !name.matches("^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$") || name.split("/")[1] in [".", ".."]
+              )
+            ) ?
+              optional.of("Each entry of Repositories must be owner/repository, for example example-org/example-repo.")
+            : (
+              !state.?owner.hasValue() && (
+                state.?include_repositories.hasValue() || state.?exclude_repositories.hasValue()
+              )
+            ) ?
+              optional.of("Include repositories and Exclude repositories need Organization.")
+            : (int(state.max_pending_reports) < 1) ?
+              optional.of("Maximum pending reports must be at least 1.")
+            : (ctx.check_wait_seconds < 1) ?
+              optional.of("Report check interval must be at least 1s.")
+            : (ctx.report_timeout_seconds < 1) ?
+              optional.of("Pending report timeout must be at least 1s.")
+            : (int(state.max_retries) < 1) ?
+              optional.of("Maximum tries per request must be at least 1.")
+            : (int(state.max_array_objects) < 0) ?
+              optional.of("Maximum objects in arrays must be 0 or more. Use 0 to turn the check off.")
+            :
+              optional.none()
+          ).as(problem,
+            problem.hasValue() ?
+              {"fail": {"error": {"stage": "configuration", "message": problem.value()}}}
+            :
+              {
+                "work": ctx.work.with({"validated": true, "sweep_started": ctx.sweep_started}),
+                "events": [{"retry": true}],
+                "want_more": true,
+              }
+          )
+        : (ctx.step == "list") ?
+          {
+            "work": ctx.work_for_repository.with({"queue": tail(state.repositories.map(name, {"full_name": name}), ctx.started_count)}),
+            "cursor": {"sweep": ctx.sweep, "pending": ctx.pending},
+            "events": [{"retry": true}],
+            "want_more": true,
+          }
+        : (ctx.step == "finish") ?
+          {
+            "work": {},
+            "cursor": {"pending": {}, "last_sweep": {"started_at": ctx.sweep_started, "finished_at": string(now)}},
+            "events": [{"retry": true}],
+            "want_more": false,
+          }
+        :
+          (
+            (ctx.step == "discover") ?
+              ctx.work.?next_page_url.orValue(
+                ctx.api_url + "/orgs/" + state.owner + "/repos?" + {
+                  "type": ["all"],
+                  "per_page": [string(min(100, max(1, int(state.batch_size))))],
+                  "sort": ["full_name"],
+                  "direction": ["asc"],
+                }.format_query()
+              )
+            : (ctx.step == "get_repository") ?
+              (ctx.api_url + "/repos/" + ctx.target.full_name)
+            : (ctx.step == "generate_report") ?
+              (ctx.api_url + "/repos/" + ctx.target.full_name + "/dependency-graph/sbom/generate-report")
+            :
+              ctx.api_url + "/repos/" + ctx.target.full_name + "/dependency-graph/sbom/fetch-report/" + ctx.target.report_id
+          ).as(url,
+            request("GET", url).with(
+              {
+                "Header": {
+                  "Authorization": ["Bearer " + state.secret.access_token],
+                  "Accept": ["application/vnd.github+json"],
+                  "X-GitHub-Api-Version": ["2022-11-28"],
+                },
+              }
+            ).do_request().as(response,
+              is_error(response) ?
+                // Go quotes the URL in the error text, and a signed download URL is a secret: keep only the cause.
+                {"text": try(response).split_n("\": ", 2).as(parts, parts[size(parts) - 1]).split("\"")[0].trim_space()}
+              :
+                {
+                  "status": response.StatusCode,
+                  "status_text": response.Status,
+                  "headers": response.Header,
+                  ?"request_id": response.Header[?"X-Github-Request-Id"][?0],
+                }.with(
+                  (response.StatusCode == 200 || response.StatusCode == 201) ?
+                    // The report is served as text/plain, so the body is decoded here.
+                    {"body": response.Body.decode_json().as(body, is_error(body) ? {} : body)}
+                  :
+                    {"text": string(response.Body)}
+                )
+            ).as(reply,
+              {
+                "succeeded": (reply.?status.optMap(code, code == 200 || code == 201)).orValue(false),
+                "rate_limit_exhausted": (reply.?headers[?"X-Ratelimit-Remaining"][?0].optMap(remaining, remaining == "0")).orValue(false),
+                ?"retry_after": reply.?headers[?"Retry-After"][?0].optFlatMap(
+                  seconds,
+                  int(string(seconds)).as(number, is_error(number) ? optional.none() : optional.of(number))
+                ),
+                ?"reset": reply.?headers[?"X-Ratelimit-Reset"][?0].optFlatMap(
+                  epoch,
+                  int(string(epoch)).as(number, is_error(number) ? optional.none() : optional.of(number))
+                ),
+                ?"next": reply.?headers[?"Link"][?0].optMap(
+                  link,
+                  link.split(",").map(part, part.contains("rel=\"next\""), part.split(";")[0].trim_space().trim("<>"))
+                ).optFlatMap(urls, urls[?0]),
+              }.with(reply)
+            ).as(reply,
+              {
+                "limited": (
+                  reply.?status.optMap(
+                    code,
+                    code == 429 || code == 403 && (
+                      reply.rate_limit_exhausted || reply.?headers[?"Retry-After"].hasValue() ||
+                      reply.?text.optMap(text, text.contains("rate limit")).orValue(false)
+                    )
+                  )
+                ).orValue(false),
+                // Retry-After in seconds, else until the primary limit resets, else 60s (a secondary limit has neither).
+                "wait": reply.?retry_after.hasValue() ?
+                  reply.retry_after
+                : (reply.rate_limit_exhausted && reply.?reset.hasValue()) ? (reply.reset - ctx.now + 1) : 60,
+                // Do nothing before the reset time when the primary limit is used up.
+                "pause": {
+                  ?"resume_after": (reply.rate_limit_exhausted && reply.?reset.hasValue()) ? optional.of(reply.reset + 1) : optional.none(),
+                },
+                // A successful status with a body of the wrong shape is a failure.
+                "valid": reply.succeeded && (
+                  (ctx.step == "discover") ?
+                    (type(reply.body) == list)
+                  : (ctx.step == "get_repository") ?
+                    (type(reply.body) == map && reply.body.?id.hasValue())
+                  : (ctx.step == "generate_report") ?
+                    (type(reply.body) == map && reply.body.?sbom_url.hasValue())
+                  :
+                    type(reply.body) == map && reply.body.?packages.hasValue()
+                ),
+                "path": "GET " + url.split("?")[0].trim_prefix(ctx.api_url),
+              }.with(reply)
+            ).as(reply,
+              {
+                "kind": reply.limited ?
+                  "limited"
+                : (reply.?status.hasValue() && reply.status == 202 && ctx.step == "check_report") ?
+                  "pending"
+                : reply.valid ?
+                  "ok"
+                : (reply.?status.hasValue() && reply.status == 401) ?
+                  "unauthorized"
+                : (
+                  reply.?status.hasValue() && (
+                    reply.status == 404 || reply.status == 403 && ctx.step != "check_report"
+                  )
+                ) ? "refused" : "failed",
+                "tries": (ctx.step == "check_report") ? (ctx.retries[?ctx.target.report_id].optMap(count, int(double(count)))).orValue(0) : (ctx.work.?attempts.optMap(count, int(double(count)))).orValue(0),
+                // The error of this reply for the error document and the input error.
+                "error": {
+                  "stage": ctx.stage,
+                  "message": reply.path + ": " + (
+                    reply.?status.hasValue() ?
+                      (reply.succeeded ? (reply.status_text + ": unexpected response body") : (reply.status_text + ": " + reply.text.substring(0, min(size(reply.text), 300))))
+                    :
+                      reply.text
+                  ),
+                  ?"status_code": reply.?status,
+                  ?"request_id": reply.?request_id,
+                },
+              }.with(reply)
+            ).as(reply,
+              (reply.kind == "limited") ?
+                {"status_code": 429, "header": {"Retry-After": [string(max(1, reply.wait))]}, "events": []}
+              : (reply.kind == "pending" && int(ctx.target.requested_at) + ctx.report_timeout_seconds <= ctx.now) ?
+                // The report is still not ready after its deadline: drop it with an error document.
+                {
+                  "work": ctx.work_for_report.with(reply.pause).with(
+                    {"pending": ctx.pending.drop([ctx.target.report_id]), "retries": ctx.retries.drop([ctx.target.report_id])}
+                  ),
+                  "cursor": {"sweep": ctx.sweep, "pending": ctx.pending.drop([ctx.target.report_id])},
+                  "events": [
+                    {
+                      "message": ctx.error_document.with(
+                        {
+                          "error": reply.error.with(
+                            {
+                              "stage": "report_timeout",
+                              "message": "Report still pending " + string(ctx.now - int(ctx.target.requested_at)) + "s after the request, limit " + string(ctx.report_timeout_seconds) + "s.",
+                            }
+                          ),
+                        }
+                      ).encode_json(),
+                    },
+                  ],
+                  "want_more": true,
+                }
+              : (reply.kind == "pending") ?
+                // The report is still being generated: check it again later. Only the work state changes.
+                {
+                  "work": ctx.work_for_report.with(reply.pause).with(
+                    {"pending": ctx.pending.with({ctx.target.report_id: ctx.target.with({"next_check_at": ctx.now + ctx.check_wait_seconds})})}
+                  ),
+                  "events": [{"retry": true}],
+                  "want_more": true,
+                }
+              : (reply.kind == "ok" && (ctx.step == "discover" || ctx.step == "get_repository")) ?
+                ((ctx.step == "discover") ? reply.body : [reply.body]).map(item,
+                  {
+                    "id": item.id,
+                    ?"node_id": item.?node_id,
+                    "name": item.name,
+                    "full_name": item.full_name,
+                    "owner": {"login": item.owner.login, "id": item.owner.id, ?"type": item.owner.?type},
+                    ?"html_url": item.?html_url,
+                    ?"visibility": item.?visibility,
+                    ?"private": item.?private,
+                    ?"fork": item.?fork,
+                    ?"archived": item.?archived,
+                    ?"disabled": item.?disabled,
+                    ?"default_branch": item.?default_branch,
+                    ?"pushed_at": item.?pushed_at,
+                  }
+                ).as(repositories_found,
+                  (
+                    ctx.step == "get_repository" && repositories_found[0].?archived.orValue(false) &&
+                    !state.include_archived
+                  ) ?
+                    // Named in Repositories but archived: one error document, no report request.
+                    {
+                      "work": ctx.work_for_repository.with(reply.pause).with({"queue": tail(ctx.queue, 1)}),
+                      "cursor": {"sweep": ctx.sweep.with({"started_count": ctx.started_count + 1}), "pending": ctx.pending},
+                      "events": [
+                        {
+                          "message": ctx.error_document.with(
+                            {
+                              "repository": repositories_found[0],
+                              "error": {"stage": "repository_archived", "message": "The repository is archived and Include archived repositories is off."},
+                            }
+                          ).encode_json(),
+                        },
+                      ],
+                      "want_more": true,
+                    }
+                  : (ctx.step == "get_repository") ?
+                    {
+                      "work": ctx.work_for_repository.with(reply.pause).with({"queue": repositories_found + tail(ctx.queue, 1)}),
+                      "events": [{"retry": true}],
+                      "want_more": true,
+                    }
+                  : (reply.?next.hasValue() && !reply.next.has_prefix(ctx.api_url + "/")) ?
+                    // Never send the access token to a host other than the API URL.
+                    {"fail": {"error": {"stage": ctx.stage, "message": "Next page URL is outside the API URL."}}}
+                  : reply.?next.hasValue() ?
+                    {
+                      "work": ctx.work_for_repository.with(reply.pause).with(
+                        {"next_page_url": reply.next, "discovered": ctx.work.?discovered.orValue([]) + repositories_found}
+                      ),
+                      "events": [{"retry": true}],
+                      "want_more": true,
+                    }
+                  :
+                    // Last page: Exclude wins over Include, names are compared without case.
+                    // Forks owned by other accounts are not collected. Archived repositories are
+                    // skipped unless Include archived repositories is on.
+                    (ctx.work.?discovered.orValue([]) + repositories_found).filter(repository,
+                      repository.owner.login.to_lower() == state.owner.to_lower() &&
+                      (
+                        size(ctx.include_names) == 0 || repository.name.to_lower() in ctx.include_names ||
+                        repository.full_name.to_lower() in ctx.include_names
+                      ) && !(repository.name.to_lower() in ctx.exclude_names || repository.full_name.to_lower() in ctx.exclude_names) &&
+                      (state.include_archived || !repository.?archived.orValue(false))
+                    ).as(selected,
+                      (size(selected) == 0) ?
+                        {
+                          "fail": {
+                            "error": {
+                              "stage": ctx.stage,
+                              "message": "No repository was selected in organization " + state.owner + ": the lists match none, or all of them are archived (see Include archived repositories).",
+                            },
+                          },
+                        }
+                      :
+                        {
+                          "work": ctx.work_for_repository.drop(["next_page_url", "discovered"]).with(reply.pause).with({"queue": tail(selected, ctx.started_count)}),
+                          "cursor": {"sweep": ctx.sweep, "pending": ctx.pending},
+                          "events": [{"retry": true}],
+                          "want_more": true,
+                        }
+                    )
+                )
+              : (reply.kind == "ok" && ctx.step == "generate_report") ?
+                // The report is requested. Save it as pending and go on with the next repository.
+                reply.body.sbom_url.split("/").as(parts,
+                  ctx.pending.with(
+                    {
+                      parts[size(parts) - 1]: {
+                        "report_id": parts[size(parts) - 1],
+                        "full_name": ctx.target.full_name,
+                        "repository": ctx.target,
+                        "requested_at": ctx.now,
+                        "next_check_at": ctx.now + ctx.check_wait_seconds,
+                      },
+                    }
+                  ).as(pending,
+                    {
+                      "work": ctx.work_for_repository.with(reply.pause).with({"queue": tail(ctx.queue, 1), "pending": pending}),
+                      "cursor": {"sweep": ctx.sweep.with({"started_count": ctx.started_count + 1}), "pending": pending},
+                      "events": [{"retry": true}],
+                      "want_more": true,
+                    }
+                  )
+                )
+              : (reply.kind == "ok") ?
+                // The report was downloaded. Count the objects in arrays the way Elasticsearch does for
+                // index.mapping.array_objects.limit: the objects in the top-level arrays and in the arrays
+                // of those objects (SPDX 2.3 has no deeper level). The count must run before indexing.
+                reply.body.values().filter(value, type(value) == list).flatten().filter(element, type(element) == map).as(top_level_objects,
+                  size(top_level_objects) + size(
+                    top_level_objects.map(object, object.values().filter(value, type(value) == list).flatten().filter(element, type(element) == map)).flatten()
+                  )
+                ).as(array_object_count,
+                  {
+                    "work": ctx.work_for_report.with(reply.pause).with(
+                      {"pending": ctx.pending.drop([ctx.target.report_id]), "retries": ctx.retries.drop([ctx.target.report_id])}
+                    ),
+                    "cursor": {"sweep": ctx.sweep, "pending": ctx.pending.drop([ctx.target.report_id])},
+                    "events": [
+                      {
+                        "message": (
+                          (int(state.max_array_objects) > 0 && array_object_count > int(state.max_array_objects)) ?
+                            // Elasticsearch would reject this document, so write an error document with the
+                            // SBOM metadata (every key that is not an array) and the counts instead.
+                            ctx.error_document.with(
+                              {
+                                "error": {
+                                  "stage": "sbom_too_large",
+                                  "message": "The SBOM has " + string(array_object_count) + " objects in arrays, over index.mapping.array_objects.limit (" + string(state.max_array_objects) + "). Use Exclude repositories.",
+                                },
+                                "snapshot": {
+                                  "report_id": ctx.target.report_id,
+                                  "requested_at": string(timestamp(int(ctx.target.requested_at))),
+                                  "package_count": size(reply.body.?packages.orValue([])),
+                                  "relationship_count": size(reply.body.?relationships.orValue([])),
+                                  "array_object_count": array_object_count,
+                                },
+                                "sbom": reply.body.drop(reply.body.map(key, key).filter(key, type(reply.body[key]) == list)),
+                              }
+                            )
+                          :
+                            {
+                              "record_type": "sbom",
+                              "collected_at": string(now),
+                              "sweep_started_at": ctx.sweep_started,
+                              "repository": ctx.target.repository,
+                              "snapshot": {
+                                "report_id": ctx.target.report_id,
+                                "requested_at": string(timestamp(int(ctx.target.requested_at))),
+                                "array_object_count": array_object_count,
+                              },
+                              "sbom": reply.body,
+                            }
+                        ).encode_json(),
+                      },
+                    ],
+                    "want_more": true,
+                  }
+                )
+              : (
+                reply.kind == "unauthorized" || ctx.step == "discover" && !(
+                  reply.kind == "failed" && reply.tries + 1 < int(state.max_retries)
+                )
+              ) ?
+                // The run cannot go on.
+                {
+                  "fail": {
+                    "error": reply.error,
+                    ?"event_error": reply.?status.optMap(code, {"code": string(code), "id": reply.status_text}),
+                  },
+                }
+              : (reply.kind == "failed" && reply.tries + 1 < int(state.max_retries)) ?
+                (
+                  (ctx.step == "check_report") ?
+                    {
+                      "work": ctx.work.with(
+                        {
+                          "pending": ctx.pending.with(
+                            {ctx.target.report_id: ctx.target.with({"next_check_at": ctx.now + ctx.check_wait_seconds * (reply.tries + 1)})}
+                          ),
+                          "retries": ctx.retries.with({ctx.target.report_id: reply.tries + 1}),
+                        }
+                      ),
+                    }
+                  :
+                    {
+                      "work": ctx.work_for_repository.with(
+                        {"attempts": reply.tries + 1, "resume_after": ctx.now + ctx.check_wait_seconds * (reply.tries + 1)}
+                      ),
+                    }
+                ).with({"events": [{"retry": true}], "want_more": true})
+              : (ctx.step == "check_report") ?
+                // Give up on this report: write an error document.
+                {
+                  "work": ctx.work.with(
+                    {"pending": ctx.pending.drop([ctx.target.report_id]), "retries": ctx.retries.drop([ctx.target.report_id])}
+                  ),
+                  "cursor": {"sweep": ctx.sweep, "pending": ctx.pending.drop([ctx.target.report_id])},
+                  "events": [{"message": ctx.error_document.with({"error": reply.error}).encode_json()}],
+                  "want_more": true,
+                }
+              :
+                // Give up on this repository: write an error document and go on with the next one.
+                {
+                  "work": ctx.work_for_repository.with({"queue": tail(ctx.queue, 1)}),
+                  "cursor": {"sweep": ctx.sweep.with({"started_count": ctx.started_count + 1}), "pending": ctx.pending},
+                  "events": [{"message": ctx.error_document.with({"error": reply.error}).encode_json()}],
+                  "want_more": true,
+                }
+            )
+          )
+      ).as(outcome,
+        // A failure that stops the run: one error document that also reaches the agent log and
+        // the input status. The progress of the sweep is cleared, so the next run starts a new one.
+        outcome.?fail.hasValue() ?
+          {
+            "events": {
+              "message": ctx.error_document.with({"error": outcome.fail.error}).encode_json(),
+              "error": outcome.fail.?event_error.orValue({"code": "GitHubDependencies", "id": "collection_stopped"}).with({"message": outcome.fail.error.message}),
+            },
+            "work": {},
+            "cursor": {"pending": {}},
+            "want_more": false,
+          }
+        :
+          outcome
+      )
+    )
+  )
+tags:
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

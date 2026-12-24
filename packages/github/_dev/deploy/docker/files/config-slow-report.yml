@@ -1,0 +1,183 @@
+# A report whose check is rate limited for longer than the report timeout.
+# The check of the report is answered with 429 and Retry-After 6 six times, then with
+# the redirect to the download. The HTTP client of the input retries a 429 answer by
+# itself (at most 5 attempts per request), so at least one 429 answer reaches the CEL
+# program, which asks the input to pause and evaluate again. The test sets the report
+# timeout to 3 seconds, so the deadline passes during the waits. The program must check
+# the report again after the waits and download it.
+rules:
+  - path: /repos/example-org/repo-slow
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"id":1010,"node_id":"R_kgDOEXAMPLE1010","name":"repo-slow","full_name":"example-org/repo-slow","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-slow","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}
+  - path: /repos/example-org/repo-slow/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-slow/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001010"}
+  - path: /repos/example-org/repo-slow/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001010
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 429
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '6'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"You have exceeded a secondary rate limit.","status":"429"}
+      - status_code: 429
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '6'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"You have exceeded a secondary rate limit.","status":"429"}
+      - status_code: 429
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '6'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"You have exceeded a secondary rate limit.","status":"429"}
+      - status_code: 429
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '6'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"You have exceeded a secondary rate limit.","status":"429"}
+      - status_code: 429
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '6'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"You have exceeded a secondary rate limit.","status":"429"}
+      - status_code: 429
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Retry-After:
+            - '6'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"message":"You have exceeded a secondary rate limit.","status":"429"}
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-slow.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-slow.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-slow.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-slow","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-644961147116","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:05Z"},"packages":[{"name":"com.github.example-org/repo-slow","SPDXID":"SPDXRef-github-example-org-repo-slow-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-slow","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-slow@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-slow-main-a1b2c3","relationshipType":"DESCRIBES"}]}

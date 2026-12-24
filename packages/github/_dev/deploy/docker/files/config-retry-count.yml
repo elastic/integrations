@@ -1,0 +1,231 @@
+# Two repositories, in this order.
+# repo-root-only: its report is still pending for the first eight checks, so a report check
+# comes due again and again while the next repository is retried.
+# repo-flaky: the request to generate its report fails three times (422) and would succeed the
+# fourth time. With Maximum tries per request set to 3 the program must give up after the third
+# failure, so the fourth answer is never used and the repository gets an error document.
+rules:
+  - path: /repos/example-org/repo-root-only
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"id":1008,"node_id":"R_kgDOEXAMPLE1008","name":"repo-root-only","full_name":"example-org/repo-root-only","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-root-only","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}
+  - path: /repos/example-org/repo-root-only/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-root-only/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001008"}
+  - path: /repos/example-org/repo-root-only/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001008
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 202
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {}
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-root-only.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-root-only.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-root-only.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-root-only","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-644961147115","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:03Z"},"packages":[{"name":"com.github.example-org/repo-root-only","SPDXID":"SPDXRef-github-example-org-repo-root-only-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-root-only","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-root-only@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-root-only-main-a1b2c3","relationshipType":"DESCRIBES"}]}
+  - path: /repos/example-org/repo-flaky
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"id":1091,"node_id":"R_kgDOEXAMPLE1091","name":"repo-flaky","full_name":"example-org/repo-flaky","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-flaky","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}
+  - path: /repos/example-org/repo-flaky/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 422
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {"message":"Unprocessable Entity","status":"422"}
+      - status_code: 422
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {"message":"Unprocessable Entity","status":"422"}
+      - status_code: 422
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+        body: |-
+          {"message":"Unprocessable Entity","status":"422"}
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '99'
+          X-Ratelimit-Resource:
+            - 'dependency_sbom'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-flaky/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001091"}
+  - path: /repos/example-org/repo-flaky/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001091
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-flaky.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-flaky.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-flaky.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-flaky","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-644961147115","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:03Z"},"packages":[{"name":"com.github.example-org/repo-flaky","SPDXID":"SPDXRef-github-example-org-repo-flaky-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-flaky","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-flaky@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-flaky-main-a1b2c3","relationshipType":"DESCRIBES"}]}

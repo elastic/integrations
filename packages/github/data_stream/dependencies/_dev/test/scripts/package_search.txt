@@ -1,0 +1,174 @@
+# Package search (decision D14): "which repositories contain package X at version Y?"
+#
+# The mock organization has three repositories that matter for the question
+# "which repositories contain lodash 4.17.21?":
+#   repo-alpha: lodash 4.17.21 and express 4.18.2
+#   repo-beta:  lodash 3.10.1 and express 4.17.21 (name and version of different packages, a trap)
+#   repo-large: 10,052 packages (more than the 10,000 nested object limit), 50 without
+#               version_info, and lodash 4.17.21 as the last package.
+#
+# A search on sbom.packages.name and sbom.packages.version_info matches repo-beta by mistake.
+# A search on snapshot.package_name_versions does not.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[!exec:elastic-package] skip 'Skipping test requiring elastic-package in PATH'
+
+# 1. Connect to the stack, start the Agent and the mock GitHub API.
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+mkdir github-dependencies-organization
+cp ${PACKAGE_ROOT}/_dev/deploy/docker/files/config-organization.yml github-dependencies-organization/config.yml
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} github-dependencies-organization
+
+# 2. Install the package and collect from the mock organization.
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# 3. Wait for the six documents: four SBOMs and two errors.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 6 -confirm 10s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# The repository of another account is in the include list and in the listing, and must not be collected.
+# The -want 6 -confirm 10s above fails if a seventh document arrives.
+exec jq -r '[.hits.hits[]._source | select((.github.dependencies.repository.full_name // "") | startswith("other-account/"))] | length' got_docs.json
+stdout '^0$'
+
+# The large SBOM has more than 10,000 packages and was indexed as one document.
+exec jq -r '[.hits.hits[]._source | select(.github.dependencies.repository.full_name == "example-org/repo-large") | .github.dependencies.snapshot.package_count] | .[0]' got_docs.json
+stdout '^10052$'
+
+# The ECS package fields of the large SBOM: all packages are npm packages with the MIT license, there are
+# 10,050 synthetic names and lodash, 10,000 synthetic versions and 4.17.21, and the root entry is not in them.
+exec jq -r '.hits.hits[]._source | select(.github.dependencies.repository.full_name == "example-org/repo-large") | .package | [(.type | join(",")), (.license | join(",")), (.name | length | tostring), (.version | length | tostring), ((.name | index("lodash")) != null | tostring), ((.name | index("com.github.example-org/repo-large")) == null | tostring)] | join(" ")' got_docs.json
+stdout '^npm MIT 10051 10001 true true$'
+
+# 4. Run the queries against Elasticsearch. The script gets the connection settings of the stack from elastic-package.
+exec sh search.sh naive_query.json ${DATA_STREAM_NAME}
+cp stdout naive_result.json
+exec jq -r '[.hits.hits[]._source.github.dependencies.repository.full_name] | sort | join(",")' naive_result.json
+# The name/version search matches repo-beta by mistake.
+stdout '^example-org/repo-alpha,example-org/repo-beta,example-org/repo-large$'
+
+exec sh search.sh combined_query.json ${DATA_STREAM_NAME}
+cp stdout combined_result.json
+exec jq -r '[.hits.hits[]._source.github.dependencies.repository.full_name] | sort | join(",")' combined_result.json
+# The combined value matches only the repositories that have lodash 4.17.21.
+stdout '^example-org/repo-alpha,example-org/repo-large$'
+
+# A package without version_info has only its name as value.
+exec sh search.sh no_version_query.json ${DATA_STREAM_NAME}
+cp stdout no_version_result.json
+exec jq -r '[.hits.hits[]._source.github.dependencies.repository.full_name] | sort | join(",")' no_version_result.json
+stdout '^example-org/repo-alpha$'
+
+exec sh search.sh large_no_version_query.json ${DATA_STREAM_NAME}
+cp stdout large_no_version_result.json
+exec jq -r '[.hits.hits[]._source.github.dependencies.repository.full_name] | sort | join(",")' large_no_version_result.json
+stdout '^example-org/repo-large$'
+
+# The same question in ES|QL.
+exec sh esql.sh ${DATA_STREAM_NAME}
+cp stdout esql_result.json
+exec jq -r '[.values[][0]] | sort | join(",")' esql_result.json
+stdout '^example-org/repo-alpha,example-org/repo-large$'
+
+# 5. Clean up.
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down github-dependencies-organization
+
+-- github-dependencies-organization/docker-compose.yml --
+version: '2.3'
+services:
+  github-dependencies-organization:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: github-dependencies-organization
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml:ro
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-dependencies-organization:8090
+    access_token: test-token
+    owner: example-org
+    include_repositories:
+      - Repo-Alpha
+      - REPO-BETA
+      - repo-excluded
+      - repo-expired
+      - repo-external-fork
+      - repo-large
+      - repo-no-graph
+      - repo-root-only
+    exclude_repositories:
+      - Repo-Excluded
+    interval: 24h
+    report_check_interval: 2s
+    batch_size: 3
+-- search.sh --
+#!/bin/sh
+# Usage: search.sh <query file> <data stream name>
+# Reads the stack connection settings from elastic-package and sends the query file to _search.
+eval "$(elastic-package stack shellinit --profile "${PROFILE}" 2>/dev/null)"
+curl -s ${ELASTIC_PACKAGE_CA_CERT:+--cacert "$ELASTIC_PACKAGE_CA_CERT"} \
+  -u "${ELASTIC_PACKAGE_ELASTICSEARCH_USERNAME}:${ELASTIC_PACKAGE_ELASTICSEARCH_PASSWORD}" \
+  -H 'Content-Type: application/json' \
+  "${ELASTIC_PACKAGE_ELASTICSEARCH_HOST}/$2/_search" -d @"$1"
+-- esql.sh --
+#!/bin/sh
+# Usage: esql.sh <data stream name>
+eval "$(elastic-package stack shellinit --profile "${PROFILE}" 2>/dev/null)"
+curl -s ${ELASTIC_PACKAGE_CA_CERT:+--cacert "$ELASTIC_PACKAGE_CA_CERT"} \
+  -u "${ELASTIC_PACKAGE_ELASTICSEARCH_USERNAME}:${ELASTIC_PACKAGE_ELASTICSEARCH_PASSWORD}" \
+  -H 'Content-Type: application/json' \
+  "${ELASTIC_PACKAGE_ELASTICSEARCH_HOST}/_query" -d "{\"query\": \"FROM $1 | WHERE event.outcome == \\\"success\\\" AND MV_CONTAINS(github.dependencies.snapshot.package_name_versions, \\\"lodash@4.17.21\\\") | KEEP github.dependencies.repository.full_name\"}"
+-- naive_query.json --
+{
+  "size": 100,
+  "_source": ["github.dependencies.repository.full_name"],
+  "query": {
+    "bool": {
+      "filter": [
+        {"term": {"github.dependencies.sbom.packages.name": "lodash"}},
+        {"term": {"github.dependencies.sbom.packages.version_info": "4.17.21"}}
+      ]
+    }
+  }
+}
+-- combined_query.json --
+{
+  "size": 100,
+  "_source": ["github.dependencies.repository.full_name"],
+  "query": {
+    "term": {"github.dependencies.snapshot.package_name_versions": "lodash@4.17.21"}
+  }
+}
+-- no_version_query.json --
+{
+  "size": 100,
+  "_source": ["github.dependencies.repository.full_name"],
+  "query": {
+    "term": {"github.dependencies.snapshot.package_name_versions": "internal-lib"}
+  }
+}
+-- large_no_version_query.json --
+{
+  "size": 100,
+  "_source": ["github.dependencies.repository.full_name"],
+  "query": {
+    "term": {"github.dependencies.snapshot.package_name_versions": "synthetic-package-7"}
+  }
+}

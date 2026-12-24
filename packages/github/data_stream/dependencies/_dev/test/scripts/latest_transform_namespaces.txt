@@ -1,0 +1,219 @@
+# The latest transform (logs-github.latest_dependencies-default-1.0.0) accepts every namespace: the destination
+# index maps data_stream.namespace as keyword (it is a constant_keyword in the data stream), and the key of the
+# transform is the repository ID and the namespace. A constant_keyword would reject the documents of a second
+# namespace and turn the transform health red. latest_transform.txt checks the newest-SBOM logic in one namespace.
+#
+# Two package policies collect the same mock (config-latest-transform.yml, repositories mode) in two namespaces:
+# the namespace of the test agent policy (random) and "second". Each policy runs one sweep (interval 24h), which
+# gives 3 documents in each namespace: an SBOM document of repo-alpha (1001) and of repo-root-only (1008), and
+# an error document of repo-archived (1009). The destination must have 2 documents in each namespace (the same
+# two repositories, once for each namespace), no error document, the namespace mapped as keyword, and the
+# transform must be healthy without index failures.
+
+# WARNING: this test deletes all data streams logs-github.dependencies-* and the destination index
+# logs-github_latest.dest_dependencies-1 of the stack, so it needs a dedicated test stack (not a shared stack with
+# other data of this package). It takes about 6 minutes: the transform reads only documents that are 120 seconds
+# old (sync delay), so the run cannot be shorter. At the end the test deletes the data stream
+# logs-github.dependencies-second and the destination index, so it leaves no data of the second namespace behind.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[!exec:elastic-package] skip 'Skipping test requiring elastic-package in PATH'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+mkdir github-dependencies-repositories
+cp ${PACKAGE_ROOT}/_dev/deploy/docker/files/config-latest-transform.yml github-dependencies-repositories/config.yml
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} github-dependencies-repositories
+
+# Start from an empty source and an empty destination on this test stack. When Fleet uninstalls an uploaded
+# package it keeps the destination index, and a leftover index can have settings that stop a reinstalled transform
+# or a mapping of data_stream.namespace from an older version.
+exec sh es.sh DELETE '_data_stream/logs-github.dependencies-*?expand_wildcards=all'
+exec sh es.sh DELETE 'logs-github_latest.dest_dependencies-1?ignore_unavailable=true'
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+
+# Workaround for a Serverless platform problem, not for the package: the destination index that Fleet creates
+# can get index.default_pipeline set to "", and the transform then fails with "pipeline cannot be an empty string".
+# Set it to _none on this test destination index only.
+exec sh es.sh PUT logs-github_latest.dest_dependencies-1/_settings default_pipeline.json
+stdout '"acknowledged":true'
+
+# First namespace: the namespace of the test agent policy.
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+exec sh -c 'echo "${DATA_STREAM_NAME##*-}" > namespace_a.txt'
+
+# Second namespace: a copy of the package policy of the first one (found by its namespace, other policies may exist), with another namespace, on the same agent policy.
+exec sh kb.sh GET 'api/fleet/package_policies?perPage=100'
+cp stdout package_policies.json
+exec sh -c 'jq -c --arg ns "$(cat namespace_a.txt)" -f second_policy.jq package_policies.json'
+cp stdout second_policy.json
+exec sh kb.sh POST api/fleet/package_policies second_policy.json
+stdout '"namespace":"second"'
+cp stdout second_policy_response.json
+exec jq -j '.item.id' second_policy_response.json
+cp stdout second_policy_id
+
+# Wait for one sweep in each namespace: 3 documents (2 SBOM documents and 1 error document) each.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 15s -timeout 10m ${DATA_STREAM_NAME}
+cp stdout got_docs_a.json
+exec sh wait_source.sh
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset") | .github.dependencies.repository.id] | sort | join(" ")' got_docs_a.json
+stdout '^1001 1008$'
+
+# A transform reads only documents that were ingested more than 120s before its check. Wait for that, then
+# run the check now rather than at the next scheduled one.
+exec sh es.sh GET '_transform/logs-github.latest_dependencies-*'
+cp stdout transforms.json
+exec jq -j '.transforms[0].id' transforms.json
+cp stdout transform_id
+exec sleep 130
+exec sh -c 'sh es.sh POST "_transform/$(cat transform_id)/_schedule_now"'
+stdout '"acknowledged":true'
+
+# Wait until the destination has both repositories in both namespaces.
+exec sh wait_dest.sh
+exec sh es.sh GET logs-github_latest.dependencies/_search dest_query.json
+cp stdout dest_docs.json
+
+# One document for each repository and namespace: 4 documents in all, 2 in each namespace, the same two
+# repositories in both, from the SBOM documents (no error document, no archived repository).
+exec jq -r '[.hits.hits[]._source | [.data_stream.namespace, .github.dependencies.repository.id] | join(":")] | sort | join(" ")' dest_docs.json
+cp stdout actual_keys.txt
+# The namespace of the test agent policy is a number, so it sorts before "second".
+exec sh -c 'a=$(cat namespace_a.txt); printf "%s:1001 %s:1008 second:1001 second:1008\n" "$a" "$a" > expected_keys.txt'
+cmp actual_keys.txt expected_keys.txt
+exec jq -r '[.hits.hits[]._source | select(.event.kind != "asset" or .event.outcome != "success" or .github.dependencies.repository.id == 1009)] | length' dest_docs.json
+stdout '^0$'
+exec jq -r '[.hits.hits[]._source | (.github.dependencies.sbom.packages | length > 0)] | unique | join(" ")' dest_docs.json
+stdout '^true$'
+# Counting distinct repositories counts a repository of two namespaces once.
+exec sh es.sh GET logs-github_latest.dependencies/_search agg_repositories.json
+cp stdout agg_repositories_result.json
+exec jq -r '[.hits.total.value, .aggregations.repositories.value, .aggregations.namespaces.value] | join(",")' agg_repositories_result.json
+stdout '^4,2,2$'
+
+# The transform is healthy and nothing was rejected.
+exec sh -c 'sh es.sh GET "_transform/$(cat transform_id)/_stats"'
+cp stdout stats.json
+exec jq -r '[.transforms[0].health.status, .transforms[0].stats.index_failures, .transforms[0].stats.search_failures] | join(",")' stats.json
+stdout '^green,0,0$'
+
+# data_stream.namespace is a keyword in the destination and a constant_keyword in the source data stream.
+exec sh es.sh GET logs-github_latest.dest_dependencies-1/_mapping
+cp stdout dest_mapping.json
+exec jq -r '[.[]][0].mappings.properties.data_stream.properties.namespace.type' dest_mapping.json
+stdout '^keyword$'
+exec sh -c 'sh es.sh GET "logs-github.dependencies-${DATA_STREAM_NAME##*-}/_mapping"'
+cp stdout source_mapping.json
+exec jq -r '[.[]][0].mappings.properties.data_stream.properties.namespace.type' source_mapping.json
+stdout '^constant_keyword$'
+
+# Leave nothing of the second namespace behind (remove_package_policy handles only the first policy): delete its
+# package policy, then its data stream and the destination index.
+exec sh -c 'printf "{\"packagePolicyIds\":[\"%s\"]}" "$(cat second_policy_id)" > delete_second_policy.json'
+exec sh kb.sh POST api/fleet/package_policies/delete delete_second_policy.json
+stdout '"success":true'
+exec sh es.sh DELETE '_data_stream/logs-github.dependencies-second?expand_wildcards=all'
+exec sh es.sh DELETE 'logs-github_latest.dest_dependencies-1?ignore_unavailable=true'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down github-dependencies-repositories
+
+-- github-dependencies-repositories/docker-compose.yml --
+version: '2.3'
+services:
+  github-dependencies-repositories:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: github-dependencies-repositories
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml:ro
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-dependencies-repositories:8090
+    access_token: test-token
+    repositories:
+      - example-org/repo-alpha
+      - example-org/repo-archived
+      - example-org/repo-root-only
+    interval: 24h
+    report_check_interval: 2s
+-- kb.sh --
+#!/bin/sh
+# Usage: kb.sh <method> <path> [<body file>]
+# Sends a request to the Kibana API with the connection settings of the stack from elastic-package.
+eval "$(elastic-package stack shellinit --profile "${PROFILE}" 2>/dev/null)"
+if [ -n "$3" ]; then
+  set -- "$1" "$2" -H 'Content-Type: application/json' -d @"$3"
+else
+  set -- "$1" "$2"
+fi
+m=$1; p=$2; shift 2
+curl -s ${ELASTIC_PACKAGE_CA_CERT:+--cacert "$ELASTIC_PACKAGE_CA_CERT"} \
+  -u "${ELASTIC_PACKAGE_ELASTICSEARCH_USERNAME}:${ELASTIC_PACKAGE_ELASTICSEARCH_PASSWORD}" \
+  -H 'kbn-xsrf: true' -H 'elastic-api-version: 2023-10-31' \
+  -X "$m" "$@" "${ELASTIC_PACKAGE_KIBANA_HOST}/$p"
+-- wait_source.sh --
+#!/bin/sh
+# Waits up to 10 minutes until the source data stream of the second namespace has the 2 SBOM documents and the
+# error document of one sweep.
+for i in $(seq 40); do
+  got=$(sh es.sh GET 'logs-github.dependencies-second/_search?size=0&track_total_hits=true' | jq -r '.hits.total.value // 0')
+  [ "$got" = "3" ] && exit 0
+  sleep 15
+done
+echo "expected 3 documents in logs-github.dependencies-second, found [$got]" >&2
+exit 1
+-- wait_dest.sh --
+#!/bin/sh
+# Waits up to 4 minutes until the destination has the expected 4 documents (2 repositories in 2 namespaces). It
+# asks the transform to check again every 30 seconds. On failure it prints the state of the transform.
+for i in $(seq 8); do
+  got=$(sh es.sh GET logs-github_latest.dependencies/_search dest_query.json | jq -r '[.hits.hits[]._source | [.data_stream.namespace, .github.dependencies.repository.id] | join(":")] | sort | join(" ")')
+  [ "$(printf '%s\n' "$got" | wc -w | tr -d ' ')" = "4" ] && exit 0
+  sh es.sh POST "_transform/$(cat transform_id)/_schedule_now" > /dev/null
+  sleep 30
+done
+echo "expected 4 documents in logs-github_latest.dependencies, found [$got]" >&2
+sh es.sh GET "_transform/$(cat transform_id)/_stats" | jq -c '.transforms[0] | {state, reason, health, stats}' >&2
+sh es.sh GET logs-github_latest.dest_dependencies-1/_settings | jq -c . >&2
+exit 1
+-- dest_query.json --
+{"size": 100, "query": {"match_all": {}}}
+-- agg_repositories.json --
+{"size": 0, "track_total_hits": true, "aggs": {"repositories": {"cardinality": {"field": "github.dependencies.repository.id"}}, "namespaces": {"cardinality": {"field": "data_stream.namespace"}}}}
+-- es.sh --
+#!/bin/sh
+# Usage: es.sh <method> <path> [<body file>]
+# Sends a request to Elasticsearch with the connection settings of the stack from elastic-package.
+eval "$(elastic-package stack shellinit --profile "${PROFILE}" 2>/dev/null)"
+if [ -n "$3" ]; then
+  set -- "$1" "$2" -H 'Content-Type: application/json' -d @"$3"
+else
+  set -- "$1" "$2"
+fi
+m=$1; p=$2; shift 2
+curl -s ${ELASTIC_PACKAGE_CA_CERT:+--cacert "$ELASTIC_PACKAGE_CA_CERT"} \
+  -u "${ELASTIC_PACKAGE_ELASTICSEARCH_USERNAME}:${ELASTIC_PACKAGE_ELASTICSEARCH_PASSWORD}" \
+  -X "$m" "$@" "${ELASTIC_PACKAGE_ELASTICSEARCH_HOST}/$p"
+-- default_pipeline.json --
+{"index.default_pipeline": "_none"}
+-- second_policy.jq --
+# The package policy of the first namespace, as a request body for a new package policy in the namespace second.
+# The secret reference of access_token is replaced by the mock token, as in test_config.yaml.
+[.items[] | select(.package.name == "github" and .namespace == $ns)][0] | {name: (.name + "-second"), namespace: "second", policy_ids: .policy_ids, package: {name: .package.name, version: .package.version}, vars: (.vars // {}), inputs: [.inputs[] | {type, policy_template, enabled, vars: (.vars // {}), streams: [.streams[] | {enabled, data_stream, vars: ((.vars // {}) | if has("access_token") then .access_token = {value: "test-token"} else . end)}]}]}
