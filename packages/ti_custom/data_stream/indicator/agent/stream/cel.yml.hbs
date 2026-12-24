@@ -78,7 +78,7 @@ program: |
         state.?want_more.orValue(false) ?
             state.?added_after
         :
-            state.?cursor.last_timestamp.or(
+            state.?cursor.last_timestamp.or(state.?cursor.added_after).or(
                 (has(state.initial_interval) && state.initial_interval != "") ?
                     optional.of((now() - duration(state.initial_interval)).format("2006-01-02T15:04:05.000000Z07:00"))
                 :
@@ -115,9 +115,12 @@ program: |
             ).do_request().as(resp, (resp.StatusCode == 200 || resp.StatusCode == 206) ?
                 bytes(resp.Body).decode_json().as(body,
                     (body.?more.orValue(false) && has(body.next) && body.next != null && body.next != "").as(more,
-                    // Servers may return objects newest first, so the cursor only moves
+                    // Servers may return objects newest first, so last_timestamp only moves
                     // after the last page; until then the newest timestamp is held in
-                    // pending_timestamp, which is not persisted.
+                    // pending_timestamp, which is not persisted. The added_after of an
+                    // unfinished walk is kept in the cursor, so that a first walk that fails
+                    // or is interrupted is repeated from the same time instead of from a
+                    // later one calculated from initial_interval.
                     [
                         ?(state.?want_more.orValue(false) ? state.?pending_timestamp : optional.none()),
                         ?state.?cursor.last_timestamp,
@@ -156,6 +159,7 @@ program: |
                         "pending_timestamp": newest.orValue(""),
                         "cursor": {
                             ?"last_timestamp": more ? state.?cursor.last_timestamp : newest,
+                            ?"added_after": more ? added_after : optional.none(),
                         },
                     }
                     ))
