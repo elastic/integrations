@@ -384,15 +384,6 @@ processors:
       tag: set_vulnerability_id_33b9882e
       copy_from: qualys_vmdr.knowledge_base.cve_list
       ignore_empty_value: true
-  - uri_parts:
-      field: vulnerability.reference
-      tag: uri_parts_to_split_vulnerability_reference_f550fdb4
-      if: ctx.vulnerability?.reference != null
-      on_failure:
-        - append:
-            tag: append_error_message_8e74ba55
-            field: error.message
-            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - rename:
       field: json.CORRELATION.EXPLOITS.EXPLT_SRC.EXPLT_LIST.EXPLT.DESC
       tag: rename_CORRELATION_EXPLOITS_EXPLT_SRC_EXPLT_LIST_EXPLT_DESC_2b83c41a
@@ -551,6 +542,35 @@ processors:
       tag: rename_VENDOR_REFERENCE_LIST_VENDOR_REFERENCE_6d201c09
       target_field: qualys_vmdr.knowledge_base.vendor_reference_list
       ignore_missing: true
+  # vendor_reference_list is an object for one reference and a list for several. Collect the distinct, non-empty URLs into the ECS array field.
+  - script:
+      tag: script_set_vulnerability_reference_5c1d7e92
+      description: Set vulnerability.reference from the vendor reference URLs, handling a single object or a list.
+      if: ctx.qualys_vmdr?.knowledge_base?.vendor_reference_list != null
+      lang: painless
+      source: |-
+        def refs = ctx.qualys_vmdr.knowledge_base.vendor_reference_list;
+        def items = refs instanceof List ? refs : [refs];
+        def urls = new LinkedHashSet();
+        for (def item : items) {
+          if (item instanceof Map) {
+            def url = item.get('url');
+            if (url instanceof String && !url.trim().isEmpty()) {
+              urls.add(url.trim());
+            }
+          }
+        }
+        if (!urls.isEmpty()) {
+          if (ctx.vulnerability == null) {
+            ctx.vulnerability = new HashMap();
+          }
+          ctx.vulnerability.reference = new ArrayList(urls);
+        }
+      on_failure:
+        - append:
+            tag: append_error_message_3a6f0c14
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - date:
       field: json.LAST_SERVICE_MODIFICATION_DATETIME
       tag: date_LAST_SERVICE_MODIFICATION_DATETIME_0b296878
