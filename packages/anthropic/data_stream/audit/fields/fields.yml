@@ -26,6 +26,15 @@
         - name: idp_connection_type
           type: keyword
           description: IdP connection type for SCIM directory sync actors.
+        - name: issuer
+          type: keyword
+          description: Token issuer for federated identity actors.
+        - name: subject
+          type: keyword
+          description: Token subject for federated identity actors.
+        - name: audience
+          type: keyword
+          description: Token audiences for federated identity actors.
     - name: api_key_id
       type: keyword
       description: API key ID on API-access activity types.
@@ -130,7 +139,7 @@
       description: Approved as reported in the activity payload.
     - name: audience
       type: flattened
-      description: Audience as reported in the activity payload.
+      description: Audience as reported in the activity payload. When the activity sends a string (for example `org_library_submission_resolved` or `ccr_agent_proxy_anthropic_oidc_token_minted`), it is stored as `audience.value`.
     - name: auth_method
       type: keyword
       description: Auth method as reported in the activity payload.
@@ -473,6 +482,19 @@
     - name: status
       type: keyword
       description: Status as reported in the activity payload.
+    - name: status_details
+      type: group
+      description: Status object on authentication activities, such as `platform_federated_authentication` and `platform_app_attest_authentication`.
+      fields:
+        - name: outcome
+          type: keyword
+          description: Whether the authentication or token exchange succeeded or was denied.
+        - name: reason
+          type: keyword
+          description: Short reason code for the outcome.
+        - name: detail
+          type: keyword
+          description: Free-text detail for the outcome, which can include token header values and error text.
     - name: sync_destinations
       type: keyword
       description: Sync destinations as reported in the activity payload.
