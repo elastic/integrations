@@ -37,6 +37,12 @@ processors:
       copy_from: crowdstrike.event.SHA256String
       tag: set_threat_indicator_file_hash_sha256_from_event_SHA256String_5361e828
       ignore_empty_value: true
+  # AlertTime may arrive in seconds (UNIX) or milliseconds (UNIX_MS). The two
+  # date processors below pick the format from the digit count of the value:
+  # 12 or more digits is treated as milliseconds, fewer than 12 as seconds.
+  # That boundary separates the two reliably for realistic event times, since
+  # millisecond values have had at least 13 digits since 2001 and second values
+  # stay below 12 digits until the year 5138.
   - date:
       field: crowdstrike.event.AlertTime
       target_field: crowdstrike.event.AlertTime
@@ -55,7 +61,7 @@ processors:
       tag: date_crowdstrike_event_AlertTime_266ffbab
       formats:
         - UNIX
-      if: 'ctx.crowdstrike?.event?.AlertTime != null && String.valueOf(ctx.crowdstrike.event.AlertTime).length() <= 11'
+      if: 'ctx.crowdstrike?.event?.AlertTime != null && String.valueOf(ctx.crowdstrike.event.AlertTime).length() < 12'
       on_failure:
         - append:
             tag: append_error_message_e04a592b
@@ -134,8 +140,11 @@ on_failure:
   - append:
       tag: append_error_message_5c2a4672
       field: error.message
-      value: |-
-        Processor "{{{ _ingest.on_failure_processor_type }}}" with tag "{{{ _ingest.on_failure_processor_tag }}}" in pipeline "{{{ _ingest.on_failure_pipeline }}}" failed with message "{{{ _ingest.on_failure_message }}}"
+      value: >-
+        Processor "{{{ _ingest.on_failure_processor_type }}}"
+        with tag "{{{ _ingest.on_failure_processor_tag }}}"
+        in pipeline "{{{ _ingest.on_failure_pipeline }}}"
+        failed with message "{{{ _ingest.on_failure_message }}}"
   - set:
       field: event.kind
       tag: set_pipeline_error_to_event_kind_8a93e07c
