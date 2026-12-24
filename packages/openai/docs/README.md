@@ -986,32 +986,32 @@ An example event for `rate_limits` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-24T08:21:34.000Z",
+    "@timestamp": "2026-12-23T08:38:06.000Z",
     "agent": {
-        "ephemeral_id": "a2c6976c-91cf-494f-8267-2f2af8f90e7b",
-        "id": "7512a9ad-9496-4f21-8429-df3526db3d77",
-        "name": "elastic-agent-62946",
+        "ephemeral_id": "aedf2f95-1faf-4cfb-a512-f50af02fd239",
+        "id": "42d4106a-dc32-44f5-864e-5e46ca6a5b0a",
+        "name": "elastic-agent-53394",
         "type": "filebeat",
         "version": "9.4.0"
     },
     "data_stream": {
         "dataset": "openai.rate_limits",
-        "namespace": "68488",
+        "namespace": "68482",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "7512a9ad-9496-4f21-8429-df3526db3d77",
+        "id": "42d4106a-dc32-44f5-864e-5e46ca6a5b0a",
         "snapshot": false,
         "version": "9.4.0"
     },
     "event": {
         "agent_id_status": "verified",
-        "created": "2026-12-24T08:21:34.000Z",
+        "created": "2026-12-23T08:38:06.000Z",
         "dataset": "openai.rate_limits",
-        "ingested": "2026-12-24T08:21:37Z",
+        "ingested": "2026-12-23T08:38:09Z",
         "kind": "metric"
     },
     "input": {
@@ -1020,7 +1020,7 @@ An example event for `rate_limits` looks as following:
     "openai": {
         "rate_limits": {
             "batch_1_day_max_input_tokens": 2000000,
-            "collected_at": "2026-12-24T08:21:34.000Z",
+            "collected_at": "2026-12-23T08:38:06.000Z",
             "id": "rl_a1",
             "max_images_per_1_minute": 50000,
             "max_requests_per_1_day": 10000,
