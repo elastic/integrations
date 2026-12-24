@@ -29,6 +29,8 @@ The OpenAI integration collects the following data streams:
 - `rate_limits`: Collects per-project, per-model rate limits.
 - `vector_stores`: Collects vector stores usage metrics.
 
+The `audio_speeches`, `audio_transcriptions`, `completions`, `embeddings`, `images` and `moderations` data streams also set ECS `gen_ai.*` fields: `gen_ai.provider.name` (`openai`), the bucket's model in `gen_ai.request.model` and `gen_ai.response.model`, and, on `completions`, `embeddings` and `moderations`, the token counts in `gen_ai.usage.*`. Each document is a usage bucket that adds up many API calls, not a single request. The usage API reports one model name per bucket, usually the dated snapshot that served the calls, so it fills both model fields. On `completions`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` include text and audio tokens, and `gen_ai.usage.cache_read.input_tokens` is already part of `gen_ai.usage.input_tokens`. The `code_interpreter_sessions`, `rate_limits`, and `vector_stores` data streams set only `gen_ai.provider.name`.
+
 > Note: Users can view OpenAI metrics in the `logs-*` index pattern using Kibana Discover.
 
 ## Requirements
@@ -284,11 +286,8 @@ An example event for `audit` looks as following:
             "country_iso_code": "NL",
             "country_name": "Netherlands",
             "location": {
-                "coordinates": [
-                    4.889689916744828,
-                    52.37403995823115
-                ],
-                "type": "Point"
+                "lat": 52.37403995823115,
+                "lon": 4.889689916744828
             },
             "region_iso_code": "NL-NH",
             "region_name": "North Holland"
@@ -354,6 +353,7 @@ An example event for `audit` looks as following:
 | openai.audit.id | The ID of this log. | keyword |
 | openai.audit.object |  | keyword |
 | openai.audit.type | The event type. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
 
 
 ### Audio speeches
@@ -557,6 +557,11 @@ An example event for `code_interpreter_sessions` looks as following:
     "ecs": {
         "version": "9.6.0"
     },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        }
+    },
     "data_stream": {
         "namespace": "default",
         "type": "logs",
@@ -584,6 +589,7 @@ An example event for `code_interpreter_sessions` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | openai.base.end_time | End timestamp of the usage bucket | date |
 | openai.base.project_id | Identifier of the project | keyword |
 | openai.base.start_time | Start timestamp of the usage bucket | date |
@@ -1002,6 +1008,11 @@ An example event for `rate_limits` looks as following:
     "ecs": {
         "version": "9.6.0"
     },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        }
+    },
     "elastic_agent": {
         "id": "42d4106a-dc32-44f5-864e-5e46ca6a5b0a",
         "snapshot": false,
@@ -1050,6 +1061,7 @@ An example event for `rate_limits` looks as following:
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
 | event.dataset | Event dataset. | constant_keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | input.type | Input type. | keyword |
 | openai.base.model | Name of the OpenAI model used. | keyword |
 | openai.base.num_model_requests | Number of requests made to the model. | long |
@@ -1095,6 +1107,11 @@ An example event for `vector_stores` looks as following:
     "ecs": {
         "version": "9.6.0"
     },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        }
+    },
     "data_stream": {
         "namespace": "default",
         "type": "logs",
@@ -1122,6 +1139,7 @@ An example event for `vector_stores` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
 | openai.base.end_time | End timestamp of the usage bucket | date |  |
 | openai.base.project_id | Identifier of the project | keyword |  |
 | openai.base.start_time | Start timestamp of the usage bucket | date |  |

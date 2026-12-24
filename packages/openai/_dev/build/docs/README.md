@@ -29,6 +29,8 @@ The OpenAI integration collects the following data streams:
 - `rate_limits`: Collects per-project, per-model rate limits.
 - `vector_stores`: Collects vector stores usage metrics.
 
+The `audio_speeches`, `audio_transcriptions`, `completions`, `embeddings`, `images` and `moderations` data streams also set ECS `gen_ai.*` fields: `gen_ai.provider.name` (`openai`), the bucket's model in `gen_ai.request.model` and `gen_ai.response.model`, and, on `completions`, `embeddings` and `moderations`, the token counts in `gen_ai.usage.*`. Each document is a usage bucket that adds up many API calls, not a single request. The usage API reports one model name per bucket, usually the dated snapshot that served the calls, so it fills both model fields. On `completions`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` include text and audio tokens, and `gen_ai.usage.cache_read.input_tokens` is already part of `gen_ai.usage.input_tokens`. The `code_interpreter_sessions`, `rate_limits`, and `vector_stores` data streams set only `gen_ai.provider.name`.
+
 > Note: Users can view OpenAI metrics in the `logs-*` index pattern using Kibana Discover.
 
 ## Requirements
