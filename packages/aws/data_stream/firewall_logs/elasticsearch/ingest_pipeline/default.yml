@@ -289,16 +289,11 @@ processors:
       tag: grok_json_event_tls_version_52c351e4
       field: json.event.tls.version
       ignore_missing: true
+      ignore_failure: true
       if: ctx?.json?.event?.tls?.version != "UNDETERMINED"
       patterns:
         - "^%{DATA:tls.version_protocol} %{GREEDYDATA:tls.version}$"
         - "^%{DATA:tls.version_protocol}v%{GREEDYDATA:tls.version}$"
-      on_failure:
-        - set:
-            tag: set_tls_version_raw_on_grok_failure_7c4e1a92
-            field: tls.version
-            copy_from: json.event.tls.version
-            ignore_empty_value: true
   - lowercase:
       tag: lowercase_tls_version_protocol_b840a1f9
       field: tls.version_protocol
