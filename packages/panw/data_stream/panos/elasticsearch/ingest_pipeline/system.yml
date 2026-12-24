@@ -41,6 +41,22 @@ processors:
       field: event.category
       value:
         - configuration
+      if: ctx.panw?.panos?.sub_type != 'auth'
+  # Authentication system logs (sub type "auth", for example event id auth-fail)
+  # are authentication events, not configuration changes.
+  - append:
+      tag: append_event_category_authentication_3f1a9c07
+      field: event.category
+      value:
+        - authentication
+      if: ctx.panw?.panos?.sub_type == 'auth'
+  - append:
+      tag: append_event_type_start_6b2d4e18
+      field: event.type
+      value:
+        - start
+      allow_duplicates: false
+      if: ctx.panw?.panos?.sub_type == 'auth'
 
   # Set custom fields to ECS fields
   - set:
@@ -48,6 +64,16 @@ processors:
       field: event.code
       copy_from: panw.panos.event.id
       ignore_failure: true
+  - set:
+      tag: set_event_outcome_failure_a47c5d92
+      field: event.outcome
+      value: failure
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.event?.code instanceof String && ctx.event.code.toLowerCase().contains('fail')
+  - set:
+      tag: set_event_outcome_success_e08b61f3
+      field: event.outcome
+      value: success
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.event?.code instanceof String && ctx.event.code.toLowerCase().contains('success')
   - set:
       tag: set_log_level_ed3c9f74
       field: log.level
