@@ -364,6 +364,18 @@ processors:
       tag: rename_approved
   - rename:
       field: json.audience
+      target_field: anthropic.audit.audience.value
+      tag: rename_string_audience
+      description: >-
+        Sharing activities send `audience` as a list of objects (for example
+        `[{"type": "organization"}]`), which fits the flattened mapping.
+        Some activities send a string instead (for example
+        `org_library_submission_resolved` and
+        `ccr_agent_proxy_anthropic_oidc_token_minted`), which flattened
+        rejects, so a string is stored as `anthropic.audit.audience.value`.
+      if: ctx.json?.audience instanceof String
+  - rename:
+      field: json.audience
       target_field: anthropic.audit.audience
       ignore_missing: true
       tag: rename_audience
@@ -991,6 +1003,16 @@ processors:
       target_field: anthropic.audit.spend_limit_increase_request_id
       ignore_missing: true
       tag: rename_spend_limit_increase_request_id
+  - rename:
+      field: json.status
+      target_field: anthropic.audit.status_details
+      tag: rename_status_object
+      description: >-
+        Authentication activities (`platform_federated_authentication`,
+        `platform_app_attest_authentication`) send `status` as an object
+        with `outcome`, `reason` and `detail`. Other activities send it as a
+        string, which stays in the `anthropic.audit.status` keyword.
+      if: ctx.json?.status instanceof Map
   - rename:
       field: json.status
       target_field: anthropic.audit.status
