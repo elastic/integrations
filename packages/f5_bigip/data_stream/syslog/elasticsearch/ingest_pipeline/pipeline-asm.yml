@@ -51,17 +51,72 @@ processors:
         - _temp.kv.x_forwarded_for_header_value
         - _temp.kv.unused
       if: ctx._temp?.kv == null && ctx._temp?.message != null && ctx._temp.message.startsWith('"')
-  - kv:
-      field: _temp.message
+  - script:
+      lang: painless
       tag: kv_asm
-      field_split: ',(?=[a-zA-Z0-9_]+=)'
-      value_split: '='
-      target_field: _temp.kv
-      trim_key: ' '
-      trim_value: ' "'
-      ignore_missing: true
-      ignore_failure: true
-      if: ctx._temp?.kv == null && ctx._temp?.message != null
+      description: Split ASM key=value pairs without breaking commas inside quoted values.
+      if: ctx._temp?.kv == null && ctx._temp?.message instanceof String && ctx._temp.message != ''
+      source: |-
+        def m = ctx._temp.message;
+        def kv = [:];
+        boolean quoted = false;
+        int start = 0;
+        int n = m.length();
+        for (int i = 0; i <= n; i++) {
+          boolean atEnd = i == n;
+          if (!atEnd) {
+            char c = m.charAt(i);
+            if (c == (char)'"') {
+              if (!quoted) {
+                if (i > start && m.indexOf('=', start) == i - 1) {
+                  quoted = true;
+                }
+              } else if (i + 1 == n || m.charAt(i + 1) == (char)',') {
+                quoted = false;
+              }
+              continue;
+            }
+            if (quoted || c != (char)',') {
+              continue;
+            }
+            int j = i + 1;
+            while (j < n) {
+              char ch = m.charAt(j);
+              if ((ch >= (char)'a' && ch <= (char)'z') ||
+                  (ch >= (char)'A' && ch <= (char)'Z') ||
+                  (ch >= (char)'0' && ch <= (char)'9') ||
+                  ch == (char)'_') {
+                j++;
+                continue;
+              }
+              break;
+            }
+            if (j == i + 1 || j >= n || m.charAt(j) != (char)'=') {
+              continue;
+            }
+          }
+          if (i > start) {
+            def part = m.substring(start, i);
+            int eq = part.indexOf('=');
+            if (eq > 0) {
+              def k = part.substring(0, eq).trim();
+              def v = part.substring(eq + 1).trim();
+              if (v.startsWith('"') && v.length() > 0) {
+                v = v.substring(1);
+              }
+              if (v.endsWith('"') && v.length() > 0) {
+                v = v.substring(0, v.length() - 1);
+              }
+              if (k != '' && !kv.containsKey(k)) {
+                kv[k] = v;
+              }
+            }
+          }
+          start = i + 1;
+        }
+        if (!kv.isEmpty()) {
+          ctx._temp.kv = kv;
+        }
   - set:
       field: _temp.kv.unit_hostname
       tag: alias_asm_unit_host

@@ -19,28 +19,71 @@ processors:
       copy_from: _temp.message
       ignore_empty_value: true
       if: ctx._temp?.kv_line == null && ctx._temp?.message != null
-  - kv:
-      field: _temp.kv_line
-      tag: kv_irule
-      field_split: ',(?=[a-zA-Z0-9_]+=)'
-      value_split: '='
-      target_field: _temp.kv
-      trim_key: ' '
-      trim_value: ' "'
-      ignore_missing: true
-      ignore_failure: true
-      if: ctx._temp?.kv_line != null && ctx._temp.kv_line.contains('=')
   - script:
       lang: painless
-      tag: dedupe_irule_kv_values
-      description: Keep the first value of a key that the iRule line repeats.
-      if: ctx._temp?.kv instanceof Map
+      tag: kv_irule
+      description: Split iRule key=value pairs without breaking commas inside quoted values.
+      if: ctx._temp?.kv_line instanceof String && ctx._temp.kv_line.contains('=')
       source: |-
-        for (def k : new ArrayList(ctx._temp.kv.keySet())) {
-          def v = ctx._temp.kv[k];
-          if (v instanceof List && v.size() > 0) {
-            ctx._temp.kv[k] = v[0];
+        def m = ctx._temp.kv_line;
+        def kv = [:];
+        boolean quoted = false;
+        int start = 0;
+        int n = m.length();
+        for (int i = 0; i <= n; i++) {
+          boolean atEnd = i == n;
+          if (!atEnd) {
+            char c = m.charAt(i);
+            if (c == (char)'"') {
+              if (!quoted) {
+                if (i > start && m.indexOf('=', start) == i - 1) {
+                  quoted = true;
+                }
+              } else if (i + 1 == n || m.charAt(i + 1) == (char)',') {
+                quoted = false;
+              }
+              continue;
+            }
+            if (quoted || c != (char)',') {
+              continue;
+            }
+            int j = i + 1;
+            while (j < n) {
+              char ch = m.charAt(j);
+              if ((ch >= (char)'a' && ch <= (char)'z') ||
+                  (ch >= (char)'A' && ch <= (char)'Z') ||
+                  (ch >= (char)'0' && ch <= (char)'9') ||
+                  ch == (char)'_') {
+                j++;
+                continue;
+              }
+              break;
+            }
+            if (j == i + 1 || j >= n || m.charAt(j) != (char)'=') {
+              continue;
+            }
           }
+          if (i > start) {
+            def part = m.substring(start, i);
+            int eq = part.indexOf('=');
+            if (eq > 0) {
+              def k = part.substring(0, eq).trim();
+              def v = part.substring(eq + 1).trim();
+              if (v.startsWith('"') && v.length() > 0) {
+                v = v.substring(1);
+              }
+              if (v.endsWith('"') && v.length() > 0) {
+                v = v.substring(0, v.length() - 1);
+              }
+              if (k != '' && !kv.containsKey(k)) {
+                kv[k] = v;
+              }
+            }
+          }
+          start = i + 1;
+        }
+        if (!kv.isEmpty()) {
+          ctx._temp.kv = kv;
         }
   - set:
       field: observer.hostname

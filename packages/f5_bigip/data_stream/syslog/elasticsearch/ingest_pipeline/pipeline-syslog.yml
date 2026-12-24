@@ -154,7 +154,7 @@ processors:
   - dissect:
       field: _temp.apm_text
       tag: dissect_apm_acl
-      pattern: '%{event.action} ACL: %{rule.name} packet: %{network.transport} %{source.ip}:%{source.port} -> %{destination.ip}:%{destination.port}'
+      pattern: '%{event.action} ACL: %{rule.name} packet: %{network.transport} %{_temp.src_endpoint} -> %{_temp.dst_endpoint}'
       ignore_failure: true
       if: ctx._temp?.apm_text != null && (ctx._temp.apm_text.startsWith('allow ACL:') || ctx._temp.apm_text.startsWith('deny ACL:'))
   - dissect:
@@ -172,15 +172,104 @@ processors:
   - dissect:
       field: message
       tag: dissect_ssl_handshake
-      pattern: '%{}SSL Handshake failed for %{network.transport} %{source.ip}:%{source.port} -> %{destination.ip}:%{destination.port}'
+      pattern: '%{}SSL Handshake failed for %{network.transport} %{_temp.src_endpoint} -> %{_temp.dst_endpoint}'
       ignore_failure: true
       if: ctx.message != null && ctx.message.contains('SSL Handshake failed')
   - dissect:
       field: message
       tag: dissect_ltm_clientside
-      pattern: '%{}clientside (%{source.ip}:%{source.port} -> %{destination.ip}:%{destination.port})'
+      pattern: '%{}clientside (%{_temp.src_endpoint} -> %{_temp.dst_endpoint})'
       ignore_failure: true
       if: ctx.message != null && ctx.message.contains('clientside (')
+  - script:
+      lang: painless
+      tag: parse_syslog_endpoints
+      description: Split IPv4, IPv6, and route-domain endpoints into ECS ip and port.
+      if: ctx._temp?.src_endpoint instanceof String || ctx._temp?.dst_endpoint instanceof String
+      source: |-
+        boolean isDigits(String s) {
+          if (s == null || s.length() == 0) {
+            return false;
+          }
+          for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < (char)'0' || c > (char)'9') {
+              return false;
+            }
+          }
+          return true;
+        }
+        Map parseEndpoint(String ep) {
+          def out = [:];
+          if (!(ep instanceof String) || ep == '') {
+            return out;
+          }
+          if (ep.startsWith('[')) {
+            int close = ep.indexOf(']');
+            if (close > 1) {
+              out.ip = ep.substring(1, close);
+              if (close + 2 < ep.length() && ep.charAt(close + 1) == (char)':') {
+                out.port = ep.substring(close + 2);
+              }
+            }
+            return out;
+          }
+          int colons = 0;
+          for (int i = 0; i < ep.length(); i++) {
+            if (ep.charAt(i) == (char)':') {
+              colons++;
+            }
+          }
+          int lastColon = ep.lastIndexOf(':');
+          int lastDot = ep.lastIndexOf('.');
+          int pct = ep.lastIndexOf('%');
+          if (colons == 1 && lastColon >= 0) {
+            def maybePort = ep.substring(lastColon + 1);
+            if (isDigits(maybePort)) {
+              out.ip = ep.substring(0, lastColon);
+              out.port = maybePort;
+            } else {
+              out.ip = ep;
+            }
+            return out;
+          }
+          if (colons > 1) {
+            if (lastDot > lastColon && isDigits(ep.substring(lastDot + 1))) {
+              out.ip = ep.substring(0, lastDot);
+              out.port = ep.substring(lastDot + 1);
+            } else if (pct >= 0 && lastColon > pct && isDigits(ep.substring(lastColon + 1))) {
+              out.ip = ep.substring(0, lastColon);
+              out.port = ep.substring(lastColon + 1);
+            } else {
+              out.ip = ep;
+            }
+            return out;
+          }
+          out.ip = ep;
+          return out;
+        }
+        if (ctx._temp.src_endpoint instanceof String) {
+          def parsed = parseEndpoint(ctx._temp.src_endpoint);
+          if (parsed.ip != null) {
+            ctx.source = ctx.source ?: [:];
+            ctx.source.ip = parsed.ip;
+          }
+          if (parsed.port != null) {
+            ctx.source = ctx.source ?: [:];
+            ctx.source.port = parsed.port;
+          }
+        }
+        if (ctx._temp.dst_endpoint instanceof String) {
+          def parsed = parseEndpoint(ctx._temp.dst_endpoint);
+          if (parsed.ip != null) {
+            ctx.destination = ctx.destination ?: [:];
+            ctx.destination.ip = parsed.ip;
+          }
+          if (parsed.port != null) {
+            ctx.destination = ctx.destination ?: [:];
+            ctx.destination.port = parsed.port;
+          }
+        }
   - dissect:
       field: message
       tag: dissect_ltm_pool

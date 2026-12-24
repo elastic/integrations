@@ -168,29 +168,45 @@ processors:
       tag: convert_source_port
       type: long
       ignore_missing: true
-      ignore_failure: true
       if: ctx.source?.port instanceof String && ctx.source.port != ''
+      on_failure:
+        - remove:
+            field: source.port
+            tag: remove_invalid_source_port
+            ignore_missing: true
   - convert:
       field: destination.port
       tag: convert_destination_port
       type: long
       ignore_missing: true
-      ignore_failure: true
       if: ctx.destination?.port instanceof String && ctx.destination.port != ''
+      on_failure:
+        - remove:
+            field: destination.port
+            tag: remove_invalid_destination_port
+            ignore_missing: true
   - convert:
       field: source.nat.port
       tag: convert_source_nat_port
       type: long
       ignore_missing: true
-      ignore_failure: true
       if: ctx.source?.nat?.port instanceof String && ctx.source.nat.port != ''
+      on_failure:
+        - remove:
+            field: source.nat.port
+            tag: remove_invalid_source_nat_port
+            ignore_missing: true
   - convert:
       field: destination.nat.port
       tag: convert_destination_nat_port
       type: long
       ignore_missing: true
-      ignore_failure: true
       if: ctx.destination?.nat?.port instanceof String && ctx.destination.nat.port != ''
+      on_failure:
+        - remove:
+            field: destination.nat.port
+            tag: remove_invalid_destination_nat_port
+            ignore_missing: true
   - remove:
       field: http.response.status_code
       tag: drop_non_numeric_http_status
