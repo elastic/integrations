@@ -134,8 +134,8 @@ State:
     most one extra token request a day. If an early renewal fails (an
     error response or a transport error), the current token is kept
     until it is within 30 seconds of expiring, and retry_at is set to
-    when the renewal may be tried again: after the Retry-After seconds
-    of the response, or 5 minutes.
+    when the renewal may be tried again: the time the response's
+    Retry-After gives, in seconds or as an HTTP date, or 5 minutes.
 
 Cursor:
   window_start_time — frozen after_time used for every request in the
@@ -242,24 +242,29 @@ program: |-
           state.?auth_token.token.hasValue() &&
           state.?auth_token.expires.optMap(expires, timestamp(expires) >= now() + duration("30s")).orValue(false)
         ) ?
-          // Try again after Retry-After seconds when the response gives them, otherwise after 5 minutes.
-          // A token with 30 seconds or less left is renewed regardless (see the check above).
+          // Try again when the response's Retry-After says, in seconds or as an HTTP date as the input reads
+          // it, and after 5 minutes when it is missing or neither. A token with 30 seconds or less left is
+          // renewed regardless (see the check above).
           state.with(
             {
               "auth_token": state.auth_token.with(
                 {
                   "retry_at": (
-                    now() + (
-                      (
-                        type(resp) != string &&
-                        "Retry-After" in resp.Header &&
-                        resp.Header["Retry-After"].size() > 0 &&
-                        resp.Header["Retry-After"][0].matches("^[0-9]+$")
-                      ) ?
-                        duration(resp.Header["Retry-After"][0] + "s")
-                      :
-                        duration("5m")
-                    )
+                    (
+                      type(resp) != string &&
+                      "Retry-After" in resp.Header &&
+                      resp.Header["Retry-After"].size() > 0
+                    ) ?
+                      resp.Header["Retry-After"][0].as(ra,
+                        ra.matches("^[0-9]+$") ?
+                          now() + duration(ra + "s")
+                        :
+                          try(ra.parse_time(time_layout.HTTP)).as(t,
+                            (type(t) != string) ? t : now() + duration("5m")
+                          )
+                      )
+                    :
+                      now() + duration("5m")
                   ).format(time_layout.RFC3339),
                 }
               ),

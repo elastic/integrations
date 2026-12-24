@@ -5,6 +5,8 @@
 # so the renewal in the second evaluation fails. The audit log and Harvest accept only the first
 # token (tok1): collection and enrichment must go on with it. A renewal tried again on a later poll
 # would get tok3, which the audit log refuses, and the error document would fail the count below.
+# The mock's access log must show exactly two token requests, answered 200 and then 400, so the
+# test also fails if the renewal is never tried.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -34,6 +36,13 @@ stdout '^0$'
 # The rejection is enriched: the lookups used tok1 after the renewal failed.
 exec jq -r '.hits.hits[]._source | select(.event.id == "renID" and .greenhouse.audit.event.target_type == "Candidate or Prospect rejected") | .greenhouse.audit.event.rejection | "\(.application_id)|\(.reason.name)|\(.notes)|\(.error)"' got_docs.json
 stdout '^400000000002\|Withdrew\|Accepted another offer\.\|null$'
+
+# Two token requests: the first token, then the early renewal that the mock refused. With only the
+# first, the checks above would pass without reaching the fallback; a third would be a renewal tried
+# again before retry_at. The mock is the only greenhouse service on the agent's network, and it
+# writes one access log line per request.
+exec sh -c 'docker logs "$(docker ps -q --filter "network=$NETWORK_NAME" --filter label=com.docker.compose.service=greenhouse)" 2>&1 | grep -o "POST /renewal-failure/token HTTP/[0-9.]*\" [0-9]*" | cut -d" " -f4 | paste -sd, -'
+stdout '^200,400$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
