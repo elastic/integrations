@@ -1,0 +1,98 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies an AppLocker EXE deny (event 8004) that prevented a known endpoint security, EDR, or logging process from starting. Adversaries add these deny rules so the agent cannot run after policy refresh or reboot. Event 8004 is an enforced block. Audit-only policy generates 8003 and does not match.",
+        "from": "now-9m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "host.name",
+                "host.id",
+                "user.name",
+                "user.id",
+                "file.name",
+                "process.pid",
+                "message",
+                "event.code",
+                "event.provider",
+                "event.dataset",
+                "data_stream.namespace",
+                "data_stream.dataset",
+                "winlog.channel",
+                "winlog.provider_name",
+                "winlog.user_data.FullFilePath",
+                "winlog.user_data.FilePath",
+                "winlog.user_data.PolicyName",
+                "winlog.user_data.RuleId",
+                "winlog.user_data.RuleName",
+                "winlog.user_data.RuleSddl",
+                "winlog.user_data.TargetProcessId"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "AppLocker Blocked a Security Process",
+        "note": "## Triage and analysis\n\n### Investigating AppLocker Blocked a Security Process\n\nAppLocker event 8004 records an enforced EXE deny. The file name is a known security or logging binary, so the host is not running that component until the deny rule is removed. `winlog.process.pid` is the AppLocker service process that wrote the event. `winlog.user_data.TargetProcessId` is the process AppLocker evaluated.\n\n### Possible investigation steps\n\n- Read `file.name`, `winlog.user_data.FullFilePath`, `winlog.user_data.RuleName`, `winlog.user_data.RuleId`, and `winlog.user_data.RuleSddl`. A path condition such as `APPID://PATH Contains` naming the security binary is the deny rule.\n- Confirm `event.provider` is `Microsoft-Windows-AppLocker` and `winlog.channel` is `Microsoft-Windows-AppLocker/EXE and DLL`. `data_stream.dataset` should be `windows.applocker_exe_and_dll`.\n- On the same `host.id`, look for the registry write that created the rule under `Software\\Policies\\Microsoft\\Windows\\SrpV2\\Exe`, and for the user or process that changed AppLocker policy.\n- Check whether the blocked binary is still running. A block at startup means the sensor or agent is down on this host.\n\n### False positive analysis\n\n- A security team that intentionally denies one of these file names with AppLocker will match. Limit an exception to that `host.id` and `winlog.user_data.RuleId`.\n- Event 8003 is audit mode and does not mean the process was stopped. This rule does not match 8003.\n\n### Response and remediation\n\n- Preserve the 8004 event, including `winlog.user_data.RuleSddl`, `winlog.user_data.FullFilePath`, and `winlog.user_data.RuleName`, before changing policy.\n- Remove the deny rule that names the security binary and confirm the process starts.\n- Hunt the same rule name and SDDL on other hosts. A single policy change often lands on more than one machine.\n",
+        "query": "from logs-windows.applocker_exe_and_dll-* metadata _id, _version, _index\n| where event.code == \"8004\" and file.name is not null\n| eval Esql.file_name = to_lower(file.name)\n| where Esql.file_name in (\n    \"elastic-endpoint.exe\",\n    \"elastic-agent.exe\",\n    \"elastic-otel-collector.exe\",\n    \"endpoint-security.exe\",\n    \"msmpeng.exe\",\n    \"mpdefendercoreservice.exe\",\n    \"windefend.exe\",\n    \"mssense.exe\",\n    \"mpcmdrun.exe\",\n    \"csfalconservice.exe\",\n    \"sentinelagent.exe\",\n    \"sentinelservicehost.exe\",\n    \"cbdefense.exe\",\n    \"cbcomms.exe\",\n    \"repmgr.exe\",\n    \"cyserver.exe\",\n    \"cylancesvc.exe\",\n    \"sophoshealth.exe\",\n    \"mcshield.exe\",\n    \"wazuh-agent.exe\",\n    \"sysmon.exe\",\n    \"sysmon64.exe\",\n    \"osqueryd.exe\"\n  )\n| keep\n    @timestamp,\n    host.name,\n    host.id,\n    user.name,\n    user.id,\n    file.name,\n    process.pid,\n    message,\n    event.code,\n    event.provider,\n    event.dataset,\n    data_stream.namespace,\n    data_stream.dataset,\n    winlog.channel,\n    winlog.provider_name,\n    winlog.computer_name,\n    winlog.user_data.FullFilePath,\n    winlog.user_data.FilePath,\n    winlog.user_data.PolicyName,\n    winlog.user_data.RuleId,\n    winlog.user_data.RuleName,\n    winlog.user_data.RuleSddl,\n    winlog.user_data.TargetProcessId,\n    winlog.user_data.TargetUser,\n    _id,\n    _version,\n    _index\n",
+        "references": [
+            "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/applocker/using-event-viewer-with-applocker",
+            "https://github.com/zero2504/EDR-GhostLocker"
+        ],
+        "related_integrations": [
+            {
+                "package": "windows",
+                "version": ">=3.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "c4b8e2a1-7d35-4f19-8a6c-1e9f0b3d5a27",
+        "setup": "## Setup\n\nCollect the Microsoft-Windows-AppLocker/EXE and DLL channel with the Elastic Windows integration. The data stream is\nlogs-windows.applocker_exe_and_dll-*. Event 8004 is written only when an EXE rule is enforced and blocks execution.\n",
+        "severity": "high",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Windows",
+            "Use Case: Threat Detection",
+            "Resources: Investigation Guide",
+            "Data Source: Windows AppLocker",
+            "Rule Type: ES|QL",
+            "Platform: Windows",
+            "Tactic: Defense Impairment"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0112",
+                    "name": "Defense Impairment",
+                    "reference": "https://attack.mitre.org/tactics/TA0112/"
+                },
+                "technique": [
+                    {
+                        "id": "T1685",
+                        "name": "Disable or Modify Tools",
+                        "reference": "https://attack.mitre.org/techniques/T1685/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 2
+    },
+    "id": "c4b8e2a1-7d35-4f19-8a6c-1e9f0b3d5a27_2",
+    "type": "security-rule"
+}
