@@ -38,6 +38,12 @@ processors:
         field: openai.embeddings.model
         target_field: openai.base.model
         ignore_missing: true
+    - remove:
+        tag: remove_null_base_model
+        field: openai.base.model
+        description: Drop a null model. The usage API can send null, and model is a keyword.
+        ignore_missing: true
+        if: ctx.openai?.base?.model == null
     - rename:
         field: openai.embeddings.project_id
         target_field: openai.base.project_id
@@ -71,6 +77,12 @@ processors:
     - set:
         tag: set_gen_ai_request_model
         field: gen_ai.request.model
+        copy_from: openai.base.model
+        ignore_empty_value: true
+        if: ctx.openai?.base?.model != null
+    - set:
+        tag: set_gen_ai_response_model
+        field: gen_ai.response.model
         copy_from: openai.base.model
         ignore_empty_value: true
         if: ctx.openai?.base?.model != null

@@ -38,6 +38,12 @@ processors:
         field: openai.completions.model
         target_field: openai.base.model
         ignore_missing: true
+    - remove:
+        tag: remove_null_base_model
+        field: openai.base.model
+        description: Drop a null model. The usage API can send null, and model is a keyword.
+        ignore_missing: true
+        if: ctx.openai?.base?.model == null
     - rename:
         field: openai.completions.project_id
         target_field: openai.base.project_id
@@ -86,18 +92,51 @@ processors:
         ignore_empty_value: true
         if: ctx.openai?.base?.model != null
     - set:
-        tag: set_gen_ai_usage_input_tokens
-        description: Text input tokens already include cached tokens, so cache read is not added again.
-        field: gen_ai.usage.input_tokens
-        copy_from: openai.completions.input_tokens
+        tag: set_gen_ai_response_model
+        field: gen_ai.response.model
+        copy_from: openai.base.model
         ignore_empty_value: true
-        if: ctx.openai?.completions?.input_tokens != null
-    - set:
-        tag: set_gen_ai_usage_output_tokens
-        field: gen_ai.usage.output_tokens
-        copy_from: openai.completions.output_tokens
-        ignore_empty_value: true
-        if: ctx.openai?.completions?.output_tokens != null
+        if: ctx.openai?.base?.model != null
+    - script:
+        tag: set_gen_ai_usage_tokens
+        lang: painless
+        description: Text plus audio tokens. Text input tokens already include cached tokens, so cache read is not added again.
+        source: |
+          if (!(ctx.openai instanceof Map) || !(ctx.openai.completions instanceof Map)) {
+            return;
+          }
+          Map c = ctx.openai.completions;
+          Map usage = new HashMap();
+          boolean any = false;
+          if (c.input_tokens instanceof Number || c.input_audio_tokens instanceof Number) {
+            long i = 0;
+            if (c.input_tokens instanceof Number) {
+              i += ((Number) c.input_tokens).longValue();
+            }
+            if (c.input_audio_tokens instanceof Number) {
+              i += ((Number) c.input_audio_tokens).longValue();
+            }
+            usage.input_tokens = i;
+            any = true;
+          }
+          if (c.output_tokens instanceof Number || c.output_audio_tokens instanceof Number) {
+            long o = 0;
+            if (c.output_tokens instanceof Number) {
+              o += ((Number) c.output_tokens).longValue();
+            }
+            if (c.output_audio_tokens instanceof Number) {
+              o += ((Number) c.output_audio_tokens).longValue();
+            }
+            usage.output_tokens = o;
+            any = true;
+          }
+          if (!any) {
+            return;
+          }
+          if (!(ctx.gen_ai instanceof Map)) {
+            ctx.gen_ai = new HashMap();
+          }
+          ctx.gen_ai.usage = usage;
     - set:
         tag: set_gen_ai_usage_cache_read_input_tokens
         field: gen_ai.usage.cache_read.input_tokens
