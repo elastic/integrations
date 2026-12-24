@@ -79,6 +79,16 @@ processors:
       tag: route_ncsa
       if: ctx._temp?.route == null && ctx._temp?.is_ncsa == true
   - pipeline:
+      name: '{{ IngestPipeline "pipeline-asm" }}'
+      tag: route_asm
+      if: >-
+        ctx._temp?.route == null && (
+          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|')) ||
+          (ctx.event?.original != null &&
+           (ctx.event.original.contains(' ASM:') || ctx.event.original.contains('>ASM:') ||
+            ctx.event.original.startsWith('ASM:')))
+        )
+  - pipeline:
       name: '{{ IngestPipeline "pipeline-bot" }}'
       tag: route_bot
       if: >-
@@ -89,18 +99,14 @@ processors:
       tag: route_dos
       if: >-
         ctx._temp?.route == null && ctx._temp?.message != null &&
-        (ctx._temp.message.contains('device_product=ASM') ||
-         ctx._temp.message.contains('device_product="ASM"'))
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-asm" }}'
-      tag: route_asm
-      if: >-
-        ctx._temp?.route == null && (
-          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|')) ||
-          (ctx.event?.original != null &&
-           (ctx.event.original.contains(' ASM:') || ctx.event.original.contains('>ASM:') ||
-            ctx.event.original.startsWith('ASM:')))
-        )
+        (ctx._temp.message.contains(';device_product=ASM') ||
+         ctx._temp.message.contains(';device_product="ASM"') ||
+         ctx._temp.message.contains(',device_product=ASM') ||
+         ctx._temp.message.contains(',device_product="ASM"') ||
+         ctx._temp.message.contains(' device_product=ASM') ||
+         ctx._temp.message.contains(' device_product="ASM"') ||
+         ctx._temp.message.startsWith('device_product=ASM') ||
+         ctx._temp.message.startsWith('device_product="ASM"'))
   - pipeline:
       name: '{{ IngestPipeline "pipeline-afm" }}'
       tag: route_afm
@@ -141,6 +147,11 @@ processors:
       field: _conf
       tag: remove_conf
       ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_into_event_kind
+      value: pipeline_error
+      if: ctx.error?.message != null
   - append:
       field: tags
       tag: append_preserve_original_event_on_error

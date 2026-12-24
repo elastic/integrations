@@ -7,12 +7,47 @@ processors:
       pattern: '^[A-Za-z0-9._-]+ CEF:'
       replacement: 'CEF:'
       if: ctx._temp?.message != null && ctx._temp.message.contains(' CEF:')
-  - dissect:
-      field: _temp.message
-      tag: dissect_cef_header
-      pattern: 'CEF:%{_temp.cef_version}|%{_temp.cef_device_vendor}|%{_temp.cef_device_product}|%{_temp.cef_device_version}|%{_temp.cef_device_event_class_id}|%{_temp.cef_name}|%{_temp.cef_severity}|%{_temp.cef_extensions}'
-      ignore_failure: true
-      if: ctx._temp?.message != null && ctx._temp.message.startsWith('CEF:')
+  - script:
+      lang: painless
+      tag: parse_cef_header
+      description: Split the CEF header on unescaped pipes and unescape header values.
+      if: ctx._temp?.message instanceof String && ctx._temp.message.startsWith('CEF:')
+      source: |-
+        def m = ctx._temp.message;
+        def fields = [];
+        def cur = new StringBuilder();
+        boolean esc = false;
+        for (int i = 4; i < m.length(); i++) {
+          char c = m.charAt(i);
+          if (esc) {
+            cur.append(c);
+            esc = false;
+            continue;
+          }
+          if (c == (char)92) {
+            esc = true;
+            continue;
+          }
+          if (c == (char)'|' && fields.size() < 7) {
+            fields.add(cur.toString());
+            cur = new StringBuilder();
+            if (fields.size() == 7) {
+              ctx._temp.cef_extensions = m.substring(i + 1);
+              break;
+            }
+            continue;
+          }
+          cur.append(c);
+        }
+        if (fields.size() >= 7) {
+          ctx._temp.cef_version = fields[0];
+          ctx._temp.cef_device_vendor = fields[1];
+          ctx._temp.cef_device_product = fields[2];
+          ctx._temp.cef_device_version = fields[3];
+          ctx._temp.cef_device_event_class_id = fields[4];
+          ctx._temp.cef_name = fields[5];
+          ctx._temp.cef_severity = fields[6];
+        }
   - trim:
       field: _temp.cef_extensions
       tag: trim_cef_extensions

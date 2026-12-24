@@ -493,12 +493,42 @@ processors:
       copy_from: _temp.kv.uri_query
       ignore_empty_value: true
       if: ctx._temp?.sd == null && ctx._temp?.kv?.uri_query != null
-  - set:
-      field: url.domain
-      tag: set_syslog_url_domain
-      copy_from: _temp.kv.http_host
-      ignore_empty_value: true
-      if: ctx._temp?.sd == null && ctx._temp?.kv?.http_host != null
+  - script:
+      lang: painless
+      tag: parse_syslog_http_host
+      description: Split hostname:port without breaking bracketed IPv6 authorities.
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.http_host instanceof String && ctx._temp.kv.http_host != ''
+      source: |-
+        def host = ctx._temp.kv.http_host;
+        ctx.url = ctx.url ?: [:];
+        if (host.startsWith('[')) {
+          int close = host.indexOf(']');
+          if (close > 1) {
+            ctx.url.domain = host.substring(0, close + 1);
+            if (close + 2 < host.length() && host.charAt(close + 1) == (char)':') {
+              ctx.url.port = host.substring(close + 2);
+            }
+            return;
+          }
+        }
+        int colon = host.lastIndexOf(':');
+        if (colon > 0 && host.indexOf(':') == colon) {
+          ctx.url.domain = host.substring(0, colon);
+          ctx.url.port = host.substring(colon + 1);
+          return;
+        }
+        ctx.url.domain = host;
+  - convert:
+      field: url.port
+      tag: convert_syslog_url_port
+      type: long
+      ignore_missing: true
+      if: ctx.url?.port instanceof String && ctx.url.port != ''
+      on_failure:
+        - remove:
+            field: url.port
+            tag: remove_invalid_syslog_url_port
+            ignore_missing: true
   - set:
       field: user_agent.original
       tag: set_syslog_user_agent_from_http_user_agent
@@ -529,6 +559,27 @@ processors:
       copy_from: _temp.kv.ssl_cipher
       ignore_empty_value: true
       if: ctx._temp?.sd == null && ctx._temp?.kv?.ssl_cipher != null
+  - script:
+      lang: painless
+      tag: normalize_tls_version
+      description: Store ECS tls.version as the numeric protocol version (1.2), not TLSv1.2.
+      if: ctx.tls?.version instanceof String && ctx.tls.version != ''
+      source: |-
+        def v = ctx.tls.version;
+        def lower = v.toLowerCase();
+        if (lower.startsWith('tlsv')) {
+          v = v.substring(4);
+        } else if (lower.startsWith('tls')) {
+          v = v.substring(3);
+        } else if (lower.startsWith('sslv')) {
+          v = v.substring(4);
+        } else if (lower.startsWith('ssl')) {
+          v = v.substring(3);
+        }
+        if (v.startsWith('v') || v.startsWith('V')) {
+          v = v.substring(1);
+        }
+        ctx.tls.version = v;
   - date:
       field: _temp.kv.timestamp
       tag: date_json_irule_timestamp
@@ -620,19 +671,40 @@ processors:
       field: _temp.route
       tag: set_route_rfc5424_from_kv
       value: rfc5424
-      if: ctx._temp?.cat_key == null && ctx._temp?.kv instanceof Map
+      if: >-
+        ctx._temp?.cat_key == null && ctx._temp?.kv instanceof Map && ctx._temp?.msgno == null &&
+        (ctx.event?.code == null || ctx.event.code.length() != 8)
   - set:
       field: _temp.cat_key
       tag: set_cat_key_rfc5424_from_kv
       value: rfc5424
-      if: ctx._temp?.cat_key == null && ctx._temp?.kv instanceof Map
+      if: >-
+        ctx._temp?.cat_key == null && ctx._temp?.kv instanceof Map && ctx._temp?.msgno == null &&
+        (ctx.event?.code == null || ctx.event.code.length() != 8)
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_pam_audit_end
+      value: auth:end
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01070417' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('mod_auth_pam'))) &&
+        ctx.event?.end != null
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_pam_audit_start
+      value: auth:start
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01070417' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('mod_auth_pam')))
   - set:
       field: _temp.cat_key
       tag: set_cat_key_audit_success
       value: audit:success
       if: >-
         ctx._temp?.cat_key == null &&
-        (ctx.event?.code == '01420002' || ctx.event?.code == '01070417' ||
+        (ctx.event?.code == '01420002' ||
          (ctx._temp?.message != null && ctx._temp.message.contains('AUDIT')) ||
          (ctx.message != null && ctx.message.contains('AUDIT')) ||
          ctx._temp?.audit_status != null) &&
@@ -643,7 +715,7 @@ processors:
       value: audit:failure
       if: >-
         ctx._temp?.cat_key == null &&
-        (ctx.event?.code == '01420002' || ctx.event?.code == '01070417' ||
+        (ctx.event?.code == '01420002' ||
          (ctx._temp?.message != null && ctx._temp.message.contains('AUDIT')) ||
          (ctx.message != null && ctx.message.contains('AUDIT')) ||
          ctx._temp?.audit_status != null) &&
@@ -655,7 +727,7 @@ processors:
       value: audit
       if: >-
         ctx._temp?.cat_key == null &&
-        (ctx.event?.code == '01420002' || ctx.event?.code == '01070417' ||
+        (ctx.event?.code == '01420002' ||
          (ctx._temp?.message != null && ctx._temp.message.contains('AUDIT')) ||
          (ctx.message != null && ctx.message.contains('AUDIT')) ||
          ctx._temp?.audit_status != null)
