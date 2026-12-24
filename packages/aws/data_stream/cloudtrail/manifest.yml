@@ -68,15 +68,18 @@ streams:
         required: false
         show_user: false
         description: >-
-          ARN of the AWS S3 bucket where fully processed objects are copied. Use with an AWS source (`bucket_arn`,
-          `access_point_arn`, or SQS/`queue_url`). For a non-AWS source, use `non_aws_backup_to_bucket_name` instead.
+          ARN of the AWS S3 bucket where fully processed objects are copied. Use with S3 bucket polling
+          (`bucket_arn` or `access_point_arn`). For a non-AWS source, use `non_aws_backup_to_bucket_name` instead.
       - name: backup_to_bucket_prefix
         type: text
         title: "[S3] Backup Bucket Prefix"
         multi: false
         required: false
         show_user: false
-        description: Prefix to prepend to the object key when copying processed files to the backup bucket.
+        description: >-
+          Prefix to prepend to the object key when copying processed files to the backup bucket. When the backup
+          bucket is the same as the source bucket, this prefix is required and must differ from `bucket_list_prefix`
+          (enforced by the aws-s3 input at startup).
       - name: non_aws_backup_to_bucket_name
         type: text
         title: "[S3] Non-AWS Backup Bucket Name"

@@ -1,0 +1,57 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws
+      name: test-s3-non-aws-aws
+      streams:
+        - access_key_id: ${SECRET_0}
+          backup_to_bucket_prefix: '#processed/'
+          bucket_list_interval: 2m
+          bucket_list_prefix: AWSLogs/
+          content_type: application/json
+          data_stream:
+            dataset: aws.cloudtrail
+          delete_after_backup: true
+          expand_event_list_from_field: Records
+          fields:
+            _conf:
+                retain: all
+          fields_under_root: true
+          file_selectors:
+            - expand_event_list_from_field: Records
+              regex: /CloudTrail/
+            - regex: /CloudTrail-Digest/
+            - expand_event_list_from_field: Records
+              regex: /CloudTrail-Insight/
+          non_aws_backup_to_bucket_name: cloudtrail-backup
+          non_aws_bucket_name: cloudtrail-logs
+          number_of_workers: 5
+          path_style: true
+          publisher_pipeline.disable_host: true
+          secret_access_key: ${SECRET_1}
+          tags:
+            - preserve_original_event
+            - actor_target_mapping
+            - forwarded
+            - aws-cloudtrail
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-aws.cloudtrail-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}

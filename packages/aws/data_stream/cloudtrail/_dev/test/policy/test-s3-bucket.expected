@@ -7,6 +7,8 @@ inputs:
       name: test-s3-bucket-aws
       streams:
         - access_key_id: ${SECRET_0}
+          backup_to_bucket_arn: arn:aws:s3:::cloudtrail-backup
+          backup_to_bucket_prefix: processed/
           bucket_arn: arn:aws:s3:::cloudtrail-bucket
           bucket_list_interval: 1m
           bucket_list_prefix: AWSLogs/123456789012/CloudTrail/
@@ -14,6 +16,7 @@ inputs:
           data_stream:
             dataset: aws.cloudtrail
           default_region: us-east-1
+          delete_after_backup: true
           expand_event_list_from_field: Records
           fields:
             _conf:

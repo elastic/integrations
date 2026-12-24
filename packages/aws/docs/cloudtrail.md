@@ -73,22 +73,22 @@ This integration offers two collection methods: **Collect CloudTrail logs from S
 
 #### Collect CloudTrail logs from S3
 
-The **Collect CloudTrail logs from S3** method reads CloudTrail log files from an S3 bucket. It can either receive S3 object notifications from an SQS queue (recommended) or poll the bucket directly. These two modes are mutually exclusive and are controlled by the **Collect logs via S3 Bucket** toggle.
+The **Collect CloudTrail logs from S3** method reads CloudTrail log files from an S3 bucket. Configure exactly one source: **[SQS] Queue URL** for SQS notifications (recommended), or **[S3] Bucket ARN**, **[S3] Access Point ARN**, or **[S3] Non-AWS Bucket Name** for bucket polling. If multiple sources are set, the integration uses this precedence: Bucket ARN, then Access Point ARN, then Non-AWS Bucket Name, then Queue URL.
 
 **Receive notifications from an SQS queue (recommended)**
 
 1. Configure CloudTrail to [deliver log files to an S3 bucket](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-a-trail.html).
 2. To set up an SQS queue, follow "Step 1: Create an Amazon SQS queue" in the [Amazon documentation](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ways-to-add-notification-config-to-bucket.html). While creating the SQS queue, provide the same bucket ARN generated when you created the S3 bucket.
 3. Set up event notification for the S3 bucket using the instructions [here](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-event-notifications.html). Use the event type `s3:ObjectCreated:*`, set the destination to the SQS queue created above, and, if needed, set the prefix to match the CloudTrail log path.
-4. In the integration configuration, keep **Collect logs via S3 Bucket** disabled and set the **[SQS] Queue URL**.
+4. In the integration configuration, set only the **[SQS] Queue URL** and leave S3 polling sources unset.
 
 **Poll the S3 bucket directly**
 
 1. Configure CloudTrail to [deliver log files to an S3 bucket](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-a-trail.html).
-2. In the integration configuration, enable **Collect logs via S3 Bucket** and set the **[S3] Bucket ARN** (or the **[S3] Access Point ARN**). Optionally set the **[S3] Bucket Prefix** to limit which objects are read.
+2. In the integration configuration, set the **[S3] Bucket ARN** or **[S3] Access Point ARN** (or **[S3] Non-AWS Bucket Name** for third-party S3). Optionally set the **[S3] Bucket Prefix** to limit which objects are read. Do not set **[SQS] Queue URL** if you intend to poll.
 
 ::::{note}
-Data collection via the S3 bucket (polling) and SQS modes are mutually exclusive. If you provide both a **[S3] Bucket ARN** and an **[SQS] Queue URL**, the integration ignores the SQS URL and operates in polling mode, attempting to process the entire bucket. To use SQS mode, disable **Collect logs via S3 Bucket** and provide only the **[SQS] Queue URL**.
+SQS and S3 polling sources are mutually exclusive in normal operation. Set only the source you use. If several are set by mistake, polling sources take precedence over **[SQS] Queue URL** in the order Bucket ARN, Access Point ARN, Non-AWS Bucket Name.
 ::::
 
 #### Collect CloudTrail logs from CloudWatch
@@ -154,7 +154,7 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 - **`ThrottlingException: Rate exceeded` when using CloudWatch.** The CloudWatch Logs APIs (`DescribeLogGroups`, `FilterLogEvents`) are limited to 5 transactions per second (TPS) per AWS account and per region; this limit is shared across all API callers in that account and region. If you run multiple integrations or data streams that collect CloudWatch logs from the same account and region, their workers share the same 5 TPS. Set `number_of_workers` to **5 or less** and `scan_frequency` to **5m or more**, regardless of how many log groups match `log_group_name_prefix`.
 
-- **High memory usage or out-of-memory (OOM) errors in S3 polling mode.** When using the **Collect logs via S3 Bucket** option in polling mode, the integration lists and processes all objects in the bucket. For buckets containing large volumes of historical logs, this can cause high memory usage. A common cause of *unintended* polling is enabling **Collect logs via S3 Bucket** (or providing a **[S3] Bucket ARN**) while also setting an **[SQS] Queue URL**: the SQS URL is ignored and the integration polls the entire bucket. Prefer SQS mode when possible. If you must use polling mode, limit which objects are processed with **Ignore Older Timespan** (`ignore_older`, for example `48h` or `30d`) and **Start Timestamp** (`start_timestamp`, `YYYY-MM-DDTHH:MM:SSZ`).
+- **High memory usage or out-of-memory (OOM) errors in S3 polling mode.** In bucket polling mode, the integration lists and processes objects in the bucket. For buckets containing large volumes of historical logs, this can cause high memory usage. A common cause of *unintended* polling is leaving a **[S3] Bucket ARN** (or other S3 polling source) set while you mean to use SQS-only collection: polling sources take precedence over **[SQS] Queue URL**. Clear unused S3 polling fields or set only the **[SQS] Queue URL**. Prefer SQS mode when possible. If you must use polling mode, limit which objects are processed with **Ignore Older Timespan** (`ignore_older`, for example `48h` or `30d`) and **Start Timestamp** (`start_timestamp`, `YYYY-MM-DDTHH:MM:SSZ`).
 
 - **`ListObjectsV2, context canceled` timeouts in S3 polling mode.** Increase the **[S3] Interval** to reduce listing frequency.
 
@@ -168,12 +168,12 @@ Additional considerations:
 - **Start Timestamp** (`start_timestamp`): Only process objects newer than the specified time (`YYYY-MM-DDTHH:MM:SSZ`).
 - **Non-AWS Bucket Name** (`non_aws_bucket_name`): Poll a third-party S3-compatible source (for example MinIO). Requires `endpoint` and `region`. Do not set this together with `bucket_arn` or `access_point_arn`.
 - **Path Style** (`path_style`): Use path-style addressing for third-party S3 providers (also allowed with SQS/`queue_url`). Do not enable with AWS `bucket_arn` / `access_point_arn` polling.
-- **Backup Bucket ARN** (`backup_to_bucket_arn`): ARN of an AWS S3 bucket that fully processed objects are copied to. Use with an AWS source (`bucket_arn` / `access_point_arn`) or with SQS notifications for AWS objects. Requires `s3:PutObject` on the backup bucket.
+- **Backup Bucket ARN** (`backup_to_bucket_arn`): ARN of an AWS S3 bucket that fully processed objects are copied to. Use with S3 bucket polling (`bucket_arn` or `access_point_arn`). Requires `s3:PutObject` on the backup bucket.
 - **Non-AWS Backup Bucket Name** (`non_aws_backup_to_bucket_name`): Name of a third-party S3-compatible backup bucket. Use with `non_aws_bucket_name` as the source (not with `backup_to_bucket_arn`).
-- **Backup Bucket Prefix** (`backup_to_bucket_prefix`): Prefix prepended to the object key in the backup bucket. Include a trailing `/` to back up into a subdirectory.
-- **Delete After Backup** (`delete_after_backup`): Permanently deletes each source object once it has been backed up. Only valid together with `backup_to_bucket_arn` or `non_aws_backup_to_bucket_name`, and requires delete permission on the source bucket.
+- **Backup Bucket Prefix** (`backup_to_bucket_prefix`): Prefix prepended to the object key in the backup bucket. Include a trailing `/` to back up into a subdirectory. When the backup bucket is the same as the source bucket, this prefix is **required** and must differ from `bucket_list_prefix` so processed objects are not copied onto themselves (the aws-s3 input enforces this at startup).
+- **Delete After Backup** (`delete_after_backup`): Permanently deletes each source object once it has been backed up. Only valid together with `backup_to_bucket_arn` or `non_aws_backup_to_bucket_name` in S3 bucket polling mode, and requires delete permission on the source bucket.
 
-Backup and delete options apply to both SQS notification and S3 bucket polling collection.
+Backup and delete options apply to S3 bucket polling collection only, not SQS notification mode.
 - For high-volume trails, AWS SQS mode is recommended because it distributes work across multiple Elastic Agents without requiring bucket polling.
 - Tune throughput with **[S3/SQS] Number of Workers** and **[S3] Interval** (polling mode) or **[SQS] Visibility Timeout** / **[SQS] API Timeout** (SQS mode).
 - When collecting via CloudWatch, keep `number_of_workers` at **5 or less** and `scan_frequency` at **5m or more** to stay within the shared 5 TPS CloudWatch Logs API limit. Workers iterate through the matching log groups within each scan interval. The default value is `1`.
@@ -183,7 +183,6 @@ Backup and delete options apply to both SQS notification and S3 bucket polling c
 ### Logs reference
 
 The `cloudtrail` data stream collects AWS CloudTrail events. CloudTrail records user activity and API usage across AWS services. When you create a trail, CloudTrail delivers those events as log files to a specific Amazon S3 bucket (and, optionally, to a CloudWatch Logs log group).
-
 ::::{note}
 Use the **CloudTrail Digest Logs regex** setting to define a regex to match the path of the CloudTrail Digest S3 objects you'd like to read. If blank, CloudTrail Digest logs will be skipped.
 ::::
