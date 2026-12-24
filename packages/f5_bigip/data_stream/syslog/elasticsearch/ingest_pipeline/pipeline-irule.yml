@@ -22,7 +22,7 @@ processors:
   - kv:
       field: _temp.kv_line
       tag: kv_irule
-      field_split: ',(?=[a-zA-Z0-9_]+=)'
+      field_split: ',(?=(?:[^"]*"[^"]*")*[^"]*[a-zA-Z0-9_]+=)'
       value_split: '='
       target_field: _temp.kv
       trim_key: ' '
@@ -95,12 +95,31 @@ processors:
       tag: set_irule_url_original
       copy_from: _temp.kv.http_url
       ignore_empty_value: true
-  - dissect:
-      field: _temp.kv.http_host
-      tag: dissect_irule_http_host
-      pattern: '%{url.domain}:%{url.port}'
-      ignore_failure: true
-      if: ctx._temp?.kv?.http_host != null && ctx._temp.kv.http_host != '' && ctx._temp.kv.http_host.contains(':')
+  - script:
+      lang: painless
+      tag: parse_irule_http_host
+      description: Split hostname:port without breaking bracketed IPv6 authorities.
+      if: ctx._temp?.kv?.http_host instanceof String && ctx._temp.kv.http_host != ''
+      source: |-
+        def host = ctx._temp.kv.http_host;
+        ctx.url = ctx.url ?: [:];
+        if (host.startsWith('[')) {
+          int close = host.indexOf(']');
+          if (close > 1) {
+            ctx.url.domain = host.substring(1, close);
+            if (close + 2 < host.length() && host.charAt(close + 1) == (char)':') {
+              ctx.url.port = host.substring(close + 2);
+            }
+            return;
+          }
+        }
+        int colon = host.lastIndexOf(':');
+        if (colon > 0 && host.indexOf(':') == colon) {
+          ctx.url.domain = host.substring(0, colon);
+          ctx.url.port = host.substring(colon + 1);
+          return;
+        }
+        ctx.url.domain = host;
   - set:
       field: url.domain
       tag: set_irule_url_domain

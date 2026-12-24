@@ -247,9 +247,15 @@ processors:
       tag: grok_logger_ssl_acc
       ignore_failure: true
       patterns:
-        - '^\[ssl_acc\] %{IPORHOST:source.ip} - %{NOTSPACE:user.name} \[%{HTTPDATE:_temp.ncsa_time}\] "%{NOTSPACE:url.original}" %{NUMBER:http.response.status_code:int} %{NUMBER:destination.bytes:long}$'
-        - '^\[ssl_req\]\[%{HTTPDATE:_temp.ncsa_time}\] %{IPORHOST:source.ip} %{NOTSPACE:tls.version} %{NOTSPACE:tls.cipher} "%{NOTSPACE:url.original}" %{NUMBER:destination.bytes:long}$'
+        - '^\[ssl_acc\] %{IPORHOST:source.ip} - %{NOTSPACE:_temp.ssl_acc_user} \[%{HTTPDATE:_temp.ncsa_time}\] "%{NOTSPACE:url.original}" %{NUMBER:http.response.status_code:int} (?:%{NUMBER:destination.bytes:long}|-)$'
+        - '^\[ssl_req\]\[%{HTTPDATE:_temp.ncsa_time}\] %{IPORHOST:source.ip} %{NOTSPACE:tls.version} %{NOTSPACE:tls.cipher} "%{NOTSPACE:url.original}" (?:%{NUMBER:destination.bytes:long}|-)$'
       if: ctx._temp?.message != null && (ctx._temp.message.contains('[ssl_acc]') || ctx._temp.message.contains('[ssl_req]'))
+  - set:
+      field: user.name
+      tag: set_ssl_acc_user_name
+      copy_from: _temp.ssl_acc_user
+      ignore_empty_value: true
+      if: ctx._temp?.ssl_acc_user != null && ctx._temp.ssl_acc_user != '' && ctx._temp.ssl_acc_user != '-'
   - date:
       field: _temp.ncsa_time
       tag: date_logger_ncsa

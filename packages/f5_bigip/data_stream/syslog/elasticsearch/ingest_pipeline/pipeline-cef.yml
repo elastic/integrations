@@ -28,6 +28,26 @@ processors:
       if: ctx._temp?.cef_extensions != null && ctx._temp.cef_extensions != ''
   - script:
       lang: painless
+      tag: unescape_cef_extension_values
+      description: Decode CEF extension escapes (\\= \\| \\n \\r \\\\) after KV tokenization.
+      if: ctx._temp?.kv instanceof Map
+      source: |-
+        def bs = Character.toString((char)92);
+        def ph = Character.toString((char)1);
+        for (def k : new ArrayList(ctx._temp.kv.keySet())) {
+          def v = ctx._temp.kv[k];
+          if (!(v instanceof String) || v.indexOf(bs) < 0) {
+            continue;
+          }
+          ctx._temp.kv[k] = v.replace(bs + bs, ph)
+            .replace(bs + 'n', Character.toString((char)10))
+            .replace(bs + 'r', Character.toString((char)13))
+            .replace(bs + '=', '=')
+            .replace(bs + '|', '|')
+            .replace(ph, bs);
+        }
+  - script:
+      lang: painless
       tag: remap_cef_custom_labels
       description: Remap CEF csN/cnN/c6aN fields to their Label names.
       if: ctx._temp?.kv instanceof Map
@@ -53,6 +73,12 @@ processors:
       ignore_empty_value: true
       if: ctx.source?.ip == null && ctx._temp?.kv?.src != null && ctx._temp.kv.src != '' && ctx._temp.kv.src != 'N/A'
   - set:
+      field: source.ip
+      tag: set_cef_source_ip_from_c6a
+      copy_from: _temp.kv.source_address
+      ignore_empty_value: true
+      if: ctx.source?.ip == null && ctx._temp?.kv?.source_address != null && ctx._temp.kv.source_address != '' && ctx._temp.kv.source_address != 'N/A'
+  - set:
       field: source.port
       tag: set_cef_source_port
       copy_from: _temp.kv.spt
@@ -64,6 +90,12 @@ processors:
       copy_from: _temp.kv.dst
       ignore_empty_value: true
       if: ctx.destination?.ip == null && ctx._temp?.kv?.dst != null && ctx._temp.kv.dst != '' && ctx._temp.kv.dst != 'N/A'
+  - set:
+      field: destination.ip
+      tag: set_cef_destination_ip_from_c6a
+      copy_from: _temp.kv.destination_address
+      ignore_empty_value: true
+      if: ctx.destination?.ip == null && ctx._temp?.kv?.destination_address != null && ctx._temp.kv.destination_address != '' && ctx._temp.kv.destination_address != 'N/A'
   - set:
       field: destination.port
       tag: set_cef_destination_port

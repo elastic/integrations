@@ -44,55 +44,10 @@ processors:
       name: '{{ IngestPipeline "pipeline-header" }}'
       tag: pipeline_header
       if: ctx.event?.original != null
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-bot" }}'
-      tag: route_bot
-      if: >-
-        ctx._temp?.route == null && ctx.event?.original != null &&
-        ctx.event.original.contains('device_product="Application Security Module"')
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-dos" }}'
-      tag: route_dos
-      if: >-
-        ctx._temp?.route == null && ctx.event?.original != null &&
-        (ctx.event.original.contains('device_product=ASM') ||
-         ctx.event.original.contains('device_product="ASM"'))
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-asm" }}'
-      tag: route_asm
-      if: >-
-        ctx._temp?.route == null && ctx.event?.original != null &&
-        (ctx.event.original.contains('ASM:') || ctx.event.original.contains('|F5|ASM|'))
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-afm" }}'
-      tag: route_afm
-      if: >-
-        ctx._temp?.route == null && (
-          (ctx.event?.code != null && ['23003137','23003138','23003142','23003161'].contains(ctx.event.code.toString())) ||
-          (ctx._temp?.message != null && (
-            ctx._temp.message.contains('CEF:0|F5|Advanced Firewall Module|') ||
-            ctx._temp.message.contains('acl_policy_name=') ||
-            ctx._temp.message.contains('device_product="Advanced Firewall Module"') ||
-            ctx._temp.message.contains('acl_rule_name=') ||
-            /(^|[\s:])(23003137|23003138|23003142|23003161)([:\s,"]|$)/.matcher(ctx._temp.message).find()
-          ))
-        )
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-cef" }}'
-      tag: route_request_cef
-      if: >-
-        ctx._temp?.route == null && ctx.event?.original != null &&
-        ctx.event.original.contains('CEF:0|F5|BIG-IP|') &&
-        !ctx.event.original.contains('|F5|ASM|') &&
-        !ctx.event.original.contains('Advanced Firewall Module')
-  - pipeline:
-      name: '{{ IngestPipeline "pipeline-irule" }}'
-      tag: route_irule
-      if: ctx._temp?.route == null && ctx.event?.original != null && ctx.event.original.contains('f5_irule=')
   - script:
       lang: painless
       tag: detect_ncsa_access_line
-      description: Detect NCSA/Apache combined lines, including named remote users.
+      description: Detect NCSA/Apache combined lines, including named remote users, before product-token routing.
       if: ctx._temp?.route == null && ctx._temp?.message instanceof String
       source: |-
         def m = ctx._temp.message;
@@ -123,6 +78,55 @@ processors:
       name: '{{ IngestPipeline "pipeline-ncsa" }}'
       tag: route_ncsa
       if: ctx._temp?.route == null && ctx._temp?.is_ncsa == true
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-bot" }}'
+      tag: route_bot
+      if: >-
+        ctx._temp?.route == null && ctx._temp?.message != null &&
+        ctx._temp.message.contains('device_product="Application Security Module"')
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-dos" }}'
+      tag: route_dos
+      if: >-
+        ctx._temp?.route == null && ctx._temp?.message != null &&
+        (ctx._temp.message.contains('device_product=ASM') ||
+         ctx._temp.message.contains('device_product="ASM"'))
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-asm" }}'
+      tag: route_asm
+      if: >-
+        ctx._temp?.route == null && (
+          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|')) ||
+          (ctx.event?.original != null &&
+           (ctx.event.original.contains(' ASM:') || ctx.event.original.contains('>ASM:') ||
+            ctx.event.original.startsWith('ASM:')))
+        )
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-afm" }}'
+      tag: route_afm
+      if: >-
+        ctx._temp?.route == null && (
+          (ctx.event?.code != null && ['23003137','23003138','23003142','23003161'].contains(ctx.event.code.toString())) ||
+          (ctx._temp?.message != null && (
+            ctx._temp.message.contains('CEF:0|F5|Advanced Firewall Module|') ||
+            ctx._temp.message.contains('acl_policy_name=') ||
+            ctx._temp.message.contains('device_product="Advanced Firewall Module"') ||
+            ctx._temp.message.contains('acl_rule_name=') ||
+            /(^|[\s:])(23003137|23003138|23003142|23003161)([:\s,"]|$)/.matcher(ctx._temp.message).find()
+          ))
+        )
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-cef" }}'
+      tag: route_request_cef
+      if: >-
+        ctx._temp?.route == null && ctx._temp?.message != null &&
+        ctx._temp.message.contains('CEF:0|F5|BIG-IP|') &&
+        !ctx._temp.message.contains('|F5|ASM|') &&
+        !ctx._temp.message.contains('Advanced Firewall Module')
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-irule" }}'
+      tag: route_irule
+      if: ctx._temp?.route == null && ctx._temp?.message != null && ctx._temp.message.contains('f5_irule=')
   - pipeline:
       name: '{{ IngestPipeline "pipeline-syslog" }}'
       tag: route_syslog

@@ -929,15 +929,15 @@ An example event for `syslog` looks as following:
 {
     "@timestamp": "2012-02-24T08:47:40.000Z",
     "agent": {
-        "ephemeral_id": "e5b6f5cd-8acd-4a62-bdda-277474d1a72d",
-        "id": "6e022488-9aea-4e06-89de-838fd7f0a661",
-        "name": "elastic-agent-80247",
+        "ephemeral_id": "0fb3039f-0086-4cdc-84bc-d87aaba4e0f8",
+        "id": "f277f36e-9171-43e4-90d9-728191515cab",
+        "name": "elastic-agent-47719",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "f5_bigip.syslog",
-        "namespace": "53853",
+        "namespace": "30545",
         "type": "logs"
     },
     "destination": {
@@ -947,7 +947,7 @@ An example event for `syslog` looks as following:
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "6e022488-9aea-4e06-89de-838fd7f0a661",
+        "id": "f277f36e-9171-43e4-90d9-728191515cab",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -958,7 +958,7 @@ An example event for `syslog` looks as following:
             "network"
         ],
         "dataset": "f5_bigip.syslog",
-        "ingested": "2026-12-23T14:04:05Z",
+        "ingested": "2026-12-24T05:50:55Z",
         "kind": "event",
         "module": "f5_bigip",
         "original": "81.2.69.144 - - [24/Feb/2012:03:47:40 -0500] \"GET / HTTP/1.1\" 200 222",
@@ -986,7 +986,7 @@ An example event for `syslog` looks as following:
         "file": {
             "device_id": "44",
             "fingerprint": "7782e16359c478d383b99f200d7c88e6e09bd04d759aae2d60aeb22d6c41ec5f",
-            "inode": "105",
+            "inode": "147",
             "path": "/tmp/service_logs/f5_bigip-syslog.log"
         },
         "offset": 26755
@@ -1049,10 +1049,6 @@ An example event for `syslog` looks as following:
 | destination.geo.country_iso_code | Country ISO code. | keyword |
 | destination.geo.country_name | Country name. | keyword |
 | destination.geo.location | Longitude and latitude. | geo_point |
-| destination.geo.location.coordinates | Coordinates of the destination geo point as [lon, lat]. | object |
-| destination.geo.location.lat | Latitude of the destination geo point. | float |
-| destination.geo.location.lon | Longitude of the destination geo point. | float |
-| destination.geo.location.type | GeoJSON type of the destination geo point (always "Point"). | keyword |
 | destination.geo.region_iso_code | Region ISO code. | keyword |
 | destination.geo.region_name | Region name. | keyword |
 | destination.ip | IP address of the destination (IPv4 or IPv6). | ip |
@@ -1267,10 +1263,6 @@ An example event for `syslog` looks as following:
 | source.geo.country_iso_code | Country ISO code. | keyword |
 | source.geo.country_name | Country name. | keyword |
 | source.geo.location | Longitude and latitude. | geo_point |
-| source.geo.location.coordinates | Coordinates of the source geo point as [lon, lat]. | object |
-| source.geo.location.lat | Latitude of the source geo point. | float |
-| source.geo.location.lon | Longitude of the source geo point. | float |
-| source.geo.location.type | GeoJSON type of the source geo point (always "Point"). | keyword |
 | source.geo.region_iso_code | Region ISO code. | keyword |
 | source.geo.region_name | Region name. | keyword |
 | source.ip | IP address of the source (IPv4 or IPv6). | ip |

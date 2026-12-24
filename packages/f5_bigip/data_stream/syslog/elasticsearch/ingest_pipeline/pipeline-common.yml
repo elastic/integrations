@@ -125,6 +125,9 @@ processors:
           - c6a2
           - c6a3
           - c6a4
+          - source_address
+          - destination_address
+          - device_address
           - full_request
           - http_request
           - client_request_uri
@@ -533,7 +536,7 @@ processors:
       tag: append_user_name_to_related
       value: '{{{user.name}}}'
       allow_duplicates: false
-      if: ctx.user?.name != null && ctx.user.name != '' && ctx.user.name != 'N/A' && ctx.user.name != 'NA'
+      if: ctx.user?.name != null && ctx.user.name != '' && ctx.user.name != 'N/A' && ctx.user.name != 'NA' && ctx.user.name != '-'
   - set:
       field: host.name
       tag: set_host_name_from_observer
@@ -568,7 +571,7 @@ processors:
       lang: painless
       source: |-
         boolean dropEmptyFields(Object object) {
-          if (object == null || object == '' || object == 'null' || object == 'N/A' || object == 'NA') {
+          if (object == null || object == '' || object == 'null' || object == 'N/A' || object == 'NA' || object == '-') {
             return true;
           } else if (object instanceof Map) {
             ((Map) object).values().removeIf(value -> dropEmptyFields(value));
