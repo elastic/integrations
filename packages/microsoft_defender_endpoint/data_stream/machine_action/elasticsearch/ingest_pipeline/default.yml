@@ -208,6 +208,36 @@ processors:
             - _ingest._value.endTime
           tag: remove_commands_original_date_fields_7d1e5a28
           ignore_missing: true
+  - foreach:
+      field: json.commands
+      tag: foreach_json_commands_convert_index_long_1b7c4e90
+      if: ctx.json?.commands instanceof List
+      ignore_missing: true
+      processor:
+        convert:
+          field: _ingest._value.index
+          tag: convert_commands_index_long_4a9d2f61
+          type: long
+          ignore_missing: true
+  - script:
+      lang: painless
+      tag: script_commands_params_to_object_3c8e7a52
+      if: ctx.json?.commands instanceof List
+      description: >-
+        Convert each command's params array of key/value pairs into a single
+        key:value object so the parameters can be searched by name.
+      source: |
+        for (def command : ctx.json.commands) {
+          if (command instanceof Map && command.command instanceof Map && command.command.params instanceof List) {
+            def paramMap = new HashMap();
+            for (def param : command.command.params) {
+              if (param instanceof Map && param.key != null) {
+                paramMap.put(param.key, param.value);
+              }
+            }
+            command.command.params = paramMap;
+          }
+        }
   - rename:
       field: json.commands
       tag: rename_commands_fbcd3dfb

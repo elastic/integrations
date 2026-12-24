@@ -594,8 +594,7 @@ An example event for `machine_action` looks as following:
 | microsoft_defender_endpoint.machine_action.cancellation_comment | Comment that was written when canceling the action. | keyword |
 | microsoft_defender_endpoint.machine_action.cancellation_date_time_utc | The date and time when the action was canceled. | date |
 | microsoft_defender_endpoint.machine_action.cancellation_requestor | Identity of the person that canceled the action. | keyword |
-| microsoft_defender_endpoint.machine_action.commands.command.params.key | Name of the command parameter. | keyword |
-| microsoft_defender_endpoint.machine_action.commands.command.params.value | Value of the command parameter. | keyword |
+| microsoft_defender_endpoint.machine_action.commands.command.params | Command parameters as key/value pairs, keyed by parameter name. | flattened |
 | microsoft_defender_endpoint.machine_action.commands.command.type | Type of the command. Allowed values are PutFile, RunScript, GetFile. | keyword |
 | microsoft_defender_endpoint.machine_action.commands.command_status | Status of the command. For example: Created, Completed, Failed. | keyword |
 | microsoft_defender_endpoint.machine_action.commands.end_time | Date and time when the command finished running. | date |
