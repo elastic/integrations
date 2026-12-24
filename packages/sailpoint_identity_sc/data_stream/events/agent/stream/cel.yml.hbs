@@ -33,56 +33,85 @@ state:
   initial_interval: {{initial_interval}}
   api_version: {{api_version}}
 program: |-
-  {"startTime": state.?cursor.searchAfter.orValue(timestamp(now() - duration(state.initial_interval)).format(time_layout.RFC3339))}.as(timeframe,
-  	request(
-  		"POST",
-  		state.url.trim_right("/") + "/" + state.api_version + "/search?" + {
-  			"limit": [string(state.limit)],
-  		}.format_query()
-  	).with(
-  		{
-  			"Header": {
-  				"Content-Type": ["application/json"],
-  			},
-  			"Body": {
-  				"indices": ["events"],
-  				"searchAfter": [string(timeframe.startTime)],
-  				"queryType": "SAILPOINT",
-  				"sort": ["created"],
-  				"query": {"query": "*"},
-  				"queryResultFilter": {},
-  			}.encode_json(),
-  		}
-  	).do_request().as(resp, resp.StatusCode == 200 ?
-  		resp.Body.decode_json().as(body,
-  			state.with(
-  				{
-  					"events": body.map(e,
-  						{
-  							"message": e.encode_json(),
-  						}
-  					),
-  					"want_more": size(body) == state.limit,
-  					"cursor": {"searchAfter": (size(body) > 0) ? string(body[int(size(body) - 1)].created) : state.?cursor.searchAfter.orValue(timeframe.startTime)},
-  				}
-  			)
-  		)
+  // SailPoint search can omit an event from the poll that covers its created
+  // time and return it later. A new interval therefore starts lookback before
+  // the saved cursor. Pages inside one interval continue from the previous
+  // page and do not rewind. The cursor stores the newest created time seen
+  // and only moves forward. Events read again in the overlap keep the same
+  // document _id, the fingerprint of the SailPoint event id.
+  (
+  	state.?want_more.orValue(false) ?
+  		state.?page.search_after.orValue("")
   	:
-  		{
-  			"events": {
-  				"error": {
-  				  "code": string(resp.StatusCode),
-  				  "id": string(resp.Status),
-  				  "message": "POST " + state.url.trim_right("/") + "/" + state.api_version + "/search: "+(
-  				    size(resp.Body) != 0 ?
-  				      string(resp.Body)
-  				    :
-  				      string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
-  				  ),
+  		""
+  ).as(page_after,
+  	(
+  		page_after != "" ?
+  			page_after
+  		:
+  			state.?cursor.searchAfter.optMap(t,
+  				(timestamp(t) - duration("{{lookback}}")).format(time_layout.RFC3339Nano)
+  			).orValue(timestamp(now() - duration(state.initial_interval)).format(time_layout.RFC3339))
+  	).as(search_after,
+  		request(
+  			"POST",
+  			state.url.trim_right("/") + "/" + state.api_version + "/search?" + {
+  				"limit": [string(state.limit)],
+  			}.format_query()
+  		).with(
+  			{
+  				"Header": {
+  					"Content-Type": ["application/json"],
   				},
-  			},
-  			"want_more": false,
-  		}
+  				"Body": {
+  					"indices": ["events"],
+  					"searchAfter": [string(search_after)],
+  					"queryType": "SAILPOINT",
+  					"sort": ["created"],
+  					"query": {"query": "*"},
+  					"queryResultFilter": {},
+  				}.encode_json(),
+  			}
+  		).do_request().as(resp, resp.StatusCode == 200 ?
+  			resp.Body.decode_json().as(body,
+  				(size(body) > 0 ? string(body[int(size(body) - 1)].created) : "").as(last_created,
+  					state.with(
+  						{
+  							"events": body.map(e,
+  								{
+  									"message": e.encode_json(),
+  								}
+  							),
+  							"want_more": size(body) == state.limit,
+  							"page": (size(body) == state.limit) ?
+  								{"search_after": last_created}
+  							:
+  								{},
+  							"cursor": (last_created != "" && last_created > state.?cursor.searchAfter.orValue("")) ?
+  								{"searchAfter": last_created}
+  							:
+  								state.?cursor.orValue({"searchAfter": search_after}),
+  						}
+  					)
+  				)
+  			)
+  		:
+  			{
+  				"events": {
+  					"error": {
+  					  "code": string(resp.StatusCode),
+  					  "id": string(resp.Status),
+  					  "message": "POST " + state.url.trim_right("/") + "/" + state.api_version + "/search: "+(
+  					    size(resp.Body) != 0 ?
+  					      string(resp.Body)
+  					    :
+  					      string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
+  					  ),
+  					},
+  				},
+  				"want_more": false,
+  			}
+  		)
   	)
   )
 tags:
