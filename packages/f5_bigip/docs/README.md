@@ -1008,11 +1008,8 @@ An example event for `syslog` looks as following:
             "country_iso_code": "GB",
             "country_name": "United Kingdom",
             "location": {
-                "coordinates": [
-                    -0.0931000616401434,
-                    51.514199981465936
-                ],
-                "type": "Point"
+                "lat": 51.5142,
+                "lon": -0.0931
             },
             "region_iso_code": "GB-ENG",
             "region_name": "England"
