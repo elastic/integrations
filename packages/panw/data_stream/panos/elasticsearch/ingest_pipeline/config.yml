@@ -123,10 +123,12 @@ processors:
         - configuration
 
   # Set custom fields to ECS fields
-  - set:
-      tag: set_host_ip_ae377e8b
-      field: host.ip
-      copy_from: panw.panos.host.ip
+  - convert:
+      tag: convert_host_ip_to_client_ip_ae377e8b
+      field: panw.panos.host.ip
+      target_field: client.ip
+      type: ip
+      ignore_missing: true
       ignore_failure: true
   - set:
       tag: set_observer_hostname_5bc96c94
