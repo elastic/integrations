@@ -1,0 +1,40 @@
+rules:
+  - path: /common/discovery/instance
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {
+            "tenant_discovery_endpoint": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/v2.0/.well-known/openid-configuration",
+            "metadata": [{
+              "preferred_network": "login.microsoftonline.com",
+              "preferred_cache": "login.microsoftonline.com",
+              "aliases": ["login.microsoftonline.com"]
+            }]
+          }
+  - path: /00000000-0000-0000-0000-000000000001/v2.0/.well-known/openid-configuration
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {
+            "authorization_endpoint": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/oauth2/v2.0/authorize",
+            "token_endpoint": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/oauth2/v2.0/token",
+            "issuer": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/v2.0"
+          }
+  - path: /00000000-0000-0000-0000-000000000001/oauth2/v2.0/token
+    methods: [POST]
+    query_params:
+      grant_type: client_credentials
+      client_id: "00000000-0000-0000-0000-000000000002"
+      client_secret: "FAKE_AZURE_CLIENT_SECRET_FOR_TESTS_ONLY"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"token_type":"Bearer","access_token":"test-token","expires_in":3600}

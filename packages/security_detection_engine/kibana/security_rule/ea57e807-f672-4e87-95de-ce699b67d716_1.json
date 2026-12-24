@@ -1,0 +1,214 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "h",
+                "value": 1
+            },
+            "group_by": [
+                "agent.id",
+                "Esql.command_line_normalized"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies a normalized command line executed as a direct child of systemd, cron, crond, atd, or anacron that has not been observed on the same mature Elastic Agent during the previous 7 days and is uncommon across the fleet. Newly observed scheduled or service execution may indicate persistence, privilege escalation, or unauthorized commands.",
+        "false_positives": [
+            "New or updated services, newly deployed scheduled jobs, package installation, and maintenance activity may produce previously unseen normalized command lines."
+        ],
+        "from": "now-10100m",
+        "interval": "15m",
+        "investigation_fields": {
+            "field_names": [
+                "host.name",
+                "host.id",
+                "agent.id",
+                "user.name",
+                "process.command_line",
+                "process.executable",
+                "process.parent.name",
+                "process.parent.executable",
+                "Esql.process_working_directory_values",
+                "Esql.process_parent_command_line_values",
+                "Esql.first_time_seen",
+                "Esql.first_time_ingested",
+                "Esql.last_time_seen"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Newly Observed Systemd or Cron Child Command Line",
+        "note": "## Triage and analysis\n\n### Investigating Newly Observed Systemd or Cron Child Command Line\n\nThis rule identifies a normalized `process.command_line` value executed as a direct child of `systemd`, `cron`, `crond`,\n`atd`, or `anacron` that was not observed on the same `agent.id` during the preceding 7 days. Snap revision directories\nand hexadecimal values of 12 or more characters are normalized to reduce noise from changing command arguments. The\nrule evaluates agents with at least 6 days of matching telemetry and excludes normalized commands observed on more than\n3 agents.\n\nThe query uses a 7-day history plus a 20-minute scheduling guard band and alerts only when the earliest matching event\nwas ingested within the most recent 20 minutes. This provides overlap for the 15-minute schedule while retaining the\noriginal command lines and event timestamps for triage.\n\nCron, crond, atd, and anacron directly represent scheduled job execution. Systemd also starts ordinary services,\ntransient units, and user services, so a systemd parent does not by itself prove that a timer initiated the command. The\nrule complements signature-based scheduled-task detections by surfacing first-seen behavior without requiring a\nsuspicious command-line pattern.\n\n### Possible investigation steps\n\n- Review the complete command line, executable, parent executable, working directory, user, and process ancestry.\n  Determine whether cron, at, anacron, a systemd timer, a service unit, a transient unit, or another systemd-managed\n  workflow caused the execution.\n- For scheduled-job activity, inspect user and system crontabs, `/etc/cron*`, cron and at spool files, anacron\n  configuration, and recent file changes. Verify the schedule, owner, creation time, and authorization for the job.\n- For systemd activity, inspect the associated service and timer unit with `systemctl status`, `systemctl cat`, and\n  `systemctl list-timers`. Review unit drop-ins, `ExecStart`, `ExecStartPre`, `ExecStartPost`, and recent journal entries.\n- Examine the command and any referenced script or executable for unexpected paths, ownership, permissions, hashes,\n  downloads, encoded content, credential access, network connections, or changes to persistence mechanisms.\n- Correlate the execution with package installations, configuration management, deployment records, administrator\n  activity, and other alerts on the host.\n\n### False positive analysis\n\n- Confirm whether a new package, service, timer, backup task, monitoring check, or maintenance job was recently deployed.\n- Normalization reduces noise from Snap revisions and long hexadecimal values, but other changing timestamps,\n  identifiers, and temporary paths can still produce new values. If a legitimate task changes these arguments on each\n  run, create a narrowly scoped exception using stable process, parent, user, or path attributes.\n- Hosts without at least 7 days of retained Elastic Defend process telemetry can produce alerts for established activity\n  after the initial 6-day maturity period because the historical baseline is incomplete.\n\n### Response and remediation\n\n- If the activity is unauthorized, disable the malicious cron, at, or anacron job, timer, or service and stop associated\n  processes after preserving the relevant configuration, scripts, binaries, journal records, and process telemetry.\n- Isolate the host when the command indicates payload execution, credential access, command and control, or other\n  post-compromise behavior.\n- Remove malicious artifacts, rotate exposed credentials, correct the initial access or privilege-escalation vector, and\n  search other hosts for the same command, executable, unit, or cron entry.\n",
+        "query": "FROM logs-endpoint.events.process-*\n| WHERE KQL(\"\"\"event.type:start and event.action:exec\"\"\")\n    AND host.os.type == \"linux\"\n    AND agent.id IS NOT NULL\n    AND process.command_line IS NOT NULL\n    AND process.parent.name IN (\"systemd\", \"cron\", \"crond\", \"atd\", \"anacron\")\n    AND NOT (\n      process.name IS NOT NULL\n      AND process.name IN (\"systemd-executor\", \"(sd-pam)\")\n    )\n| INLINE STATS Esql.agent_first_seen = MIN(@timestamp) BY agent.id\n| WHERE Esql.agent_first_seen <= NOW() - 6 days\n| EVAL Esql.command_line_normalized = REPLACE(\n    REPLACE(process.command_line, \"\"\"/snap/([^/]+)/[0-9]+/\"\"\", \"/snap/$1/<rev>/\"),\n    \"\"\"\\b[0-9A-Fa-f]{12,}\\b\"\"\", \"<hex>\")\n| INLINE STATS Esql.agent_count_distinct = COUNT_DISTINCT(agent.id) BY Esql.command_line_normalized\n| WHERE Esql.agent_count_distinct <= 3\n| EVAL\n    Esql.is_systemd_child = process.parent.name == \"systemd\",\n    Esql.is_scheduled_job_child = process.parent.name IN (\"cron\", \"crond\", \"atd\", \"anacron\")\n| STATS\n    Esql.event_count = COUNT(*),\n    Esql.systemd_event_count = SUM(CASE(Esql.is_systemd_child, 1, 0)),\n    Esql.scheduled_job_event_count = SUM(CASE(Esql.is_scheduled_job_child, 1, 0)),\n    Esql.first_time_seen = MIN(@timestamp),\n    Esql.first_time_ingested = MIN(COALESCE(event.ingested, @timestamp)),\n    Esql.last_time_seen = MAX(@timestamp),\n    Esql.host_id_values = VALUES(host.id),\n    Esql.host_name_values = VALUES(host.name),\n    Esql.user_name_values = VALUES(user.name),\n    Esql.process_entity_id_values = VALUES(process.entity_id),\n    Esql.process_executable_values = VALUES(process.executable),\n    Esql.process_working_directory_values = VALUES(process.working_directory),\n    Esql.process_parent_name_values = VALUES(process.parent.name),\n    Esql.process_parent_executable_values = VALUES(process.parent.executable),\n    Esql.process_parent_command_line_values = VALUES(process.parent.command_line),\n    Esql.process_command_line_values = VALUES(process.command_line)\n  BY agent.id, Esql.command_line_normalized\n| WHERE Esql.first_time_ingested >= NOW() - 20 minutes AND Esql.first_time_ingested <= NOW()\n| EVAL Esql.first_ingested_minutes_ago = DATE_DIFF(\"minute\", Esql.first_time_ingested, NOW())\n| EVAL\n    host.id = MV_FIRST(Esql.host_id_values),\n    host.name = MV_FIRST(Esql.host_name_values),\n    user.name = Esql.user_name_values,\n    process.entity_id = Esql.process_entity_id_values,\n    process.executable = Esql.process_executable_values,\n    process.parent.name = Esql.process_parent_name_values,\n    process.parent.executable = Esql.process_parent_executable_values,\n    process.command_line = Esql.process_command_line_values\n| KEEP\n    agent.id,\n    host.id,\n    host.name,\n    user.name,\n    process.entity_id,\n    process.executable,\n    process.command_line,\n    process.parent.name,\n    process.parent.executable,\n    Esql.*\n",
+        "references": [
+            "https://www.elastic.co/security-labs/primer-on-persistence-mechanisms",
+            "https://pberba.github.io/security/2022/01/30/linux-threat-hunting-for-persistence-systemd-timers-cron/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "agent.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.ingested",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.working_directory",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "ea57e807-f672-4e87-95de-ce699b67d716",
+        "setup": "## Setup\n\nThis rule requires process events from Elastic Defend.\n\nElastic Defend must be configured to collect process events on Linux hosts. At least 7 days of retained process\ntelemetry is required for a complete baseline. Agents are excluded until they have at least 6 days of matching telemetry.\nAfter telemetry loss or agent re-enrollment, normal systemd and scheduled-job activity may be reported as newly observed\nonce the maturity requirement is met.\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Platform: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Tactic: Execution",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1053",
+                        "name": "Scheduled Task/Job",
+                        "reference": "https://attack.mitre.org/techniques/T1053/",
+                        "subtechnique": [
+                            {
+                                "id": "T1053.003",
+                                "name": "Cron",
+                                "reference": "https://attack.mitre.org/techniques/T1053/003/"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "T1543",
+                        "name": "Create or Modify System Process",
+                        "reference": "https://attack.mitre.org/techniques/T1543/",
+                        "subtechnique": [
+                            {
+                                "id": "T1543.002",
+                                "name": "Systemd Service",
+                                "reference": "https://attack.mitre.org/techniques/T1543/002/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0002",
+                    "name": "Execution",
+                    "reference": "https://attack.mitre.org/tactics/TA0002/"
+                },
+                "technique": [
+                    {
+                        "id": "T1053",
+                        "name": "Scheduled Task/Job",
+                        "reference": "https://attack.mitre.org/techniques/T1053/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "ea57e807-f672-4e87-95de-ce699b67d716_1",
+    "type": "security-rule"
+}
