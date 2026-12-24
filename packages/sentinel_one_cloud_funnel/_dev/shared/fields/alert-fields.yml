@@ -1,0 +1,364 @@
+- name: sentinel_one_cloud_funnel.alert
+  type: group
+  description: SentinelOne alert fields, from the OCSF alert record (class 99602001).
+  fields:
+  - name: activity_id
+    type: long
+    description: 'Activity ID: 1 Create, 2 Update, 3 Close.'
+  - name: activity_name
+    type: keyword
+    description: Activity name, such as Create or Update.
+  - name: additional_fields
+    type: flattened
+    description: Alert fields that are not mapped by this integration, keyed by their dotted path.
+  - name: attack_surface_ids
+    type: long
+    description: Attack surface IDs, such as 1 for endpoint.
+  - name: category_name
+    type: keyword
+    description: OCSF category name.
+  - name: category_uid
+    type: long
+    description: OCSF category ID.
+  - name: class_name
+    type: keyword
+    description: OCSF class name.
+  - name: class_uid
+    type: long
+    description: OCSF class ID. SentinelOne alerts are 99602001.
+  - name: confidence
+    type: keyword
+    description: Confidence of the detection.
+  - name: confidence_id
+    type: long
+    description: Confidence ID, such as 1 suspicious or 3 malicious.
+  - name: count
+    type: long
+    description: Number of times the alert occurred.
+  - name: device
+    type: group
+    fields:
+    - name: agent
+      type: group
+      fields:
+      - name: name
+        type: keyword
+        description: Agent name.
+      - name: policies
+        type: flattened
+        description: Agent policies.
+      - name: type
+        type: keyword
+        description: Agent type.
+      - name: uid
+        type: keyword
+        description: Agent ID.
+      - name: uuid
+        type: keyword
+        description: Agent UUID.
+      - name: version
+        type: keyword
+        description: Agent version.
+    - name: device_function
+      type: keyword
+      description: Device function.
+    - name: hostname
+      type: keyword
+      description: Device hostname.
+    - name: ip
+      type: keyword
+      description: Device IP address.
+    - name: name
+      type: keyword
+      description: Device name.
+    - name: os
+      type: group
+      fields:
+      - name: name
+        type: keyword
+        description: Operating system name.
+      - name: type
+        type: keyword
+        description: Operating system type.
+      - name: type_id
+        type: long
+        description: Operating system type ID.
+      - name: version
+        type: keyword
+        description: Operating system version.
+    - name: type
+      type: keyword
+      description: Device type.
+    - name: type_id
+      type: long
+      description: Device type ID.
+    - name: uid
+      type: keyword
+      description: Device ID.
+  - name: duration
+    type: long
+    description: Duration of the alert, in milliseconds.
+  - name: end_time
+    type: date
+    description: End time of the alert.
+  - name: enrichments
+    type: flattened
+    description: Enrichment data.
+  - name: evidences
+    type: flattened
+    description: Evidence for the alert, such as processes, files and users.
+  - name: finding_info
+    type: group
+    fields:
+    - name: analytic
+      type: group
+      fields:
+      - name: category
+        type: keyword
+        description: Detection category, such as Platform Rule or Reputation.
+      - name: desc
+        type: keyword
+        description: Description of the detection analytic.
+      - name: name
+        type: keyword
+        description: Name of the detection analytic.
+      - name: secondary_uid
+        type: keyword
+        description: Secondary ID of the detection analytic.
+      - name: type
+        type: keyword
+        description: Type of the detection analytic, such as Rule.
+      - name: type_id
+        type: long
+        description: Type ID of the detection analytic.
+      - name: uid
+        type: keyword
+        description: ID of the detection analytic, such as the rule ID.
+      - name: version
+        type: keyword
+        description: Version of the detection analytic.
+    - name: attacks
+      type: flattened
+      description: MITRE ATT&CK tactics and techniques.
+    - name: created_time
+      type: date
+      description: Time the alert was created.
+    - name: data_sources
+      type: keyword
+      description: Data sources of the alert.
+    - name: desc
+      type: keyword
+      description: Alert description.
+    - name: first_seen_time
+      type: date
+      description: Time the alert was first seen.
+    - name: internal_uid
+      type: keyword
+      description: Internal alert ID.
+    - name: kill_chain
+      type: flattened
+      description: Kill chain phases.
+    - name: last_seen_time
+      type: date
+      description: Time the alert was last seen.
+    - name: modified_time
+      type: date
+      description: Time the alert was last modified.
+    - name: related_analytics
+      type: flattened
+      description: Related detection analytics.
+    - name: related_events
+      type: flattened
+      description: Events related to the alert, with their observables and ATT&CK details.
+    - name: src_url
+      type: keyword
+      description: URL of the alert in the source product.
+    - name: title
+      type: keyword
+      description: Alert title.
+    - name: types
+      type: keyword
+      description: Alert types.
+    - name: uid
+      type: keyword
+      description: Alert ID. Records for the same alert share this ID.
+    - name: uid_alt
+      type: keyword
+      description: Alternate alert ID.
+  - name: impact
+    type: keyword
+    description: Impact of the alert.
+  - name: impact_id
+    type: long
+    description: Impact ID.
+  - name: message
+    type: keyword
+    description: Alert message.
+  - name: metadata
+    type: group
+    fields:
+    - name: correlation_uid
+      type: keyword
+      description: Correlation ID, such as the storyline ID.
+    - name: extension
+      type: group
+      fields:
+      - name: name
+        type: keyword
+        description: OCSF extension name.
+      - name: uid
+        type: keyword
+        description: OCSF extension ID.
+      - name: version
+        type: keyword
+        description: OCSF extension version.
+    - name: extensions
+      type: flattened
+      description: OCSF extensions used by the record.
+    - name: logged_time
+      type: date
+      description: Time the record was logged.
+    - name: modified_time
+      type: date
+      description: Time the record was modified.
+    - name: original_time
+      type: keyword
+      description: Original time of the record, as given by the source.
+    - name: processed_time
+      type: date
+      description: Time the record was processed.
+    - name: product
+      type: group
+      fields:
+      - name: feature
+        type: group
+        fields:
+        - name: name
+          type: keyword
+          description: Product feature name.
+      - name: name
+        type: keyword
+        description: Detecting product, such as STAR, EDR, CWS, Identity or a third-party product.
+      - name: uid
+        type: keyword
+        description: Product ID.
+      - name: vendor_name
+        type: keyword
+        description: Product vendor.
+      - name: version
+        type: keyword
+        description: Product version.
+    - name: profiles
+      type: keyword
+      description: OCSF profiles used by the record.
+    - name: uid
+      type: keyword
+      description: Record ID.
+    - name: version
+      type: keyword
+      description: OCSF schema version.
+  - name: observables
+    type: flattened
+    description: Observables, such as process names, hashes and IP addresses.
+  - name: remediation
+    type: group
+    fields:
+    - name: desc
+      type: keyword
+      description: Remediation status, such as not_mitigated.
+    - name: result
+      type: keyword
+      description: Remediation result.
+    - name: result_id
+      type: long
+      description: Remediation result ID.
+  - name: resources
+    type: flattened
+    description: Affected resources, such as endpoints, with their SentinelOne scope.
+  - name: risk_level
+    type: keyword
+    description: Risk level.
+  - name: risk_level_id
+    type: long
+    description: Risk level ID.
+  - name: risk_score
+    type: long
+    description: Risk score.
+  - name: s1_classification_id
+    type: long
+    description: SentinelOne classification ID, such as 23 malware or 24 manual.
+  - name: s1_detection_metadata
+    type: group
+    fields:
+    - name: account_id
+      type: keyword
+      description: SentinelOne account ID.
+    - name: account_name
+      type: keyword
+      description: SentinelOne account name.
+    - name: group_id
+      type: keyword
+      description: SentinelOne group ID.
+    - name: group_name
+      type: keyword
+      description: SentinelOne group name.
+    - name: mgmt_id
+      type: keyword
+      description: SentinelOne management console ID.
+    - name: scope_id
+      type: keyword
+      description: SentinelOne scope ID.
+    - name: scope_level
+      type: keyword
+      description: SentinelOne scope level, such as Group.
+    - name: site_id
+      type: keyword
+      description: SentinelOne site ID.
+    - name: site_name
+      type: keyword
+      description: SentinelOne site name.
+  - name: severity
+    type: keyword
+    description: Severity.
+  - name: severity_id
+    type: long
+    description: 'Severity ID: 0 unknown, 1 informational, 2 low, 3 medium, 4 high, 5 critical, 6 fatal.'
+  - name: start_time
+    type: date
+    description: Start time of the alert.
+  - name: status
+    type: keyword
+    description: Status.
+  - name: status_code
+    type: keyword
+    description: Status code.
+  - name: status_detail
+    type: keyword
+    description: Status detail.
+  - name: status_id
+    type: long
+    description: Status ID, such as 1 new or 4 resolved.
+  - name: time
+    type: date
+    description: Time of the alert.
+  - name: type_name
+    type: keyword
+    description: 'Event type name, such as "S1 Security Alert: Create".'
+  - name: type_uid
+    type: long
+    description: Event type ID.
+  - name: unmapped
+    type: flattened
+    description: Source fields that are not part of the OCSF schema.
+  - name: verdict
+    type: keyword
+    description: Analyst verdict.
+  - name: verdict_detail_id
+    type: long
+    description: Analyst verdict detail ID.
+  - name: verdict_fidelity_id
+    type: long
+    description: Verdict fidelity ID.
+  - name: verdict_id
+    type: long
+    description: Analyst verdict ID, such as 0 undefined.
