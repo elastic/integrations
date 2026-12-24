@@ -125,6 +125,13 @@ for package_path in ${PACKAGE_LIST}; do
 
     packages_to_test=$((packages_to_test+1))
     steps_in_batch=$((steps_in_batch+1))
+
+    # The auditd_manager system test needs the host audit connection for itself.
+    extra_agent_config=""
+    if [[ "${package_name}" == "auditd_manager" ]]; then
+        extra_agent_config=$'\n        disableAuditbeat: true'
+    fi
+
     cat << EOF >> ${PIPELINE_FILE}
     - label: "Check integrations ${package_name}"
       key: "test-integrations-${package_name}"
@@ -132,7 +139,7 @@ for package_path in ${PACKAGE_LIST}; do
       timeout_in_minutes: 360
       agents:
         provider: gcp
-        image: ${IMAGE_UBUNTU_X86_64}
+        image: ${IMAGE_UBUNTU_X86_64}${extra_agent_config}
       env:
         STACK_VERSION: "${STACK_VERSION}"
         FORCE_CHECK_ALL: "${FORCE_CHECK_ALL}"

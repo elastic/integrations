@@ -14,10 +14,11 @@ This module has been tested against the latest SentinelOne Cloud Funnel version 
 
 ## Data streams
 
-The SentinelOne Cloud Funnel integration collects logs for the following thirteen events:
+The SentinelOne Cloud Funnel integration collects logs for the following fourteen events:
 
 | Event Type                    |
 |-------------------------------|
+| Alert                         |
 | Command Script                |
 | Cross Process                 |
 | DNS                           |
@@ -33,6 +34,16 @@ The SentinelOne Cloud Funnel integration collects logs for the following thirtee
 | URL                           |
 
 **NOTE**: The SentinelOne Cloud Funnel integration collects logs for the above mentioned events, but we have combined all of those in one data stream named `event`.
+
+### Alert events
+
+SentinelOne alerts are exported as OCSF records of the "S1 Security Alert" class (`class_uid` 99602001), from products such as STAR, EDR, CWS and Identity, and from third-party products. A Cloud Funnel rule exports alerts only if its query filter includes them. For example, a filter on `endpoint.name` leaves them out. To export alerts as well as telemetry, include `dataSource.name = 'alert'` in the filter, or leave the filter empty.
+
+Each alert can produce several records, such as a Create record and Update records. Records for the same alert share `event.id` (`sentinel_one_cloud_funnel.alert.finding_info.uid`).
+
+Alert fields are mapped under `sentinel_one_cloud_funnel.alert`, with the main details also mapped to ECS fields such as `event.*`, `rule.*`, `threat.*`, `host.*`, `process.*`, `file.*` and `related.*`. Lists of objects such as `evidences`, `resources` and `observables` are kept in `flattened` fields. Fields that the integration does not map are kept in the `flattened` field `sentinel_one_cloud_funnel.alert.additional_fields`, so alerts from third-party products cannot add new fields to the index mapping. SentinelOne IDs are stored as strings so that large values stay exact.
+
+By default alerts are stored in the `event` data stream. Enable the **Reroute Alert events** option to store them in the `sentinel_one_cloud_funnel.alert` data stream instead.
 
 ## Requirements
 
@@ -473,6 +484,115 @@ An example event for `event` looks as following:
 | process.name | Process name. Sometimes called program name or similar. | keyword |
 | process.name.caseless | Multi-field of `process.name`. | keyword |
 | process.name.text | Multi-field of `process.name`. | match_only_text |
+| sentinel_one_cloud_funnel.alert.activity_id | Activity ID: 1 Create, 2 Update, 3 Close. | long |
+| sentinel_one_cloud_funnel.alert.activity_name | Activity name, such as Create or Update. | keyword |
+| sentinel_one_cloud_funnel.alert.additional_fields | Alert fields that are not mapped by this integration, keyed by their dotted path. | flattened |
+| sentinel_one_cloud_funnel.alert.attack_surface_ids | Attack surface IDs, such as 1 for endpoint. | long |
+| sentinel_one_cloud_funnel.alert.category_name | OCSF category name. | keyword |
+| sentinel_one_cloud_funnel.alert.category_uid | OCSF category ID. | long |
+| sentinel_one_cloud_funnel.alert.class_name | OCSF class name. | keyword |
+| sentinel_one_cloud_funnel.alert.class_uid | OCSF class ID. SentinelOne alerts are 99602001. | long |
+| sentinel_one_cloud_funnel.alert.confidence | Confidence of the detection. | keyword |
+| sentinel_one_cloud_funnel.alert.confidence_id | Confidence ID, such as 1 suspicious or 3 malicious. | long |
+| sentinel_one_cloud_funnel.alert.count | Number of times the alert occurred. | long |
+| sentinel_one_cloud_funnel.alert.device.agent.name | Agent name. | keyword |
+| sentinel_one_cloud_funnel.alert.device.agent.policies | Agent policies. | flattened |
+| sentinel_one_cloud_funnel.alert.device.agent.type | Agent type. | keyword |
+| sentinel_one_cloud_funnel.alert.device.agent.uid | Agent ID. | keyword |
+| sentinel_one_cloud_funnel.alert.device.agent.uuid | Agent UUID. | keyword |
+| sentinel_one_cloud_funnel.alert.device.agent.version | Agent version. | keyword |
+| sentinel_one_cloud_funnel.alert.device.device_function | Device function. | keyword |
+| sentinel_one_cloud_funnel.alert.device.hostname | Device hostname. | keyword |
+| sentinel_one_cloud_funnel.alert.device.ip | Device IP address. | keyword |
+| sentinel_one_cloud_funnel.alert.device.name | Device name. | keyword |
+| sentinel_one_cloud_funnel.alert.device.os.name | Operating system name. | keyword |
+| sentinel_one_cloud_funnel.alert.device.os.type | Operating system type. | keyword |
+| sentinel_one_cloud_funnel.alert.device.os.type_id | Operating system type ID. | long |
+| sentinel_one_cloud_funnel.alert.device.os.version | Operating system version. | keyword |
+| sentinel_one_cloud_funnel.alert.device.type | Device type. | keyword |
+| sentinel_one_cloud_funnel.alert.device.type_id | Device type ID. | long |
+| sentinel_one_cloud_funnel.alert.device.uid | Device ID. | keyword |
+| sentinel_one_cloud_funnel.alert.duration | Duration of the alert, in milliseconds. | long |
+| sentinel_one_cloud_funnel.alert.end_time | End time of the alert. | date |
+| sentinel_one_cloud_funnel.alert.enrichments | Enrichment data. | flattened |
+| sentinel_one_cloud_funnel.alert.evidences | Evidence for the alert, such as processes, files and users. | flattened |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.category | Detection category, such as Platform Rule or Reputation. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.desc | Description of the detection analytic. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.name | Name of the detection analytic. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.secondary_uid | Secondary ID of the detection analytic. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.type | Type of the detection analytic, such as Rule. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.type_id | Type ID of the detection analytic. | long |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.uid | ID of the detection analytic, such as the rule ID. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.analytic.version | Version of the detection analytic. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.attacks | MITRE ATT&CK tactics and techniques. | flattened |
+| sentinel_one_cloud_funnel.alert.finding_info.created_time | Time the alert was created. | date |
+| sentinel_one_cloud_funnel.alert.finding_info.data_sources | Data sources of the alert. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.desc | Alert description. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.first_seen_time | Time the alert was first seen. | date |
+| sentinel_one_cloud_funnel.alert.finding_info.internal_uid | Internal alert ID. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.kill_chain | Kill chain phases. | flattened |
+| sentinel_one_cloud_funnel.alert.finding_info.last_seen_time | Time the alert was last seen. | date |
+| sentinel_one_cloud_funnel.alert.finding_info.modified_time | Time the alert was last modified. | date |
+| sentinel_one_cloud_funnel.alert.finding_info.related_analytics | Related detection analytics. | flattened |
+| sentinel_one_cloud_funnel.alert.finding_info.related_events | Events related to the alert, with their observables and ATT&CK details. | flattened |
+| sentinel_one_cloud_funnel.alert.finding_info.src_url | URL of the alert in the source product. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.title | Alert title. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.types | Alert types. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.uid | Alert ID. Records for the same alert share this ID. | keyword |
+| sentinel_one_cloud_funnel.alert.finding_info.uid_alt | Alternate alert ID. | keyword |
+| sentinel_one_cloud_funnel.alert.impact | Impact of the alert. | keyword |
+| sentinel_one_cloud_funnel.alert.impact_id | Impact ID. | long |
+| sentinel_one_cloud_funnel.alert.message | Alert message. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.correlation_uid | Correlation ID, such as the storyline ID. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.extension.name | OCSF extension name. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.extension.uid | OCSF extension ID. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.extension.version | OCSF extension version. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.extensions | OCSF extensions used by the record. | flattened |
+| sentinel_one_cloud_funnel.alert.metadata.logged_time | Time the record was logged. | date |
+| sentinel_one_cloud_funnel.alert.metadata.modified_time | Time the record was modified. | date |
+| sentinel_one_cloud_funnel.alert.metadata.original_time | Original time of the record, as given by the source. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.processed_time | Time the record was processed. | date |
+| sentinel_one_cloud_funnel.alert.metadata.product.feature.name | Product feature name. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.product.name | Detecting product, such as STAR, EDR, CWS, Identity or a third-party product. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.product.uid | Product ID. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.product.vendor_name | Product vendor. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.product.version | Product version. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.profiles | OCSF profiles used by the record. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.uid | Record ID. | keyword |
+| sentinel_one_cloud_funnel.alert.metadata.version | OCSF schema version. | keyword |
+| sentinel_one_cloud_funnel.alert.observables | Observables, such as process names, hashes and IP addresses. | flattened |
+| sentinel_one_cloud_funnel.alert.remediation.desc | Remediation status, such as not_mitigated. | keyword |
+| sentinel_one_cloud_funnel.alert.remediation.result | Remediation result. | keyword |
+| sentinel_one_cloud_funnel.alert.remediation.result_id | Remediation result ID. | long |
+| sentinel_one_cloud_funnel.alert.resources | Affected resources, such as endpoints, with their SentinelOne scope. | flattened |
+| sentinel_one_cloud_funnel.alert.risk_level | Risk level. | keyword |
+| sentinel_one_cloud_funnel.alert.risk_level_id | Risk level ID. | long |
+| sentinel_one_cloud_funnel.alert.risk_score | Risk score. | long |
+| sentinel_one_cloud_funnel.alert.s1_classification_id | SentinelOne classification ID, such as 23 malware or 24 manual. | long |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.account_id | SentinelOne account ID. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.account_name | SentinelOne account name. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.group_id | SentinelOne group ID. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.group_name | SentinelOne group name. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.mgmt_id | SentinelOne management console ID. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.scope_id | SentinelOne scope ID. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.scope_level | SentinelOne scope level, such as Group. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.site_id | SentinelOne site ID. | keyword |
+| sentinel_one_cloud_funnel.alert.s1_detection_metadata.site_name | SentinelOne site name. | keyword |
+| sentinel_one_cloud_funnel.alert.severity | Severity. | keyword |
+| sentinel_one_cloud_funnel.alert.severity_id | Severity ID: 0 unknown, 1 informational, 2 low, 3 medium, 4 high, 5 critical, 6 fatal. | long |
+| sentinel_one_cloud_funnel.alert.start_time | Start time of the alert. | date |
+| sentinel_one_cloud_funnel.alert.status | Status. | keyword |
+| sentinel_one_cloud_funnel.alert.status_code | Status code. | keyword |
+| sentinel_one_cloud_funnel.alert.status_detail | Status detail. | keyword |
+| sentinel_one_cloud_funnel.alert.status_id | Status ID, such as 1 new or 4 resolved. | long |
+| sentinel_one_cloud_funnel.alert.time | Time of the alert. | date |
+| sentinel_one_cloud_funnel.alert.type_name | Event type name, such as "S1 Security Alert: Create". | keyword |
+| sentinel_one_cloud_funnel.alert.type_uid | Event type ID. | long |
+| sentinel_one_cloud_funnel.alert.unmapped | Source fields that are not part of the OCSF schema. | flattened |
+| sentinel_one_cloud_funnel.alert.verdict | Analyst verdict. | keyword |
+| sentinel_one_cloud_funnel.alert.verdict_detail_id | Analyst verdict detail ID. | long |
+| sentinel_one_cloud_funnel.alert.verdict_fidelity_id | Verdict fidelity ID. | long |
+| sentinel_one_cloud_funnel.alert.verdict_id | Analyst verdict ID, such as 0 undefined. | long |
 | sentinel_one_cloud_funnel.event.account_id | SentinelOne Account ID. | keyword |
 | sentinel_one_cloud_funnel.event.agent.uuid | Agent Unique ID. | keyword |
 | sentinel_one_cloud_funnel.event.agent.version | Version of SentinelOne Agent. | keyword |
@@ -484,6 +604,7 @@ An example event for `event` looks as following:
 | sentinel_one_cloud_funnel.event.cmd_script.sha256 | SHA-256 of command script (for exclusions). | keyword |
 | sentinel_one_cloud_funnel.event.data_source.category |  | keyword |
 | sentinel_one_cloud_funnel.event.data_source.name |  | keyword |
+| sentinel_one_cloud_funnel.event.data_source.vendor |  | keyword |
 | sentinel_one_cloud_funnel.event.dns.request | EventDnsRequest field. | keyword |
 | sentinel_one_cloud_funnel.event.dns.response | EventDnsResponse field. | keyword |
 | sentinel_one_cloud_funnel.event.dns.status |  | keyword |
