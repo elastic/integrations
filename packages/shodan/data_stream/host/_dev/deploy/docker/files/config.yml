@@ -1,0 +1,441 @@
+rules:
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["has_vuln:true"]
+      minify: ["false"]
+      page: ["1"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.7",
+                "port": 443,
+                "transport": "tcp",
+                "org": "Example Hosting Inc",
+                "asn": "AS12345",
+                "isp": "Example ISP",
+                "product": "nginx",
+                "version": "1.14.0",
+                "cpe23": ["cpe:2.3:a:f5:nginx:1.14.0"],
+                "_shodan": {
+                  "id": "4f1c2b7e-0a9d-4c3e-8b6f-2d1e5a7c9b30",
+                  "module": "https"
+                },
+                "timestamp": "2023-10-05T12:34:56.000000",
+                "vulns": {
+                  "CVE-2019-0211": {}
+                },
+                "location": {
+                  "country_name": "United States",
+                  "country_code": "US",
+                  "city": "Los Angeles",
+                  "latitude": 34.0522,
+                  "longitude": -118.2437
+                },
+                "tags": ["cloud"]
+              },
+              {
+                "ip_str": "198.51.100.7",
+                "port": 443,
+                "transport": "udp",
+                "org": "Example Hosting Inc",
+                "product": "quic",
+                "timestamp": "2023-10-05T12:34:56.000000"
+              },
+              {
+                "ip_str": "203.0.113.5",
+                "port": 22,
+                "transport": "tcp",
+                "org": "Another Org",
+                "timestamp": "2023-11-01T08:00:00.000000"
+              }
+            ],
+            "total": 250
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["has_vuln:true"]
+      minify: ["false"]
+      page: ["2"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "192.0.2.15",
+                "port": 8080,
+                "transport": "tcp",
+                "org": "Third Page Org",
+                "timestamp": "2023-12-01T00:00:00.000000"
+              }
+            ],
+            "total": 250
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["has_vuln:true"]
+      minify: ["false"]
+      page: ["3"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "192.0.2.16",
+                "port": 9090,
+                "transport": "tcp",
+                "org": "Should Not Be Fetched",
+                "timestamp": "2023-12-02T00:00:00.000000"
+              }
+            ],
+            "total": 250
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["1"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.20",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 1",
+                "timestamp": "2023-12-03T00:00:00.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["2"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.21",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 2",
+                "timestamp": "2023-12-03T00:00:01.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["3"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.22",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 3",
+                "timestamp": "2023-12-03T00:00:02.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["4"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.23",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 4",
+                "timestamp": "2023-12-03T00:00:03.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["5"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.24",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 5",
+                "timestamp": "2023-12-03T00:00:04.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["6"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.25",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 6",
+                "timestamp": "2023-12-03T00:00:05.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["7"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.26",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 7",
+                "timestamp": "2023-12-03T00:00:06.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["8"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.27",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 8",
+                "timestamp": "2023-12-03T00:00:07.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["9"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.28",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 9",
+                "timestamp": "2023-12-03T00:00:08.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["10"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.29",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 10",
+                "timestamp": "2023-12-03T00:00:09.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["11"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.30",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 11",
+                "timestamp": "2023-12-03T00:00:10.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
+  - path: /shodan/host/search
+    methods: ["GET"]
+    query_params:
+      key: ["test_api_key"]
+      query: ["no_cap_test"]
+      minify: ["false"]
+      page: ["12"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "matches": [
+              {
+                "ip_str": "198.51.100.31",
+                "port": 22,
+                "transport": "tcp",
+                "org": "No Cap Page 12",
+                "timestamp": "2023-12-03T00:00:11.000000"
+              }
+            ],
+            "total": 1200
+          }
+          `}}
