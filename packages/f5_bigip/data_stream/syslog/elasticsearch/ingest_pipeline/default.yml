@@ -83,10 +83,8 @@ processors:
       tag: route_asm
       if: >-
         ctx._temp?.route == null && (
-          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|')) ||
-          (ctx.event?.original != null &&
-           (ctx.event.original.contains(' ASM:') || ctx.event.original.contains('>ASM:') ||
-            ctx.event.original.startsWith('ASM:')))
+          ctx._temp?.asm_envelope == 'ASM' ||
+          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|'))
         )
   - pipeline:
       name: '{{ IngestPipeline "pipeline-bot" }}'
@@ -99,6 +97,7 @@ processors:
       tag: route_dos
       if: >-
         ctx._temp?.route == null && ctx._temp?.message != null &&
+        !ctx._temp.message.contains('CEF:') &&
         (ctx._temp.message.contains(';device_product=ASM') ||
          ctx._temp.message.contains(';device_product="ASM"') ||
          ctx._temp.message.contains(',device_product=ASM') ||
