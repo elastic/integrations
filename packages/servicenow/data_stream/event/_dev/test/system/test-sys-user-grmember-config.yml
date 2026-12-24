@@ -1,0 +1,19 @@
+deployer: docker
+input: cel
+service: servicenow
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    username: xxxx
+    password: xxxx
+    initial_interval: 24h
+    interval: 5m
+    table_name: sys_user_grmember
+    batch_size: 3
+    lookup_references: true
+    date_format_preference: ddMM
+assert:
+  hit_count: 3
+  fields_present:
+    - user.email
+    - user.name

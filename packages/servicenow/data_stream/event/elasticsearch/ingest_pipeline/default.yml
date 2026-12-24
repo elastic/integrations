@@ -1,13 +1,21 @@
 ---
 description: Pipeline for processing Event logs.
 processors:
+  - remove:
+      field: _conf
+      tag: remove_conf_from_data_collection_error_6a2f0d41
+      description: >-
+        Error documents from the CEL program (a failed page or lookup request) stop at the next
+        processor, before _conf is removed at the end of the pipeline.
+      ignore_missing: true
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
   - terminate:
       tag: data_collection_error_d5c66e22
       if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
   - set:
       field: ecs.version
       tag: set_ecs_version_dbf680ba
-      value: 8.17.0
+      value: 9.5.0
   - terminate:
       tag: data_collection_error_4bdbb3d0
       if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
@@ -35,6 +43,20 @@ processors:
             tag: append_error_message_4722d751
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  # Records the CEL program looked up (_lookup: the users or CIs a row references, keyed by
+  # reference column) and, on sys_user.manager documents, the reporting user's columns
+  # (_report). They feed ECS fields only and are not published: _temp is removed after the
+  # pipeline_cmdb_entity call below, and by the pipeline's on_failure.
+  - rename:
+      field: servicenow.event._lookup
+      tag: rename_lookup_to_temp_18928cff
+      target_field: _temp.lookup
+      ignore_missing: true
+  - rename:
+      field: servicenow.event._report
+      tag: rename_report_to_temp_252fd2b1
+      target_field: _temp.report
+      ignore_missing: true
   - script:
       lang: painless
       tag: script_to_search_timestamp_field_ecf98c50
@@ -113,33 +135,174 @@ processors:
       field: event.kind
       tag: set_event_kind_to_event_3d72ea18
       value: event
-      if: >-
-        ctx.servicenow?.event?.table_name != null && (
-          ctx.servicenow.event.table_name == 'cmdb_ci_service' ||
-          ctx.servicenow.event.table_name == 'change_task' ||
-          ctx.servicenow.event.table_name == 'cmdb_rel_ci' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_infra_service' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci' ||
-          ctx.servicenow.event.table_name == 'cmdb' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_vm' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_db_instance' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_appl' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_esx_server'
-        )
-  - set:
-      field: event.kind
-      tag: set_event_kind_to_asset_02d509db
-      value: asset
-      if: >-
-        ctx.servicenow?.event?.table_name != null && (
-          ctx.servicenow.event.table_name == 'cmdb_ci_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_app_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_computer' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_hardware' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_linux_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_win_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_hyper_v_server'
-        )
+      if: ctx.servicenow?.event?.table_name == 'change_task'
+  - script:
+      lang: painless
+      tag: script_cmdb_entity_kind_lookup_7c2e9a41
+      description: >-
+        Classify CMDB rows in one place. Class tables use a constant per table, whatever the
+        row's class. Parent tables (cmdb, cmdb_ci, cmdb_ci_hardware) return rows of any class,
+        so they look up the row's sys_class_name.value; a class not in the list, or a row without
+        a class value (S3 data with display values only), gets no identity. A table that is itself
+        a known class (a leaf class table) gets that class's kind.
+        Sets event.kind and event.category, and writes _temp.entity_kind (host, service, other or
+        relationship), _temp.entity_type and _temp.host_os_type for the identity processors.
+        On cmdb_rel_ci rows whose type (display value, matched exactly) maps to an ECS
+        relationship, both CIs are classified with the same class list from the classes the CEL
+        program looked up (_temp.lookup.parent and _temp.lookup.child, sys_class_name.value).
+        When the parent is a host or service kind, it writes _temp.relationship: the ECS
+        relationship name, the parent kind (host or service) and the child kind (host, service,
+        or other when the child's class is not listed or the child was not looked up).
+      if: ctx.servicenow?.event?.table_name instanceof String && ctx.servicenow.event.table_name.startsWith('cmdb')
+      params:
+        # Class tables: the table decides, not the row's class.
+        tables:
+          cmdb_ci_computer: host
+          cmdb_ci_server: host
+          cmdb_ci_linux_server: host
+          cmdb_ci_win_server: host
+          cmdb_ci_esx_server: host
+          cmdb_ci_hyper_v_server: host
+          cmdb_ci_app_server: service
+          cmdb_ci_vm: service
+          cmdb_ci_service: service
+          cmdb_ci_infra_service: service
+          cmdb_ci_appl: application
+          cmdb_ci_business_app: application
+          cmdb_ci_db_instance: database
+          cmdb_rel_ci: relationship
+        parent_tables:
+          - cmdb
+          - cmdb_ci
+          - cmdb_ci_hardware
+        # Row classes on parent tables: the class tables above plus documented subclasses.
+        classes:
+          cmdb_ci_computer: host
+          cmdb_ci_server: host
+          cmdb_ci_linux_server: host
+          cmdb_ci_win_server: host
+          cmdb_ci_virtualization_server: host
+          cmdb_ci_esx_server: host
+          cmdb_ci_hyper_v_server: host
+          cmdb_ci_app_server: service
+          cmdb_ci_app_server_java: service
+          cmdb_ci_vm: service
+          cmdb_ci_service: service
+          cmdb_ci_service_auto: service
+          cmdb_ci_service_discovered: service
+          cmdb_ci_service_business: service
+          cmdb_ci_service_technical: service
+          cmdb_ci_service_calculated: service
+          cmdb_ci_query_based_service: service
+          cmdb_ci_infra_service: service
+          cmdb_ci_infra_service_ldap: service
+          cmdb_ci_web_server: service
+          cmdb_ci_appl: application
+          cmdb_ci_business_app: application
+          cmdb_ci_db_instance: database
+          cmdb_ci_db_mysql_instance: database
+          cmdb_ci_db_ora_instance: database
+          cmdb_ci_cloud_database: database
+        # host.os.type from the class only, by table or by the row's class.
+        os_types:
+          cmdb_ci_linux_server: linux
+          cmdb_ci_win_server: windows
+        kinds:
+          host:
+            entity_kind: host
+            entity_type: [host]
+            category: [host]
+          service:
+            entity_kind: service
+            entity_type: [service]
+            category: [configuration]
+          application:
+            entity_kind: service
+            entity_type: [service, application]
+            category: [configuration]
+          database:
+            entity_kind: service
+            entity_type: [service, database]
+            category: [configuration]
+          other:
+            entity_kind: other
+            category: [configuration]
+          relationship:
+            entity_kind: relationship
+            category: [configuration]
+        # cmdb_rel_ci type display values (parent descriptor first) and the ECS relationship they
+        # state about the parent CI. Other types get no relationship.
+        relationship_types:
+          'Depends on::Used by': depends_on
+          'Runs on::Runs': depends_on
+          'Hosted on::Hosts': depends_on
+          'Owns::Owned by': owns
+          'Manages::Managed by': administers
+      source: |-
+        String refKind(def ref, Map classes, Map kinds) {
+          if (!(ref instanceof Map) || !(ref.sys_class_name instanceof Map)) {
+            return null;
+          }
+          def c = ref.sys_class_name.value;
+          if (!(c instanceof String) || !classes.containsKey(c)) {
+            return null;
+          }
+          return kinds.get(classes.get(c)).entity_kind;
+        }
+        def ev = ctx.servicenow.event;
+        String table = ev.table_name;
+        String cls = null;
+        if (ev.sys_class_name instanceof Map && ev.sys_class_name.value instanceof String && ev.sys_class_name.value != '') {
+          cls = ev.sys_class_name.value;
+        }
+        String kind = params.tables.get(table);
+        if (kind == null) {
+          kind = params.classes.get(table);
+        }
+        if (kind == null) {
+          if (!params.parent_tables.contains(table)) {
+            return;
+          }
+          if (cls != null) {
+            kind = params.classes.get(cls);
+          }
+          if (kind == null) {
+            kind = 'other';
+          }
+        }
+        def m = params.kinds.get(kind);
+        if (ctx.event == null) {
+          ctx.event = new HashMap();
+        }
+        ctx.event.kind = 'asset';
+        ctx.event.category = new ArrayList(m.category);
+        if (ctx._temp == null) {
+          ctx._temp = new HashMap();
+        }
+        ctx._temp.entity_kind = m.entity_kind;
+        if (m.containsKey('entity_type')) {
+          ctx._temp.entity_type = new ArrayList(m.entity_type);
+        }
+        if (m.entity_kind == 'host') {
+          String os = params.os_types.get(table);
+          if (os == null && cls != null) {
+            os = params.os_types.get(cls);
+          }
+          if (os != null) {
+            ctx._temp.host_os_type = os;
+          }
+        }
+        if (m.entity_kind == 'relationship' && ev.type instanceof Map && ev.type.display_value instanceof String && ctx._temp.lookup instanceof Map) {
+          String rel = params.relationship_types.get(ev.type.display_value);
+          String parentKind = refKind(ctx._temp.lookup.parent, params.classes, params.kinds);
+          if (rel != null && (parentKind == 'host' || parentKind == 'service')) {
+            String childKind = refKind(ctx._temp.lookup.child, params.classes, params.kinds);
+            if (childKind != 'host' && childKind != 'service') {
+              childKind = 'other';
+            }
+            ctx._temp.relationship = ['name': rel, 'parent_kind': parentKind, 'child_kind': childKind];
+          }
+        }
   - append:
       field: event.type
       tag: append_event_type_info_b7da7bcc
@@ -153,45 +316,9 @@ processors:
       if: ctx.servicenow?.event?.table_name == 'change_task'
   - append:
       field: event.category
-      tag: append_event_category_host_39da717e
-      value: host
-      if: >-
-        ctx.servicenow?.event?.table_name != null && (
-          ctx.servicenow.event.table_name == 'cmdb_ci_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_app_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_infra_service' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_vm' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_computer' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_hardware' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_linux_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_win_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_hyper_v_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_esx_server'
-        )
-  - append:
-      field: event.category
-      tag: append_event_category_database_9309bc58
-      value: database
-      if: ctx.servicenow?.event?.table_name == 'cmdb_ci_db_instance'
-  - append:
-      field: event.category
-      tag: append_event_category_package_7b488859
-      value: package
-      if: ctx.servicenow?.event?.table_name == 'cmdb_ci_appl'
-  - append:
-      field: event.category
       tag: append_event_category_configuration_634c4035
       value: configuration
-      if: >-
-        ctx.servicenow?.event?.table_name != null && (
-          ctx.servicenow.event.table_name == 'cmdb' ||
-          ctx.servicenow.event.table_name == 'change_task' ||
-          ctx.servicenow.event.table_name == 'cmdb_rel_ci' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_service' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_esx_server' ||
-          ctx.servicenow.event.table_name == 'cmdb_ci_hyper_v_server'
-        )
+      if: ctx.servicenow?.event?.table_name == 'change_task'
   - rename:
       field: _conf.tz_offset
       tag: rename_tz_offset_706cc06d
@@ -1464,11 +1591,7 @@ processors:
       tag: set_user_email_from_event_email_display_value_e7f4890a
       copy_from: servicenow.event.email.display_value
       ignore_empty_value: true
-  - dissect:
-      if: ctx.servicenow?.event?.email?.display_value != null && ctx.servicenow.event.email.display_value.contains('@')
-      tag: dissect_email_display_value_272b2cf5
-      field: servicenow.event.email.display_value
-      pattern: '%{}@%{user.domain}'
+      if: ctx.servicenow?.event?.table_name != 'sys_user_group'
   - date:
       field: servicenow.event.end_date.display_value
       tag: date_end_date_display_value_aad5be80
@@ -1758,6 +1881,7 @@ processors:
       tag: set_host_hostname_from_event_host_name_display_value_9363c99a
       copy_from: servicenow.event.host_name.display_value
       ignore_empty_value: true
+      if: ctx._temp?.entity_kind != 'service'
   - convert:
       field: servicenow.event.impact.value
       tag: convert_impact_value_to_long_3576b087
@@ -3655,6 +3779,12 @@ processors:
       tag: set_user_name_from_opened_by_display_value_839df7c8
       copy_from: servicenow.event.opened_by.display_value
       ignore_empty_value: true
+      description: >-
+        Not on CMDB host or service CIs, nor on alm_hardware rows (classified later, in
+        pipeline_alm_hardware), so a CI document never carries the ticket opener's user.name.
+      if: >-
+        ctx._temp?.entity_kind != 'host' && ctx._temp?.entity_kind != 'service' &&
+        ctx.servicenow?.event?.table_name != 'alm_hardware'
   - convert:
       field: servicenow.event.operational_status.value
       tag: convert_operational_status_value_to_long_0614a99b
@@ -4695,16 +4825,6 @@ processors:
             tag: append_error_message_b3f271e8
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-  - set:
-      field: '@timestamp'
-      tag: set_@timestamp_from_event_timestamp_field_value_ae66a2dc
-      copy_from: servicenow.event.timestamp_field.value
-      ignore_empty_value: true
-  - set:
-      field: '@timestamp'
-      tag: set_@timestamp_from_event_timestamp_field_display_value_5d920ab4
-      copy_from: servicenow.event.timestamp_field.display_value
-      ignore_empty_value: true
   - convert:
       field: servicenow.event.port.value
       tag: convert_port_value_to_long_d902d59b
@@ -5089,7 +5209,13 @@ processors:
       tag: append_servicenow_event_name_display_value_into_related_user_baf189dd
       value: '{{{servicenow.event.name.display_value}}}'
       allow_duplicates: false
-      if: ctx.servicenow?.event?.name?.display_value != null
+      description: >-
+        The name column is a person's name on sys_user. On CMDB and asset tables it names a CI,
+        which is not a user, so it is not added there.
+      if: >-
+        ctx.servicenow?.event?.name?.display_value != null &&
+        ctx.servicenow?.event?.table_name != 'alm_hardware' &&
+        !(ctx.servicenow?.event?.table_name instanceof String && ctx.servicenow.event.table_name.startsWith('cmdb'))
   - append:
       field: related.hash
       tag: append_servicenow_event_rp_command_hash_display_value_into_related_hash_b7d202ec
@@ -5131,11 +5257,16 @@ processors:
   - pipeline:
       name: '{{ IngestPipeline "pipeline_sys_user" }}'
       tag: pipeline_sys_user_d11f14fb
+      description: >-
+        User, group, membership and role rows, and the sys_user.manager documents the CEL program
+        adds for each user row that has a manager.
       if: >-
         ctx.servicenow?.event?.table_name != null && (
           ctx.servicenow.event.table_name == 'sys_user' ||
           ctx.servicenow.event.table_name == 'sys_user_grmember' ||
-          ctx.servicenow.event.table_name == 'sys_user_group'
+          ctx.servicenow.event.table_name == 'sys_user_group' ||
+          ctx.servicenow.event.table_name == 'sys_user_has_role' ||
+          ctx.servicenow.event.table_name == 'sys_user.manager'
         )
   - pipeline:
       name: '{{ IngestPipeline "pipeline_cmdb_ci_business_app" }}'
@@ -5172,6 +5303,33 @@ processors:
       name: '{{ IngestPipeline "pipeline_task_ci" }}'
       tag: pipeline_task_ci_ec6f0c36
       if: ctx.servicenow?.event?.table_name == 'task_ci'
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline_cmdb_entity" }}'
+      tag: pipeline_cmdb_entity_5e1b9c47
+      description: >-
+        Host, service and relationship identity of the CMDB rows that
+        script_cmdb_entity_kind_lookup_7c2e9a41 classified.
+      if: ctx._temp?.entity_kind != null
+  - remove:
+      field: _temp
+      tag: remove_temp_cmdb_entity_9d3a6f18
+      ignore_missing: true
+  - set:
+      field: '@timestamp'
+      tag: set_@timestamp_from_event_timestamp_field_value_ae66a2dc
+      description: >-
+        Use the record's timestamp field as the event time for ticket and event tables. Asset
+        documents (event.kind asset, which the table sub-pipelines can also set) keep the
+        collection time stamped by the input; their last update time goes to *.entity.last_seen_timestamp.
+      copy_from: servicenow.event.timestamp_field.value
+      ignore_empty_value: true
+      if: ctx.event?.kind != 'asset'
+  - set:
+      field: '@timestamp'
+      tag: set_@timestamp_from_event_timestamp_field_display_value_5d920ab4
+      copy_from: servicenow.event.timestamp_field.display_value
+      ignore_empty_value: true
+      if: ctx.event?.kind != 'asset'
   - date:
       field: '@timestamp'
       tag: date_timestamp_001dbb76
@@ -5195,7 +5353,7 @@ processors:
         - dd.MM.yyyy H:mm:ss
         - dd.MM.yyyy HH:mm:ss
         - dd.MM.yyyy
-      if: ctx.containsKey('@timestamp') && ctx['@timestamp'] != null && ctx._conf?.date_format_preference == "ddMM"
+      if: ctx.containsKey('@timestamp') && ctx['@timestamp'] != null && ctx.event?.kind != 'asset' && ctx._conf?.date_format_preference == "ddMM"
       on_failure:
         - remove:
             tag: remove_timestamp_7c7fea4d
@@ -5227,7 +5385,7 @@ processors:
         - dd.MM.yyyy H:mm:ss
         - dd.MM.yyyy HH:mm:ss
         - dd.MM.yyyy
-      if: ctx.containsKey('@timestamp') && ctx['@timestamp'] != null && ctx._conf?.date_format_preference == "MMdd"
+      if: ctx.containsKey('@timestamp') && ctx['@timestamp'] != null && ctx.event?.kind != 'asset' && ctx._conf?.date_format_preference == "MMdd"
       on_failure:
         - remove:
             tag: remove_timestamp_08ebe5e3
@@ -5243,7 +5401,6 @@ processors:
         - servicenow.event.company.display_value
         - servicenow.event.country.display_value
         - servicenow.event.description.display_value
-        - servicenow.event.email.display_value
         - servicenow.event.end_date.value
         - servicenow.event.host_name.display_value
         - servicenow.event.ip_address.display_value
@@ -5271,6 +5428,14 @@ processors:
       tag: remove_custom_duplicate_fields_23020822
       ignore_missing: true
       if: ctx.tags == null || !ctx.tags.contains('preserve_duplicate_custom_fields')
+  - remove:
+      field: servicenow.event.email.display_value
+      tag: remove_custom_duplicate_email_display_value_4b1e7c02
+      description: >-
+        The e-mail display value is a duplicate only when it was copied to user.email.
+        sys_user_group rows do not copy it, so they keep it.
+      ignore_missing: true
+      if: (ctx.tags == null || !ctx.tags.contains('preserve_duplicate_custom_fields')) && ctx.user?.email != null
   - remove:
       field:
         - _conf.timestamp_field
@@ -5351,3 +5516,10 @@ on_failure:
       field: tags
       value: preserve_original_event
       allow_duplicates: false
+  - remove:
+      field: _temp
+      tag: remove_temp_on_failure_dcaa439c
+      description: >-
+        Temporary values (CMDB classification, and the records the CEL program looked up) are
+        not published, even when processing fails.
+      ignore_missing: true

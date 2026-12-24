@@ -265,3 +265,1565 @@ rules:
             ]
           }
           `}}
+  # Reference lookups (lookup_references). They carry sysparm_fields, which the
+  # table requests do not, and must come before the sys_user table rule, which
+  # would also match them.
+  # The users of the lookup chunking test (test-lookup-chunks-config.yml). The program sorts
+  # the 101 sys_ids and asks for the first 100, then the last one. Only the first request's
+  # records have a user_name and only the second's an email, so user.name and user.email are
+  # both present only when both requests are made as expected.
+  - path: /api/now/table/sys_user
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_fields: sys_id,email,user_name
+      sysparm_limit: 100
+      sysparm_query: "{sysparm_query:sys_idINc0000000000000000000000000000001,.*,c0000000000000000000000000000100}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {"result": [
+            {"sys_id": {"display_value": "c0000000000000000000000000000001", "value": "c0000000000000000000000000000001"}, "user_name": {"display_value": "chunk.user001", "value": "chunk.user001"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000002", "value": "c0000000000000000000000000000002"}, "user_name": {"display_value": "chunk.user002", "value": "chunk.user002"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000003", "value": "c0000000000000000000000000000003"}, "user_name": {"display_value": "chunk.user003", "value": "chunk.user003"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000004", "value": "c0000000000000000000000000000004"}, "user_name": {"display_value": "chunk.user004", "value": "chunk.user004"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000005", "value": "c0000000000000000000000000000005"}, "user_name": {"display_value": "chunk.user005", "value": "chunk.user005"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000006", "value": "c0000000000000000000000000000006"}, "user_name": {"display_value": "chunk.user006", "value": "chunk.user006"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000007", "value": "c0000000000000000000000000000007"}, "user_name": {"display_value": "chunk.user007", "value": "chunk.user007"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000008", "value": "c0000000000000000000000000000008"}, "user_name": {"display_value": "chunk.user008", "value": "chunk.user008"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000009", "value": "c0000000000000000000000000000009"}, "user_name": {"display_value": "chunk.user009", "value": "chunk.user009"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000010", "value": "c0000000000000000000000000000010"}, "user_name": {"display_value": "chunk.user010", "value": "chunk.user010"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000011", "value": "c0000000000000000000000000000011"}, "user_name": {"display_value": "chunk.user011", "value": "chunk.user011"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000012", "value": "c0000000000000000000000000000012"}, "user_name": {"display_value": "chunk.user012", "value": "chunk.user012"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000013", "value": "c0000000000000000000000000000013"}, "user_name": {"display_value": "chunk.user013", "value": "chunk.user013"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000014", "value": "c0000000000000000000000000000014"}, "user_name": {"display_value": "chunk.user014", "value": "chunk.user014"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000015", "value": "c0000000000000000000000000000015"}, "user_name": {"display_value": "chunk.user015", "value": "chunk.user015"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000016", "value": "c0000000000000000000000000000016"}, "user_name": {"display_value": "chunk.user016", "value": "chunk.user016"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000017", "value": "c0000000000000000000000000000017"}, "user_name": {"display_value": "chunk.user017", "value": "chunk.user017"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000018", "value": "c0000000000000000000000000000018"}, "user_name": {"display_value": "chunk.user018", "value": "chunk.user018"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000019", "value": "c0000000000000000000000000000019"}, "user_name": {"display_value": "chunk.user019", "value": "chunk.user019"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000020", "value": "c0000000000000000000000000000020"}, "user_name": {"display_value": "chunk.user020", "value": "chunk.user020"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000021", "value": "c0000000000000000000000000000021"}, "user_name": {"display_value": "chunk.user021", "value": "chunk.user021"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000022", "value": "c0000000000000000000000000000022"}, "user_name": {"display_value": "chunk.user022", "value": "chunk.user022"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000023", "value": "c0000000000000000000000000000023"}, "user_name": {"display_value": "chunk.user023", "value": "chunk.user023"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000024", "value": "c0000000000000000000000000000024"}, "user_name": {"display_value": "chunk.user024", "value": "chunk.user024"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000025", "value": "c0000000000000000000000000000025"}, "user_name": {"display_value": "chunk.user025", "value": "chunk.user025"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000026", "value": "c0000000000000000000000000000026"}, "user_name": {"display_value": "chunk.user026", "value": "chunk.user026"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000027", "value": "c0000000000000000000000000000027"}, "user_name": {"display_value": "chunk.user027", "value": "chunk.user027"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000028", "value": "c0000000000000000000000000000028"}, "user_name": {"display_value": "chunk.user028", "value": "chunk.user028"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000029", "value": "c0000000000000000000000000000029"}, "user_name": {"display_value": "chunk.user029", "value": "chunk.user029"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000030", "value": "c0000000000000000000000000000030"}, "user_name": {"display_value": "chunk.user030", "value": "chunk.user030"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000031", "value": "c0000000000000000000000000000031"}, "user_name": {"display_value": "chunk.user031", "value": "chunk.user031"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000032", "value": "c0000000000000000000000000000032"}, "user_name": {"display_value": "chunk.user032", "value": "chunk.user032"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000033", "value": "c0000000000000000000000000000033"}, "user_name": {"display_value": "chunk.user033", "value": "chunk.user033"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000034", "value": "c0000000000000000000000000000034"}, "user_name": {"display_value": "chunk.user034", "value": "chunk.user034"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000035", "value": "c0000000000000000000000000000035"}, "user_name": {"display_value": "chunk.user035", "value": "chunk.user035"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000036", "value": "c0000000000000000000000000000036"}, "user_name": {"display_value": "chunk.user036", "value": "chunk.user036"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000037", "value": "c0000000000000000000000000000037"}, "user_name": {"display_value": "chunk.user037", "value": "chunk.user037"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000038", "value": "c0000000000000000000000000000038"}, "user_name": {"display_value": "chunk.user038", "value": "chunk.user038"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000039", "value": "c0000000000000000000000000000039"}, "user_name": {"display_value": "chunk.user039", "value": "chunk.user039"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000040", "value": "c0000000000000000000000000000040"}, "user_name": {"display_value": "chunk.user040", "value": "chunk.user040"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000041", "value": "c0000000000000000000000000000041"}, "user_name": {"display_value": "chunk.user041", "value": "chunk.user041"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000042", "value": "c0000000000000000000000000000042"}, "user_name": {"display_value": "chunk.user042", "value": "chunk.user042"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000043", "value": "c0000000000000000000000000000043"}, "user_name": {"display_value": "chunk.user043", "value": "chunk.user043"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000044", "value": "c0000000000000000000000000000044"}, "user_name": {"display_value": "chunk.user044", "value": "chunk.user044"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000045", "value": "c0000000000000000000000000000045"}, "user_name": {"display_value": "chunk.user045", "value": "chunk.user045"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000046", "value": "c0000000000000000000000000000046"}, "user_name": {"display_value": "chunk.user046", "value": "chunk.user046"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000047", "value": "c0000000000000000000000000000047"}, "user_name": {"display_value": "chunk.user047", "value": "chunk.user047"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000048", "value": "c0000000000000000000000000000048"}, "user_name": {"display_value": "chunk.user048", "value": "chunk.user048"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000049", "value": "c0000000000000000000000000000049"}, "user_name": {"display_value": "chunk.user049", "value": "chunk.user049"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000050", "value": "c0000000000000000000000000000050"}, "user_name": {"display_value": "chunk.user050", "value": "chunk.user050"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000051", "value": "c0000000000000000000000000000051"}, "user_name": {"display_value": "chunk.user051", "value": "chunk.user051"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000052", "value": "c0000000000000000000000000000052"}, "user_name": {"display_value": "chunk.user052", "value": "chunk.user052"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000053", "value": "c0000000000000000000000000000053"}, "user_name": {"display_value": "chunk.user053", "value": "chunk.user053"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000054", "value": "c0000000000000000000000000000054"}, "user_name": {"display_value": "chunk.user054", "value": "chunk.user054"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000055", "value": "c0000000000000000000000000000055"}, "user_name": {"display_value": "chunk.user055", "value": "chunk.user055"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000056", "value": "c0000000000000000000000000000056"}, "user_name": {"display_value": "chunk.user056", "value": "chunk.user056"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000057", "value": "c0000000000000000000000000000057"}, "user_name": {"display_value": "chunk.user057", "value": "chunk.user057"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000058", "value": "c0000000000000000000000000000058"}, "user_name": {"display_value": "chunk.user058", "value": "chunk.user058"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000059", "value": "c0000000000000000000000000000059"}, "user_name": {"display_value": "chunk.user059", "value": "chunk.user059"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000060", "value": "c0000000000000000000000000000060"}, "user_name": {"display_value": "chunk.user060", "value": "chunk.user060"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000061", "value": "c0000000000000000000000000000061"}, "user_name": {"display_value": "chunk.user061", "value": "chunk.user061"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000062", "value": "c0000000000000000000000000000062"}, "user_name": {"display_value": "chunk.user062", "value": "chunk.user062"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000063", "value": "c0000000000000000000000000000063"}, "user_name": {"display_value": "chunk.user063", "value": "chunk.user063"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000064", "value": "c0000000000000000000000000000064"}, "user_name": {"display_value": "chunk.user064", "value": "chunk.user064"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000065", "value": "c0000000000000000000000000000065"}, "user_name": {"display_value": "chunk.user065", "value": "chunk.user065"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000066", "value": "c0000000000000000000000000000066"}, "user_name": {"display_value": "chunk.user066", "value": "chunk.user066"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000067", "value": "c0000000000000000000000000000067"}, "user_name": {"display_value": "chunk.user067", "value": "chunk.user067"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000068", "value": "c0000000000000000000000000000068"}, "user_name": {"display_value": "chunk.user068", "value": "chunk.user068"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000069", "value": "c0000000000000000000000000000069"}, "user_name": {"display_value": "chunk.user069", "value": "chunk.user069"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000070", "value": "c0000000000000000000000000000070"}, "user_name": {"display_value": "chunk.user070", "value": "chunk.user070"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000071", "value": "c0000000000000000000000000000071"}, "user_name": {"display_value": "chunk.user071", "value": "chunk.user071"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000072", "value": "c0000000000000000000000000000072"}, "user_name": {"display_value": "chunk.user072", "value": "chunk.user072"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000073", "value": "c0000000000000000000000000000073"}, "user_name": {"display_value": "chunk.user073", "value": "chunk.user073"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000074", "value": "c0000000000000000000000000000074"}, "user_name": {"display_value": "chunk.user074", "value": "chunk.user074"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000075", "value": "c0000000000000000000000000000075"}, "user_name": {"display_value": "chunk.user075", "value": "chunk.user075"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000076", "value": "c0000000000000000000000000000076"}, "user_name": {"display_value": "chunk.user076", "value": "chunk.user076"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000077", "value": "c0000000000000000000000000000077"}, "user_name": {"display_value": "chunk.user077", "value": "chunk.user077"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000078", "value": "c0000000000000000000000000000078"}, "user_name": {"display_value": "chunk.user078", "value": "chunk.user078"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000079", "value": "c0000000000000000000000000000079"}, "user_name": {"display_value": "chunk.user079", "value": "chunk.user079"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000080", "value": "c0000000000000000000000000000080"}, "user_name": {"display_value": "chunk.user080", "value": "chunk.user080"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000081", "value": "c0000000000000000000000000000081"}, "user_name": {"display_value": "chunk.user081", "value": "chunk.user081"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000082", "value": "c0000000000000000000000000000082"}, "user_name": {"display_value": "chunk.user082", "value": "chunk.user082"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000083", "value": "c0000000000000000000000000000083"}, "user_name": {"display_value": "chunk.user083", "value": "chunk.user083"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000084", "value": "c0000000000000000000000000000084"}, "user_name": {"display_value": "chunk.user084", "value": "chunk.user084"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000085", "value": "c0000000000000000000000000000085"}, "user_name": {"display_value": "chunk.user085", "value": "chunk.user085"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000086", "value": "c0000000000000000000000000000086"}, "user_name": {"display_value": "chunk.user086", "value": "chunk.user086"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000087", "value": "c0000000000000000000000000000087"}, "user_name": {"display_value": "chunk.user087", "value": "chunk.user087"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000088", "value": "c0000000000000000000000000000088"}, "user_name": {"display_value": "chunk.user088", "value": "chunk.user088"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000089", "value": "c0000000000000000000000000000089"}, "user_name": {"display_value": "chunk.user089", "value": "chunk.user089"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000090", "value": "c0000000000000000000000000000090"}, "user_name": {"display_value": "chunk.user090", "value": "chunk.user090"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000091", "value": "c0000000000000000000000000000091"}, "user_name": {"display_value": "chunk.user091", "value": "chunk.user091"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000092", "value": "c0000000000000000000000000000092"}, "user_name": {"display_value": "chunk.user092", "value": "chunk.user092"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000093", "value": "c0000000000000000000000000000093"}, "user_name": {"display_value": "chunk.user093", "value": "chunk.user093"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000094", "value": "c0000000000000000000000000000094"}, "user_name": {"display_value": "chunk.user094", "value": "chunk.user094"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000095", "value": "c0000000000000000000000000000095"}, "user_name": {"display_value": "chunk.user095", "value": "chunk.user095"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000096", "value": "c0000000000000000000000000000096"}, "user_name": {"display_value": "chunk.user096", "value": "chunk.user096"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000097", "value": "c0000000000000000000000000000097"}, "user_name": {"display_value": "chunk.user097", "value": "chunk.user097"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000098", "value": "c0000000000000000000000000000098"}, "user_name": {"display_value": "chunk.user098", "value": "chunk.user098"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000099", "value": "c0000000000000000000000000000099"}, "user_name": {"display_value": "chunk.user099", "value": "chunk.user099"}},
+            {"sys_id": {"display_value": "c0000000000000000000000000000100", "value": "c0000000000000000000000000000100"}, "user_name": {"display_value": "chunk.user100", "value": "chunk.user100"}}
+          ]}
+          `}}
+  - path: /api/now/table/sys_user
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_fields: sys_id,email,user_name
+      sysparm_limit: 1
+      sysparm_query: sys_idINc0000000000000000000000000000101
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {"result": [
+            {"sys_id": {"display_value": "c0000000000000000000000000000101", "value": "c0000000000000000000000000000101"}, "email": {"display_value": "chunk.user101@example.com", "value": "chunk.user101@example.com"}}
+          ]}
+          `}}
+  # The users of the lookup failure test (test-lookup-failure-config.yml).
+  - path: /api/now/table/sys_user
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_fields: sys_id,email,user_name
+      sysparm_limit: "{sysparm_limit:[0-9]+}"
+      sysparm_query: "{sysparm_query:sys_idIN.*38f714e428102630d0e65ae72b28a5e4.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 500
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":{"message":"Internal server error","detail":null},"status":"failure"}
+  - path: /api/now/table/sys_user
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_fields: sys_id,email,user_name
+      sysparm_limit: "{sysparm_limit:[0-9]+}"
+      sysparm_query: "{sysparm_query:sys_idIN.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "sys_id": {
+                  "display_value": "f695a5c0f287105027b405e6840ed4b9",
+                  "value": "f695a5c0f287105027b405e6840ed4b9"
+                },
+                "email": {
+                  "display_value": "alex.rivera@example.com",
+                  "value": "alex.rivera@example.com"
+                },
+                "user_name": {
+                  "display_value": "alex.rivera",
+                  "value": "alex.rivera"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "e3d1e9bcc1f027edafd0760dd2dfbe7b",
+                  "value": "e3d1e9bcc1f027edafd0760dd2dfbe7b"
+                },
+                "email": {
+                  "display_value": "priya.nair@example.com",
+                  "value": "priya.nair@example.com"
+                },
+                "user_name": {
+                  "display_value": "priya.nair",
+                  "value": "priya.nair"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "8d6f3de417ed5ceff936c0bfbdde9595",
+                  "value": "8d6f3de417ed5ceff936c0bfbdde9595"
+                },
+                "email": {
+                  "display_value": "morgan.lee@example.com",
+                  "value": "morgan.lee@example.com"
+                },
+                "user_name": {
+                  "display_value": "morgan.lee",
+                  "value": "morgan.lee"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "ae6c8ec1e4a510b616d650ebdad2f6d6",
+                  "value": "ae6c8ec1e4a510b616d650ebdad2f6d6"
+                },
+                "email": {
+                  "display_value": "sam.taylor@example.com",
+                  "value": "sam.taylor@example.com"
+                },
+                "user_name": {
+                  "display_value": "sam.taylor",
+                  "value": "sam.taylor"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "24c0d9694d34226124a65f3007300f7c",
+                  "value": "24c0d9694d34226124a65f3007300f7c"
+                },
+                "email": {
+                  "display_value": "jordan.blake@example.com",
+                  "value": "jordan.blake@example.com"
+                },
+                "user_name": {
+                  "display_value": "jordan.blake",
+                  "value": "jordan.blake"
+                }
+              }
+            ]
+          }
+          `}}
+  - path: /api/now/table/cmdb_ci
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_fields: sys_id,sys_class_name,name
+      sysparm_limit: "{sysparm_limit:[0-9]+}"
+      sysparm_query: "{sysparm_query:sys_idIN.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "sys_id": {
+                  "display_value": "da56cb3d8cf0907269dba1fb18b007a6",
+                  "value": "da56cb3d8cf0907269dba1fb18b007a6"
+                },
+                "sys_class_name": {
+                  "display_value": "Service",
+                  "value": "cmdb_ci_service"
+                },
+                "name": {
+                  "display_value": "Online Store",
+                  "value": "Online Store"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "26d9a072bea78dfa4457940f6bfefab8",
+                  "value": "26d9a072bea78dfa4457940f6bfefab8"
+                },
+                "sys_class_name": {
+                  "display_value": "Service",
+                  "value": "cmdb_ci_service"
+                },
+                "name": {
+                  "display_value": "Payments API",
+                  "value": "Payments API"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "36974a6ac33284477ddab35b57e8d7f2",
+                  "value": "36974a6ac33284477ddab35b57e8d7f2"
+                },
+                "sys_class_name": {
+                  "display_value": "Linux Server",
+                  "value": "cmdb_ci_linux_server"
+                },
+                "name": {
+                  "display_value": "app-lnx-01",
+                  "value": "app-lnx-01"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "7e0e82209735911db631a3570012acd2",
+                  "value": "7e0e82209735911db631a3570012acd2"
+                },
+                "sys_class_name": {
+                  "display_value": "Linux Server",
+                  "value": "cmdb_ci_linux_server"
+                },
+                "name": {
+                  "display_value": "db-lnx-02",
+                  "value": "db-lnx-02"
+                }
+              }
+            ]
+          }
+          `}}
+  - path: /api/now/table/sys_user
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_limit: 2
+      sysparm_query: "{sysparm_query:.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Link:
+            - '<http://{{ .request.host }}/api/now/table/sys_user?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=2&sysparm_offset=0>;rel="first",<http://{{ .request.host }}/api/now/table/sys_user?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=2&sysparm_offset=0>;rel="last"'
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "calendar_integration": {
+                  "display_value": "Outlook",
+                  "value": "1"
+                },
+                "country": {
+                  "display_value": "United States",
+                  "value": "US"
+                },
+                "user_password": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "last_login_time": {
+                  "display_value": "2026-12-01 08:05:22",
+                  "value": "2026-12-01 16:05:22"
+                },
+                "source": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 08:05:23",
+                  "value": "2026-12-01 16:05:23"
+                },
+                "building": {
+                  "display_value": "Building A",
+                  "value": "b0c1287d040bcd58f553f7d6a518c38b"
+                },
+                "web_service_access_only": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "notification": {
+                  "display_value": "Enable",
+                  "value": "2"
+                },
+                "enable_multifactor_authn": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2024-03-14 11:22:07",
+                  "value": "2024-03-14 18:22:07"
+                },
+                "sys_domain": {
+                  "display_value": "global",
+                  "value": "global"
+                },
+                "state": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "vip": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "zip": {
+                  "display_value": "10101",
+                  "value": "10101"
+                },
+                "home_phone": {
+                  "display_value": "+1 212 555 0118",
+                  "value": "+1 212 555 0118"
+                },
+                "time_format": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "last_login": {
+                  "display_value": "2026-12-01",
+                  "value": "2026-12-01"
+                },
+                "default_perspective": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "active": {
+                  "display_value": "true",
+                  "value": "true"
+                },
+                "sys_domain_path": {
+                  "display_value": "/",
+                  "value": "/"
+                },
+                "cost_center": {
+                  "display_value": "Customer Support",
+                  "value": "5cf29fa404d25062d9a6d338dc145886"
+                },
+                "phone": {
+                  "display_value": "+1 212 555 0110",
+                  "value": "+1 212 555 0110"
+                },
+                "name": {
+                  "display_value": "Alex Rivera",
+                  "value": "Alex Rivera"
+                },
+                "employee_number": {
+                  "display_value": "E20317",
+                  "value": "E20317"
+                },
+                "password_needs_reset": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "gender": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "city": {
+                  "display_value": "New York",
+                  "value": "New York"
+                },
+                "failed_attempts": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "user_name": {
+                  "display_value": "alex.rivera",
+                  "value": "alex.rivera"
+                },
+                "roles": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "title": {
+                  "display_value": "Service Desk Analyst",
+                  "value": "Service Desk Analyst"
+                },
+                "sys_class_name": {
+                  "display_value": "User",
+                  "value": "sys_user"
+                },
+                "sys_id": {
+                  "display_value": "f695a5c0f287105027b405e6840ed4b9",
+                  "value": "f695a5c0f287105027b405e6840ed4b9"
+                },
+                "federated_id": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "internal_integration_user": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "ldap_server": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "mobile_phone": {
+                  "display_value": "+1 212 555 0119",
+                  "value": "+1 212 555 0119"
+                },
+                "street": {
+                  "display_value": "200 Example Avenue",
+                  "value": "200 Example Avenue"
+                },
+                "company": {
+                  "display_value": "Example Corp",
+                  "value": "b46ca2baf3e63595af0a17cdbd512005"
+                },
+                "department": {
+                  "display_value": "Service Desk",
+                  "value": "f070ca26f9693b09a229a0eb24b6c8a9"
+                },
+                "first_name": {
+                  "display_value": "Alex",
+                  "value": "Alex"
+                },
+                "email": {
+                  "display_value": "alex.rivera@example.com",
+                  "value": "alex.rivera@example.com"
+                },
+                "introduction": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "preferred_language": {
+                  "display_value": "English",
+                  "value": "en"
+                },
+                "manager": {
+                  "display_value": "Morgan Lee",
+                  "value": "8d6f3de417ed5ceff936c0bfbdde9595"
+                },
+                "business_criticality": {
+                  "display_value": "3 - Non-critical",
+                  "value": "3"
+                },
+                "locked_out": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "sys_mod_count": {
+                  "display_value": "6",
+                  "value": "6"
+                },
+                "last_name": {
+                  "display_value": "Rivera",
+                  "value": "Rivera"
+                },
+                "photo": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "avatar": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "middle_name": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "time_zone": {
+                  "display_value": "America/New_York",
+                  "value": "America/New_York"
+                },
+                "schedule": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "date_format": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "location": {
+                  "display_value": "Example Branch Office",
+                  "value": "c0afc819bba777cbf95697bf2940f371"
+                }
+              },
+              {
+                "calendar_integration": {
+                  "display_value": "Outlook",
+                  "value": "1"
+                },
+                "country": {
+                  "display_value": "United States",
+                  "value": "US"
+                },
+                "user_password": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "last_login_time": {
+                  "display_value": "2026-12-01 23:31:48",
+                  "value": "2026-12-02 07:31:48"
+                },
+                "source": {
+                  "display_value": "ldap:CN=Priya Nair,OU=Users,DC=example,DC=com",
+                  "value": "ldap:CN=Priya Nair,OU=Users,DC=example,DC=com"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 23:32:10",
+                  "value": "2026-12-02 07:32:10"
+                },
+                "building": {
+                  "display_value": "Building B",
+                  "value": "5c54ea324d06a0130c8eb3118c566900"
+                },
+                "web_service_access_only": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "notification": {
+                  "display_value": "Enable",
+                  "value": "2"
+                },
+                "enable_multifactor_authn": {
+                  "display_value": "true",
+                  "value": "true"
+                },
+                "sys_updated_by": {
+                  "display_value": "system",
+                  "value": "system"
+                },
+                "sys_created_on": {
+                  "display_value": "2023-09-05 09:48:30",
+                  "value": "2023-09-05 16:48:30"
+                },
+                "sys_domain": {
+                  "display_value": "global",
+                  "value": "global"
+                },
+                "state": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "vip": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "sys_created_by": {
+                  "display_value": "system",
+                  "value": "system"
+                },
+                "zip": {
+                  "display_value": "94105",
+                  "value": "94105"
+                },
+                "home_phone": {
+                  "display_value": "+1 650 555 0167",
+                  "value": "+1 650 555 0167"
+                },
+                "time_format": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "last_login": {
+                  "display_value": "2026-12-01",
+                  "value": "2026-12-01"
+                },
+                "default_perspective": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "active": {
+                  "display_value": "true",
+                  "value": "true"
+                },
+                "sys_domain_path": {
+                  "display_value": "/",
+                  "value": "/"
+                },
+                "cost_center": {
+                  "display_value": "Engineering",
+                  "value": "dc365bedb7bde877dd0ca682142eccce"
+                },
+                "phone": {
+                  "display_value": "+1 650 555 0160",
+                  "value": "+1 650 555 0160"
+                },
+                "name": {
+                  "display_value": "Priya Nair",
+                  "value": "Priya Nair"
+                },
+                "employee_number": {
+                  "display_value": "E31094",
+                  "value": "E31094"
+                },
+                "password_needs_reset": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "gender": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "city": {
+                  "display_value": "Springfield",
+                  "value": "Springfield"
+                },
+                "failed_attempts": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "user_name": {
+                  "display_value": "priya.nair",
+                  "value": "priya.nair"
+                },
+                "roles": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "title": {
+                  "display_value": "Platform Engineer",
+                  "value": "Platform Engineer"
+                },
+                "sys_class_name": {
+                  "display_value": "User",
+                  "value": "sys_user"
+                },
+                "sys_id": {
+                  "display_value": "e3d1e9bcc1f027edafd0760dd2dfbe7b",
+                  "value": "e3d1e9bcc1f027edafd0760dd2dfbe7b"
+                },
+                "federated_id": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "internal_integration_user": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "ldap_server": {
+                  "display_value": "Example Corporate LDAP",
+                  "value": "9a915cd8baacb4ea239ff11f518ded45"
+                },
+                "mobile_phone": {
+                  "display_value": "+1 650 555 0168",
+                  "value": "+1 650 555 0168"
+                },
+                "street": {
+                  "display_value": "100 Example Way",
+                  "value": "100 Example Way"
+                },
+                "company": {
+                  "display_value": "Example Corp",
+                  "value": "b46ca2baf3e63595af0a17cdbd512005"
+                },
+                "department": {
+                  "display_value": "Platform Engineering",
+                  "value": "76fb3ed199bdf41a2635a6ade33d82d2"
+                },
+                "first_name": {
+                  "display_value": "Priya",
+                  "value": "Priya"
+                },
+                "email": {
+                  "display_value": "priya.nair@example.com",
+                  "value": "priya.nair@example.com"
+                },
+                "introduction": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "preferred_language": {
+                  "display_value": "English",
+                  "value": "en"
+                },
+                "manager": {
+                  "display_value": "Sam Taylor",
+                  "value": "ae6c8ec1e4a510b616d650ebdad2f6d6"
+                },
+                "business_criticality": {
+                  "display_value": "3 - Non-critical",
+                  "value": "3"
+                },
+                "locked_out": {
+                  "display_value": "false",
+                  "value": "false"
+                },
+                "sys_mod_count": {
+                  "display_value": "19",
+                  "value": "19"
+                },
+                "last_name": {
+                  "display_value": "Nair",
+                  "value": "Nair"
+                },
+                "photo": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "avatar": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "middle_name": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "time_zone": {
+                  "display_value": "America/Los_Angeles",
+                  "value": "America/Los_Angeles"
+                },
+                "schedule": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "date_format": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "location": {
+                  "display_value": "Example HQ",
+                  "value": "f6dafb747248e9078a200f09a52626ad"
+                }
+              }
+            ]
+          }
+          `}}
+  - path: /api/now/table/sys_user_has_role
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_limit: 3
+      sysparm_query: "{sysparm_query:.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Link:
+            - '<http://{{ .request.host }}/api/now/table/sys_user_has_role?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=3&sysparm_offset=0>;rel="first",<http://{{ .request.host }}/api/now/table/sys_user_has_role?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=3&sysparm_offset=0>;rel="last"'
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "sys_id": {
+                  "display_value": "79c8b56ca351a01ce06acc80ab028a1e",
+                  "value": "79c8b56ca351a01ce06acc80ab028a1e"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 08:10:02",
+                  "value": "2026-12-01 16:10:02"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 08:10:02",
+                  "value": "2026-12-01 16:10:02"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Alex Rivera",
+                  "value": "f695a5c0f287105027b405e6840ed4b9"
+                },
+                "role": {
+                  "display_value": "itil",
+                  "value": "10c00088c3b91ab2b7cfc1bab024a761"
+                },
+                "state": {
+                  "display_value": "Active",
+                  "value": "active"
+                },
+                "inh_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "granted_by": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "522e8d3c5a019b685a1a84a9695dccba",
+                  "value": "522e8d3c5a019b685a1a84a9695dccba"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 09:15:41",
+                  "value": "2026-12-01 17:15:41"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 09:15:41",
+                  "value": "2026-12-01 17:15:41"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Priya Nair",
+                  "value": "e3d1e9bcc1f027edafd0760dd2dfbe7b"
+                },
+                "role": {
+                  "display_value": "admin",
+                  "value": "6abe9d99fd1e95a5034a98fc6fb27428"
+                },
+                "state": {
+                  "display_value": "Active",
+                  "value": "active"
+                },
+                "inh_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "granted_by": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "6a10615db9c27f1afc41481f43e76dd5",
+                  "value": "6a10615db9c27f1afc41481f43e76dd5"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 10:20:05",
+                  "value": "2026-12-01 18:20:05"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 10:20:05",
+                  "value": "2026-12-01 18:20:05"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Morgan Lee",
+                  "value": "8d6f3de417ed5ceff936c0bfbdde9595"
+                },
+                "role": {
+                  "display_value": "itil",
+                  "value": "10c00088c3b91ab2b7cfc1bab024a761"
+                },
+                "state": {
+                  "display_value": "Active",
+                  "value": "active"
+                },
+                "inh_count": {
+                  "display_value": "1",
+                  "value": "1"
+                },
+                "granted_by": {
+                  "display_value": "Service Desk",
+                  "value": "e4a6cfebc111624d5d2295fbd6160f3b"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                }
+              }
+            ]
+          }
+          `}}
+  # Group members whose user lookup fails (test-lookup-failure-config.yml).
+  # Must come before the generic sys_user_grmember rule.
+  # Lookup chunking test (test-lookup-chunks-config.yml): 101 members of one group, so the
+  # sys_user lookup is split into two requests, of 100 and 1 sys_ids.
+  - path: /api/now/table/sys_user_grmember
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_limit: 200
+      sysparm_query: "{sysparm_query:.*group=c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {"result": [
+            {"sys_id": {"display_value": "a0000000000000000000000000000001", "value": "a0000000000000000000000000000001"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 001", "value": "c0000000000000000000000000000001"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000002", "value": "a0000000000000000000000000000002"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 002", "value": "c0000000000000000000000000000002"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000003", "value": "a0000000000000000000000000000003"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 003", "value": "c0000000000000000000000000000003"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000004", "value": "a0000000000000000000000000000004"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 004", "value": "c0000000000000000000000000000004"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000005", "value": "a0000000000000000000000000000005"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 005", "value": "c0000000000000000000000000000005"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000006", "value": "a0000000000000000000000000000006"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 006", "value": "c0000000000000000000000000000006"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000007", "value": "a0000000000000000000000000000007"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 007", "value": "c0000000000000000000000000000007"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000008", "value": "a0000000000000000000000000000008"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 008", "value": "c0000000000000000000000000000008"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000009", "value": "a0000000000000000000000000000009"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 009", "value": "c0000000000000000000000000000009"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000010", "value": "a0000000000000000000000000000010"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 010", "value": "c0000000000000000000000000000010"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000011", "value": "a0000000000000000000000000000011"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 011", "value": "c0000000000000000000000000000011"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000012", "value": "a0000000000000000000000000000012"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 012", "value": "c0000000000000000000000000000012"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000013", "value": "a0000000000000000000000000000013"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 013", "value": "c0000000000000000000000000000013"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000014", "value": "a0000000000000000000000000000014"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 014", "value": "c0000000000000000000000000000014"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000015", "value": "a0000000000000000000000000000015"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 015", "value": "c0000000000000000000000000000015"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000016", "value": "a0000000000000000000000000000016"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 016", "value": "c0000000000000000000000000000016"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000017", "value": "a0000000000000000000000000000017"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 017", "value": "c0000000000000000000000000000017"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000018", "value": "a0000000000000000000000000000018"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 018", "value": "c0000000000000000000000000000018"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000019", "value": "a0000000000000000000000000000019"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 019", "value": "c0000000000000000000000000000019"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000020", "value": "a0000000000000000000000000000020"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 020", "value": "c0000000000000000000000000000020"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000021", "value": "a0000000000000000000000000000021"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 021", "value": "c0000000000000000000000000000021"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000022", "value": "a0000000000000000000000000000022"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 022", "value": "c0000000000000000000000000000022"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000023", "value": "a0000000000000000000000000000023"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 023", "value": "c0000000000000000000000000000023"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000024", "value": "a0000000000000000000000000000024"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 024", "value": "c0000000000000000000000000000024"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000025", "value": "a0000000000000000000000000000025"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 025", "value": "c0000000000000000000000000000025"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000026", "value": "a0000000000000000000000000000026"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 026", "value": "c0000000000000000000000000000026"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000027", "value": "a0000000000000000000000000000027"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 027", "value": "c0000000000000000000000000000027"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000028", "value": "a0000000000000000000000000000028"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 028", "value": "c0000000000000000000000000000028"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000029", "value": "a0000000000000000000000000000029"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 029", "value": "c0000000000000000000000000000029"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000030", "value": "a0000000000000000000000000000030"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 030", "value": "c0000000000000000000000000000030"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000031", "value": "a0000000000000000000000000000031"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 031", "value": "c0000000000000000000000000000031"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000032", "value": "a0000000000000000000000000000032"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 032", "value": "c0000000000000000000000000000032"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000033", "value": "a0000000000000000000000000000033"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 033", "value": "c0000000000000000000000000000033"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000034", "value": "a0000000000000000000000000000034"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 034", "value": "c0000000000000000000000000000034"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000035", "value": "a0000000000000000000000000000035"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 035", "value": "c0000000000000000000000000000035"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000036", "value": "a0000000000000000000000000000036"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 036", "value": "c0000000000000000000000000000036"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000037", "value": "a0000000000000000000000000000037"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 037", "value": "c0000000000000000000000000000037"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000038", "value": "a0000000000000000000000000000038"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 038", "value": "c0000000000000000000000000000038"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000039", "value": "a0000000000000000000000000000039"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 039", "value": "c0000000000000000000000000000039"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000040", "value": "a0000000000000000000000000000040"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 040", "value": "c0000000000000000000000000000040"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000041", "value": "a0000000000000000000000000000041"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 041", "value": "c0000000000000000000000000000041"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000042", "value": "a0000000000000000000000000000042"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 042", "value": "c0000000000000000000000000000042"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000043", "value": "a0000000000000000000000000000043"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 043", "value": "c0000000000000000000000000000043"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000044", "value": "a0000000000000000000000000000044"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 044", "value": "c0000000000000000000000000000044"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000045", "value": "a0000000000000000000000000000045"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 045", "value": "c0000000000000000000000000000045"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000046", "value": "a0000000000000000000000000000046"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 046", "value": "c0000000000000000000000000000046"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000047", "value": "a0000000000000000000000000000047"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 047", "value": "c0000000000000000000000000000047"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000048", "value": "a0000000000000000000000000000048"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 048", "value": "c0000000000000000000000000000048"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000049", "value": "a0000000000000000000000000000049"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 049", "value": "c0000000000000000000000000000049"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000050", "value": "a0000000000000000000000000000050"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 050", "value": "c0000000000000000000000000000050"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000051", "value": "a0000000000000000000000000000051"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 051", "value": "c0000000000000000000000000000051"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000052", "value": "a0000000000000000000000000000052"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 052", "value": "c0000000000000000000000000000052"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000053", "value": "a0000000000000000000000000000053"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 053", "value": "c0000000000000000000000000000053"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000054", "value": "a0000000000000000000000000000054"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 054", "value": "c0000000000000000000000000000054"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000055", "value": "a0000000000000000000000000000055"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 055", "value": "c0000000000000000000000000000055"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000056", "value": "a0000000000000000000000000000056"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 056", "value": "c0000000000000000000000000000056"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000057", "value": "a0000000000000000000000000000057"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 057", "value": "c0000000000000000000000000000057"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000058", "value": "a0000000000000000000000000000058"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 058", "value": "c0000000000000000000000000000058"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000059", "value": "a0000000000000000000000000000059"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 059", "value": "c0000000000000000000000000000059"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000060", "value": "a0000000000000000000000000000060"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 060", "value": "c0000000000000000000000000000060"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000061", "value": "a0000000000000000000000000000061"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 061", "value": "c0000000000000000000000000000061"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000062", "value": "a0000000000000000000000000000062"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 062", "value": "c0000000000000000000000000000062"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000063", "value": "a0000000000000000000000000000063"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 063", "value": "c0000000000000000000000000000063"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000064", "value": "a0000000000000000000000000000064"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 064", "value": "c0000000000000000000000000000064"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000065", "value": "a0000000000000000000000000000065"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 065", "value": "c0000000000000000000000000000065"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000066", "value": "a0000000000000000000000000000066"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 066", "value": "c0000000000000000000000000000066"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000067", "value": "a0000000000000000000000000000067"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 067", "value": "c0000000000000000000000000000067"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000068", "value": "a0000000000000000000000000000068"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 068", "value": "c0000000000000000000000000000068"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000069", "value": "a0000000000000000000000000000069"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 069", "value": "c0000000000000000000000000000069"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000070", "value": "a0000000000000000000000000000070"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 070", "value": "c0000000000000000000000000000070"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000071", "value": "a0000000000000000000000000000071"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 071", "value": "c0000000000000000000000000000071"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000072", "value": "a0000000000000000000000000000072"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 072", "value": "c0000000000000000000000000000072"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000073", "value": "a0000000000000000000000000000073"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 073", "value": "c0000000000000000000000000000073"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000074", "value": "a0000000000000000000000000000074"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 074", "value": "c0000000000000000000000000000074"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000075", "value": "a0000000000000000000000000000075"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 075", "value": "c0000000000000000000000000000075"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000076", "value": "a0000000000000000000000000000076"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 076", "value": "c0000000000000000000000000000076"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000077", "value": "a0000000000000000000000000000077"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 077", "value": "c0000000000000000000000000000077"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000078", "value": "a0000000000000000000000000000078"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 078", "value": "c0000000000000000000000000000078"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000079", "value": "a0000000000000000000000000000079"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 079", "value": "c0000000000000000000000000000079"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000080", "value": "a0000000000000000000000000000080"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 080", "value": "c0000000000000000000000000000080"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000081", "value": "a0000000000000000000000000000081"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 081", "value": "c0000000000000000000000000000081"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000082", "value": "a0000000000000000000000000000082"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 082", "value": "c0000000000000000000000000000082"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000083", "value": "a0000000000000000000000000000083"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 083", "value": "c0000000000000000000000000000083"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000084", "value": "a0000000000000000000000000000084"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 084", "value": "c0000000000000000000000000000084"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000085", "value": "a0000000000000000000000000000085"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 085", "value": "c0000000000000000000000000000085"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000086", "value": "a0000000000000000000000000000086"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 086", "value": "c0000000000000000000000000000086"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000087", "value": "a0000000000000000000000000000087"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 087", "value": "c0000000000000000000000000000087"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000088", "value": "a0000000000000000000000000000088"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 088", "value": "c0000000000000000000000000000088"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000089", "value": "a0000000000000000000000000000089"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 089", "value": "c0000000000000000000000000000089"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000090", "value": "a0000000000000000000000000000090"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 090", "value": "c0000000000000000000000000000090"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000091", "value": "a0000000000000000000000000000091"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 091", "value": "c0000000000000000000000000000091"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000092", "value": "a0000000000000000000000000000092"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 092", "value": "c0000000000000000000000000000092"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000093", "value": "a0000000000000000000000000000093"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 093", "value": "c0000000000000000000000000000093"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000094", "value": "a0000000000000000000000000000094"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 094", "value": "c0000000000000000000000000000094"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000095", "value": "a0000000000000000000000000000095"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 095", "value": "c0000000000000000000000000000095"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000096", "value": "a0000000000000000000000000000096"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 096", "value": "c0000000000000000000000000000096"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000097", "value": "a0000000000000000000000000000097"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 097", "value": "c0000000000000000000000000000097"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000098", "value": "a0000000000000000000000000000098"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 098", "value": "c0000000000000000000000000000098"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000099", "value": "a0000000000000000000000000000099"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 099", "value": "c0000000000000000000000000000099"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000100", "value": "a0000000000000000000000000000100"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 100", "value": "c0000000000000000000000000000100"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}},
+            {"sys_id": {"display_value": "a0000000000000000000000000000101", "value": "a0000000000000000000000000000101"}, "sys_updated_on": {"display_value": "2026-12-01 14:30:11", "value": "2026-12-01 22:30:11"}, "user": {"display_value": "Chunk User 101", "value": "c0000000000000000000000000000101"}, "group": {"display_value": "Chunk Test", "value": "c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0"}}
+          ]}
+          `}}
+  - path: /api/now/table/sys_user_grmember
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_limit: 2
+      sysparm_query: "{sysparm_query:.*group=5118d11e37492a75b1d7770ed932bed9}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Link:
+            - '<http://{{ .request.host }}/api/now/table/sys_user_grmember?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=2&sysparm_offset=0>;rel="first",<http://{{ .request.host }}/api/now/table/sys_user_grmember?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=2&sysparm_offset=0>;rel="last"'
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "sys_id": {
+                  "display_value": "b6069b9e62faaf941a17feadeb7c50f5",
+                  "value": "b6069b9e62faaf941a17feadeb7c50f5"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 14:30:11",
+                  "value": "2026-12-01 22:30:11"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 14:30:11",
+                  "value": "2026-12-01 22:30:11"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Casey Brooks",
+                  "value": "38f714e428102630d0e65ae72b28a5e4"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "group": {
+                  "display_value": "Field Support",
+                  "value": "5118d11e37492a75b1d7770ed932bed9"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "3ff3eebd872b1c92de9d8f8498c7f9e8",
+                  "value": "3ff3eebd872b1c92de9d8f8498c7f9e8"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 14:31:47",
+                  "value": "2026-12-01 22:31:47"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 14:31:47",
+                  "value": "2026-12-01 22:31:47"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Riley Chen",
+                  "value": "f9f7812e0c104daf23471c7bca4a97bd"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "group": {
+                  "display_value": "Field Support",
+                  "value": "5118d11e37492a75b1d7770ed932bed9"
+                }
+              }
+            ]
+          }
+          `}}
+  - path: /api/now/table/sys_user_grmember
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_limit: 3
+      sysparm_query: "{sysparm_query:.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Link:
+            - '<http://{{ .request.host }}/api/now/table/sys_user_grmember?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=3&sysparm_offset=0>;rel="first",<http://{{ .request.host }}/api/now/table/sys_user_grmember?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=3&sysparm_offset=0>;rel="last"'
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "sys_id": {
+                  "display_value": "4512323b61a70c2b84ff381821a453c0",
+                  "value": "4512323b61a70c2b84ff381821a453c0"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 09:15:40",
+                  "value": "2026-12-01 17:15:40"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 09:15:40",
+                  "value": "2026-12-01 17:15:40"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Priya Nair",
+                  "value": "e3d1e9bcc1f027edafd0760dd2dfbe7b"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "group": {
+                  "display_value": "Service Desk",
+                  "value": "e4a6cfebc111624d5d2295fbd6160f3b"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "376dae1fca9ab70e8da18a4d3a9b0641",
+                  "value": "376dae1fca9ab70e8da18a4d3a9b0641"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 11:02:17",
+                  "value": "2026-12-01 19:02:17"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 11:02:17",
+                  "value": "2026-12-01 19:02:17"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Sam Taylor",
+                  "value": "ae6c8ec1e4a510b616d650ebdad2f6d6"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "group": {
+                  "display_value": "Network Operations",
+                  "value": "e016e22bc6b2bb730593a0f560e318b2"
+                }
+              },
+              {
+                "sys_id": {
+                  "display_value": "c628df288c373c8658c7e4acfce53bc9",
+                  "value": "c628df288c373c8658c7e4acfce53bc9"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 12:44:09",
+                  "value": "2026-12-01 20:44:09"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 12:44:09",
+                  "value": "2026-12-01 20:44:09"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "user": {
+                  "display_value": "Jordan Blake",
+                  "value": "24c0d9694d34226124a65f3007300f7c"
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "group": {
+                  "display_value": "Service Desk",
+                  "value": "e4a6cfebc111624d5d2295fbd6160f3b"
+                }
+              }
+            ]
+          }
+          `}}
+  - path: /api/now/table/cmdb_rel_ci
+    methods: [GET]
+    query_params:
+      sysparm_display_value: all
+      sysparm_exclude_reference_link: true
+      sysparm_limit: 3
+      sysparm_query: "{sysparm_query:.*}"
+    request_headers:
+      Authorization:
+        - "Basic eHh4eDp4eHh4"
+    responses:
+      - status_code: 200
+        headers:
+          Link:
+            - '<http://{{ .request.host }}/api/now/table/cmdb_rel_ci?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=3&sysparm_offset=0>;rel="first",<http://{{ .request.host }}/api/now/table/cmdb_rel_ci?sysparm_query=TEST&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=3&sysparm_offset=0>;rel="last"'
+        body: |-
+          {{ minify_json `
+          {
+            "result": [
+              {
+                "connection_strength": {
+                  "display_value": "Always",
+                  "value": "always"
+                },
+                "parent": {
+                  "display_value": "Online Store",
+                  "value": "da56cb3d8cf0907269dba1fb18b007a6"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 13:05:12",
+                  "value": "2026-12-01 21:05:12"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "type": {
+                  "display_value": "Depends on::Used by",
+                  "value": "386c41898828e8addb80324e7b161e39"
+                },
+                "sys_id": {
+                  "display_value": "fb9f3b6efb420d6694ac324e52874934",
+                  "value": "fb9f3b6efb420d6694ac324e52874934"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "port": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 13:05:12",
+                  "value": "2026-12-01 21:05:12"
+                },
+                "percent_outage": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "child": {
+                  "display_value": "Payments API",
+                  "value": "26d9a072bea78dfa4457940f6bfefab8"
+                }
+              },
+              {
+                "connection_strength": {
+                  "display_value": "Always",
+                  "value": "always"
+                },
+                "parent": {
+                  "display_value": "Payments API",
+                  "value": "26d9a072bea78dfa4457940f6bfefab8"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 13:07:48",
+                  "value": "2026-12-01 21:07:48"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "type": {
+                  "display_value": "Runs on::Runs",
+                  "value": "fb8b53c4b0ea284d5623d9b728f36f1a"
+                },
+                "sys_id": {
+                  "display_value": "3ead4a0c62214d0253df1d57bdffdbd8",
+                  "value": "3ead4a0c62214d0253df1d57bdffdbd8"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "port": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 13:07:48",
+                  "value": "2026-12-01 21:07:48"
+                },
+                "percent_outage": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "child": {
+                  "display_value": "app-lnx-01",
+                  "value": "36974a6ac33284477ddab35b57e8d7f2"
+                }
+              },
+              {
+                "connection_strength": {
+                  "display_value": "Always",
+                  "value": "always"
+                },
+                "parent": {
+                  "display_value": "app-lnx-01",
+                  "value": "36974a6ac33284477ddab35b57e8d7f2"
+                },
+                "sys_mod_count": {
+                  "display_value": "0",
+                  "value": "0"
+                },
+                "sys_updated_on": {
+                  "display_value": "2026-12-01 13:09:30",
+                  "value": "2026-12-01 21:09:30"
+                },
+                "sys_tags": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "type": {
+                  "display_value": "Owns::Owned by",
+                  "value": "c7c53e33a0b263afa4b7bfa509412682"
+                },
+                "sys_id": {
+                  "display_value": "dae5a149c8176d286718de1953f73380",
+                  "value": "dae5a149c8176d286718de1953f73380"
+                },
+                "sys_updated_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "port": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_on": {
+                  "display_value": "2026-12-01 13:09:30",
+                  "value": "2026-12-01 21:09:30"
+                },
+                "percent_outage": {
+                  "display_value": "",
+                  "value": ""
+                },
+                "sys_created_by": {
+                  "display_value": "admin",
+                  "value": "admin"
+                },
+                "child": {
+                  "display_value": "db-lnx-02",
+                  "value": "7e0e82209735911db631a3570012acd2"
+                }
+              }
+            ]
+          }
+          `}}

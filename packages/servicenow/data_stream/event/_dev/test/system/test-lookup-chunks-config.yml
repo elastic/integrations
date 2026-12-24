@@ -1,0 +1,23 @@
+deployer: docker
+input: cel
+service: servicenow
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    username: xxxx
+    password: xxxx
+    initial_interval: 24h
+    interval: 5m
+    table_name: sys_user_grmember
+    batch_size: 200
+    # A page of 101 members: the sys_user lookup takes one request of 100 sys_ids
+    # and one of 1. The mock gives user_name only in the first and email only in
+    # the second (see config.yml).
+    query: group=c1d0c1d0c1d0c1d0c1d0c1d0c1d0c1d0
+    lookup_references: true
+    date_format_preference: ddMM
+assert:
+  hit_count: 101
+  fields_present:
+    - user.name
+    - user.email

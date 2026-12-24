@@ -1,5 +1,7 @@
 ---
-description: Pipeline for processing SYS User, Group and Group Member logs.
+description: >-
+  Pipeline for processing SYS User, Group, Group Member and User Role logs, and the
+  sys_user.manager documents added by the CEL program.
 processors:
   - set:
       field: event.kind
@@ -19,6 +21,35 @@ processors:
       tag: append_event_type_sys_user_group_member_bbe2aae0
       value: user
       if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - append:
+      field: event.type
+      tag: append_event_type_info_sys_user_14fe2b22
+      value: info
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - append:
+      field: event.type
+      tag: append_event_type_info_sys_user_grmember_5b3d6187
+      value: info
+      if: ctx.servicenow?.event?.table_name == 'sys_user_grmember'
+  - append:
+      field: event.type
+      tag: append_event_type_info_sys_user_group_a3c58e14
+      value: info
+      if: ctx.servicenow?.event?.table_name == 'sys_user_group'
+  - append:
+      field: event.type
+      tag: append_event_type_user_sys_user_has_role_manager_df79152a
+      value: user
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user_has_role' ||
+        ctx.servicenow?.event?.table_name == 'sys_user.manager'
+  - append:
+      field: event.type
+      tag: append_event_type_info_sys_user_has_role_manager_73ae165d
+      value: info
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user_has_role' ||
+        ctx.servicenow?.event?.table_name == 'sys_user.manager'
   - append:
       field: event.category
       tag: append_event_category_0eb47497
@@ -80,10 +111,14 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
-      field: user.name
-      tag: set_user_name_a4b32d9a
+      field: user.full_name
+      tag: set_user_full_name_from_user_display_value_0933cad7
       copy_from: servicenow.event.user.display_value
       ignore_empty_value: true
+      override: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user_grmember' ||
+        ctx.servicenow?.event?.table_name == 'sys_user_has_role'
   - append:
       field: related.user
       tag: append_servicenow_event_user_display_value_into_related_user_3fadf024
@@ -606,6 +641,300 @@ processors:
       value: '{{{servicenow.event.middle_name.display_value}}}'
       allow_duplicates: false
       if: ctx.servicenow?.event?.middle_name?.display_value != null
+  # User identity on sys_user rows.
+  - set:
+      field: user.id
+      tag: set_user_id_from_sys_id_value_cd3281f5
+      copy_from: servicenow.event.sys_id.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.id
+      tag: set_user_id_from_sys_id_display_value_16dae650
+      copy_from: servicenow.event.sys_id.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.name
+      tag: set_user_name_from_user_name_value_cc3f4641
+      copy_from: servicenow.event.user_name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.name
+      tag: set_user_name_from_user_name_display_value_ede8feaa
+      copy_from: servicenow.event.user_name.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.full_name
+      tag: set_user_full_name_from_name_value_49ad5249
+      copy_from: servicenow.event.name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.full_name
+      tag: set_user_full_name_from_name_display_value_faddd1a4
+      copy_from: servicenow.event.name.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
+  # Member and group on sys_user_grmember rows, user on sys_user_has_role rows. The row has the
+  # user's sys_id and display name only; the login name and email come from the user record
+  # the CEL program looked up (_temp.lookup.user). Without that record (lookup off or failed,
+  # S3 input) the row gets no user identity: keyed by sys_id alone, it would become a second
+  # user entity next to the one keyed by the user's email.
+  - set:
+      field: user.id
+      tag: set_user_id_from_user_value_184d96cd
+      copy_from: servicenow.event.user.value
+      ignore_empty_value: true
+      override: false
+      if: >-
+        ctx._temp?.lookup?.user != null && (
+          ctx.servicenow?.event?.table_name == 'sys_user_grmember' ||
+          ctx.servicenow?.event?.table_name == 'sys_user_has_role'
+        )
+  - set:
+      field: user.email
+      tag: set_user_email_from_temp_lookup_user_email_value_0fd65e30
+      copy_from: _temp.lookup.user.email.value
+      ignore_empty_value: true
+      override: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user_grmember' ||
+        ctx.servicenow?.event?.table_name == 'sys_user_has_role'
+  - set:
+      field: user.name
+      tag: set_user_name_from_temp_lookup_user_user_name_value_f1676036
+      copy_from: _temp.lookup.user.user_name.value
+      ignore_empty_value: true
+      override: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user_grmember' ||
+        ctx.servicenow?.event?.table_name == 'sys_user_has_role'
+  - append:
+      field: user.roles
+      tag: append_user_roles_from_role_display_value_16ebfadd
+      description: >-
+        The role's name, from the reference's display value. Only for grants in the documented
+        active state; inherited grants (inh_count above 0, granted_by set) count the same. A row
+        without state.value (display values only) gets no role.
+      value: '{{{servicenow.event.role.display_value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user_has_role' &&
+        ctx.servicenow.event.state?.value == 'active' &&
+        ctx.servicenow.event.role?.display_value instanceof String &&
+        ctx.servicenow.event.role.display_value != ''
+  - set:
+      field: user.group.id
+      tag: set_user_group_id_from_group_value_bae4b2c9
+      copy_from: servicenow.event.group.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user_grmember'
+  - set:
+      field: user.group.name
+      tag: set_user_group_name_from_group_display_value_b5168b9c
+      copy_from: servicenow.event.group.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user_grmember'
+  # Group identity on sys_user_group rows (root group.*, no entity fields).
+  - set:
+      field: group.id
+      tag: set_group_id_from_sys_id_value_8d7b75a3
+      copy_from: servicenow.event.sys_id.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user_group'
+  - set:
+      field: group.id
+      tag: set_group_id_from_sys_id_display_value_9c96a4e2
+      copy_from: servicenow.event.sys_id.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user_group'
+  - set:
+      field: group.name
+      tag: set_group_name_from_name_value_735711c9
+      copy_from: servicenow.event.name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user_group'
+  - set:
+      field: group.name
+      tag: set_group_name_from_name_display_value_a7de4294
+      copy_from: servicenow.event.name.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user_group'
+  # sys_user.manager documents: one per sys_user row with a manager, about the manager. The
+  # manager's identity comes from the reference and the looked-up record (_temp.lookup.manager),
+  # the reporting user's from the columns of its row (_temp.report). Apart from their tag, nothing
+  # else is set on them.
+  - script:
+      lang: painless
+      tag: script_replace_sys_user_tag_on_sys_user_manager_d0c5c076
+      description: >-
+        The input tags every document with the policy's table name, so sys_user.manager documents
+        arrive tagged sys_user. Replace that tag with sys_user.manager, so that searches on the
+        sys_user tag keep returning only sys_user rows. Every other tag is kept.
+      if: ctx.servicenow?.event?.table_name == 'sys_user.manager'
+      source: |-
+        def tags = ctx.tags;
+        if (tags == null) {
+          tags = new ArrayList();
+        } else if (!(tags instanceof List)) {
+          tags = new ArrayList([tags]);
+        }
+        tags.removeIf(t -> t == 'sys_user');
+        if (!tags.contains('sys_user.manager')) {
+          tags.add('sys_user.manager');
+        }
+        ctx.tags = tags;
+  - set:
+      field: user.id
+      tag: set_user_id_from_manager_value_d631a976
+      copy_from: servicenow.event.manager.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user.manager' && ctx._temp?.lookup?.manager != null
+  - set:
+      field: user.email
+      tag: set_user_email_from_temp_lookup_manager_email_value_be309d72
+      copy_from: _temp.lookup.manager.email.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user.manager'
+  - set:
+      field: user.name
+      tag: set_user_name_from_temp_lookup_manager_user_name_value_a42fd585
+      copy_from: _temp.lookup.manager.user_name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user.manager'
+  - append:
+      field: user.entity.relationships.supervises.user.id
+      tag: append_user_entity_relationships_supervises_user_id_2da62bc4
+      value: '{{{_temp.report.sys_id.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user.manager' &&
+        ctx._temp?.report?.sys_id?.value instanceof String && ctx._temp.report.sys_id.value != ''
+  - append:
+      field: user.entity.relationships.supervises.user.email
+      tag: append_user_entity_relationships_supervises_user_email_1a90cfee
+      value: '{{{_temp.report.email.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user.manager' &&
+        ctx._temp?.report?.email?.value instanceof String && ctx._temp.report.email.value != ''
+  - append:
+      field: user.entity.relationships.supervises.user.name
+      tag: append_user_entity_relationships_supervises_user_name_014eb3fb
+      value: '{{{_temp.report.user_name.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.servicenow?.event?.table_name == 'sys_user.manager' &&
+        ctx._temp?.report?.user_name?.value instanceof String && ctx._temp.report.user_name.value != ''
+  # User entity fields (sys_user, sys_user_grmember and sys_user_has_role).
+  - set:
+      field: user.entity.id
+      tag: set_user_entity_id_from_user_id_677ed92b
+      copy_from: user.id
+      ignore_empty_value: true
+      override: false
+      if: >-
+        ctx.user?.id != null && (
+          ctx.servicenow?.event?.table_name == 'sys_user' ||
+          ctx.servicenow?.event?.table_name == 'sys_user_grmember' ||
+          ctx.servicenow?.event?.table_name == 'sys_user_has_role'
+        )
+  - set:
+      field: user.entity.name
+      tag: set_user_entity_name_from_user_name_a27b50e9
+      copy_from: user.name
+      ignore_empty_value: true
+      override: false
+      if: ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.entity.type
+      tag: set_user_entity_type_5612ffdf
+      value: [user]
+      override: false
+      if: ctx.user?.entity?.id != null
+  - set:
+      field: user.entity.source
+      tag: set_user_entity_source_65463fbe
+      value: servicenow
+      override: false
+      if: ctx.user?.entity?.id != null
+  - set:
+      field: user.entity.last_seen_timestamp
+      tag: set_user_entity_last_seen_timestamp_from_sys_updated_on_value_eb3ff111
+      copy_from: servicenow.event.sys_updated_on.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.entity.last_seen_timestamp
+      tag: set_user_entity_last_seen_timestamp_from_sys_updated_on_display_value_e92b66ac
+      copy_from: servicenow.event.sys_updated_on.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.entity.attributes.mfa_enabled
+      tag: set_user_entity_attributes_mfa_enabled_from_value_2d52170f
+      copy_from: servicenow.event.enable_multifactor_authn.value
+      override: false
+      if: >-
+        ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user' &&
+        ctx.servicenow.event.enable_multifactor_authn?.value instanceof Boolean
+  - set:
+      field: user.entity.attributes.mfa_enabled
+      tag: set_user_entity_attributes_mfa_enabled_from_display_value_3b589ed0
+      copy_from: servicenow.event.enable_multifactor_authn.display_value
+      override: false
+      if: >-
+        ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user' &&
+        ctx.servicenow.event.enable_multifactor_authn?.display_value instanceof Boolean
+  - set:
+      field: user.entity.attributes.managed
+      tag: set_user_entity_attributes_managed_from_ldap_source_62ece8c8
+      description: >-
+        ServiceNow marks LDAP-validated users with a source that starts with "ldap". Only true
+        can be derived; other sources leave the field unset.
+      value: true
+      override: false
+      if: >-
+        ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user' && (
+          (ctx.servicenow.event.source?.value instanceof String && ctx.servicenow.event.source.value != '') ?
+            ctx.servicenow.event.source.value.toLowerCase().startsWith('ldap') :
+            (ctx.servicenow.event.source?.display_value instanceof String &&
+              ctx.servicenow.event.source.display_value.toLowerCase().startsWith('ldap'))
+        )
+  - set:
+      field: user.entity.lifecycle.last_activity
+      tag: set_user_entity_lifecycle_last_activity_from_last_login_time_value_15604a6c
+      copy_from: servicenow.event.last_login_time.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.entity.lifecycle.last_activity
+      tag: set_user_entity_lifecycle_last_activity_from_last_login_time_display_value_f1db7f01
+      copy_from: servicenow.event.last_login_time.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx.user?.entity?.id != null && ctx.servicenow?.event?.table_name == 'sys_user'
 on_failure:
   - append:
       tag: append_error_message_d916120d

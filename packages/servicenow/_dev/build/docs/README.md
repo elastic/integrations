@@ -56,12 +56,60 @@ This is the list of the default tables:
 - `sys_user`
 - `sys_user_grmember`
 - `sys_user_group`
+- `sys_user_has_role`
 - `task_ci`
 
 **Note**:
 
 1. This integration currently supports ECS mapping for default ServiceNow tables listed above. For custom tables created by users, ECS mapping is not automatically provided. If you want to add mappings for custom tables, please refer to this [tutorial guide](https://www.elastic.co/guide/en/fleet/current/data-streams-pipeline-tutorial.html).
 2. A tag will be added to each table based on its name. For example, if logs are ingested from the `alm_hardware` table, users can view them in Discover by using the query `tags: "alm_hardware"`.
+
+### Entity data
+
+Rows of the user, group and CMDB tables describe things that exist, not things that happened. Their documents have `event.kind: asset`, and `@timestamp` is the collection time. These tables also carry the ECS identity and `entity` fields that the Entity Store reads:
+
+| Tables | Entity |
+|---|---|
+| `sys_user`, `sys_user_grmember`, `sys_user_has_role` | user |
+| `cmdb_ci_computer`, `cmdb_ci_server`, `cmdb_ci_linux_server`, `cmdb_ci_win_server`, `cmdb_ci_esx_server`, `cmdb_ci_hyper_v_server`, and `alm_hardware` rows for computers and servers | host |
+| `cmdb_ci_app_server`, `cmdb_ci_vm`, `cmdb_ci_service`, `cmdb_ci_infra_service`, `cmdb_ci_appl`, `cmdb_ci_business_app`, `cmdb_ci_db_instance` | service |
+| `cmdb`, `cmdb_ci`, `cmdb_ci_hardware` | host or service, from the row's class (`sys_class_name`) |
+
+**Look Up Referenced Users and CIs** (REST API input) reads the users and CIs that `sys_user_has_role`, `sys_user_grmember`, `sys_user` and `cmdb_rel_ci` rows reference, with one extra request per 100 references. The lookup is needed to:
+
+- Link roles (`user.roles`) and group memberships (`user.group.*`) to the user's entity. Without the lookup, these rows carry no user identity.
+- Add the `cmdb_rel_ci` relationships `depends_on`, `owns` and `administers` to the parent CI's entity.
+- Add `supervises` to a manager's entity, through one extra document per user that has a manager, tagged `sys_user.manager`.
+
+The account needs read access to `sys_user` and `cmdb_ci`. When a lookup fails, the rows are sent without the looked-up data, together with one document that holds the failure in `error.message`.
+
+Good to know:
+
+- For the first read, set **Initial Interval** to cover the whole table, for example `87600h`. Collection is incremental, and entity rows rarely change.
+- Deleted rows are never collected, so the Entity Store keeps deleted users, roles, memberships and relationships.
+- Reading `sys_user_has_role` needs the `itil` role. Without read access, a table returns empty pages, not errors.
+- When a parent table such as `cmdb_ci` and one of its class tables are both configured, each CI is collected twice. Configure only the class tables, or add `sys_class_name=<parent table>` to the parent table's **Sysparm Query**.
+- `host.id` is the CMDB `sys_id`, so these hosts do not merge with the same machines reported by Elastic Agent. Service entities are keyed by name.
+- `entity.last_seen_timestamp` is `last_discovered` when it is set, otherwise `sys_updated_on`.
+- `user.entity.attributes.mfa_enabled: false` means that the user's own MFA setting is off. MFA can still be required by role or by policy.
+- Relationship types are matched in English, for example `Depends on::Used by`.
+
+### Upgrading to 3.0.0
+
+Version 3.0.0 changes values that saved searches, visualizations and detection rules may read:
+
+| Before 3.0.0 | From 3.0.0 |
+|---|---|
+| `@timestamp` = `sys_updated_on` on user, group, CMDB, `alm_hardware`, `cmn_department` and `cmn_location` documents, and on `sys_user_has_role` documents collected as a custom table | `@timestamp` = collection time. `sys_updated_on` (or `last_discovered`) is in `<user\|host\|service>.entity.last_seen_timestamp`, and stays in `servicenow.event.sys_updated_on` |
+| `event.kind: event` on `cmdb`, `cmdb_ci`, `cmdb_ci_appl`, `cmdb_ci_business_app`, `cmdb_ci_db_instance`, `cmdb_ci_esx_server`, `cmdb_ci_infra_service`, `cmdb_ci_service`, `cmdb_ci_vm`, `cmdb_rel_ci` | `event.kind: asset` |
+| `event.category: host` on software CIs (`cmdb_ci_app_server`, `cmdb_ci_vm`, `cmdb_ci_infra_service`, `cmdb_ci_business_app`), `package` on `cmdb_ci_appl`, `database` on `cmdb_ci_db_instance` | `event.category: configuration` |
+| `event.category: [host, configuration]` on `cmdb_ci_esx_server`, `cmdb_ci_hyper_v_server` | `event.category: host` |
+| `event.category: host` on every `cmdb_ci_hardware` and `alm_hardware` row | `host` for host classes and computing assets, and for `alm_hardware` rows without a model category label (S3 data without display values). Other rows get `configuration` |
+| `user.email` and `user.domain` from the group's e-mail on `sys_user_group` documents | removed. The address stays in `servicenow.event.email`. The group is in `group.id` and `group.name` |
+| `user.domain` = e-mail domain on `sys_user` documents | removed. The address stays in `user.email` |
+| `user.name` = member display name on `sys_user_grmember` documents | `user.full_name`. With **Look Up Referenced Users and CIs** on, the member's `sys_id`, `user_name` and e-mail are in `user.id`, `user.name` and `user.email` |
+| The CI's `name` in `related.user` on CMDB and `alm_hardware` documents | removed. The name is in `host.name` or `service.name`, and in `servicenow.event.name` |
+| `host.hostname` from `host_name` on service CI documents, and `user.name` from `opened_by` on host and service CI and `alm_hardware` documents | removed. The values stay in `servicenow.event.host_name` and `servicenow.event.opened_by` |
 
 ## Requirements
 

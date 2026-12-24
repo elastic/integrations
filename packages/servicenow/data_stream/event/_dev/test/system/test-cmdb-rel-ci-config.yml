@@ -1,0 +1,21 @@
+deployer: docker
+input: cel
+service: servicenow
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    username: xxxx
+    password: xxxx
+    initial_interval: 24h
+    interval: 5m
+    table_name: cmdb_rel_ci
+    batch_size: 3
+    lookup_references: true
+    date_format_preference: ddMM
+assert:
+  hit_count: 3
+  fields_present:
+    - service.name
+    - service.entity.relationships.depends_on.service.name
+    - service.entity.relationships.depends_on.host.id
+    - host.entity.relationships.owns.host.id

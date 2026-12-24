@@ -56,12 +56,60 @@ This is the list of the default tables:
 - `sys_user`
 - `sys_user_grmember`
 - `sys_user_group`
+- `sys_user_has_role`
 - `task_ci`
 
 **Note**:
 
 1. This integration currently supports ECS mapping for default ServiceNow tables listed above. For custom tables created by users, ECS mapping is not automatically provided. If you want to add mappings for custom tables, please refer to this [tutorial guide](https://www.elastic.co/guide/en/fleet/current/data-streams-pipeline-tutorial.html).
 2. A tag will be added to each table based on its name. For example, if logs are ingested from the `alm_hardware` table, users can view them in Discover by using the query `tags: "alm_hardware"`.
+
+### Entity data
+
+Rows of the user, group and CMDB tables describe things that exist, not things that happened. Their documents have `event.kind: asset`, and `@timestamp` is the collection time. These tables also carry the ECS identity and `entity` fields that the Entity Store reads:
+
+| Tables | Entity |
+|---|---|
+| `sys_user`, `sys_user_grmember`, `sys_user_has_role` | user |
+| `cmdb_ci_computer`, `cmdb_ci_server`, `cmdb_ci_linux_server`, `cmdb_ci_win_server`, `cmdb_ci_esx_server`, `cmdb_ci_hyper_v_server`, and `alm_hardware` rows for computers and servers | host |
+| `cmdb_ci_app_server`, `cmdb_ci_vm`, `cmdb_ci_service`, `cmdb_ci_infra_service`, `cmdb_ci_appl`, `cmdb_ci_business_app`, `cmdb_ci_db_instance` | service |
+| `cmdb`, `cmdb_ci`, `cmdb_ci_hardware` | host or service, from the row's class (`sys_class_name`) |
+
+**Look Up Referenced Users and CIs** (REST API input) reads the users and CIs that `sys_user_has_role`, `sys_user_grmember`, `sys_user` and `cmdb_rel_ci` rows reference, with one extra request per 100 references. The lookup is needed to:
+
+- Link roles (`user.roles`) and group memberships (`user.group.*`) to the user's entity. Without the lookup, these rows carry no user identity.
+- Add the `cmdb_rel_ci` relationships `depends_on`, `owns` and `administers` to the parent CI's entity.
+- Add `supervises` to a manager's entity, through one extra document per user that has a manager, tagged `sys_user.manager`.
+
+The account needs read access to `sys_user` and `cmdb_ci`. When a lookup fails, the rows are sent without the looked-up data, together with one document that holds the failure in `error.message`.
+
+Good to know:
+
+- For the first read, set **Initial Interval** to cover the whole table, for example `87600h`. Collection is incremental, and entity rows rarely change.
+- Deleted rows are never collected, so the Entity Store keeps deleted users, roles, memberships and relationships.
+- Reading `sys_user_has_role` needs the `itil` role. Without read access, a table returns empty pages, not errors.
+- When a parent table such as `cmdb_ci` and one of its class tables are both configured, each CI is collected twice. Configure only the class tables, or add `sys_class_name=<parent table>` to the parent table's **Sysparm Query**.
+- `host.id` is the CMDB `sys_id`, so these hosts do not merge with the same machines reported by Elastic Agent. Service entities are keyed by name.
+- `entity.last_seen_timestamp` is `last_discovered` when it is set, otherwise `sys_updated_on`.
+- `user.entity.attributes.mfa_enabled: false` means that the user's own MFA setting is off. MFA can still be required by role or by policy.
+- Relationship types are matched in English, for example `Depends on::Used by`.
+
+### Upgrading to 3.0.0
+
+Version 3.0.0 changes values that saved searches, visualizations and detection rules may read:
+
+| Before 3.0.0 | From 3.0.0 |
+|---|---|
+| `@timestamp` = `sys_updated_on` on user, group, CMDB, `alm_hardware`, `cmn_department` and `cmn_location` documents, and on `sys_user_has_role` documents collected as a custom table | `@timestamp` = collection time. `sys_updated_on` (or `last_discovered`) is in `<user\|host\|service>.entity.last_seen_timestamp`, and stays in `servicenow.event.sys_updated_on` |
+| `event.kind: event` on `cmdb`, `cmdb_ci`, `cmdb_ci_appl`, `cmdb_ci_business_app`, `cmdb_ci_db_instance`, `cmdb_ci_esx_server`, `cmdb_ci_infra_service`, `cmdb_ci_service`, `cmdb_ci_vm`, `cmdb_rel_ci` | `event.kind: asset` |
+| `event.category: host` on software CIs (`cmdb_ci_app_server`, `cmdb_ci_vm`, `cmdb_ci_infra_service`, `cmdb_ci_business_app`), `package` on `cmdb_ci_appl`, `database` on `cmdb_ci_db_instance` | `event.category: configuration` |
+| `event.category: [host, configuration]` on `cmdb_ci_esx_server`, `cmdb_ci_hyper_v_server` | `event.category: host` |
+| `event.category: host` on every `cmdb_ci_hardware` and `alm_hardware` row | `host` for host classes and computing assets, and for `alm_hardware` rows without a model category label (S3 data without display values). Other rows get `configuration` |
+| `user.email` and `user.domain` from the group's e-mail on `sys_user_group` documents | removed. The address stays in `servicenow.event.email`. The group is in `group.id` and `group.name` |
+| `user.domain` = e-mail domain on `sys_user` documents | removed. The address stays in `user.email` |
+| `user.name` = member display name on `sys_user_grmember` documents | `user.full_name`. With **Look Up Referenced Users and CIs** on, the member's `sys_id`, `user_name` and e-mail are in `user.id`, `user.name` and `user.email` |
+| The CI's `name` in `related.user` on CMDB and `alm_hardware` documents | removed. The name is in `host.name` or `service.name`, and in `servicenow.event.name` |
+| `host.hostname` from `host_name` on service CI documents, and `user.name` from `opened_by` on host and service CI and `alm_hardware` documents | removed. The values stay in `servicenow.event.host_name` and `servicenow.event.opened_by` |
 
 ## Requirements
 
@@ -151,26 +199,26 @@ An example event for `event` looks as following:
 
 ```json
 {
-    "@timestamp": "2024-09-23T22:39:40.000-07:00",
+    "@timestamp": "2024-09-24T05:39:40.000Z",
     "agent": {
-        "ephemeral_id": "8f6f1c70-5461-4b15-bdec-93d6fbba17ae",
-        "id": "fcd730ff-e4b0-43f9-8dc8-3b27ad8c5357",
-        "name": "elastic-agent-66378",
+        "ephemeral_id": "c2291744-6f75-4db7-8a6f-123503742a4a",
+        "id": "1ac18f49-b404-46ac-96b8-103a1fcb54c3",
+        "name": "elastic-agent-87721",
         "type": "filebeat",
-        "version": "8.18.0"
+        "version": "9.5.5"
     },
     "data_stream": {
         "dataset": "servicenow.event",
-        "namespace": "69923",
+        "namespace": "98512",
         "type": "logs"
     },
     "ecs": {
-        "version": "8.17.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "fcd730ff-e4b0-43f9-8dc8-3b27ad8c5357",
+        "id": "1ac18f49-b404-46ac-96b8-103a1fcb54c3",
         "snapshot": false,
-        "version": "8.18.0"
+        "version": "9.5.5"
     },
     "event": {
         "agent_id_status": "verified",
@@ -181,8 +229,9 @@ An example event for `event` looks as following:
         "created": "2016-12-12T15:19:57.000Z",
         "dataset": "servicenow.event",
         "id": "1c741bd70b2322007518478d83673af3",
-        "ingested": "2026-03-12T20:18:57Z",
+        "ingested": "2026-12-02T13:32:00Z",
         "kind": "event",
+        "module": "servicenow",
         "severity": 3,
         "timezone": "America/Los_Angeles",
         "type": [
@@ -203,7 +252,7 @@ An example event for `event` looks as following:
     "servicenow": {
         "event": {
             "activity_due": {
-                "display_value": "2016-12-12T17:26:36.000-08:00",
+                "display_value": "2016-12-13T01:26:36.000Z",
                 "value": "2016-12-13T01:26:36.000Z"
             },
             "assigned_to": {
@@ -211,11 +260,11 @@ An example event for `event` looks as following:
                 "value": "5137153cc611227c000bbd1bd8cd2007"
             },
             "closed_at": {
-                "display_value": "2016-12-13T18:46:44.000-08:00",
+                "display_value": "2016-12-14T02:46:44.000Z",
                 "value": "2016-12-14T02:46:44.000Z"
             },
             "opened_at": {
-                "display_value": "2016-12-12T07:19:57.000-08:00",
+                "display_value": "2016-12-12T15:19:57.000Z",
                 "value": "2016-12-12T15:19:57.000Z"
             },
             "opened_by": {
@@ -237,7 +286,7 @@ An example event for `event` looks as following:
                 "value": "employee"
             },
             "sys_created_on": {
-                "display_value": "2016-12-12T07:19:57.000-08:00"
+                "display_value": "2016-12-12T15:19:57.000Z"
             },
             "sys_domain": {
                 "display_value": "global",
@@ -255,7 +304,7 @@ An example event for `event` looks as following:
                 "value": "admin"
             },
             "sys_updated_on": {
-                "display_value": "2024-09-23T22:39:40.000-07:00",
+                "display_value": "2024-09-24T05:39:40.000Z",
                 "value": "2024-09-24T05:39:40.000Z"
             },
             "table_name": "incident"
@@ -284,10 +333,59 @@ An example event for `event` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
+| entity.sub_type | The specific type designation for the entity as defined by its provider or system. This field provides more granular classification than the type field. Examples: `aws_s3_bucket`, `gcp_cloud_storage_bucket`, `azure_blob_container` would all map to entity type `bucket`.  `hardware` , `virtual` , `container` , `node` , `cloud_instance` would all map to entity type `host`. | keyword |
 | event.dataset | Event dataset. | constant_keyword |
 | event.module | Event module. | constant_keyword |
+| host.domain | Name of the domain of which the host is a member. For example, on Windows this could be the host's Active Directory domain or NetBIOS domain name. For Linux this could be the domain of the host's LDAP provider. | keyword |
+| host.entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| host.entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| host.entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| host.entity.name.text | Multi-field of `host.entity.name`. | match_only_text |
+| host.entity.relationships.administers.entity.id | Identifiers of referenced entities, using the same meaning as root `entity.id` (stable id for correlation within scope). | keyword |
+| host.entity.relationships.administers.host.id | Referenced host ids. | keyword |
+| host.entity.relationships.administers.host.name | Referenced host names. | keyword |
+| host.entity.relationships.administers.service.name | Referenced service names. | keyword |
+| host.entity.relationships.depends_on.entity.id | Identifiers of referenced entities, using the same meaning as root `entity.id` (stable id for correlation within scope). | keyword |
+| host.entity.relationships.depends_on.host.id | Referenced host ids. | keyword |
+| host.entity.relationships.depends_on.host.name | Referenced host names. | keyword |
+| host.entity.relationships.depends_on.service.name | Referenced service names. | keyword |
+| host.entity.relationships.owns.entity.id | Identifiers of referenced entities, using the same meaning as root `entity.id` (stable id for correlation within scope). | keyword |
+| host.entity.relationships.owns.host.id | Referenced host ids. | keyword |
+| host.entity.relationships.owns.host.name | Referenced host names. | keyword |
+| host.entity.relationships.owns.service.name | Referenced service names. | keyword |
+| host.entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| host.entity.sub_type | The specific type designation for the entity as defined by its provider or system. This field provides more granular classification than the type field. Examples: `aws_s3_bucket`, `gcp_cloud_storage_bucket`, `azure_blob_container` would all map to entity type `bucket`.  `hardware` , `virtual` , `container` , `node` , `cloud_instance` would all map to entity type `host`. | keyword |
+| host.entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
+| host.id | Unique host id. As hostname is not always unique, use values that are meaningful in your environment. Example: The current usage of `beat.name`. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| host.os.type | Use the `os.type` field to categorize the operating system into one of the broad commercial families. If the OS you're dealing with is not listed as an expected value, the field should not be populated. Please let us know by opening an issue with ECS, to propose its addition. | keyword |
 | input.type | Type of filebeat input. | keyword |
 | log.offset | Log offset. | long |
+| service.entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| service.entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| service.entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| service.entity.name.text | Multi-field of `service.entity.name`. | match_only_text |
+| service.entity.relationships.administers.entity.id | Identifiers of referenced entities, using the same meaning as root `entity.id` (stable id for correlation within scope). | keyword |
+| service.entity.relationships.administers.host.id | Referenced host ids. | keyword |
+| service.entity.relationships.administers.host.name | Referenced host names. | keyword |
+| service.entity.relationships.administers.service.name | Referenced service names. | keyword |
+| service.entity.relationships.depends_on.entity.id | Identifiers of referenced entities, using the same meaning as root `entity.id` (stable id for correlation within scope). | keyword |
+| service.entity.relationships.depends_on.host.id | Referenced host ids. | keyword |
+| service.entity.relationships.depends_on.host.name | Referenced host names. | keyword |
+| service.entity.relationships.depends_on.service.name | Referenced service names. | keyword |
+| service.entity.relationships.owns.entity.id | Identifiers of referenced entities, using the same meaning as root `entity.id` (stable id for correlation within scope). | keyword |
+| service.entity.relationships.owns.host.id | Referenced host ids. | keyword |
+| service.entity.relationships.owns.host.name | Referenced host names. | keyword |
+| service.entity.relationships.owns.service.name | Referenced service names. | keyword |
+| service.entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| service.entity.sub_type | The specific type designation for the entity as defined by its provider or system. This field provides more granular classification than the type field. Examples: `aws_s3_bucket`, `gcp_cloud_storage_bucket`, `azure_blob_container` would all map to entity type `bucket`.  `hardware` , `virtual` , `container` , `node` , `cloud_instance` would all map to entity type `host`. | keyword |
+| service.entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
+| service.environment | Identifies the environment where the service is running. If the same service runs in different environments (production, staging, QA, development, etc.), the environment can identify other instances of the same service. Can also group services and applications from the same environment. | keyword |
+| service.id | Unique identifier of the running service. If the service is comprised of many nodes, the `service.id` should be the same for all nodes. This id should uniquely identify the service. This makes it possible to correlate logs and metrics for one specific service, no matter which particular node emitted the event. Note that if you need to see the events from one specific host of the service, you should filter on that `host.name` or `host.id` instead. | keyword |
+| service.name | Name of the service data is collected from. The name of the service is normally user given. This allows for distributed services that run on multiple hosts to correlate the related instances based on the name. In the case of Elasticsearch the `service.name` could contain the cluster name. For Beats the `service.name` is by default a copy of the `service.type` field if no name is specified. | keyword |
+| service.state | Current state of the service. | keyword |
+| service.type | The type of the service data is collected from. The type can be used to group and correlate logs and metrics from one service type. Example: If logs or metrics are collected from Elasticsearch, `service.type` would be `elasticsearch`. | keyword |
+| service.version | Version of the service the data was collected from. This allows to look at a data set only for a specific version of a service. | keyword |
 | servicenow.event.acquisition_method.display_value |  | keyword |
 | servicenow.event.acquisition_method.value |  | keyword |
 | servicenow.event.active.display_value |  | boolean |
@@ -693,6 +791,8 @@ An example event for `event` looks as following:
 | servicenow.event.generated_with_now_assist.value |  | boolean |
 | servicenow.event.gl_account.display_value |  | keyword |
 | servicenow.event.gl_account.value |  | keyword |
+| servicenow.event.granted_by.display_value |  | keyword |
+| servicenow.event.granted_by.value |  | keyword |
 | servicenow.event.group.display_value |  | keyword |
 | servicenow.event.group.value |  | keyword |
 | servicenow.event.group_list.display_value |  | keyword |
@@ -725,6 +825,8 @@ An example event for `event` looks as following:
 | servicenow.event.incident_state.value |  | long |
 | servicenow.event.include_members.display_value |  | boolean |
 | servicenow.event.include_members.value |  | boolean |
+| servicenow.event.inh_count.display_value |  | keyword |
+| servicenow.event.inh_count.value |  | keyword |
 | servicenow.event.install_date.display_value |  | date |
 | servicenow.event.install_date.value |  | date |
 | servicenow.event.install_directory.display_value |  | keyword |
@@ -1048,6 +1150,8 @@ An example event for `event` looks as following:
 | servicenow.event.risk.value |  | long |
 | servicenow.event.risk_impact_analysis.display_value |  | keyword |
 | servicenow.event.risk_impact_analysis.value |  | keyword |
+| servicenow.event.role.display_value |  | keyword |
+| servicenow.event.role.value |  | keyword |
 | servicenow.event.roles.display_value |  | keyword |
 | servicenow.event.roles.display_values_list |  | keyword |
 | servicenow.event.roles.value |  | keyword |
@@ -1270,4 +1374,17 @@ An example event for `event` looks as following:
 | servicenow.event.zip.display_value |  | keyword |
 | servicenow.event.zip.value |  | keyword |
 | tags | User defined tags. | keyword |
+| user.entity.attributes.managed | Indicates whether the entity is managed by an external administration or control system. Typically applicable to Host and Service entities. | boolean |
+| user.entity.attributes.mfa_enabled | Indicates whether multi-factor authentication is enabled for this entity. Typically applicable to User entities. | boolean |
+| user.entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| user.entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| user.entity.lifecycle.last_activity | Timestamp of the most recent action performed by or attributed to this entity (active use). Distinct from `entity.last_seen_timestamp`, which records when the entity was last observed in data; `last_activity` implies the entity was active, not only seen. Typically applicable to User, Host, and Service entities. | date |
+| user.entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| user.entity.name.text | Multi-field of `user.entity.name`. | match_only_text |
+| user.entity.relationships.supervises.user.email | Referenced user email addresses. | keyword |
+| user.entity.relationships.supervises.user.id | Referenced user ids. | keyword |
+| user.entity.relationships.supervises.user.name | Referenced user short names or logins. | keyword |
+| user.entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| user.entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
+| user.roles | Array of user roles at the time of the event. | keyword |
 
