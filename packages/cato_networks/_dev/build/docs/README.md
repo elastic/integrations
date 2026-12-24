@@ -240,9 +240,7 @@ Keep the following in mind:
 
 - Under the per-query minimums, instances that call the same query share that query's counter. On the gateway, `event` and `audit` share the account point budget. See [Rate Limiting](#rate-limiting).
 
-- The Cato Networks AuditFeed API returns each changed field through a `fieldsMap` whose JSON type can vary between events: the same name may be a scalar in one event and an object or list in another. Those values are stored under `cato_networks.audit.change.after` and `cato_networks.audit.change.before` as Elasticsearch `flattened` fields, keyed by the path Cato sends (for example `countryRaw` or `adminRoles.0.name`). That avoids scalar-versus-object mapping conflicts without a per-field type table. Values are searchable by exact path; they are not individual typed fields in Lens or ES|QL. When `change.after.countryRaw` is a string, the pipeline also copies it to `cato_networks.audit.change.after_country_raw` for the audit dashboard.
-
-- The AuditFeed API has no per-account `errorString` field (unlike EventsFeed). A null `auditFeed` response or a non-200 HTTP status is already reported as an input error so the next interval retries; an empty page with HTTP 200 is a successful poll with no new audit records.
+- The Cato Networks AuditFeed API returns each changed field through a `fieldsMap` whose JSON type can vary between events: the same name may be a scalar in one event and an object or list in another. Those values are stored under `cato_networks.audit.change.after` and `cato_networks.audit.change.before` as Elasticsearch `flattened` fields, keyed by the path Cato sends (for example `countryRaw` or `adminRoles.0.name`). That avoids scalar-versus-object mapping conflicts without a per-field type table. When `change.after.countryRaw` is a string, the pipeline also copies it to `cato_networks.audit.change.after_country_raw` for the audit dashboard.
 
 ## Performance and scaling
 

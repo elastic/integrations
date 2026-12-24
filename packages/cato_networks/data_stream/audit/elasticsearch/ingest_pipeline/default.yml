@@ -59,57 +59,19 @@ processors:
   - script:
       tag: script_group_change_after_before
       lang: painless
-      description: Moves the flat `change.After.*` and `change.Before.*` keys into the `change.after` and `change.before` objects, which are mapped as `flattened`. Key names are kept as Cato sends them.
+      description: Moves the flat `change.After.*` and `change.Before.*` keys into the `change.after` and `change.before` objects, which are mapped as `flattened`. Each key is stored under its full dotted name, exactly as Cato sends it.
       source: |
-        void put(Map root, String fullPath, def value) {
-          Map map = root;
-          String path = fullPath;
-          int dot = path.indexOf('.');
-          while (dot != -1) {
-            String head = path.substring(0, dot);
-            def child = map.get(head);
-            if (child == null) {
-              child = new HashMap();
-              map.put(head, child);
-            } else if (!(child instanceof Map)) {
-              break;
-            }
-            map = (Map) child;
-            path = path.substring(dot + 1);
-            dot = path.indexOf('.');
-          }
-          // When a parent object already holds a terminal at this path (for
-          // example role.name from change.After.role: {name: ...}), keep the
-          // incoming dotted key at the group root so both values remain.
-          def existing = map.get(path);
-          if (existing != null && !(existing instanceof Map)) {
-            root.put(fullPath, value);
-            return;
-          }
-          map.put(path, value);
-        }
         Map audit = ctx.cato_networks.audit;
-        List keys = new ArrayList(audit.keySet());
-        // Sorting puts a key such as `role` before `role.name`. When a parent
-        // is already a leaf, the deeper key keeps its dotted name, which the
-        // flattened field indexes under the same path. When a parent is already
-        // an object with a terminal at that path, put() also keeps the dotted
-        // key at the group root instead of overwriting the nested value.
-        Collections.sort(keys);
-        for (String key : keys) {
+        for (String key : new ArrayList(audit.keySet())) {
           for (String name : ['After', 'Before']) {
             String prefix = 'change.' + name + '.';
             if (key.startsWith(prefix)) {
               Map change = audit.computeIfAbsent('change', k -> new HashMap());
               Map group = change.computeIfAbsent(name.toLowerCase(), k -> new HashMap());
-              put(group, key.substring(prefix.length()), audit.remove(key));
+              group.put(key.substring(prefix.length()), audit.remove(key));
             }
           }
         }
-  - dot_expander:
-      tag: dot_expander_cato_networks_audit
-      field: '*'
-      path: cato_networks.audit
   - rename:
       field: cato_networks.audit.apiKey
       tag: rename_audit_apiKey_to_api_key
