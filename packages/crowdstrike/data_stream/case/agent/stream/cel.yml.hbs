@@ -33,7 +33,10 @@ state:
 redact:
   fields: ~
 program: |-
-  (now - duration("1m")).as(query_ceiling,
+  // Keep a larger skew buffer than typical agent/API clock drift so a case
+  // updated between the ID query and entity POST cannot advance the cursor
+  // past cases the query has not listed yet.
+  (now - duration("5m")).as(query_ceiling,
     (
       state.?want_more.orValue(false) ?
         state.start_time
