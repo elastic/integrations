@@ -22,7 +22,7 @@ processors:
   - kv:
       field: _temp.kv_line
       tag: kv_irule
-      field_split: ',(?=(?:[^"]*"[^"]*")*[^"]*[a-zA-Z0-9_]+=)'
+      field_split: ',(?=[a-zA-Z0-9_]+=)'
       value_split: '='
       target_field: _temp.kv
       trim_key: ' '
@@ -30,6 +30,18 @@ processors:
       ignore_missing: true
       ignore_failure: true
       if: ctx._temp?.kv_line != null && ctx._temp.kv_line.contains('=')
+  - script:
+      lang: painless
+      tag: dedupe_irule_kv_values
+      description: Keep the first value of a key that the iRule line repeats.
+      if: ctx._temp?.kv instanceof Map
+      source: |-
+        for (def k : new ArrayList(ctx._temp.kv.keySet())) {
+          def v = ctx._temp.kv[k];
+          if (v instanceof List && v.size() > 0) {
+            ctx._temp.kv[k] = v[0];
+          }
+        }
   - set:
       field: observer.hostname
       tag: set_irule_observer_hostname
@@ -106,7 +118,7 @@ processors:
         if (host.startsWith('[')) {
           int close = host.indexOf(']');
           if (close > 1) {
-            ctx.url.domain = host.substring(1, close);
+            ctx.url.domain = host.substring(0, close + 1);
             if (close + 2 < host.length() && host.charAt(close + 1) == (char)':') {
               ctx.url.port = host.substring(close + 2);
             }
