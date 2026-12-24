@@ -180,7 +180,8 @@ rules:
             - "application/json"
         body: |-
           {"incidents":[{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"8a0c2e4f-6b7d-4f9a-8c1e-3a5b7c9d0e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000002Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000002Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":""}
-  # Later intervals: only the newest incident, which was already collected, is listed again.
+  # Next intervals: the newest incident is listed again. The first time it is unchanged and must not be fetched.
+  # Then it has a newer update time and must be fetched again, although its uuid is known.
   - path: /v3/incidents
     methods: ["GET"]
     query_params:
@@ -200,6 +201,38 @@ rules:
             - "application/json"
         body: |-
           {"incidents":[{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T13:02:44.918273Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T13:10:05.123456Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}],"nextPageToken":""}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T13:02:44.918273Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T13:20:00.000002Z","affectedAssets":[],"tags":["reviewed"],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}],"nextPageToken":""}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]},{"uuid":"8a0c2e4f-6b7d-4f9a-8c1e-3a5b7c9d0e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000002Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000002Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}],"nextPageToken":""}
+  # Later intervals: only the updated incident, which was already collected, is listed again.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      pageSize: "2"
+      orderBy: update_time
+      filter: 'incident.update_time >= timestamp("{date:[0-9-]+}T13:20:00.000001Z")'
+      pageToken: []
+    request_headers:
+      Authorization:
+        - "Bearer access_token"
+      3rd-integration:
+        - "Elastic"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T13:02:44.918273Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T13:20:00.000002Z","affectedAssets":[],"tags":["reviewed"],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}],"nextPageToken":""}
   # Page 1 of the first interval, which starts at now minus initial_interval: HTTP 202 first.
   # A second hit means the window start was lost.
   - path: /v3/incidents
@@ -409,7 +442,7 @@ rules:
             - "application/json"
         body: |-
           {"incident":{"uuid":"7f9b1d3e-5a6c-4e8f-8b0d-3f5b7c9d1e2f","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"00000000-0000-0000-0000-000000000000","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Regression guard: the cursor was reset or a stale response-id was reused","description":"This incident is only served when the CEL program re-requests data it should not.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"","status":"INCIDENT_STATUS_OPEN","indicatorUuids":[],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z","affectedAssets":[],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_UNSPECIFIED","mitreTechniqueIds":[]}}
-  # Detail.
+  # Detail, fetched again after the update.
   - path: /v3/incidents/6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e
     methods: ["GET"]
     request_headers:
@@ -424,6 +457,12 @@ rules:
             - "application/json"
         body: |-
           {"incident":{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":["6cd30f5f-9990-530f-b214-294e4d16c7b2"],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T13:02:44.918273Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T13:10:05.123456Z","affectedAssets":[{"deviceUuid":"1c8f4a3b-6d5e-4f7a-8b2c-3d4e5f6a7b8c"}],"tags":[],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"6e8a0c2d-4f5b-4d7e-9a9c-2e4a6b8c0d1e","authorUuid":"00000000-0000-0000-0000-000000000000","editorUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","ownerUuid":"6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8","displayName":"Potentially unwanted application detected on example-host-02","description":"A potentially unwanted application was detected on [example-host-02](https://protect.eset.com?key_type=ENTITIES_V1&open_key=CiQ2ZjFkMmMzYi00YTVlLTRmNjAtODE3Mi05M2E0YjVjNmQ3ZTgSJgokNmU4YTBjMmQtNGY1Yi00ZDdlLTlhOWMtMmU0YTZiOGMwZDFlGimqBiYKJDFjOGY0YTNiLTZkNWUtNGY3YS04YjJjLTNkNGU1ZjZhN2I4Yw&stack=c4b3a291-8f7e-4d6c-9b5a-4e3d2c1b0a9f) and quarantined by real-time file system protection.","severity":"INCIDENT_SEVERITY_LEVEL_LOW","assigneeUuid":"5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e","status":"INCIDENT_STATUS_CLOSED","indicatorUuids":["6cd30f5f-9990-530f-b214-294e4d16c7b2"],"createTime":"{{ (now "-24h").Format "2006-01-02" }}T13:02:44.918273Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T13:20:00.000002Z","affectedAssets":[{"deviceUuid":"1c8f4a3b-6d5e-4f7a-8b2c-3d4e5f6a7b8c"}],"tags":["reviewed"],"resolveReason":"INCIDENT_RESOLVE_REASON_FALSE_POSITIVE","mitreTechniqueIds":[]}}
       - status_code: 200
         headers:
           Content-Type:
