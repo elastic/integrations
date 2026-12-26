@@ -1,0 +1,633 @@
+{
+    "expected": [
+        {
+            "cloud": {
+                "provider": "gcp",
+                "service": {
+                    "name": "vertex-ai"
+                }
+            },
+            "gen_ai": {
+                "output": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "type": "text",
+                                    "content": "Hello there!"
+                                }
+                            ],
+                            "role": "assistant",
+                            "finish_reason": "stop"
+                        }
+                    ]
+                },
+                "request": {
+                    "temperature": 0.0,
+                    "model": "gemini-2.5-pro",
+                    "max_tokens": 8192
+                },
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "type": "text",
+                                    "content": "Hello world!"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ]
+                },
+                "provider": {
+                    "name": "gcp.vertex_ai"
+                },
+                "response": {
+                    "model": "gemini-2.5-pro",
+                    "id": "y0S_aMGPArCYqsMPntGNyA4",
+                    "finish_reasons": [
+                        "STOP"
+                    ]
+                },
+                "usage": {
+                    "input_tokens": 3,
+                    "output_tokens": 930
+                },
+                "operation": {
+                    "name": "generate_content"
+                }
+            },
+            "ecs": {
+                "version": "9.5.0"
+            },
+            "gcp": {
+                "vertexai": {
+                    "prompt_response_logs": {
+                        "model_version": "default",
+                        "full_request": {
+                            "model": "projects/elastic-sa/locations/us-central1/publishers/google/models/gemini-2.5-pro",
+                            "generation_config": {
+                                "temperature": 0,
+                                "max_output_tokens": 8192
+                            },
+                            "contents": [
+                                {
+                                    "parts": [
+                                        {
+                                            "text": "Hello world!"
+                                        }
+                                    ],
+                                    "role": "user"
+                                }
+                            ]
+                        },
+                        "full_response": {
+                            "candidates": [
+                                {
+                                    "content": {
+                                        "parts": [
+                                            {
+                                                "text": "Hello there!"
+                                            }
+                                        ],
+                                        "role": "model"
+                                    },
+                                    "finish_reason": "STOP"
+                                }
+                            ],
+                            "model_version": "gemini-2.5-pro",
+                            "usage_metadata": {
+                                "candidates_token_count": 29,
+                                "thoughts_token_count": 901,
+                                "prompt_token_count": 3,
+                                "total_token_count": 933
+                            },
+                            "response_id": "y0S_aMGPArCYqsMPntGNyA4"
+                        },
+                        "model": "publishers/google/models/gemini-2.5-pro",
+                        "api_method": "GenerateContent"
+                    }
+                }
+            },
+            "service": {
+                "name": "vertex-ai",
+                "type": "ai-platform"
+            },
+            "event": {
+                "action": "GenerateContent",
+                "type": [
+                    "info"
+                ],
+                "kind": "event"
+            }
+        },
+        {
+            "cloud": {
+                "provider": "gcp",
+                "service": {
+                    "name": "vertex-ai"
+                }
+            },
+            "gen_ai": {
+                "output": {
+                    "type": "text",
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "type": "reasoning",
+                                    "content": "Look up Paris."
+                                },
+                                {
+                                    "name": "get_weather",
+                                    "arguments": {
+                                        "filter": null,
+                                        "ids": [],
+                                        "postalCode": "75001",
+                                        "query": ""
+                                    },
+                                    "id": "call_1",
+                                    "type": "tool_call"
+                                }
+                            ],
+                            "role": "assistant",
+                            "finish_reason": "stop"
+                        }
+                    ]
+                },
+                "request": {
+                    "top_p": 0.9,
+                    "stop_sequences": [
+                        "END"
+                    ],
+                    "seed": 7,
+                    "top_k": 20,
+                    "temperature": 0.2,
+                    "model": "gemini-2.0-flash",
+                    "choice": {
+                        "count": 1
+                    }
+                },
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "type": "text",
+                                    "content": "Hi"
+                                }
+                            ],
+                            "role": "user"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "type": "text",
+                                    "content": "Weather in Paris?"
+                                }
+                            ],
+                            "role": "user"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "result": {
+                                        "temp": "18C"
+                                    },
+                                    "name": "get_weather",
+                                    "type": "tool_call_response"
+                                }
+                            ],
+                            "role": "tool"
+                        }
+                    ]
+                },
+                "provider": {
+                    "name": "gcp.vertex_ai"
+                },
+                "response": {
+                    "model": "gemini-2.0-flash",
+                    "id": "resp-weather-1",
+                    "finish_reasons": [
+                        "STOP"
+                    ]
+                },
+                "usage": {
+                    "input_tokens": 12,
+                    "output_tokens": 8
+                },
+                "operation": {
+                    "name": "generate_content"
+                },
+                "system_instructions": [
+                    {
+                        "type": "text",
+                        "content": "You are a weather assistant."
+                    }
+                ],
+                "tool": {
+                    "call": {
+                        "id": [
+                            "call_1"
+                        ]
+                    },
+                    "name": [
+                        "get_weather"
+                    ],
+                    "type": [
+                        "function"
+                    ],
+                    "definitions": [
+                        {
+                            "name": "get_weather",
+                            "description": "Get the weather",
+                            "type": "function",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "postalCode": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "postalCode"
+                                ]
+                            }
+                        },
+                        {
+                            "name": "noop",
+                            "type": "function",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {},
+                                "required": []
+                            }
+                        }
+                    ]
+                }
+            },
+            "ecs": {
+                "version": "9.5.0"
+            },
+            "gcp": {
+                "vertexai": {
+                    "prompt_response_logs": {
+                        "full_request": {
+                            "system_instruction": {
+                                "parts": [
+                                    {
+                                        "text": "You are a weather assistant."
+                                    }
+                                ]
+                            },
+                            "generation_config": {
+                                "top_p": 0.9,
+                                "stop_sequences": [
+                                    "END"
+                                ],
+                                "candidate_count": 1,
+                                "seed": 7,
+                                "response_mime_type": "text/plain",
+                                "top_k": 20,
+                                "temperature": 0.2
+                            },
+                            "contents": [
+                                {
+                                    "parts": [
+                                        {
+                                            "text": "Hi"
+                                        }
+                                    ]
+                                },
+                                {
+                                    "parts": [
+                                        {
+                                            "text": "Weather in Paris?"
+                                        }
+                                    ],
+                                    "role": "user"
+                                },
+                                {
+                                    "parts": [
+                                        {
+                                            "function_response": {
+                                                "name": "get_weather",
+                                                "response": {
+                                                    "temp": "18C"
+                                                }
+                                            }
+                                        }
+                                    ],
+                                    "role": "user"
+                                }
+                            ],
+                            "tools": [
+                                {
+                                    "function_declarations": [
+                                        {
+                                            "name": "get_weather",
+                                            "description": "Get the weather",
+                                            "parameters": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "postalCode": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "postalCode"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "function_declarations": [
+                                        {
+                                            "name": "noop",
+                                            "parameters": {
+                                                "type": "object",
+                                                "properties": {},
+                                                "required": []
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "full_response": {
+                            "candidates": [
+                                {
+                                    "content": {
+                                        "parts": [
+                                            {
+                                                "thought": true,
+                                                "text": "Look up Paris."
+                                            },
+                                            {
+                                                "function_call": {
+                                                    "args": {
+                                                        "filter": null,
+                                                        "ids": [],
+                                                        "postalCode": "75001",
+                                                        "query": ""
+                                                    },
+                                                    "name": "get_weather",
+                                                    "id": "call_1"
+                                                }
+                                            }
+                                        ],
+                                        "role": "model"
+                                    },
+                                    "finish_reason": "STOP"
+                                }
+                            ],
+                            "model_version": "gemini-2.0-flash",
+                            "usage_metadata": {
+                                "candidates_token_count": 8,
+                                "prompt_token_count": 12
+                            },
+                            "response_id": "resp-weather-1"
+                        },
+                        "model": "publishers/google/models/gemini-2.0-flash",
+                        "api_method": "StreamGenerateContent"
+                    }
+                }
+            },
+            "service": {
+                "name": "vertex-ai",
+                "type": "ai-platform"
+            },
+            "event": {
+                "action": "StreamGenerateContent",
+                "type": [
+                    "info"
+                ],
+                "kind": "event"
+            }
+        },
+        {
+            "cloud": {
+                "provider": "gcp",
+                "service": {
+                    "name": "vertex-ai"
+                }
+            },
+            "gen_ai": {
+                "output": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "name": "code_execution",
+                                    "type": "server_tool_call",
+                                    "server_tool_call": {
+                                        "language": "PYTHON",
+                                        "code": "print(1)",
+                                        "type_original": "executable_code",
+                                        "type": "_OTHER"
+                                    }
+                                },
+                                {
+                                    "type": "server_tool_call_response",
+                                    "server_tool_call_response": {
+                                        "output": "1",
+                                        "type_original": "code_execution_result",
+                                        "type": "_OTHER",
+                                        "outcome": "OUTCOME_OK"
+                                    }
+                                }
+                            ],
+                            "role": "assistant",
+                            "finish_reason": "stop"
+                        }
+                    ]
+                },
+                "request": {
+                    "model": "gemini-2.0-flash",
+                    "frequency_penalty": 0.25,
+                    "presence_penalty": 0.5
+                },
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "result": {
+                                        "temp": "18C"
+                                    },
+                                    "name": "get_weather",
+                                    "type": "tool_call_response"
+                                }
+                            ],
+                            "role": "tool"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "type": "text",
+                                    "content": "Describe this image"
+                                },
+                                {
+                                    "modality": "image",
+                                    "type": "blob",
+                                    "mime_type": "image/png"
+                                },
+                                {
+                                    "modality": "document",
+                                    "type": "uri",
+                                    "mime_type": "application/pdf",
+                                    "uri": "gs://example-bucket/doc.pdf"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ]
+                },
+                "provider": {
+                    "name": "gcp.vertex_ai"
+                },
+                "response": {
+                    "model": "gemini-2.0-flash",
+                    "id": "resp-review-1",
+                    "finish_reasons": [
+                        "STOP"
+                    ]
+                },
+                "operation": {
+                    "name": "generate_content"
+                },
+                "tool": {
+                    "definitions": [
+                        {
+                            "name": "google_search",
+                            "type": "extension"
+                        },
+                        {
+                            "name": "code_execution",
+                            "type": "extension"
+                        },
+                        {
+                            "name": "retrieval",
+                            "type": "datastore"
+                        },
+                        {
+                            "name": "get_weather",
+                            "type": "function",
+                            "parameters": {
+                                "type": "object",
+                                "required": []
+                            }
+                        }
+                    ]
+                }
+            },
+            "ecs": {
+                "version": "9.5.0"
+            },
+            "gcp": {
+                "vertexai": {
+                    "prompt_response_logs": {
+                        "full_request": {
+                            "generation_config": {
+                                "presence_penalty": 0.5,
+                                "frequency_penalty": 0.25
+                            },
+                            "contents": [
+                                {
+                                    "parts": [
+                                        {
+                                            "function_response": {
+                                                "name": "get_weather",
+                                                "response": {
+                                                    "temp": "18C"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "text": "Describe this image"
+                                        },
+                                        {
+                                            "inline_data": {
+                                                "mime_type": "image/png"
+                                            }
+                                        },
+                                        {
+                                            "file_data": {
+                                                "file_uri": "gs://example-bucket/doc.pdf",
+                                                "mime_type": "application/pdf"
+                                            }
+                                        }
+                                    ],
+                                    "role": "user"
+                                }
+                            ],
+                            "tools": [
+                                {
+                                    "google_search": {}
+                                },
+                                {
+                                    "code_execution": {}
+                                },
+                                {
+                                    "retrieval": {}
+                                },
+                                {
+                                    "function_declarations": [
+                                        {
+                                            "name": "get_weather",
+                                            "parameters_json_schema": {
+                                                "type": "object",
+                                                "required": []
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "full_response": {
+                            "candidates": [
+                                {
+                                    "content": {
+                                        "parts": [
+                                            {
+                                                "executable_code": {
+                                                    "language": "PYTHON",
+                                                    "code": "print(1)"
+                                                }
+                                            },
+                                            {
+                                                "code_execution_result": {
+                                                    "output": "1",
+                                                    "outcome": "OUTCOME_OK"
+                                                }
+                                            }
+                                        ],
+                                        "role": "model"
+                                    },
+                                    "finish_reason": "STOP"
+                                }
+                            ],
+                            "model_version": "gemini-2.0-flash",
+                            "response_id": "resp-review-1"
+                        },
+                        "model": "publishers/google/models/gemini-2.0-flash",
+                        "api_method": "GenerateContent"
+                    }
+                }
+            },
+            "service": {
+                "name": "vertex-ai",
+                "type": "ai-platform"
+            },
+            "event": {
+                "action": "GenerateContent",
+                "type": [
+                    "info"
+                ],
+                "kind": "event"
+            }
+        }
+    ]
+}
