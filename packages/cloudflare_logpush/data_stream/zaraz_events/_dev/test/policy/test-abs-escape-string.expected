@@ -1,0 +1,45 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cloudflare_logpush
+      name: test-abs-escape-string-cloudflare_logpush
+      streams:
+        - account_name: 'account: name #it''s'
+          auth.connection_string.uri: 'DefaultEndpointsProtocol=https;AccountName=account: name #it''s;EndpointSuffix=core.windows.net'
+          auth.oauth2:
+            client_id: ${SECRET_0}
+            client_secret: ${SECRET_1}
+            tenant_id: 'tenant: id #it''s'
+          containers:
+            - name: test-container
+          data_stream:
+            dataset: cloudflare_logpush.zaraz_events
+          expand_event_list_from_field: 'records: list #it''s'
+          file_selectors: null
+          max_workers: 3
+          poll: true
+          poll_interval: 15s
+          publisher_pipeline.disable_host: true
+          tags:
+            - forwarded
+      type: azure-blob-storage
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cloudflare_logpush.zaraz_events-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}

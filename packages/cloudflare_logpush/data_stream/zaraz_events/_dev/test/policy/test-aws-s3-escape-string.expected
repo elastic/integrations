@@ -1,0 +1,44 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cloudflare_logpush
+      name: test-aws-s3-escape-string-cloudflare_logpush
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_arn: arn:aws:s3:::cloudflare-logpush-test
+          bucket_list_interval: 2m
+          bucket_list_prefix: 'zaraz: events #it''s/'
+          data_stream:
+            dataset: cloudflare_logpush.zaraz_events
+          fields:
+            _conf:
+                enable_deduplication: true
+          fields_under_root: true
+          number_of_workers: 5
+          publisher_pipeline.disable_host: true
+          secret_access_key: ${SECRET_1}
+          ssl: null
+          tags:
+            - collect_s3_logs
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cloudflare_logpush.zaraz_events-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
