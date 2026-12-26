@@ -1,0 +1,270 @@
+---
+description: Pipeline for processing Analyst1 Indicators.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: analyst1.indicator
+    if: ctx.event?.original != null
+    tag: json_event_original_29646972
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_29646972_841d4279
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: analyst1
+      ds: indicator
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- set:
+    field: event.kind
+    value: enrichment
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    tag: append_event_category_384a897c
+- append:
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+    tag: append_event_type_e97102f0
+- set:
+    field: event.id
+    copy_from: analyst1.indicator.id
+    ignore_empty_value: true
+    if: ctx.analyst1?.indicator?.id != null
+    tag: set_event_id_89a5c31b
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.reference
+    copy_from: analyst1.indicator.links.details.href
+    ignore_empty_value: true
+    if: ctx.analyst1?.indicator?.links?.details?.href != null
+    tag: set_event_reference_439f7b1a
+- convert:
+    field: event.reference
+    type: string
+    ignore_missing: true
+    tag: convert_event_reference_45a9afc5
+    on_failure:
+    - remove:
+        field: event.reference
+        ignore_missing: true
+        tag: remove_bad_event_reference_93b943ff
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reference_45a9afc5_1ff29d37
+- set:
+    field: threat.indicator.type
+    value: ipv4-addr
+    if: ctx.analyst1?.indicator?.type == 'ip'
+    tag: set_threat_indicator_type_a00532f9
+- set:
+    field: threat.indicator.ip
+    copy_from: analyst1.indicator.value
+    if: ctx.analyst1?.indicator?.type == 'ip'
+    tag: set_threat_indicator_ip_923ce9ea
+- set:
+    field: threat.indicator.type
+    value: domain-name
+    if: ctx.analyst1?.indicator?.type == 'domain'
+    tag: set_threat_indicator_type_f9565571
+- set:
+    field: threat.indicator.url.domain
+    copy_from: analyst1.indicator.value
+    if: ctx.analyst1?.indicator?.type == 'domain'
+    tag: set_threat_indicator_url_domain_cf4a39fd
+- set:
+    field: threat.indicator.type
+    value: url
+    if: ctx.analyst1?.indicator?.type == 'url'
+    tag: set_threat_indicator_type_87e6cc65
+- set:
+    field: threat.indicator.url.full
+    copy_from: analyst1.indicator.value
+    if: ctx.analyst1?.indicator?.type == 'url'
+    tag: set_threat_indicator_url_full_cf470733
+- set:
+    field: threat.indicator.type
+    value: email-addr
+    if: ctx.analyst1?.indicator?.type == 'email'
+    tag: set_threat_indicator_type_85cee869
+- set:
+    field: threat.indicator.email.address
+    copy_from: analyst1.indicator.value
+    if: ctx.analyst1?.indicator?.type == 'email'
+    tag: set_threat_indicator_email_address_8c215762
+- set:
+    field: threat.indicator.type
+    value: file
+    if: ctx.analyst1?.indicator?.type == 'file'
+    tag: set_threat_indicator_type_7672e2b5
+- set:
+    field: threat.indicator.file.hash.md5
+    copy_from: analyst1.indicator.file_hashes.md5
+    if: ctx.analyst1?.indicator?.file_hashes?.md5 != null
+    tag: set_threat_indicator_file_hash_md5_a8996dfb
+- set:
+    field: threat.indicator.file.hash.sha1
+    copy_from: analyst1.indicator.file_hashes.sha1
+    if: ctx.analyst1?.indicator?.file_hashes?.sha1 != null
+    tag: set_threat_indicator_file_hash_sha1_cd27f608
+- set:
+    field: threat.indicator.file.hash.sha256
+    copy_from: analyst1.indicator.file_hashes.sha256
+    if: ctx.analyst1?.indicator?.file_hashes?.sha256 != null
+    tag: set_threat_indicator_file_hash_sha256_070af529
+- lowercase:
+    field: threat.indicator.file.hash.md5
+    ignore_missing: true
+    tag: lowercase_threat_indicator_file_hash_md5_2c614f84
+- lowercase:
+    field: threat.indicator.file.hash.sha1
+    ignore_missing: true
+    tag: lowercase_threat_indicator_file_hash_sha1_06674093
+- lowercase:
+    field: threat.indicator.file.hash.sha256
+    ignore_missing: true
+    tag: lowercase_threat_indicator_file_hash_sha256_d4da0f49
+- set:
+    field: threat.indicator.provider
+    value: Analyst1
+    tag: set_threat_indicator_provider_39ea9204
+- set:
+    field: threat.feed.name
+    value: Analyst1 sensor {{{analyst1.indicator.sensor_id}}}
+    if: ctx.analyst1?.indicator?.sensor_id != null
+    tag: set_threat_feed_name_0548a70f
+- set:
+    field: threat.indicator.reference
+    copy_from: analyst1.indicator.links.details.href
+    if: ctx.analyst1?.indicator?.links?.details?.href != null
+    tag: set_threat_indicator_reference_21d66b44
+- set:
+    field: threat.indicator.marking.tlp
+    value: CLEAR
+    if: ctx.analyst1?.indicator?.classification == 'U'
+    tag: set_threat_indicator_marking_tlp_b1622366
+- fingerprint:
+    fields:
+    - analyst1.indicator.id
+    - analyst1.indicator.sensor_id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_analyst1_indicator_id_analyst1_indicator_sensor__3aec16c2
+- append:
+    field: related.ip
+    value: '{{{threat.indicator.ip}}}'
+    allow_duplicates: false
+    if: ctx.threat?.indicator?.ip != null
+    tag: append_related_ip_f94b7930
+- append:
+    field: related.hash
+    value: '{{{threat.indicator.file.hash.md5}}}'
+    allow_duplicates: false
+    if: ctx.threat?.indicator?.file?.hash?.md5 != null
+    tag: append_related_hash_4aed7b27
+- append:
+    field: related.hash
+    value: '{{{threat.indicator.file.hash.sha1}}}'
+    allow_duplicates: false
+    if: ctx.threat?.indicator?.file?.hash?.sha1 != null
+    tag: append_related_hash_086c1c06
+- append:
+    field: related.hash
+    value: '{{{threat.indicator.file.hash.sha256}}}'
+    allow_duplicates: false
+    if: ctx.threat?.indicator?.file?.hash?.sha256 != null
+    tag: append_related_hash_5267563d
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_indicator_6b4e5444
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_indicator_58e2ae59
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_indicator_29d8c9f9
