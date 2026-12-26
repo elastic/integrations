@@ -1,0 +1,82 @@
+format_version: 3.6.5
+name: ti_threatmon
+title: ThreatMon Threat Feed
+version: "0.1.0"
+description: Ingest threat intelligence indicators from the ThreatMon TAXII 2.1 server with Elastic Agent.
+type: integration
+source:
+  license: Elastic-2.0
+categories:
+  - security
+  - threat_intel
+conditions:
+  kibana:
+    version: "^9.4.0"
+  elastic:
+    subscription: basic
+screenshots:
+  - src: /img/ti_threatmon-indicators-overview.png
+    title: "[Logs ThreatMon Threat Feed] Indicators Overview dashboard"
+    size: 1600x2021
+    type: image/png
+icons:
+  - src: /img/threatmon-logo.svg
+    title: ThreatMon logo
+    size: 64x64
+    type: image/svg+xml
+policy_templates:
+  - name: ti_threatmon
+    title: ThreatMon indicators
+    description: Collect ThreatMon IP, domain, URL, file hash and C2 indicators from the ThreatMon TAXII 2.1 server.
+    inputs:
+      - type: cel
+        title: Collect ThreatMon indicators via TAXII 2.1
+        description: Collect STIX 2.1 indicators from the ThreatMon TAXII 2.1 server.
+        vars:
+          - name: url
+            type: text
+            title: TAXII API Root URL
+            description: The ThreatMon TAXII 2.1 API root. Change it only if ThreatMon support gives you another one.
+            multi: false
+            required: true
+            show_user: true
+            default: https://ioc.threatmonit.io/taxii/
+          - name: api_key
+            type: password
+            title: IOC/Feed API Key
+            description: >-
+              The IOC/Feed API Key from the ThreatMon dashboard, Settings > Integrations > Settings. It is not the External API Key. It is sent as the password of HTTP Basic authentication.
+            multi: false
+            required: true
+            show_user: true
+            secret: true
+          - name: username
+            type: text
+            title: Username
+            description: Optional. Your ThreatMon company name, sent as the username of HTTP Basic authentication. Leave it empty unless ThreatMon support asks for it.
+            multi: false
+            required: false
+            show_user: false
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of http[s]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+            multi: false
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+            multi: false
+            required: false
+            show_user: false
+            default: |
+              #certificate_authorities:
+              #  - |
+              #    -----BEGIN CERTIFICATE-----
+              #    MIIDCjCCAfKgAwIBAgITJ706Mu2wJlKckpIvkWxEHvEyijANBgkqhkiG9w0BAQsF
+              #    -----END CERTIFICATE-----
+owner:
+  github: elastic/security-service-integrations
+  type: partner

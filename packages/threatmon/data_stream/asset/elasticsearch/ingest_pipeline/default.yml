@@ -1,0 +1,364 @@
+---
+description: Pipeline for ThreatMon Digital Footprint assets (entity inventory).
+processors:
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: Error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.5.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: json
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: asset
+  - append:
+      tag: set_event_type
+      field: event.type
+      value: [info]
+      allow_duplicates: false
+  - set:
+      tag: set_entity_source
+      field: entity.source
+      value: threatmon
+  - set:
+      tag: set_observer_vendor
+      field: observer.vendor
+      value: ThreatMon
+  - set:
+      tag: set_observer_product
+      field: observer.product
+      value: ThreatMon Digital Footprint
+  - rename:
+      tag: rename_conf_customer_name
+      field: _conf.customer_name
+      target_field: threatmon.asset.customer_name
+      ignore_missing: true
+  - fail:
+      tag: fail_missing_kind
+      if: ctx.threatmon?.asset?.kind == null
+      message: The asset has no type.
+  - script:
+      tag: script_asset_fields
+      lang: painless
+      description: >-
+        Maps one Digital Footprint record by type: the asset name and ThreatMon attributes under threatmon.asset.*, and
+        the ECS fields of the type (host.* for IP addresses, url.* for websites, tls.server.x509.* for certificates).
+      params:
+        # ECS entity.type and the source field holding the asset name, per asset type.
+        types:
+          ip: [host, ip]
+          cloud_ip: [host, ip]
+          domain: [service, domainName]
+          subdomain: [service, subDomainName]
+          cloud_subdomain: [service, subDomainName]
+          whois: [service, asset]
+          website: [service, websiteUrl]
+          ssl: [service, asset]
+          technology: [application, productName]
+          dns_record: [service, assetName]
+          bucket: [bucket, name]
+          bucket_file: [bucket, name]
+      source: |
+        String str(def v) {
+          if (v == null) { return null; }
+          String s = v.toString().trim();
+          return s.length() == 0 ? null : s;
+        }
+        List strings(def v) {
+          def out = new ArrayList();
+          if (v instanceof List) {
+            for (def x : v) { String s = str(x); if (s != null && !out.contains(s)) { out.add(s); } }
+          } else if (v != null) {
+            for (def x : v.toString().splitOnToken(',')) { String s = str(x); if (s != null && !out.contains(s)) { out.add(s); } }
+          }
+          return out;
+        }
+        boolean isIp(String s) {
+          if (s == null) { return false; }
+          if (s.indexOf(':') >= 0) {
+            for (int i = 0; i < s.length(); i++) {
+              char c = s.charAt(i);
+              if (!(Character.isDigit(c) || c == (char)':' || c == (char)'.' || (c >= (char)'a' && c <= (char)'f') || (c >= (char)'A' && c <= (char)'F'))) { return false; }
+            }
+            return true;
+          }
+          String[] p = s.splitOnToken('.');
+          if (p.length != 4) { return false; }
+          for (String x : p) {
+            if (x.length() == 0 || x.length() > 3) { return false; }
+            for (int i = 0; i < x.length(); i++) { if (!Character.isDigit(x.charAt(i))) { return false; } }
+            if (Integer.parseInt(x) > 255) { return false; }
+          }
+          return true;
+        }
+        String hostOf(def raw) {
+          String v = str(raw);
+          if (v == null) { return null; }
+          v = v.toLowerCase();
+          int i = v.indexOf('://');
+          if (i >= 0) { v = v.substring(i + 3); }
+          for (String sep : ['/', '?', '#']) {
+            i = v.indexOf(sep);
+            if (i >= 0) { v = v.substring(0, i); }
+          }
+          i = v.lastIndexOf(':');
+          if (i >= 0 && v.indexOf(':') == i) { v = v.substring(0, i); }
+          if (v.startsWith('*.')) { v = v.substring(2); }
+          return (v.length() == 0 || v.indexOf('.') < 0) ? null : v;
+        }
+        def j = ctx.json;
+        def a = ctx.threatmon.asset;
+        String kind = a.kind;
+        def t = params.types.get(kind);
+        if (t == null) { throw new IllegalArgumentException('unknown asset type ' + kind); }
+        String name = str(j.get(t[1]));
+        if (name == null && kind == 'cloud_ip') { name = str(j.ipAddress); }
+        if (name == null) { throw new IllegalArgumentException('asset of type ' + kind + ' has no ' + t[1]); }
+        a.name = name;
+        // Common attributes.
+        if (j.monitor instanceof Boolean) { a.monitor = j.monitor; }
+        def tags = strings(j.tags);
+        if (tags.size() > 0) { a.tags = tags; }
+        if (str(j.source) != null) { a.source = str(j.source); }
+        def cats = strings(j.categories);
+        if (cats.size() > 0) { a.categories = cats; }
+        for (def k : ['domainRiskScore', 'riskScore']) {
+          if (j.get(k) instanceof Number) { a.risk_score = j.get(k); }
+        }
+        if (str(j.cloudName) != null) { a.cloud_name = str(j.cloudName); }
+        def ips = new ArrayList();
+        def hosts = new ArrayList();
+        // Type specific attributes.
+        if (kind == 'ip' || kind == 'cloud_ip') {
+          if (isIp(name)) { ips.add(name); }
+          if (str(j.reverseDnss) != null) { a.reverse_dns = strings(j.reverseDnss); }
+          if (str(j.serviceProvider) != null) { a.service_provider = str(j.serviceProvider); }
+          if (str(j.organizationName) != null) { a.organization = str(j.organizationName); }
+          if (str(j.countryName) != null) { a.country = str(j.countryName); }
+          if (str(j.asnSystemOrganization) != null) { a.asn_organization = str(j.asnSystemOrganization); }
+        } else if (kind == 'domain' || kind == 'subdomain' || kind == 'cloud_subdomain') {
+          String h0 = hostOf(name); if (h0 != null && !isIp(h0)) { hosts.add(h0); }
+          if (str(j.domainType) != null) { a.domain_type = str(j.domainType); }
+          for (def k : ['ip', 'ipList', 'ipsAndCnames']) {
+            for (def x : strings(j.get(k))) {
+              if (isIp(x)) { if (!ips.contains(x)) { ips.add(x); } }
+              else if (k == 'ipsAndCnames') {
+                if (a.cnames == null) { a.cnames = new ArrayList(); }
+                a.cnames.add(x);
+              }
+            }
+          }
+          def rdns = strings(j.reverseDns);
+          if (rdns.size() > 0) { a.reverse_dns = rdns; }
+        } else if (kind == 'whois') {
+          String h0 = hostOf(name); if (h0 != null && !isIp(h0)) { hosts.add(h0); }
+          if (str(j.registrantName) != null) { a.registrant_name = str(j.registrantName); }
+          if (str(j.registrantMail) != null) { a.registrant_email = str(j.registrantMail); }
+          if (str(j.expirationDate) != null) { a.expiration_date = str(j.expirationDate); }
+        } else if (kind == 'website') {
+          if (str(j.title) != null) { a.title = str(j.title); }
+          if (j.isLogin instanceof Boolean) { a.is_login = j.isLogin; }
+          if (str(j.serverHeader) != null) { a.server_header = str(j.serverHeader); }
+          if (str(j.statusCode) != null) { a.status_code = str(j.statusCode); }
+          ctx.url = ['original': name];
+        } else if (kind == 'ssl') {
+          String h0 = hostOf(name); if (h0 != null && !isIp(h0)) { hosts.add(h0); }
+          def x509 = new HashMap();
+          if (str(j.issuedBy) != null) { x509.issuer = ['common_name': [str(j.issuedBy)]]; }
+          if (str(j.issuedName) != null) { x509.subject = ['common_name': [str(j.issuedName)]]; }
+          if (str(j.expireDate) != null) { a.expiration_date = str(j.expireDate); }
+          if (x509.size() > 0) { ctx.tls = ['server': ['x509': x509]]; }
+          if (str(j.grade) != null) { a.grade = str(j.grade); }
+          if (j.vuln instanceof Boolean) { a.vulnerable = j.vuln; }
+          def protos = strings(j.sslProtocolNames);
+          if (protos.size() > 0) { a.protocols = protos; }
+        } else if (kind == 'technology') {
+          if (str(j.asset) != null) { a.asset = str(j.asset); String h1 = hostOf(j.asset); if (h1 != null && !isIp(h1)) { hosts.add(h1); } }
+          a.product = name;
+          if (str(j.productVersion) != null) { a.product_version = str(j.productVersion); }
+        } else if (kind == 'dns_record') {
+          String h0 = hostOf(name); if (h0 != null && !isIp(h0)) { hosts.add(h0); }
+          if (str(j.assetType) != null) { a.asset_type = str(j.assetType); }
+          if (str(j.recordType) != null) { a.record_type = str(j.recordType); }
+          if (str(j.value) != null) {
+            a.record_value = str(j.value);
+            if (isIp(a.record_value) && !ips.contains(a.record_value)) { ips.add(a.record_value); }
+          }
+          if (j.id != null) { a.record_id = j.id.toString(); }
+          if (str(j.lastUpdateDate) != null) { a.last_update_date = str(j.lastUpdateDate); }
+        } else if (kind == 'bucket' || kind == 'bucket_file') {
+          if (str(j.keyword) != null) { a.keyword = str(j.keyword); }
+          if (str(j.type) != null) { a.bucket_type = str(j.type); }
+          if (str(j.fileName) != null) { a.file_name = str(j.fileName); }
+          if (str(j.url) != null) { a.url = str(j.url); }
+          if (str(j.fileSize) != null) { a.file_size = str(j.fileSize); }
+        }
+        if (ips.size() > 0) { a.ips = ips; }
+        // Entity identity: stable per asset type and natural key.
+        String key = name;
+        if (kind == 'ssl') { key = name + '|' + (str(j.issuedName) == null ? '' : str(j.issuedName)) + '|' + (str(j.expireDate) == null ? '' : str(j.expireDate)); }
+        else if (kind == 'technology') { key = (a.asset == null ? '' : a.asset) + '|' + name + '|' + (a.product_version == null ? '' : a.product_version); }
+        else if (kind == 'dns_record') { key = a.record_id != null ? a.record_id : name + '|' + a.record_type + '|' + a.record_value; }
+        else if (kind == 'bucket' || kind == 'bucket_file') { key = name + '|' + (a.file_name == null ? '' : a.file_name); }
+        String cust = a.customer_name == null ? '' : a.customer_name + '|';
+        ctx.entity.id = 'threatmon:' + cust + kind + ':' + key;
+        ctx.entity.name = name;
+        ctx.entity.type = [t[0]];
+        ctx.entity.sub_type = kind;
+        if (t[0] == 'host') {
+          ctx.host = ['id': ctx.entity.id, 'name': name, 'ip': ips];
+          ctx.event.category = ['host'];
+        } else {
+          ctx.event.category = ['configuration'];
+        }
+        if (ips.size() > 0 || hosts.size() > 0) {
+          ctx.related = new HashMap();
+          if (ips.size() > 0) { ctx.related.ip = ips; }
+          if (hosts.size() > 0) { ctx.related.hosts = hosts; }
+        }
+  - uri_parts:
+      tag: uri_parts_website_url
+      field: url.original
+      keep_original: true
+      if: ctx.url?.original != null
+      ignore_failure: true
+  - append:
+      tag: append_related_hosts_website
+      field: related.hosts
+      value: '{{{url.domain}}}'
+      allow_duplicates: false
+      if: ctx.url?.domain != null
+  - date:
+      tag: date_expiration_date
+      field: threatmon.asset.expiration_date
+      target_field: threatmon.asset.expiration_date
+      formats: [ISO8601, dd-MM-yyyy, dd-MM-yyyy HH:mm, yyyy-MM-dd HH:mm:ss, dd/MM/yyyy, MM/dd/yyyy]
+      timezone: UTC
+      if: ctx.threatmon?.asset?.expiration_date != null
+      on_failure:
+        - remove:
+            tag: remove_unparsable_expiration_date
+            field: threatmon.asset.expiration_date
+  - set:
+      tag: set_x509_not_after
+      field: tls.server.x509.not_after
+      copy_from: threatmon.asset.expiration_date
+      if: ctx.threatmon?.asset?.kind == 'ssl' && ctx.threatmon?.asset?.expiration_date != null
+  - date:
+      tag: date_last_update_date
+      field: threatmon.asset.last_update_date
+      target_field: threatmon.asset.last_update_date
+      formats: [ISO8601]
+      timezone: UTC
+      if: ctx.threatmon?.asset?.last_update_date != null
+      on_failure:
+        - remove:
+            tag: remove_unparsable_last_update_date
+            field: threatmon.asset.last_update_date
+  - set:
+      tag: set_entity_last_seen_timestamp
+      field: entity.last_seen_timestamp
+      copy_from: '@timestamp'
+      if: ctx['@timestamp'] != null
+  # One document per asset and collection day: an inventory read again on the same day (for
+  # example after an agent restart) gets the same _id and is stored once.
+  - script:
+      tag: script_set_collection_day
+      lang: painless
+      description: The UTC day of the collection, for the document ID.
+      if: ctx['@timestamp'] != null
+      source: |
+        String t = ctx['@timestamp'].toString();
+        if (t.length() >= 10) {
+          ctx._tmp = ['day': t.substring(0, 10)];
+        }
+  - fingerprint:
+      tag: fingerprint_asset
+      fields:
+        - entity.id
+        - _tmp.day
+        - threatmon.asset.customer_name
+      target_field: _id
+      ignore_missing: true
+      if: ctx.entity?.id != null && ctx._tmp?.day != null
+  - remove:
+      tag: remove_tmp_fields
+      field:
+        - json
+        - _conf
+        - _tmp
+      ignore_missing: true
+  - script:
+      tag: script_remove_nulls
+      lang: painless
+      description: Removes null and empty values.
+      source: |
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - set:
+      tag: set_event_kind_pipeline_error_when_error
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_when_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

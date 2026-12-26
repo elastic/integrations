@@ -1,0 +1,73 @@
+{
+    "attributes": {
+        "columns": [
+            "file.name",
+            "file.hash.sha256",
+            "threatmon.sandbox.rating",
+            "threatmon.sandbox.verdict.score",
+            "threatmon.sandbox.result.malware_name",
+            "threatmon.sandbox.result.file_type",
+            "threatmon.sandbox.submission.sid"
+        ],
+        "description": "",
+        "grid": {},
+        "hideChart": true,
+        "isTextBasedQuery": false,
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "threatmon.sandbox"
+                            },
+                            "type": "phrase",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "threatmon.sandbox"
+                            }
+                        }
+                    }
+                ],
+                "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index",
+                "query": {
+                    "language": "kuery",
+                    "query": "not error.message : *"
+                }
+            }
+        },
+        "sort": [
+            [
+                "@timestamp",
+                "desc"
+            ]
+        ],
+        "timeRestore": false,
+        "title": "[Logs ThreatMon] All analyzed files: select a row to see the whole analysis (behavior, MITRE ATT&CK)"
+    },
+    "coreMigrationVersion": "8.8.0",
+    "id": "threatmon-a17d3f90-d4f1-11f0-b3c4-3d1b2c7a9e01",
+    "references": [
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        }
+    ],
+    "type": "search",
+    "typeMigrationVersion": "10.5.0"
+}

@@ -1,0 +1,231 @@
+---
+description: Pipeline for the ThreatMon risk score (CISO Dashboard) and alarm statistics.
+processors:
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: Error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.5.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: json
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: metric
+  - append:
+      tag: set_event_type
+      field: event.type
+      value: [info]
+      allow_duplicates: false
+  - set:
+      tag: set_observer_vendor
+      field: observer.vendor
+      value: ThreatMon
+  - set:
+      tag: set_observer_product
+      field: observer.product
+      value: ThreatMon
+  - rename:
+      tag: rename_conf_customer_name
+      field: _conf.customer_name
+      target_field: threatmon.risk.customer_name
+      ignore_missing: true
+  - script:
+      tag: script_risk_score
+      lang: painless
+      description: >-
+        Maps the CISO Dashboard: the Brainify Risk Score with its grade, one score, grade and enabled flag per
+        module, the summary statistics and the AI insights report.
+      params:
+        modules:
+          attack_surface: [asScore, asGrade, attackSurface]
+          dark_web: [dwScore, dwGrade, darkWeb]
+          supply_chain: [scScore, scGrade, supplyChain]
+          brand: [brandScore, brandGrade, brand]
+          grc: [grcScore, grcGrade, grc]
+          threat_intel: [tiScore, tiGrade, threatIntel]
+          fraud: [fScore, fGrade, fraud]
+          surface_web: [swScore, swGrade, surfaceWeb]
+      source: |
+        def c = ctx.json?.ciso;
+        if (!(c instanceof Map)) { return; }
+        def risk = new HashMap();
+        def s = c.score;
+        if (s instanceof Map) {
+          if (s.score instanceof Number) { risk.score = s.score; }
+          if (s.grade instanceof String) { risk.grade = s.grade; }
+          if (s.report instanceof String && s.report.length() > 0) { risk.report = s.report; }
+          def modules = new HashMap();
+          for (def e : params.modules.entrySet()) {
+            def k = e.getValue();
+            def m = new HashMap();
+            if (s.get(k[0]) instanceof Number) { m.score = s.get(k[0]); }
+            if (s.get(k[1]) instanceof String) { m.grade = s.get(k[1]); }
+            if (s.get(k[2]) instanceof Boolean) { m.enabled = s.get(k[2]); }
+            if (m.size() > 0) { modules.put(e.getKey(), m); }
+          }
+          if (modules.size() > 0) { risk.modules = modules; }
+        }
+        def st = c.statistics;
+        if (st instanceof Map) {
+          if (st.averageScore instanceof Number) { risk.average_score = st.averageScore; }
+          if (st.confidenceLevel instanceof Number) { risk.confidence_level = st.confidenceLevel; }
+          if (st.confidenceLevelText instanceof String) { risk.confidence_level_text = st.confidenceLevelText; }
+          def a = new HashMap();
+          if (st.totalAlert instanceof Number) { a.total = st.totalAlert; }
+          if (st.openAlert instanceof Number) { a.open = st.openAlert; }
+          if (st.criticalFindings instanceof Number) { a.critical_findings = st.criticalFindings; }
+          if (a.size() > 0) { risk.alarms = a; }
+        }
+        def top = new HashMap();
+        for (def k : ['topAlerts', 'topAssets', 'topCveAlerts', 'topTargetUsers', 'topVulnerableTechnologies', 'highDemandAssets']) {
+          if (c.get(k) instanceof List && c.get(k).size() > 0) {
+            String name = k.startsWith('top') ? k.substring(3) : k;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < name.length(); i++) {
+              char ch = name.charAt(i);
+              if (Character.isUpperCase(ch)) {
+                if (b.length() > 0) { b.append('_'); }
+                b.append(Character.toLowerCase(ch));
+              } else {
+                b.append(ch);
+              }
+            }
+            top.put(b.toString(), c.get(k));
+          }
+        }
+        if (top.size() > 0) { risk.top = top; }
+        if (c.benchmark instanceof List && c.benchmark.size() > 0) { risk.benchmark = c.benchmark; }
+        if (c.alertHeatmap instanceof List && c.alertHeatmap.size() > 0) { risk.alert_heatmap = c.alertHeatmap; }
+        if (c.alertOverview instanceof List && c.alertOverview.size() > 0) { risk.alert_overview = c.alertOverview; }
+        if (ctx.threatmon == null) { ctx.threatmon = new HashMap(); }
+        if (ctx.threatmon.risk == null) { ctx.threatmon.risk = new HashMap(); }
+        ctx.threatmon.risk.putAll(risk);
+  - script:
+      tag: script_alarm_counts
+      lang: painless
+      description: >-
+        Alarm counts per status, severity and category. ThreatMon sends them as strings and leaves out the names
+        that have no alarms; the names become snake_case keys and the counts numbers.
+      source: |
+        String key(String n) {
+          StringBuilder b = new StringBuilder();
+          for (int i = 0; i < n.length(); i++) {
+            char ch = n.charAt(i);
+            if (Character.isLetterOrDigit(ch)) {
+              b.append(Character.toLowerCase(ch));
+            } else if (b.length() > 0 && b.charAt(b.length() - 1) != (char)'_') {
+              b.append('_');
+            }
+          }
+          String s = b.toString();
+          if (s.endsWith('_')) { s = s.substring(0, s.length() - 1); }
+          if (s.endsWith('_intelligence')) { s = s.substring(0, s.length() - 13); }
+          return s;
+        }
+        def out = new HashMap();
+        for (def e : ['alarm_status': 'by_status', 'alarm_severity': 'by_severity', 'alarm_category': 'by_category'].entrySet()) {
+          def src = ctx.json?.get(e.getKey());
+          if (!(src instanceof Map)) { continue; }
+          def m = new HashMap();
+          for (def kv : src.entrySet()) {
+            def v = kv.getValue();
+            long n = -1;
+            if (v instanceof Number) {
+              n = ((Number) v).longValue();
+            } else if (v instanceof String) {
+              boolean digits = v.length() > 0 && v.length() < 19;
+              for (int i = 0; i < v.length(); i++) {
+                if (!Character.isDigit(v.charAt(i))) { digits = false; }
+              }
+              if (digits) { n = Long.parseLong(v); }
+            }
+            if (n >= 0) { m.put(key(kv.getKey()), n); }
+          }
+          out.put(e.getValue(), m);
+        }
+        if (out.size() > 0) {
+          if (ctx.threatmon == null) { ctx.threatmon = new HashMap(); }
+          if (ctx.threatmon.risk == null) { ctx.threatmon.risk = new HashMap(); }
+          if (ctx.threatmon.risk.alarms == null) { ctx.threatmon.risk.alarms = new HashMap(); }
+          ctx.threatmon.risk.alarms.putAll(out);
+        }
+  - remove:
+      tag: remove_tmp_fields
+      field:
+        - json
+        - _conf
+      ignore_missing: true
+  - script:
+      tag: script_remove_nulls
+      lang: painless
+      description: Removes null and empty values.
+      source: |
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - set:
+      tag: set_event_kind_pipeline_error_when_error
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_when_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
