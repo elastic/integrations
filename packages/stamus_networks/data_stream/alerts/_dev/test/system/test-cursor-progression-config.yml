@@ -1,0 +1,29 @@
+wait_for_data_timeout: 3m
+input: cel
+service: stamus_networks-alerts-cursor-mock
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_token: test-token
+data_stream:
+  vars:
+    interval: 2s
+    initial_interval: 24h
+    page_size: 2
+# This stateful mock (files/cursor-mock) verifies cursor-window progression,
+# which the declarative round-robin mock in the default test cannot:
+#   1. A cold-start failure: the very first evaluation fails with six sustained
+#      503 responses, which exhaust the HTTP client's five retries, so the final
+#      503 reaches the CEL program. Its list-valued error event carries the
+#      checkpointed cursor, and the next evaluation must re-request the
+#      byte-identical window (same from_date AND to_date) to collect the
+#      recovery alert - a recomputed lookback window is the regression this
+#      guards against.
+#   2. The recovery window's stamus phase reuses the alert phase's from_date and
+#      to_date.
+#   3. The following window starts exactly at the prior to_date.
+# Any violation makes the mock return a persistent 409, whose error events are
+# indexed on every subsequent poll, so the document count never stabilises at
+# the asserted value. Three documents are expected: the indexed error, the
+# recovery alert, and the progression alert.
+assert:
+  hit_count: 3
