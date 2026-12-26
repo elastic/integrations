@@ -1,0 +1,55 @@
+listen_address: {{listen_address}}
+listen_port: {{listen_port}}
+url: {{escape_string url}}
+prefix: json
+{{#if content_type}}
+content_type: {{escape_string content_type}}
+{{else}}
+content_type: ""
+{{/if}}
+{{#if basic_auth}}
+basic_auth: {{basic_auth}}
+username: {{escape_string username}}
+password: {{escape_string password}}
+{{/if}}
+{{#if secret_header}}
+secret.header: {{escape_string secret_header}}
+{{/if}}
+{{#if secret_value}}
+secret.value: {{escape_string secret_value}}
+{{/if}}
+{{#if ssl}}
+ssl: {{ssl}}
+{{/if}}
+{{#if preserve_original_event}}
+preserve_original_event: true
+{{/if}}
+tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/http_endpoint/http-request-trace-*.ndjson"
+  maxbackups: 5
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if console_url}}
+processors:
+- add_fields:
+    target: _conf
+    fields:
+      console_url: {{escape_string console_url}}
+{{#if processors}}
+{{processors}}
+{{/if}}
+{{else}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
+{{/if}}

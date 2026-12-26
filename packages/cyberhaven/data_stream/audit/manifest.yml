@@ -1,0 +1,65 @@
+title: Cyberhaven Audit logs
+type: logs
+streams:
+  - input: http_endpoint
+    template_path: http_endpoint.yml.hbs
+    title: Audit
+    description: Collect Audit logs from Cyberhaven.
+    vars:
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: The port the HTTP listener binds to for audit log batches. It must match the port in the URI of the Cyberhaven destination for audit logs.
+        multi: false
+        required: true
+        show_user: true
+        default: 9592
+      - name: url
+        type: text
+        title: URL Path
+        description: The URL path that accepts audit log batches. It must match the path in the URI of the Cyberhaven destination for audit logs.
+        multi: false
+        required: true
+        show_user: true
+        default: /cyberhaven/audit
+      - name: content_type
+        type: text
+        title: Content Type
+        description: The Content-Type that incoming requests must carry. Cyberhaven sends `application/jsonl+json` when the destination format is JSON Lines, and requests with any other Content-Type are rejected with HTTP 415. Change it only if Cyberhaven sends a different value, for example one with a `charset` parameter. Leave it empty to accept any Content-Type.
+        multi: false
+        required: false
+        show_user: false
+        default: application/jsonl+json
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - cyberhaven-audit
+      - name: processors
+        type: yaml
+        title: Processors
+        description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/fleet/agent-processors) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: The request tracer logs incoming HTTP requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-http_endpoint) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
