@@ -1,0 +1,207 @@
+---
+# evcc application logs collected from journald.
+dashboards:
+  - id: evcc-logs-overview
+    name: '[Logs evcc] Overview'
+    minimum_kibana_version: 9.4.0
+    description: Volume and severity of evcc application logs by component, recent warnings and errors, and notable events such as vehicle connections and available updates.
+    controls:
+      - type: options
+        label: Log level
+        data_view: logs-*
+        field: log.level
+      - type: options
+        label: Component
+        data_view: logs-*
+        field: evcc.log.component
+      - type: options
+        label: Host
+        data_view: logs-*
+        field: host.hostname
+    filters:
+      - field: data_stream.dataset
+        equals: evcc.log
+    panels:
+      - title: Key metrics
+        section:
+          collapsed: false
+          panels:
+            - title: Log events
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 0
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM logs-evcc.log-*
+                  - STATS events = COUNT(*)
+                primary:
+                  field: events
+                  label: Log events
+                  format:
+                    type: number
+                    decimals: 0
+            - title: Warnings
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 12
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM logs-evcc.log-*
+                  - STATS events = COUNT(*) WHERE log.level == "warning"
+                primary:
+                  field: events
+                  label: Warnings
+                  format:
+                    type: number
+                    decimals: 0
+            - title: Errors
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 24
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM logs-evcc.log-*
+                  - STATS events = COUNT(*) WHERE log.level IN ("error", "critical")
+                primary:
+                  field: events
+                  label: Errors
+                  format:
+                    type: number
+                    decimals: 0
+            - title: Notable events
+              hide_title: true
+              size:
+                w: 12
+                h: 6
+              position:
+                x: 36
+                y: 0
+              esql:
+                type: metric
+                query:
+                  - FROM logs-evcc.log-*
+                  - STATS events = COUNT(*) WHERE event.action IS NOT NULL
+                primary:
+                  field: events
+                  label: Notable events
+                  format:
+                    type: number
+                    decimals: 0
+      - title: Breakdowns
+        section:
+          collapsed: false
+          panels:
+            - title: Log events by level
+              size:
+                w: 32
+                h: 14
+              position:
+                x: 0
+                y: 0
+              esql:
+                type: bar
+                query:
+                  - FROM logs-evcc.log-*
+                  - STATS events = COUNT(*) BY timestamp = BUCKET(@timestamp, 50, ?_tstart, ?_tend), level = log.level
+                  - SORT timestamp ASC
+                mode: stacked
+                dimension:
+                  field: timestamp
+                metrics:
+                  - field: events
+                    label: Events
+                breakdown:
+                  field: level
+            - title: Log events by component
+              size:
+                w: 16
+                h: 14
+              position:
+                x: 32
+                y: 0
+              esql:
+                type: pie
+                query:
+                  - FROM logs-evcc.log-*
+                  - WHERE evcc.log.component IS NOT NULL
+                  - STATS events = COUNT(*) BY component = evcc.log.component
+                  - SORT events DESC
+                  - LIMIT 10
+                metrics:
+                  - field: events
+                    label: Events
+                breakdowns:
+                  - field: component
+                    label: Component
+      - title: Events and messages
+        section:
+          collapsed: false
+          panels:
+            - title: Notable events
+              description: Log lines the pipeline classifies with an event.action, such as vehicle connections and available updates.
+              size:
+                w: 48
+                h: 10
+              position:
+                x: 0
+                y: 0
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-evcc.log-*
+                  - WHERE event.action IS NOT NULL
+                  - STATS events = COUNT(*), last_seen = MAX(@timestamp) BY action = event.action, component = evcc.log.component
+                  - SORT last_seen DESC
+                  - LIMIT 50
+                breakdowns:
+                  - field: action
+                    label: Action
+                  - field: component
+                    label: Component
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: events
+                    label: Events
+                    format:
+                      type: number
+                      decimals: 0
+            - title: Recent warnings, errors and info messages
+              size:
+                w: 48
+                h: 14
+              position:
+                x: 0
+                y: 10
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-evcc.log-*
+                  - WHERE log.level IN ("info", "warning", "error", "critical")
+                  - SORT @timestamp DESC
+                  - LIMIT 100
+                  - KEEP @timestamp, log.level, evcc.log.component, message
+                breakdowns:
+                  - field: '@timestamp'
+                    label: Time
+                  - field: log.level
+                    label: Level
+                  - field: evcc.log.component
+                    label: Component
+                  - field: message
+                    label: Message
