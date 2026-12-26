@@ -1,4 +1,13 @@
 # newer versions go on top
+- version: "1.12.1"
+  changes:
+    - description: |
+        Fix TAXII 2.1 polling so that indicators are not re-fetched on every poll or skipped after a failure.
+        - Use the stored cursor for `added_after` when **Initial Interval** is empty, instead of requesting the whole collection on every poll.
+        - Only move the cursor forward, so a response with an older or missing `X-TAXII-Date-Added-Last` header no longer moves `added_after` back in time.
+        - Repeat a poll that fails or is interrupted between pages from its original start time, so indicators on the remaining pages are no longer skipped.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23035
 - version: "1.12.0"
   changes:
     - description: Update Elastic Managed integration documentation to the current wording and docs links.
