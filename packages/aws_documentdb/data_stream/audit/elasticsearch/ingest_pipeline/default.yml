@@ -1,0 +1,240 @@
+---
+description: Pipeline for processing Amazon DocumentDB Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: aws_documentdb.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_8a26590e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_8a26590e_c6a8d7d3
+- date:
+    field: aws_documentdb.audit.ts
+    target_field: '@timestamp'
+    formats:
+    - UNIX_MS
+    if: ctx.aws_documentdb?.audit?.ts != null
+    tag: date_aws_documentdb_audit_ts_f5bf5b98
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_aws_documentdb_audit_ts_f5bf5b98_71ff80da
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: database
+    allow_duplicates: false
+    tag: append_event_category_b9854129
+- set:
+    field: event.action
+    copy_from: aws_documentdb.audit.atype
+    ignore_empty_value: true
+    if: ctx.aws_documentdb?.audit?.atype != null
+    tag: set_event_action_45a53018
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: user.name
+    copy_from: aws_documentdb.audit.user
+    ignore_empty_value: true
+    if: ctx.aws_documentdb?.audit?.user != null
+    tag: set_user_name_82e80590
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- grok:
+    field: aws_documentdb.audit.remote_ip
+    patterns:
+    - ^\[?%{IP:source.ip}\]?:%{INT:source.port:int}$
+    - ^%{IP:source.ip}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_aws_documentdb_audit_remote_ip_d4928251
+- set:
+    field: user.name
+    copy_from: aws_documentdb.audit.param.user
+    override: false
+    if: ctx.aws_documentdb?.audit?.param?.user != null && ctx.aws_documentdb.audit.atype == 'authenticate'
+    tag: set_user_name_14c29a0a
+- set:
+    field: user.target.name
+    copy_from: aws_documentdb.audit.param.user
+    if: ctx.aws_documentdb?.audit?.param?.user != null && ctx.aws_documentdb.audit.atype != 'authenticate'
+    tag: set_user_target_name_f1da4110
+- set:
+    field: cloud.provider
+    value: aws
+    tag: set_cloud_provider_2653f72b
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.action == 'authenticate'
+    tag: append_event_category_cfd2516e
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'authenticate'
+    tag: append_event_type_1f779f1f
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.aws_documentdb?.audit?.param?.success == true
+    tag: set_event_outcome_0ef1305f
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.aws_documentdb?.audit?.param?.success == false
+    tag: set_event_outcome_861a43b6
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.event?.action == 'authCheck' && ctx.aws_documentdb?.audit?.param?.result != null && ctx.aws_documentdb.audit.param.result != 0
+    tag: set_event_outcome_7177cc70
+- convert:
+    field: aws_documentdb.audit.param.error
+    target_field: error.code
+    type: string
+    ignore_missing: true
+    if: ctx.aws_documentdb?.audit?.param?.error != null && ctx.aws_documentdb.audit.param.error != 0
+    tag: convert_aws_documentdb_audit_param_error_72cdf607
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_aws_documentdb_audit_param_error_72cdf6_9f13d668
+- set:
+    field: error.message
+    copy_from: aws_documentdb.audit.param.message
+    if: ctx.aws_documentdb?.audit?.param?.message != null && ctx.aws_documentdb.audit.param.message != ''
+    tag: set_error_message_acaf9e1b
+- append:
+    field: event.category
+    value: iam
+    if: ctx.event?.action == 'createUser' || ctx.event?.action == 'dropUser' || ctx.event?.action == 'updateUser' || ctx.event?.action == 'grantRolesToUser' || ctx.event?.action == 'revokeRolesFromUser' || ctx.event?.action == 'createRole' || ctx.event?.action == 'dropRole' || ctx.event?.action == 'updateRole'
+    tag: append_event_category_5007b60c
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.action != null && (ctx.event.action.startsWith('create') || ctx.event.action.startsWith('drop')) && !ctx.event.category.contains('iam')
+    tag: append_event_category_ddl_configuration
+- append:
+    field: event.type
+    value: creation
+    if: ctx.event?.action != null && ctx.event.action.startsWith('create')
+    tag: append_event_type_e3f8cc02
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.event?.action != null && ctx.event.action.startsWith('drop')
+    tag: append_event_type_c9f85d7d
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.action != null && (ctx.event.action.startsWith('update') || ctx.event.action.startsWith('grant') || ctx.event.action.startsWith('revoke') || ctx.event.action.startsWith('rename'))
+    tag: append_event_type_3dd2bcaa
+- append:
+    field: event.type
+    value: access
+    if: ctx.event?.type == null
+    tag: append_event_type_71a0e5fd
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.target.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.target?.name != null
+    tag: append_related_user_38f7373a
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
