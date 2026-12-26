@@ -200,6 +200,18 @@ processors:
             tag: append_error_message_ff963832
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      tag: rename_json_priorityScore_to_m365_defender_incident_priority_score_5f3c1a7e
+      field: json.priorityScore
+      target_field: m365_defender.incident.priority_score
+      ignore_missing: true
+      if: ctx.json?.priorityScore != null
+  - set:
+      tag: set_event_risk_score_9b2d4ac6
+      field: event.risk_score
+      copy_from: m365_defender.incident.priority_score
+      ignore_empty_value: true
+      ignore_failure: true
   - uri_parts:
       tag: uri_parts_json_incidentWebUrl_to_m365_defender_incident_web_url_1e7447fe
       field: json.incidentWebUrl

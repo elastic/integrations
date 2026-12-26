@@ -214,6 +214,16 @@ The values used in `event.severity` are consistent with Elastic Detection Rules.
 | High                   | 73               |
 | Critical               | 99               |
 
+## Incident priority score
+
+Microsoft Graph generates a machine-learning `priorityScore` (0-100, where > 85 is top priority, 15-85 is medium, and < 15 is low) for each incident. The incident data stream stores it in `m365_defender.incident.priority_score` and copies it to the ECS field `event.risk_score`. The score is omitted when Microsoft returns `null`, which happens when the feature is not enabled for the tenant or the score is still pending calculation.
+
+The score is not used to prioritize Elastic Security alerts. The prebuilt *Microsoft Defender XDR Incident External Alerts* detection rule derives alert risk from `event.severity`, not from `event.risk_score`. To prioritize alerts by the Microsoft priority score, customize or duplicate that rule to map its risk score from `event.risk_score`. When you do, keep these caveats in mind:
+
+- Incidents without a score (the feature is off for the tenant, or the score is still pending) have no `event.risk_score`. For those, the rule falls back to its fixed base risk score rather than to `event.severity`.
+- If you duplicate the rule instead of editing the original, turn off the original. Otherwise both rules match the same incidents and each raises its own alert.
+- When the rule suppresses a later update to an incident, the alert keeps the risk score it had when it was first created. It is not recalculated from a changed `event.risk_score`.
+
 ## Troubleshooting
 
 Most issues fall into one of the scenarios below. To confirm the integration is working end to end, see [Validation](#validation). For how long collected data is kept, see [Data retention](#data-retention).
