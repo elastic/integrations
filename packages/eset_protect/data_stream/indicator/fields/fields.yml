@@ -1,0 +1,1189 @@
+- name: eset_protect
+  type: group
+  fields:
+    - name: indicator
+      type: group
+      fields:
+        - name: active_directory
+          type: flattened
+        - name: agent
+          type: group
+          description: Agent fields describe the software component that collects, detects, or observes telemetry events or indicators.
+          fields:
+            - name: build
+              type: group
+              fields:
+                - name: original
+                  type: keyword
+                  description: Extended build information.
+            - name: ephemeral_id
+              type: keyword
+              description: Ephemeral identifier of this agent.
+            - name: id
+              type: keyword
+              description: Unique identifier of this agent.
+            - name: name
+              type: keyword
+              description: Custom name of the agent.
+            - name: type
+              type: keyword
+              description: >-
+                Type of agent or integration that collected or observed the event. • endpoint-security—for endpoint
+                protection data (ESET PROTECT) • endpoint-detection-response—for EDR data (ESET Inspect)
+            - name: version
+              type: keyword
+              description: Version of the agent.
+        - name: aws
+          type: flattened
+        - name: azure
+          type: flattened
+        - name: dll
+          type: group
+          fields:
+            - name: code_signature
+              type: group
+              fields:
+                - name: thumbprint_sha1
+                  type: keyword
+                  description: Certificate SHA-1 hash that uniquely identifies the code signer.
+        - name: ecs
+          type: group
+          fields:
+            - name: version
+              type: keyword
+              description: ECS version this event conforms to.
+        - name: eset
+          type: group
+          description: >-
+            The ESET Extension standardizes data from ESET products by mapping antivirus detections and
+            behavioral indicators to custom ECS fields under ESET namespace.
+          fields:
+            - name: aggregated_count
+              type: long
+              description: >-
+                In certain cases if the same indicator was triggered during short time span, it produces only one
+                document. This field contains number of how many indicators produced the specific document.
+            - name: correlation_id
+              type: keyword
+              description: Unique ID shared across multiple related indicators used for correlation of separate indicators.
+            - name: dll
+              type: group
+              fields:
+                - name: code_emulation_end_reasons
+                  type: keyword
+                - name: code_signature
+                  type: group
+                  fields:
+                    - name: exists
+                      type: boolean
+                      description: Indicates whether a digital signature is present.
+                    - name: status
+                      type: keyword
+                      description: >-
+                        The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                        another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                        adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                        or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                        present, but trust could not be verified.
+                    - name: subject_name
+                      type: keyword
+                      description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                    - name: trusted
+                      type: boolean
+                      description: Stores the trust status of the certificate chain.
+                    - name: valid
+                      type: boolean
+                      description: Boolean to capture if the digital signature is verified against the binary content.
+                - name: file_format
+                  type: keyword
+                  description: Format of executable file.
+                - name: first_seen
+                  type: date
+                - name: hash
+                  type: group
+                  fields:
+                    - name: md5
+                      type: keyword
+                      description: The MD5 hash of the file or data.
+                    - name: sha1
+                      type: keyword
+                      description: The SHA1 hash of the file or data.
+                    - name: sha256
+                      type: keyword
+                      description: The SHA256 hash of the file or data.
+                - name: id
+                  type: keyword
+                  description: Unique identifier of the executable.
+                - name: is_dynamically_linked_library
+                  type: boolean
+                  description: If true, the executable represents dynamically linked library.
+                - name: last_nearmiss_time
+                  type: date
+                  description: >-
+                    The timestamp when the associated file or executable triggered an antivirus detection that was
+                    classified as a near miss (for example, similar to known malware but not enough to be confidently
+                    reported as malware).
+                - name: livegrid_findings
+                  type: group
+                  fields:
+                    - name: age_days
+                      type: long
+                      description: >-
+                        The number of days since the executable was first seen in LiveGrid®. The number is rounded to the
+                        equivalent of the common time buckets: day, few days, week, month, half of the year, year, et
+                        cetera.
+                    - name: popularity
+                      type: double
+                      description: >-
+                        How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: •
+                        0.00 => 0 (not yet reported to LiveGrid®) • 0.09 => 10⁰ = 1 • 0.18 => 10¹ = 10 • 0.27 => 10² = 100 •
+                        et cetera
+                    - name: reputation
+                      type: double
+                      description: >-
+                        Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the
+                        more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •<= 0.38 - potentially
+                        unwanted or unsafe •>= 0.88 - prevalent clean files
+                - name: marked_safe
+                  type: boolean
+                - name: name
+                  type: keyword
+                  description: The name of the executable, including the extension but without the directory path.
+                - name: packer_name
+                  type: keyword
+                  description: Name of packer used to create the executable as identified by ESET.
+                - name: pe_internal_name
+                  type: keyword
+                  description: Internal name field from the executable metadata.
+                - name: pe_is_native
+                  type: boolean
+                  description: If true, the executable is a Windows driver.
+                - name: product_version
+                  type: keyword
+                  description: Product version field from the executable metadata.
+                - name: sfx_name
+                  type: keyword
+                  description: Name of the SFX tool used to create the executable as identified by ESET.
+                - name: size
+                  type: long
+                  description: File size of the executable in bytes.
+                - name: whitelist_type
+                  type: keyword
+                  description: Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable.
+            - name: epc_instance
+              type: group
+              fields:
+                - name: id
+                  type: keyword
+                  description: GUID of the ESET PROTECT instance.
+            - name: executable
+              type: group
+              description: Provides information about an executable linked to the event.
+              fields:
+                - name: code_emulation_end_reasons
+                  type: keyword
+                - name: code_signature
+                  type: group
+                  fields:
+                    - name: exists
+                      type: boolean
+                      description: Indicates whether a digital signature is present.
+                    - name: status
+                      type: keyword
+                      description: >-
+                        The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                        another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                        adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                        or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                        present, but trust could not be verified.
+                    - name: subject_name
+                      type: keyword
+                      description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                    - name: thumbprint_sha1
+                      type: keyword
+                      description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                    - name: trusted
+                      type: boolean
+                      description: Stores the trust status of the certificate chain.
+                    - name: valid
+                      type: boolean
+                      description: Boolean to capture if the digital signature is verified against the binary content.
+                - name: file_format
+                  type: keyword
+                  description: Format of executable file.
+                - name: first_seen
+                  type: date
+                - name: hash
+                  type: group
+                  fields:
+                    - name: md5
+                      type: keyword
+                      description: The MD5 hash of the file or data.
+                    - name: sha1
+                      type: keyword
+                      description: The SHA1 hash of the file or data.
+                    - name: sha256
+                      type: keyword
+                      description: The SHA256 hash of the file or data.
+                - name: id
+                  type: keyword
+                  description: Unique identifier of the executable.
+                - name: is_dynamically_linked_library
+                  type: boolean
+                  description: If true, the executable represents dynamically linked library.
+                - name: last_nearmiss_time
+                  type: date
+                  description: >-
+                    The timestamp when the associated file or executable triggered an antivirus detection that was
+                    classified as a near miss (for example, similar to known malware but not enough to be confidently
+                    reported as malware).
+                - name: livegrid_findings
+                  type: group
+                  fields:
+                    - name: age_days
+                      type: long
+                      description: >-
+                        The number of days since the executable was first seen in LiveGrid®. The number is rounded to the
+                        equivalent of the common time buckets: day, few days, week, month, half of the year, year, et
+                        cetera.
+                    - name: popularity
+                      type: double
+                      description: >-
+                        How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: •
+                        0.00 => 0 (not yet reported to LiveGrid®) • 0.09 => 10⁰ = 1 • 0.18 => 10¹ = 10 • 0.27 => 10² = 100 •
+                        et cetera
+                    - name: reputation
+                      type: double
+                      description: >-
+                        Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the
+                        more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •<= 0.38 - potentially
+                        unwanted or unsafe •>= 0.88 - prevalent clean files
+                - name: marked_safe
+                  type: boolean
+                - name: name
+                  type: keyword
+                  description: The name of the executable, including the extension but without the directory path.
+                - name: packer_name
+                  type: keyword
+                  description: Name of packer used to create the executable as identified by ESET.
+                - name: pe_internal_name
+                  type: keyword
+                  description: Internal name field from the executable metadata.
+                - name: pe_is_native
+                  type: boolean
+                  description: If true, the executable is a Windows driver.
+                - name: product_version
+                  type: keyword
+                  description: Product version field from the executable metadata.
+                - name: sfx_name
+                  type: keyword
+                  description: Name of the SFX tool used to create the executable as identified by ESET.
+                - name: size
+                  type: long
+                  description: File size of the executable in bytes.
+                - name: whitelist_type
+                  type: keyword
+                  description: Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable.
+            - name: file
+              type: group
+              fields:
+                - name: code_emulation_end_reasons
+                  type: keyword
+                - name: code_signature
+                  type: group
+                  fields:
+                    - name: exists
+                      type: boolean
+                      description: Indicates whether a digital signature is present.
+                    - name: status
+                      type: keyword
+                      description: >-
+                        The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                        another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                        adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                        or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                        present, but trust could not be verified.
+                    - name: subject_name
+                      type: keyword
+                      description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                    - name: thumbprint_sha1
+                      type: keyword
+                      description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                    - name: trusted
+                      type: boolean
+                      description: Stores the trust status of the certificate chain.
+                    - name: valid
+                      type: boolean
+                      description: Boolean to capture if the digital signature is verified against the binary content.
+                - name: file_format
+                  type: keyword
+                  description: Format of executable file.
+                - name: first_seen
+                  type: date
+                - name: hash
+                  type: group
+                  fields:
+                    - name: md5
+                      type: keyword
+                      description: The MD5 hash of the file or data.
+                    - name: sha1
+                      type: keyword
+                      description: The SHA1 hash of the file or data.
+                    - name: sha256
+                      type: keyword
+                      description: The SHA256 hash of the file or data.
+                - name: id
+                  type: keyword
+                  description: Unique identifier of the executable.
+                - name: is_dynamically_linked_library
+                  type: boolean
+                  description: If true, the executable represents dynamically linked library.
+                - name: last_nearmiss_time
+                  type: date
+                  description: >-
+                    The timestamp when the associated file or executable triggered an antivirus detection that was
+                    classified as a near miss (for example, similar to known malware but not enough to be confidently
+                    reported as malware).
+                - name: livegrid_findings
+                  type: group
+                  fields:
+                    - name: age_days
+                      type: long
+                      description: >-
+                        The number of days since the executable was first seen in LiveGrid®. The number is rounded to the
+                        equivalent of the common time buckets: day, few days, week, month, half of the year, year, et
+                        cetera.
+                    - name: popularity
+                      type: double
+                      description: >-
+                        How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: •
+                        0.00 => 0 (not yet reported to LiveGrid®) • 0.09 => 10⁰ = 1 • 0.18 => 10¹ = 10 • 0.27 => 10² = 100 •
+                        et cetera
+                    - name: reputation
+                      type: double
+                      description: >-
+                        Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the
+                        more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •<= 0.38 - potentially
+                        unwanted or unsafe •>= 0.88 - prevalent clean files
+                - name: marked_safe
+                  type: boolean
+                - name: name
+                  type: keyword
+                  description: The name of the executable, including the extension but without the directory path.
+                - name: packer_name
+                  type: keyword
+                  description: Name of packer used to create the executable as identified by ESET.
+                - name: pe_internal_name
+                  type: keyword
+                  description: Internal name field from the executable metadata.
+                - name: pe_is_native
+                  type: boolean
+                  description: If true, the executable is a Windows driver.
+                - name: product_version
+                  type: keyword
+                  description: Product version field from the executable metadata.
+                - name: sfx_name
+                  type: keyword
+                  description: Name of the SFX tool used to create the executable as identified by ESET.
+                - name: size
+                  type: long
+                  description: File size of the executable in bytes.
+                - name: whitelist_type
+                  type: keyword
+                  description: Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable.
+            - name: file_block_source
+              type: keyword
+              description: >-
+                Identifies source system that added the file hash to a blocked executables list. • sandbox—the file
+                hash was added as a result of ESET LiveGuard sandbox analysis • edr—the file hash was added by
+                triggering an ESET Inspect rule.
+            - name: handling_status
+              type: keyword
+              description: >-
+                Represents result of automated remediation as executed by ESET security product. • mitigated—partial
+                immediate automated actions were taken to reduce the threat’s impact, but it has not been fully
+                eliminated. Full resolution usually requires a system restart. • remediated—the threat has been
+                completely and permanently resolved by the source system or automation or an automated process,
+                indicating complete eradication and recovery to a secure state at the time of detection. •
+                unhandled—the underlying artifact or observable has not been addressed, and no immediate or
+                automated action was taken to contain, eradicate, or reduce its impact. This remains a high‑priority
+                indicator requiring prompt human analysis, as the threat is still active and unimpeded.
+            - name: host
+              type: group
+              fields:
+                - name: group_path
+                  type: keyword
+                  description: >-
+                    Lists the ESET PROTECT Admin Groups the device belongs to. The groups are ordered from the topmost
+                    one to the direct parent group of the host.
+                - name: id
+                  type: keyword
+                  description: Unique identifier for the host. Same as host.id.
+                - name: network_isolated
+                  type: boolean
+                  description: If true, the device is isolated from the network.
+            - name: network_communication_category
+              type: keyword
+              description: Categorization of indicators originating from eset.firewall dataset.
+            - name: object_uri
+              type: wildcard
+              description: Original URI value as reported by ESET products.
+              multi_fields:
+                - name: text
+                  type: match_only_text
+            - name: process
+              type: group
+              fields:
+                - name: ancestors
+                  type: group
+                  description: Represents details about ancestor processes.
+                  fields:
+                    - name: end
+                      type: date
+                      description: End time of ancestor processes.
+                    - name: hash
+                      type: group
+                      fields:
+                        - name: sha1
+                          type: keyword
+                          description: The SHA1 hash of the file or data.
+                        - name: sha256
+                          type: keyword
+                          description: The SHA256 hash of the file or data.
+                    - name: id
+                      type: keyword
+                      description: Unique identifiers of ancestors processes.
+                    - name: integrity_level
+                      type: keyword
+                      description: Integrity level of ancestor processes.
+                    - name: name
+                      type: keyword
+                      description: Process names of the ancestor processes.
+                    - name: pid
+                      type: long
+                      description: Process identifiers of the ancestor processes.
+                    - name: start
+                      type: date
+                      description: Start time of ancestor processes.
+                    - name: subprocesses_count
+                      type: long
+                      description: Number of processes spawned from the ancestor process.
+                    - name: terminated
+                      type: boolean
+                      description: Termination status of the ancestor process.
+                - name: children
+                  type: group
+                  description: Represents details about children processes.
+                  fields:
+                    - name: end
+                      type: date
+                      description: End time of children processes.
+                    - name: hash
+                      type: group
+                      fields:
+                        - name: sha1
+                          type: keyword
+                          description: The SHA1 hash of the file or data.
+                        - name: sha256
+                          type: keyword
+                          description: The SHA256 hash of the file or data.
+                    - name: id
+                      type: keyword
+                      description: Unique identifiers of children processes.
+                    - name: integrity_level
+                      type: keyword
+                      description: Integrity level of children processes.
+                    - name: name
+                      type: keyword
+                      description: Process names of children processes.
+                    - name: pid
+                      type: long
+                      description: Process identifiers of children processes.
+                    - name: start
+                      type: date
+                      description: Start time of children processes.
+                    - name: subprocesses_count
+                      type: long
+                      description: Number of processes spawned from the child process.
+                    - name: terminated
+                      type: boolean
+                      description: Termination status of children processes.
+                - name: dns_query_count
+                  type: long
+                  description: Number of DNS queries made by the process.
+                - name: dropped_executable_count
+                  type: long
+                  description: Number of dropped executables by the process.
+                - name: executable
+                  type: group
+                  description: >-
+                    Provides information about an executable linked to the event. When this field appears under
+                    eset.process.*, it specifically refers to the executable of the process running on the host in
+                    connection with the event.
+                  fields:
+                    - name: code_emulation_end_reasons
+                      type: keyword
+                    - name: code_signature
+                      type: group
+                      fields:
+                        - name: exists
+                          type: boolean
+                          description: Indicates whether a digital signature is present.
+                        - name: status
+                          type: keyword
+                          description: >-
+                            The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                            another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                            adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                            or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                            present, but trust could not be verified.
+                        - name: subject_name
+                          type: keyword
+                          description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                        - name: thumbprint_sha1
+                          type: keyword
+                          description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                        - name: trusted
+                          type: boolean
+                          description: Stores the trust status of the certificate chain.
+                        - name: valid
+                          type: boolean
+                          description: Boolean to capture if the digital signature is verified against the binary content.
+                    - name: file_format
+                      type: keyword
+                      description: Format of executable file.
+                    - name: first_seen
+                      type: date
+                    - name: hash
+                      type: group
+                      fields:
+                        - name: md5
+                          type: keyword
+                          description: The MD5 hash of the file or data.
+                        - name: sha1
+                          type: keyword
+                          description: The SHA1 hash of the file or data.
+                        - name: sha256
+                          type: keyword
+                          description: The SHA256 hash of the file or data.
+                    - name: id
+                      type: keyword
+                      description: Unique identifier of the executable.
+                    - name: is_dynamically_linked_library
+                      type: boolean
+                      description: If true, the executable represents dynamically linked library.
+                    - name: last_nearmiss_time
+                      type: date
+                      description: >-
+                        The timestamp when the associated file or executable triggered an antivirus detection that was
+                        classified as a near miss (for example, similar to known malware but not enough to be confidently
+                        reported as malware).
+                    - name: livegrid_findings
+                      type: group
+                      fields:
+                        - name: age_days
+                          type: long
+                          description: >-
+                            The number of days since the executable was first seen in LiveGrid®. The number is rounded to the
+                            equivalent of the common time buckets: day, few days, week, month, half of the year, year, et
+                            cetera.
+                        - name: popularity
+                          type: double
+                          description: >-
+                            How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: •
+                            0.00 => 0 (not yet reported to LiveGrid®) • 0.09 => 10⁰ = 1 • 0.18 => 10¹ = 10 • 0.27 => 10² = 100 •
+                            et cetera
+                        - name: reputation
+                          type: double
+                          description: >-
+                            Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the
+                            more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •<= 0.38 - potentially
+                            unwanted or unsafe •>= 0.88 - prevalent clean files
+                    - name: marked_safe
+                      type: boolean
+                    - name: name
+                      type: keyword
+                      description: The name of the executable, including the extension but without the directory path.
+                    - name: packer_name
+                      type: keyword
+                      description: Name of packer used to create the executable as identified by ESET.
+                    - name: pe_internal_name
+                      type: keyword
+                      description: Internal name field from the executable metadata.
+                    - name: pe_is_native
+                      type: boolean
+                      description: If true, the executable is a Windows driver.
+                    - name: product_version
+                      type: keyword
+                      description: Product version field from the executable metadata.
+                    - name: sfx_name
+                      type: keyword
+                      description: Name of the SFX tool used to create the executable as identified by ESET.
+                    - name: size
+                      type: long
+                      description: File size of the executable in bytes.
+                    - name: whitelist_type
+                      type: keyword
+                      description: Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable.
+                - name: http_request_count
+                  type: long
+                  description: Number of HTTP requests made by the process.
+                - name: id
+                  type: keyword
+                  description: Unique identifier of the process.
+                - name: integrity_level
+                  type: keyword
+                  description: Integrity level of the process.
+                - name: livegrid_findings
+                  type: group
+                  fields:
+                    - name: age_days
+                      type: long
+                      description: >-
+                        The number of days since the executable was first seen in LiveGrid®. The number is rounded to the
+                        equivalent of the common time buckets: day, few days, week, month, half of the year, year, et
+                        cetera.
+                    - name: popularity
+                      type: double
+                      description: >-
+                        How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: •
+                        0.00 => 0 (not yet reported to LiveGrid®) • 0.09 => 10⁰ = 1 • 0.18 => 10¹ = 10 • 0.27 => 10² = 100 •
+                        et cetera
+                    - name: reputation
+                      type: double
+                      description: >-
+                        Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the
+                        more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •<= 0.38 - potentially
+                        unwanted or unsafe •>= 0.88 - prevalent clean files
+                - name: lnk_path
+                  type: keyword
+                  description: Specifies the full file system path to the Windows shortcut (.lnk) file that was used to launch the process.
+                - name: loaded_libraries
+                  type: group
+                  description: Provides information about loaded libraries that were loaded in the process at the time of the indicator creation.
+                  fields:
+                    - name: code_emulation_end_reasons
+                      type: keyword
+                    - name: code_signature
+                      type: group
+                      fields:
+                        - name: exists
+                          type: boolean
+                          description: Indicates whether a digital signature is present.
+                        - name: status
+                          type: keyword
+                          description: >-
+                            The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                            another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                            adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                            or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                            present, but trust could not be verified.
+                        - name: subject_name
+                          type: keyword
+                          description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                        - name: thumbprint_sha1
+                          type: keyword
+                          description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                        - name: trusted
+                          type: boolean
+                          description: Stores the trust status of the certificate chain.
+                        - name: valid
+                          type: boolean
+                          description: Boolean to capture if the digital signature is verified against the binary content.
+                    - name: file_format
+                      type: keyword
+                      description: Format of executable file.
+                    - name: first_seen
+                      type: date
+                    - name: hash
+                      type: group
+                      fields:
+                        - name: md5
+                          type: keyword
+                          description: The MD5 hash of the file or data.
+                        - name: sha1
+                          type: keyword
+                          description: The SHA1 hash of the file or data.
+                        - name: sha256
+                          type: keyword
+                          description: The SHA256 hash of the file or data.
+                    - name: id
+                      type: keyword
+                      description: Unique identifier of the executable.
+                    - name: is_dynamically_linked_library
+                      type: boolean
+                      description: If true, the executable represents dynamically linked library.
+                    - name: last_nearmiss_time
+                      type: date
+                      description: >-
+                        The timestamp when the associated file or executable triggered an antivirus detection that was
+                        classified as a near miss (for example, similar to known malware but not enough to be confidently
+                        reported as malware).
+                    - name: livegrid_findings
+                      type: group
+                      fields:
+                        - name: age_days
+                          type: long
+                          description: >-
+                            The number of days since the executable was first seen in LiveGrid®. The number is rounded to the
+                            equivalent of the common time buckets: day, few days, week, month, half of the year, year, et
+                            cetera.
+                        - name: popularity
+                          type: double
+                          description: >-
+                            How many computers reported an executable to LiveGrid®. The interval is mapped to powers of ten: •
+                            0.00 => 0 (not yet reported to LiveGrid®) • 0.09 => 10⁰ = 1 • 0.18 => 10¹ = 10 • 0.27 => 10² = 100 •
+                            et cetera
+                        - name: reputation
+                          type: double
+                          description: >-
+                            Number indicating how safe the executable is according to to LiveGrid®. The higher the number, the
+                            more trusted is the executable by LiveGrid®. •= 0.00 - malware or blacklisted •<= 0.38 - potentially
+                            unwanted or unsafe •>= 0.88 - prevalent clean files
+                    - name: marked_safe
+                      type: boolean
+                    - name: name
+                      type: keyword
+                      description: The name of the executable, including the extension but without the directory path.
+                    - name: packer_name
+                      type: keyword
+                      description: Name of packer used to create the executable as identified by ESET.
+                    - name: pe_internal_name
+                      type: keyword
+                      description: Internal name field from the executable metadata.
+                    - name: pe_is_native
+                      type: boolean
+                      description: If true, the executable is a Windows driver.
+                    - name: product_version
+                      type: keyword
+                      description: Product version field from the executable metadata.
+                    - name: sfx_name
+                      type: keyword
+                      description: Name of the SFX tool used to create the executable as identified by ESET.
+                    - name: size
+                      type: long
+                      description: File size of the executable in bytes.
+                    - name: whitelist_type
+                      type: keyword
+                      description: Contains the type of whitelist. These whitelists are managed by ESET and are not user-configurable.
+                - name: logon_id
+                  type: keyword
+                  description: Windows logon session ID under which a process is running.
+                - name: marked_compromised
+                  type: boolean
+                  description: If true, the process was marked as compromised by a rule with action MarkAsCompromised.
+                - name: modified_file_count
+                  type: long
+                  description: Number of files modified by the process.
+                - name: modified_registry_count
+                  type: long
+                  description: Number of Windows Registry keys modified by the process.
+                - name: network_connection_count
+                  type: long
+                  description: Number of network connections established by the process.
+                - name: sent_bytes
+                  type: long
+                  description: Number of bytes sent through network connections by the process.
+                - name: spawned_child_process_count
+                  type: long
+                  description: Number of processes spawned from the process.
+                - name: threat_detection_performance_excluded
+                  type: boolean
+                  description: When true, the process is excluded from ESET Endpoint Security threat detection due to a configured performance exclusion.
+                - name: username
+                  type: keyword
+                  description: >-
+                    Stores the concatenated user.domain and user.name in the format domain\username, representing the
+                    account under which the process is executed.
+            - name: remediation_actions
+              type: group
+              description: >-
+                Represents a task executed in response to a EDR rule being triggered, aimed at mitigating or
+                neutralizing a potential security threat.
+              fields:
+                - name: created
+                  type: date
+                  description: The timestamp indicating when the remediation action was executed.
+                - name: id
+                  type: keyword
+                  description: Unique ID of the remediation action.
+                - name: name
+                  type: keyword
+                  description: Name of the remediation action performed by EDR (ESET Inspect). For more details see the Rules Guide Actions section.
+                - name: outcome
+                  type: keyword
+                  description: Indicates the result of the remediation action.
+            - name: scan
+              type: group
+              fields:
+                - name: id
+                  type: keyword
+                  description: Identifier of on-demand scan. On-access scans do not have IDs.
+                - name: scanner_version
+                  type: keyword
+                  description: Version of ESET scanning engine or module that detected or reported the event.
+            - name: severity
+              type: keyword
+              description: >-
+                Textual representation of event.severity field. Based on event.risk_score field. • 1–39 =>
+                Informational (1) • 40–69 => Warning (2) • 70-100 => Threat (3)
+            - name: tenant_id
+              type: keyword
+              description: Identifies destination tenant in multi-tenant deployment.
+            - name: test_only
+              type: boolean
+            - name: threat_category
+              type: keyword
+              description: Categorization of indicators originating from eset.antivirus dataset and eset.blockedfile if file_block_source is set to sandbox.
+            - name: triggering_event
+              type: group
+              description: Represents information about the event that triggered a rule.
+              fields:
+                - name: argument
+                  type: wildcard
+                  description: >-
+                    A context‑specific value associated with the event defined in eset.triggering_event.type. This field
+                    contains the primary object or parameter relevant to the event—for example, the file path, process
+                    path, registry key, network address, or other resource on which the event occurred.
+                  multi_fields:
+                    - name: text
+                      type: match_only_text
+                - name: data
+                  type: flattened
+                  description: Arbitrary non-schematic, event-type dependent structured data.
+                - name: id
+                  type: keyword
+                  description: Unique ID of the triggering event.
+                - name: type
+                  type: keyword
+                  description: Type of the triggering event based on observed behavior.
+            - name: web_threat_category
+              type: keyword
+              description: Categorization of indicators originating from eset.blockedurl dataset.
+        - name: event
+          type: group
+          fields:
+            - name: dataset
+              type: keyword
+              description: >-
+                Name of the dataset that the event belongs to. This value is typically used to group related events
+                from the same source or integration.
+            - name: ingested
+              type: date
+              description: Represents timestamp when the event arrived to the ESET PROTECT console.
+            - name: module
+              type: keyword
+              description: Identifies the name of the integration that generated the event. This field is used to group events by their source.
+            - name: original
+              type: keyword
+              index: false
+              doc_values: false
+            - name: severity
+              type: long
+              description: Numeric value representing the severity of the event as provided by the event source.
+        - name: file
+          type: group
+          fields:
+            - name: code_signature
+              type: group
+              fields:
+                - name: thumbprint_sha1
+                  type: keyword
+                  description: Certificate SHA-1 hash that uniquely identifies the code signer.
+        - name: fortinet
+          type: flattened
+        - name: gcp
+          type: flattened
+        - name: metadata
+          type: group
+          description: >-
+            The ESET Metadata Extension standardizes ESET-specific metadata for security events. It captures
+            customer, service, and deployment details to aid in incident prioritization and routing within ESET
+            Security Operations Centers (SOC).
+          fields:
+            - name: correlation_id
+              type: keyword
+              description: Unique ID used across multiple related indicators used for correlation of separate events.
+            - name: routing
+              type: group
+              fields:
+                - name: region
+                  type: keyword
+                  description: Geographic region where tenant is hosted.
+                - name: shard_key
+                  type: keyword
+                - name: tenant_id
+                  type: keyword
+                  description: >-
+                    Identifies destination tenant in multi-tenant deployment. • In MSP scenarios: represents the managed
+                    customer's tenant UUID • In direct deployments: same as root customer.id
+            - name: severity_level
+              type: keyword
+              description: Derived from numeric event.severity of the event according to event source and normalized to one of the three allowed levels.
+            - name: test_only
+              type: boolean
+        - name: network
+          type: group
+          fields:
+            - name: iana_number
+              type: keyword
+              description: IANA Protocol Number Standardized list of protocols.
+            - name: transport
+              type: keyword
+              description: Underlying transport protocol. In OSI model this is equivalent of Transport layer.
+        - name: okta
+          type: flattened
+        - name: paloalto
+          type: flattened
+        - name: process
+          type: group
+          fields:
+            - name: code_signature
+              type: group
+              fields:
+                - name: thumbprint_sha1
+                  type: keyword
+                  description: Certificate SHA-1 hash that uniquely identifies the code signer.
+            - name: group
+              type: group
+              fields:
+                - name: domain
+                  type: keyword
+                  description: Name of the directory the group is a member of.
+            - name: group_leader
+              type: group
+              fields:
+                - name: code_signature
+                  type: group
+                  fields:
+                    - name: digest_algorithm
+                      type: keyword
+                      description: The hashing algorithm used to sign the process.
+                    - name: exists
+                      type: boolean
+                      description: Indicates whether a digital signature is present.
+                    - name: signing_id
+                      type: keyword
+                      description: >-
+                        Identifier associated with the entity that signed the file. Only populated when data originates from
+                        ESET Inspect on macOS devices.
+                    - name: status
+                      type: keyword
+                      description: >-
+                        The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                        another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                        adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                        or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                        present, but trust could not be verified.
+                    - name: subject_name
+                      type: keyword
+                      description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                    - name: team_id
+                      type: keyword
+                      description: >-
+                        Identifier assigned to the development team that signed the file. Only populated when data
+                        originates from ESET Inspect on macOS devices.
+                    - name: thumbprint_sha1
+                      type: keyword
+                      description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                    - name: timestamp
+                      type: date
+                      description: Date and time when the code signature was generated and signed.
+                    - name: trusted
+                      type: boolean
+                      description: Stores the trust status of the certificate chain.
+                    - name: valid
+                      type: boolean
+                      description: Boolean to capture if the digital signature is verified against the binary content.
+                - name: hash
+                  type: group
+                  fields:
+                    - name: md5
+                      type: keyword
+                      description: The MD5 hash of the file or data.
+                    - name: sha1
+                      type: keyword
+                      description: The SHA1 hash of the file or data.
+                    - name: sha256
+                      type: keyword
+                      description: The SHA256 hash of the file or data.
+            - name: parent
+              type: group
+              fields:
+                - name: code_signature
+                  type: group
+                  fields:
+                    - name: thumbprint_sha1
+                      type: keyword
+                      description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                - name: responsible
+                  type: group
+                  fields:
+                    - name: entity_id
+                      type: keyword
+                      description: Unique identifier for the process.
+                    - name: pid
+                      type: long
+                      description: Process id.
+                    - name: start
+                      type: date
+                      description: The time the process started.
+            - name: responsible
+              type: group
+              fields:
+                - name: args
+                  type: keyword
+                  description: Array of process arguments.
+                - name: args_count
+                  type: long
+                  description: Length of the process.args array.
+                - name: code_signature
+                  type: group
+                  fields:
+                    - name: digest_algorithm
+                      type: keyword
+                      description: The hashing algorithm used to sign the process.
+                    - name: exists
+                      type: boolean
+                      description: Indicates whether a digital signature is present.
+                    - name: signing_id
+                      type: keyword
+                      description: >-
+                        Identifier associated with the entity that signed the file. Only populated when data originates from
+                        ESET Inspect on macOS devices.
+                    - name: status
+                      type: keyword
+                      description: >-
+                        The validation status of the digital signature, indicating whether it is trusted, invalid, or has
+                        another state. • trusted—signature trusted by ESET. • valid—signature trusted by OS. •
+                        adhoc—self-signed (macOS only). • none—no signature. • invalid —signature untrusted by OS, corrupted
+                        or revoked. • unknown—unable to determine whether a signature is present. • present—signature is
+                        present, but trust could not be verified.
+                    - name: subject_name
+                      type: keyword
+                      description: Name of the entity (individual, organization, or publisher) that signed the file, as listed in the digital signature.
+                    - name: team_id
+                      type: keyword
+                      description: >-
+                        Identifier assigned to the development team that signed the file. Only populated when data
+                        originates from ESET Inspect on macOS devices.
+                    - name: thumbprint_sha1
+                      type: keyword
+                      description: Certificate SHA-1 hash that uniquely identifies the code signer.
+                    - name: timestamp
+                      type: date
+                      description: Date and time when the code signature was generated and signed.
+                    - name: trusted
+                      type: boolean
+                      description: Stores the trust status of the certificate chain.
+                    - name: valid
+                      type: boolean
+                      description: Boolean to capture if the digital signature is verified against the binary content.
+                - name: command_line
+                  type: wildcard
+                  description: Full command line that started the process.
+                  multi_fields:
+                    - name: text
+                      type: match_only_text
+                - name: entity_id
+                  type: keyword
+                  description: Unique identifier for the process.
+                - name: executable
+                  type: keyword
+                  description: Absolute path to the process executable.
+                - name: hash
+                  type: group
+                  fields:
+                    - name: md5
+                      type: keyword
+                      description: The MD5 hash of the file or data.
+                    - name: sha1
+                      type: keyword
+                      description: The SHA1 hash of the file or data.
+                    - name: sha256
+                      type: keyword
+                      description: The SHA256 hash of the file or data.
+                - name: interactive
+                  type: boolean
+                  description: Whether the process is connected to an interactive shell.
+                - name: name
+                  type: keyword
+                  description: Process name.
+                - name: pid
+                  type: long
+                  description: Process id.
+                - name: start
+                  type: date
+                  description: The time the process started.
+            - name: user
+              type: group
+              fields:
+                - name: changes
+                  type: group
+                  fields:
+                    - name: domain
+                      type: keyword
+                      description: Domain or realm the user belongs to.
+                    - name: full_name
+                      type: keyword
+                      description: User’s full name, if available.
+                    - name: id
+                      type: keyword
+                      description: Unique identifier of the user.
+                    - name: name
+                      type: keyword
+                      description: The username or account name.
+                - name: domain
+                  type: keyword
+                  description: Domain or realm the user belongs to.
+                - name: email
+                  type: keyword
+                  description: User email address.
+                - name: full_name
+                  type: keyword
+                  description: User’s full name, if available.
+                - name: group
+                  type: group
+                  fields:
+                    - name: domain
+                      type: keyword
+                      description: Name of the directory the group is a member of.
+                    - name: id
+                      type: keyword
+                      description: Unique identifier for the group on the system/platform.
+                    - name: name
+                      type: keyword
+                      description: Name of the group.
+                - name: target
+                  type: group
+                  fields:
+                    - name: domain
+                      type: keyword
+                      description: Domain or realm the user belongs to.
+                    - name: full_name
+                      type: keyword
+                      description: User’s full name, if available.
+                    - name: id
+                      type: keyword
+                      description: Unique identifier of the user.
+                    - name: name
+                      type: keyword
+                      description: The username or account name.
+        - name: threat
+          type: group
+          fields:
+            - name: enrichments
+              type: group
+              fields:
+                - name: indicator
+                  type: group
+                  fields:
+                    - name: id
+                      type: keyword
+                      description: >-
+                        The ID of the indicator used by this threat to conduct behavior commonly modeled using MITRE
+                        ATT&CK®. This field can have multiple values to allow for the identification of the same indicator
+                        across systems that use different ID formats.
+        - name: uuid
+          type: keyword
+          description: Unique identifier of the entity.

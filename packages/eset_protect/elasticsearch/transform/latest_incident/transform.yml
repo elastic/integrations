@@ -1,0 +1,41 @@
+# Use of "*" to use all namespaces defined.
+source:
+  index:
+    - "logs-eset_protect.incident-*"
+  query:
+    bool:
+      must_not:
+        - exists:
+            field: error.message
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+dest:
+  index: "logs-eset_protect_latest.dest_incident-1"
+  aliases:
+    - alias: "logs-eset_protect_latest.incident"
+      move_on_creation: true
+latest:
+  unique_key:
+    - event.dataset
+    - event.id
+    - data_stream.namespace
+  sort: "@timestamp"
+description: >-
+  Latest incidents from ESET PROTECT. A new document is stored each time an incident is updated, so this transform keeps only the latest version of each incident in the destination index.
+frequency: 30s
+settings:
+  # This is required to prevent the transform from clobbering the Fleet-managed mappings.
+  deduce_mappings: false
+  unattended: true
+sync:
+  time:
+    field: "event.ingested"
+    delay: 120s
+_meta:
+  managed: false
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation.
+  fleet_transform_version: 0.1.0
+  run_as_kibana_system: false

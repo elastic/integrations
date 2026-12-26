@@ -1,0 +1,217 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.rate_limit:
+  limit: 5
+  burst: 1
+resource.headers:
+  3rd-integration:
+    - Elastic
+resource.url: https://{{region}}.incident-management.eset.systems
+auth.oauth2:
+  user: {{escape_string username}}
+  password: {{escape_string password}}
+  token_url: https://{{region}}.business-account.iam.eset.systems/oauth/token
+state:
+  initial_interval: {{initial_interval}}
+  batch_size: {{batch_size}}
+redact:
+  fields: ~
+{{#if max_executions}}
+max_executions: {{max_executions}}
+{{/if}}
+program: |-
+  // Collects incidents in two steps, one request per execution:
+  // 1. List a page of incidents, oldest update first.
+  // 2. Fetch each listed incident with GET /v3/incidents/{uuid}.
+  //
+  // State kept between executions:
+  // - newest: newest updateTime listed so far; the next list starts here
+  // - todo: uuids that are listed but not fetched yet
+  // - seen: "uuid updateTime" of incidents that are already listed
+  // - more_pages: ESET has more incidents after this page
+  // - page_token: token of the next page, set only while "newest" does not move
+  // - response_id: ID to resend after an HTTP 202 (result not ready yet)
+  // - cursor: "newest" of the last finished page; only this survives a restart
+  //
+  // Why each page starts from "newest" and not from the page token: ESET pages
+  // by offset. An incident that is updated between two pages moves to the end of
+  // the list, the others move up, and the next offset skips one of them.
+  //
+  // Defaults for the first execution; values already in state replace them.
+  {
+    "newest": state.?cursor.last_update_time.orValue(
+      (now - duration(state.initial_interval)).format(time_layout.RFC3339)
+    ),
+    "todo": [],
+    "seen": [],
+    "more_pages": false,
+    "page_token": "",
+    "response_id": "",
+  }.with(state).as(state,
+    (
+      (size(state.todo) > 0) ?
+        {"path": "/v3/incidents/" + state.todo[0], "query": ""}
+      :
+        {
+          "path": "/v3/incidents",
+          "query": "?" + {
+            "pageSize": [string(int(state.batch_size))],
+            // ESET's ">=" does not return an incident with exactly this updateTime, so
+            // start 1us earlier. Incidents that are listed again are found in "seen".
+            "filter": [
+              "incident.update_time >= timestamp(\"" + (timestamp(state.newest) - duration("1us")).format(time_layout.RFC3339Nano) + "\")",
+            ],
+            "orderBy": ["update_time"],
+            ?"pageToken": (state.page_token != "") ? optional.of([state.page_token]) : optional.none(),
+          }.format_query(),
+        }
+    ).as(req,
+      request("GET", state.url.trim_right("/") + req.path + req.query).with(
+        {
+          "Header": {
+            ?"Response-Id": (state.response_id != "") ? optional.of([state.response_id]) : optional.none(),
+          },
+        }
+      ).do_request().as(resp,
+        (resp.StatusCode == 202 && resp.Header[?"Response-Id"][0].orValue("") != "") ?
+          // The result is not ready yet; resend the same request with its Response-Id.
+          state.with(
+            {
+              "events": [{"retry": true}],
+              "response_id": resp.Header["Response-Id"][0],
+              "want_more": true,
+            }
+          )
+        : (resp.StatusCode == 404 && state.response_id != "") ?
+          // The Response-Id expired or was already used; resend without it.
+          state.with(
+            {
+              "events": [{"retry": true}],
+              "response_id": "",
+              "want_more": true,
+            }
+          )
+        : (size(state.todo) > 0 && resp.StatusCode in [200, 404]) ?
+          // Step 2: one incident is done, so remove it from "todo". A 404 means it was
+          // deleted after it was listed; skip it.
+          state.with(
+            {
+              "events": (resp.StatusCode == 200) ?
+                dyn([{"message": resp.Body.decode_json().as(body, body.?incident.orValue(body)).encode_json()}])
+              :
+                dyn([{"retry": true}]),
+              "todo": tail(state.todo),
+              "response_id": "",
+              // Move the cursor only after the last incident of the page, so that a
+              // restart lists an unfinished page again.
+              ?"cursor": (size(state.todo) == 1) ?
+                optional.of({"last_update_time": state.newest})
+              :
+                optional.none(),
+              "want_more": size(state.todo) > 1 || state.more_pages,
+            }
+          )
+        : (resp.StatusCode == 200) ?
+          // Step 1: a page was listed.
+          resp.Body.decode_json().as(body,
+            body.?incidents.orValue([]).filter(e, has(e.uuid) && has(e.updateTime)).as(incidents,
+              {
+                // The key includes updateTime, so an incident that is updated later gets a
+                // new key and is fetched again.
+                "keys": incidents.map(e, e.uuid + " " + e.updateTime),
+                "next": string(body.?nextPageToken.orValue("")),
+                // Compared as timestamps: the number of fractional digits varies.
+                "newest": (size(incidents) > 0) ?
+                  incidents.map(e, timestamp(e.updateTime)).max()
+                :
+                  timestamp(state.newest),
+              }
+            )
+          ).as(page,
+            page.keys.filter(k, !(k in state.seen)).as(new_keys,
+              state.with(
+                {
+                  "events": (size(new_keys) > 0 || page.next != "") ? [{"retry": true}] : [],
+                  "todo": new_keys.map(k, k.split(" ")[0]),
+                  "more_pages": page.next != "",
+                  "response_id": "",
+                  "want_more": size(new_keys) > 0 || page.next != "",
+                }
+              ).with(
+                (page.newest > timestamp(state.newest)) ?
+                  // Usual case: start the next list from the new time. Older incidents are
+                  // not returned again, so only the keys of this page are needed.
+                  {
+                    "newest": page.newest.format(time_layout.RFC3339Nano),
+                    "seen": page.keys,
+                    "page_token": "",
+                  }
+                :
+                  // No newer time: nothing is new, or more incidents than fit on a page
+                  // share one updateTime. Starting from the same time would return the same
+                  // page, so use the page token, and keep the earlier keys.
+                  {
+                    "seen": state.seen + new_keys,
+                    "page_token": page.next,
+                  }
+              )
+            )
+          )
+        :
+          // Anything else, such as a 400, 429 or 5xx, ends the interval without
+          // skipping anything. The next one resumes at the same incident, or lists
+          // again from "newest".
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  // Error responses have an empty body; the X-Request-Id identifies
+                  // the request to ESET support.
+                  "message": "GET " + state.url.trim_right("/") + req.path + ": " + (
+                    (size(resp.Body) != 0) ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                  ) + (resp.Header[?"X-Request-Id"][0].optMap(id, ", X-Request-Id " + id)).orValue(""),
+                },
+              },
+              "page_token": "",
+              "response_id": "",
+              "want_more": false,
+            }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event:
+    when:
+      equals:
+        retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
