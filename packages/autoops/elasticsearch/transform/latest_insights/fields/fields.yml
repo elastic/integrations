@@ -1,0 +1,109 @@
+- name: autoops
+  type: group
+  fields:
+    - name: insights
+      type: group
+      description: AutoOps insight fields that are not part of ECS.
+      fields:
+        - name: title
+          type: keyword
+          description: Headline for the insight.
+        - name: severity
+          type: keyword
+          description: >-
+            Insight severity. One of critical, high, medium, low, or info. Omitted when the analysis has no severity. Not numeric event.severity.
+        - name: updated
+          type: date
+          description: >-
+            Last time AutoOps modified the insight. Not an ECS field. When the API omits it, set from event.end, then event.start. The latest transform keeps the revision with the highest value.
+        - name: actions
+          type: group
+          description: Ordered recommendations. Present as an array, empty when there are none.
+          fields:
+            - name: type
+              type: keyword
+              description: Recommendation identifier.
+            - name: title
+              type: keyword
+              description: Short recommendation title.
+            - name: description
+              type: match_only_text
+              description: Recommendation text. Can contain HTML markup.
+            - name: command
+              type: match_only_text
+              description: Optional operator command. Omitted when the recommendation has none.
+            - name: action
+              type: group
+              description: >-
+                Optional remediation request. Present when a recommendation uses the action object instead of command.
+              fields:
+                - name: type
+                  type: keyword
+                  description: Request type, such as http.
+                - name: service
+                  type: keyword
+                  description: Target service, such as elasticsearch.
+                - name: method
+                  type: keyword
+                  description: HTTP method, such as PUT.
+                - name: host
+                  type: keyword
+                  description: Host template. Can contain placeholders such as {{esHost}}.
+                - name: endpoint
+                  type: match_only_text
+                  description: Request path template.
+                - name: query
+                  type: match_only_text
+                  description: Query string. A hyphen means the request has no query.
+                - name: payload
+                  type: match_only_text
+                  description: Request body template.
+                - name: headers
+                  type: match_only_text
+                  description: Request headers. Lines are separated by newline characters.
+                - name: privilege
+                  type: keyword
+                  description: Privilege required to run the request, such as manage_index.
+                - name: min_version
+                  type: keyword
+                  description: Minimum service version required by the request, such as 8.0.0.
+                - name: safe_to_automate
+                  type: keyword
+                  description: Whether the request may be automated, such as mutating.
+                - name: response_paths
+                  type: keyword
+                  description: Response paths to read. A hyphen means the response is not read.
+        - name: elasticsearch
+          type: group
+          description: Cluster, node, and index identity from the insight. Not part of core ECS.
+          fields:
+            - name: cluster
+              type: group
+              description: Elasticsearch cluster the insight applies to.
+              fields:
+                - name: id
+                  type: keyword
+                  description: Cluster identifier.
+                - name: name
+                  type: keyword
+                  description: Cluster name. Can be an empty string.
+            - name: node
+              type: group
+              description: Node identity. Omitted for insights that are not node-scoped.
+              fields:
+                - name: name
+                  type: keyword
+                  description: Node names. Always an array when present.
+                - name: id
+                  type: keyword
+                  description: Node identifiers. Always an array when present.
+                - name: tier
+                  type: keyword
+                  description: Data tier, such as hot, warm, or cold. Omitted when unknown.
+            - name: index
+              type: group
+              description: Index identity. Omitted for insights that are not index-scoped.
+              fields:
+                - name: name
+                  type: keyword
+                  description: Index names. Always an array when present.

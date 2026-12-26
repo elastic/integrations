@@ -1,0 +1,42 @@
+source:
+  index:
+    - "logs-autoops.insights-*"
+  query:
+    bool:
+      filter:
+        - exists:
+            field: event.id
+      must_not:
+        - term:
+            event.kind: pipeline_error
+dest:
+  index: "autoops-insights"
+  pipeline: 'logs-autoops.insights-{{ ingestPipelineName "latest" }}'
+latest:
+  unique_key:
+    - event.id
+  sort: autoops.insights.updated
+description: >-
+  Latest AutoOps insight for each event.id. The agent appends every poll to the
+  data stream. This transform keeps one document per insight in autoops-insights,
+  preferring the most recently modified revision within each checkpoint.
+  The destination pipeline sets _id to event.id. Closed insights are removed
+  365 days after event.end. Open insights have no event.end and stay.
+frequency: 1m
+settings:
+  unattended: true
+retention_policy:
+  time:
+    field: event.end
+    max_age: 365d
+sync:
+  time:
+    field: event.ingested
+    # Serverless refresh can lag. A 60s delay drops documents that are not yet visible.
+    delay: 120s
+_meta:
+  managed: true
+  fleet_transform_version: 0.1.0
+  # The installing user's roles are stored on the transform. kibana_system
+  # cannot create autoops-insights, and retention deletes documents there.
+  run_as_kibana_system: false
