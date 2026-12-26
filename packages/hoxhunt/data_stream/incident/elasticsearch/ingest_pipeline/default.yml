@@ -1,0 +1,243 @@
+---
+description: Pipeline for processing Hoxhunt Incidents.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: hoxhunt.incident
+    if: ctx.event?.original != null
+    tag: json_event_original_c320f174
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_c320f174_21056a36
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: hoxhunt
+      ds: incident
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: hoxhunt.incident.updated_at
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.hoxhunt?.incident?.updated_at != null
+    tag: date_hoxhunt_incident_updated_at_1c18a46d
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_hoxhunt_incident_updated_at_1c18a46d_a3c9e5f0
+- date:
+    field: hoxhunt.incident.created_at
+    target_field: event.created
+    formats:
+    - ISO8601
+    if: ctx.hoxhunt?.incident?.created_at != null
+    tag: date_hoxhunt_incident_created_at_dc45c771
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_hoxhunt_incident_created_at_dc45c771_72868b43
+- set:
+    field: event.kind
+    value: alert
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: email
+    allow_duplicates: false
+    tag: append_event_category_917b0f66
+- append:
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    tag: append_event_category_384a897c
+- append:
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+    tag: append_event_type_e97102f0
+- set:
+    field: event.id
+    copy_from: hoxhunt.incident.human_readable_id
+    ignore_empty_value: true
+    if: ctx.hoxhunt?.incident?.human_readable_id != null
+    tag: set_event_id_54e9e2d7
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: rule.name
+    copy_from: hoxhunt.incident.policy_name
+    ignore_empty_value: true
+    if: ctx.hoxhunt?.incident?.policy_name != null
+    tag: set_rule_name_905ba156
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: event.reference
+    copy_from: hoxhunt.incident.web_ui_url
+    ignore_empty_value: true
+    if: ctx.hoxhunt?.incident?.web_ui_url != null
+    tag: set_event_reference_e7c3a66a
+- convert:
+    field: event.reference
+    type: string
+    ignore_missing: true
+    tag: convert_event_reference_45a9afc5
+    on_failure:
+    - remove:
+        field: event.reference
+        ignore_missing: true
+        tag: remove_bad_event_reference_93b943ff
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reference_45a9afc5_1ff29d37
+- set:
+    field: event.action
+    copy_from: hoxhunt.incident.state
+    ignore_empty_value: true
+    if: ctx.hoxhunt?.incident?.state != null
+    tag: set_event_action_7919631a
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- set:
+    field: message
+    value: 'Hoxhunt incident {{{hoxhunt.incident.human_readable_id}}} ({{{hoxhunt.incident.policy_name}}}): {{{hoxhunt.incident.threat_count}}} reports'
+    if: ctx.hoxhunt?.incident?.human_readable_id != null
+    tag: set_message_71794e1e
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.hoxhunt?.incident?.severity == 'MAJOR'
+    tag: set_event_severity_46701471
+- set:
+    field: event.severity
+    value: 47
+    if: ctx.hoxhunt?.incident?.severity == 'MINOR'
+    tag: set_event_severity_95d5102f
+- fingerprint:
+    fields:
+    - hoxhunt.incident._id
+    - hoxhunt.incident.updated_at
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_hoxhunt_incident_id_hoxhunt_incident_updated_at_0fcbf9d6
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_incident_945b94f8
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_incident_76dfeb01
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_incident_b3d2333a
