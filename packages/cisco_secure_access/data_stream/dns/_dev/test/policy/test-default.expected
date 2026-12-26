@@ -1,0 +1,33 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cisco_secure_access
+      name: test-default-cisco_secure_access
+      streams:
+        - bucket_list_prefix: dnslogs/
+          data_stream:
+            dataset: cisco_secure_access.dns
+          number_of_workers: 1
+          publisher_pipeline.disable_host: true
+          tags:
+            - cisco-secure-access
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cisco_secure_access.dns-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
