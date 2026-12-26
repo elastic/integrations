@@ -29,6 +29,8 @@ The OpenAI integration collects the following data streams:
 - `rate_limits`: Collects per-project, per-model rate limits.
 - `vector_stores`: Collects vector stores usage metrics.
 
+The `audio_speeches`, `audio_transcriptions`, `completions`, `embeddings`, `images` and `moderations` data streams also set ECS `gen_ai.*` fields: `gen_ai.provider.name` (`openai`), the bucket's model in `gen_ai.request.model` and `gen_ai.response.model`, and, on `completions`, `embeddings` and `moderations`, the token counts in `gen_ai.usage.*`. Each document is a usage bucket that adds up many API calls, not a single request. The usage API reports one model name per bucket, usually the dated snapshot that served the calls, so it fills both model fields. On `completions`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` include text and audio tokens, and `gen_ai.usage.cache_read.input_tokens` is already part of `gen_ai.usage.input_tokens`. The `code_interpreter_sessions`, `rate_limits`, and `vector_stores` data streams set only `gen_ai.provider.name`.
+
 > Note: Users can view OpenAI metrics in the `logs-*` index pattern using Kibana Discover.
 
 ## Requirements
@@ -190,24 +192,24 @@ An example event for `audit` looks as following:
 {
     "@timestamp": "2026-02-09T05:50:27.000Z",
     "agent": {
-        "ephemeral_id": "673d5468-31d6-4fbd-9620-144246698edd",
-        "id": "91b27281-9bde-42a5-a100-529612a7e293",
-        "name": "elastic-agent-35386",
+        "ephemeral_id": "29b98223-aa5b-4178-8a58-49b66ce1b0e0",
+        "id": "8974275e-b429-451e-b51d-06ad8dfc17f6",
+        "name": "elastic-agent-53117",
         "type": "filebeat",
-        "version": "8.18.0"
+        "version": "9.4.0"
     },
     "data_stream": {
         "dataset": "openai.audit",
-        "namespace": "91451",
+        "namespace": "17551",
         "type": "logs"
     },
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "91b27281-9bde-42a5-a100-529612a7e293",
+        "id": "8974275e-b429-451e-b51d-06ad8dfc17f6",
         "snapshot": false,
-        "version": "8.18.0"
+        "version": "9.4.0"
     },
     "event": {
         "action": "login-succeeded",
@@ -216,10 +218,11 @@ An example event for `audit` looks as following:
             "iam"
         ],
         "dataset": "openai.audit",
-        "id": "audit_log-iakaJWnLdMLe89Ml5xayb4RJ",
-        "ingested": "2026-05-22T11:51:38Z",
+        "id": "audit_log-ExampleAuditId0000000000",
+        "ingested": "2026-12-24T08:20:49Z",
         "kind": "event",
-        "original": "{\"actor\":{\"session\":{\"ip_address\":\"163.116.213.142\",\"ip_address_details\":{\"asn\":\"55256\",\"city\":\"Mumbai\",\"country\":\"IN\",\"latitude\":\"19.07283\",\"longitude\":\"72.88261\",\"region\":\"Maharashtra\",\"region_code\":\"MH\"},\"ja3\":\"353a03072e841d5004dfaa78561ccc70\",\"ja4\":\"t13d691100_8b2139ff7677_f0e8fcc46740\",\"user\":{\"email\":\"muskan.agarwal@crestdata.ai\",\"id\":\"user-nuEwi8Vsrrddq53RTzEQ9p3c\"},\"user_agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36\"},\"type\":\"session\"},\"effective_at\":1770616227,\"id\":\"audit_log-iakaJWnLdMLe89Ml5xayb4RJ\",\"object\":\"organization.audit_log\",\"type\":\"login.succeeded\"}",
+        "module": "openai",
+        "original": "{\"actor\":{\"session\":{\"ip_address\":\"198.51.100.10\",\"ip_address_details\":{\"asn\":\"64512\",\"city\":\"Mumbai\",\"country\":\"IN\",\"latitude\":\"19.07000\",\"longitude\":\"72.88000\",\"region\":\"Maharashtra\",\"region_code\":\"MH\"},\"ja3\":\"00000000000000000000000000000001\",\"ja4\":\"t13d000000_000000000000_000000000000\",\"user\":{\"email\":\"user@example.com\",\"id\":\"user-ExampleUserId00000000001\"},\"user_agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36\"},\"type\":\"session\"},\"effective_at\":1770616227,\"id\":\"audit_log-ExampleAuditId0000000000\",\"object\":\"organization.audit_log\",\"type\":\"login.succeeded\"}",
         "type": [
             "change"
         ]
@@ -235,56 +238,61 @@ An example event for `audit` looks as following:
         "audit": {
             "actor": {
                 "session": {
-                    "ip_address": "163.116.213.142",
+                    "ip_address": "198.51.100.10",
                     "ip_address_details": {
-                        "asn": 55256,
+                        "asn": 64512,
                         "city": "Mumbai",
                         "country": "IN",
-                        "latitude": 19.07283,
-                        "longitude": 72.88261,
+                        "latitude": 19.07,
+                        "longitude": 72.88,
                         "region": "Maharashtra",
                         "region_code": "MH"
                     },
-                    "ja3": "353a03072e841d5004dfaa78561ccc70",
-                    "ja4": "t13d691100_8b2139ff7677_f0e8fcc46740",
+                    "ja3": "00000000000000000000000000000001",
+                    "ja4": "t13d000000_000000000000_000000000000",
                     "user": {
-                        "email": "muskan.agarwal@crestdata.ai",
-                        "id": "user-nuEwi8Vsrrddq53RTzEQ9p3c"
+                        "email": "user@example.com",
+                        "id": "user-ExampleUserId00000000001"
                     },
                     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
                 },
                 "type": "session"
             },
             "effective_at": "2026-02-09T05:50:27.000Z",
-            "id": "audit_log-iakaJWnLdMLe89Ml5xayb4RJ",
+            "id": "audit_log-ExampleAuditId0000000000",
             "object": "organization.audit_log",
             "type": "login.succeeded"
         }
     },
     "related": {
         "ip": [
-            "163.116.213.142"
+            "198.51.100.10"
         ],
         "user": [
-            "muskan.agarwal@crestdata.ai",
-            "user-nuEwi8Vsrrddq53RTzEQ9p3c"
+            "user@example.com",
+            "user-ExampleUserId00000000001"
         ]
     },
     "source": {
         "as": {
-            "number": 55256
+            "number": 64501,
+            "organization": {
+                "name": "Documentation ASN"
+            }
         },
         "geo": {
-            "city_name": "Mumbai",
-            "country_iso_code": "IN",
+            "city_name": "Amsterdam",
+            "continent_name": "Europe",
+            "country_iso_code": "NL",
+            "country_name": "Netherlands",
             "location": {
-                "lat": 19.07283,
-                "lon": 72.88261
+                "lat": 52.37403995823115,
+                "lon": 4.889689916744828
             },
-            "region_iso_code": "MH",
-            "region_name": "Maharashtra"
+            "region_iso_code": "NL-NH",
+            "region_name": "North Holland"
         },
-        "ip": "163.116.213.142"
+        "ip": "198.51.100.10"
     },
     "tags": [
         "preserve_original_event",
@@ -294,13 +302,13 @@ An example event for `audit` looks as following:
     ],
     "tls": {
         "client": {
-            "ja3": "353a03072e841d5004dfaa78561ccc70"
+            "ja3": "00000000000000000000000000000001"
         }
     },
     "user": {
-        "domain": "crestdata.ai",
-        "email": "muskan.agarwal@crestdata.ai",
-        "id": "user-nuEwi8Vsrrddq53RTzEQ9p3c"
+        "domain": "example.com",
+        "email": "user@example.com",
+        "id": "user-ExampleUserId00000000001"
     },
     "user_agent": {
         "original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
@@ -345,6 +353,7 @@ An example event for `audit` looks as following:
 | openai.audit.id | The ID of this log. | keyword |
 | openai.audit.object |  | keyword |
 | openai.audit.type | The event type. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
 
 
 ### Audio speeches
@@ -372,7 +381,18 @@ An example event for `audio_speeches` looks as following:
     },
     "@timestamp": "2024-09-05T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        },
+        "request": {
+            "model": "tts-1"
+        },
+        "response": {
+            "model": "tts-1"
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -401,6 +421,9 @@ An example event for `audio_speeches` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |  |
 | openai.audio_speeches.characters | Number of characters processed | long |  |
 | openai.audio_transcriptions.seconds | Number of seconds processed | long | s |
 | openai.base.api_key_id | Identifier for the API key used | keyword |  |
@@ -447,7 +470,18 @@ An example event for `audio_transcriptions` looks as following:
     },
     "@timestamp": "2024-11-04T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        },
+        "request": {
+            "model": "whisper-1"
+        },
+        "response": {
+            "model": "whisper-1"
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -476,6 +510,9 @@ An example event for `audio_transcriptions` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |  |
 | openai.audio_speeches.characters | Number of characters processed | long |  |
 | openai.audio_transcriptions.seconds | Number of seconds processed | long | s |
 | openai.base.api_key_id | Identifier for the API key used | keyword |  |
@@ -518,7 +555,12 @@ An example event for `code_interpreter_sessions` looks as following:
     },
     "@timestamp": "2024-09-04T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -547,6 +589,7 @@ An example event for `code_interpreter_sessions` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | openai.base.end_time | End timestamp of the usage bucket | date |
 | openai.base.project_id | Identifier of the project | keyword |
 | openai.base.start_time | Start timestamp of the usage bucket | date |
@@ -584,7 +627,25 @@ An example event for `completions` looks as following:
     },
     "@timestamp": "2025-01-27T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        },
+        "request": {
+            "model": "gpt-4o-mini-2024-07-18"
+        },
+        "response": {
+            "model": "gpt-4o-mini-2024-07-18"
+        },
+        "usage": {
+            "cache_read": {
+                "input_tokens": 0
+            },
+            "input_tokens": 22,
+            "output_tokens": 149
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -613,6 +674,12 @@ An example event for `completions` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |  |
+| gen_ai.usage.cache_read.input_tokens | The number of input tokens served from a provider-managed cache. This value SHOULD be included in `gen_ai.usage.input_tokens`. | long |  |
+| gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |  |
+| gen_ai.usage.output_tokens | The number of tokens used in the GenAI response (completion). | long |  |
 | openai.audio_speeches.characters | Number of characters processed | long |  |
 | openai.audio_transcriptions.seconds | Number of seconds processed | long | s |
 | openai.base.api_key_id | Identifier for the API key used | keyword |  |
@@ -661,7 +728,21 @@ An example event for `embeddings` looks as following:
     },
     "@timestamp": "2024-09-04T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        },
+        "request": {
+            "model": "text-embedding-ada-002-v2"
+        },
+        "response": {
+            "model": "text-embedding-ada-002-v2"
+        },
+        "usage": {
+            "input_tokens": 16
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -690,6 +771,10 @@ An example event for `embeddings` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |  |
+| gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |  |
 | openai.audio_speeches.characters | Number of characters processed | long |  |
 | openai.audio_transcriptions.seconds | Number of seconds processed | long | s |
 | openai.base.api_key_id | Identifier for the API key used | keyword |  |
@@ -739,7 +824,18 @@ An example event for `images` looks as following:
     },
     "@timestamp": "2024-09-04T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        },
+        "request": {
+            "model": "dall-e-3"
+        },
+        "response": {
+            "model": "dall-e-3"
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -768,6 +864,9 @@ An example event for `images` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |  |
 | openai.audio_speeches.characters | Number of characters processed | long |  |
 | openai.audio_transcriptions.seconds | Number of seconds processed | long | s |
 | openai.base.api_key_id | Identifier for the API key used | keyword |  |
@@ -816,7 +915,21 @@ An example event for `moderations` looks as following:
     },
     "@timestamp": "2024-09-04T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        },
+        "request": {
+            "model": "text-moderation:2023-10-25"
+        },
+        "response": {
+            "model": "text-moderation:2023-10-25"
+        },
+        "usage": {
+            "input_tokens": 16
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -845,6 +958,10 @@ An example event for `moderations` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
+| gen_ai.request.model | The name of the GenAI model a request is being made to. | keyword |  |
+| gen_ai.response.model | The name of the model that generated the response. | keyword |  |
+| gen_ai.usage.input_tokens | The number of tokens used in the GenAI input (prompt). | long |  |
 | openai.audio_speeches.characters | Number of characters processed | long |  |
 | openai.audio_transcriptions.seconds | Number of seconds processed | long | s |
 | openai.base.api_key_id | Identifier for the API key used | keyword |  |
@@ -875,38 +992,58 @@ An example event for `rate_limits` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-05-26T06:40:21.000Z",
-    "openai": {
-        "rate_limits": {
-            "id": "rl_gpt4o_mini",
-            "object": "project.rate_limit",
-            "model": "gpt-4o-mini-2024-07-18",
-            "project_id": "proj_test_a",
-            "project_name": "Test Project A",
-            "project_status": "active",
-            "max_requests_per_1_minute": 500,
-            "max_tokens_per_1_minute": 200000,
-            "max_images_per_1_minute": 50000,
-            "max_requests_per_1_day": 10000,
-            "max_tokens_per_1_day": 9000000,
-            "batch_1_day_max_input_tokens": 2000000,
-            "collected_at": "2026-05-26T06:40:21Z"
-        }
-    },
-    "ecs": {
-        "version": "9.3.0"
+    "@timestamp": "2026-12-23T08:38:06.000Z",
+    "agent": {
+        "ephemeral_id": "aedf2f95-1faf-4cfb-a512-f50af02fd239",
+        "id": "42d4106a-dc32-44f5-864e-5e46ca6a5b0a",
+        "name": "elastic-agent-53394",
+        "type": "filebeat",
+        "version": "9.4.0"
     },
     "data_stream": {
-        "namespace": "default",
-        "type": "logs",
-        "dataset": "openai.rate_limits"
+        "dataset": "openai.rate_limits",
+        "namespace": "68482",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        }
+    },
+    "elastic_agent": {
+        "id": "42d4106a-dc32-44f5-864e-5e46ca6a5b0a",
+        "snapshot": false,
+        "version": "9.4.0"
     },
     "event": {
         "agent_id_status": "verified",
-        "ingested": "2026-05-26T06:40:30Z",
-        "created": "2026-05-26T06:40:21.000Z",
-        "kind": "metric",
-        "dataset": "openai.rate_limits"
+        "created": "2026-12-23T08:38:06.000Z",
+        "dataset": "openai.rate_limits",
+        "ingested": "2026-12-23T08:38:09Z",
+        "kind": "metric"
+    },
+    "input": {
+        "type": "cel"
+    },
+    "openai": {
+        "rate_limits": {
+            "batch_1_day_max_input_tokens": 2000000,
+            "collected_at": "2026-12-23T08:38:06.000Z",
+            "id": "rl_a1",
+            "max_images_per_1_minute": 50000,
+            "max_requests_per_1_day": 10000,
+            "max_requests_per_1_minute": 500,
+            "max_tokens_per_1_day": 9000000,
+            "max_tokens_per_1_minute": 200000,
+            "model": "gpt-4o-mini-2024-07-18",
+            "object": "project.rate_limit",
+            "project_id": "proj_test_a",
+            "project_name": "Test Project A",
+            "project_status": "active"
+        }
     },
     "tags": [
         "forwarded",
@@ -924,6 +1061,7 @@ An example event for `rate_limits` looks as following:
 | data_stream.namespace | Data stream namespace. | constant_keyword |
 | data_stream.type | Data stream type. | constant_keyword |
 | event.dataset | Event dataset. | constant_keyword |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |
 | input.type | Input type. | keyword |
 | openai.base.model | Name of the OpenAI model used. | keyword |
 | openai.base.num_model_requests | Number of requests made to the model. | long |
@@ -967,7 +1105,12 @@ An example event for `vector_stores` looks as following:
     },
     "@timestamp": "2024-09-04T00:00:00.000Z",
     "ecs": {
-        "version": "9.3.0"
+        "version": "9.6.0"
+    },
+    "gen_ai": {
+        "provider": {
+            "name": "openai"
+        }
     },
     "data_stream": {
         "namespace": "default",
@@ -996,6 +1139,7 @@ An example event for `vector_stores` looks as following:
 | data_stream.dataset | Data stream dataset. | constant_keyword |  |
 | data_stream.namespace | Data stream namespace. | constant_keyword |  |
 | data_stream.type | Data stream type. | constant_keyword |  |
+| gen_ai.provider.name | The Generative AI provider as identified by the client or server instrumentation. | keyword |  |
 | openai.base.end_time | End timestamp of the usage bucket | date |  |
 | openai.base.project_id | Identifier of the project | keyword |  |
 | openai.base.start_time | Start timestamp of the usage bucket | date |  |
