@@ -38,7 +38,7 @@ processors:
       - '%{STANDIRECTION:network.direction} \[%{STANSUB:stan.log.msg.type}\s+%{NOTSPACE:stan.log.msg.subject}(\s+%{NOTSPACE:stan.log.msg.queue_group})?\s+%{POSINT:stan.log.msg.sid}\]'
       - '%{STANDIRECTION:network.direction} \[%{STANMSG:stan.log.msg.type}\s+%{NOTSPACE:stan.log.msg.subject}\s+%{POSINT:stan.log.msg.sid}(\s+%{NOTSPACE:stan.log.msg.reply_to})?\s+%{POSINT:stan.log.msg.bytes}\]'
       - '%{STANDIRECTION:network.direction} \[%{STANCONNECTION:stan.log.msg.type}\s+%{GREEDYDATA:stan.log.msg.data}\]'
-      - '%{STANDIRECTION:network.direction} \[%{STANERROR:stan.log.msg.type}\s+%{GREEDYDATA:stan.log.msg.error\]'
+      - '%{STANDIRECTION:network.direction} \[%{STANERROR:stan.log.msg.type}\s+%{GREEDYDATA:stan.log.msg.error.message}\]'
       - '%{GREEDYDATA:stan.log.msg.data}'
       pattern_definitions:
         STANDIRECTION: (<<-|->>)
@@ -47,7 +47,7 @@ processors:
         STANSUB: SUB
         STANUNSUB: UNSUB
         STANPAYLOAD: MSG_PAYLOAD
-        STANERROR: -ERROR
+        STANERROR: -ERR(?:OR)?
         STANPING: PING
         STANPONG: PONG
         STANOK: OK
@@ -108,7 +108,7 @@ processors:
                   ctx.stan.log.msg.type = params.unsubscribe;
                 } else if (ctx.stan.log.msg.type == params.msg_payload) {
                   ctx.stan.log.msg.type = params.payload;
-                } else if (ctx.stan.log.msg.type == params.err) {
+                } else if (ctx.stan.log.msg.type == params.err || ctx.stan.log.msg.type == params.err_short) {
                   ctx.stan.log.msg.type = params.error;
                 } else if (ctx.stan.log.msg.type == params.pi) {
                   ctx.stan.log.msg.type = params.ping;
@@ -133,6 +133,7 @@ processors:
         msg_payload: MSG_PAYLOAD
         payload: payload
         err: -ERROR
+        err_short: -ERR
         error: error
         pi: PING
         ping: ping
