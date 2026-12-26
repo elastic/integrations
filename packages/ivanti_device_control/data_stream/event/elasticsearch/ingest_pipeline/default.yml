@@ -1,0 +1,237 @@
+---
+description: Pipeline for processing Ivanti Device and Application Control Events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- drop:
+    if: '!(ctx.message != null && (ctx.message.contains(''Device Control'') || ctx.message.contains(''Application Control'') || ctx.message.contains(''quota'') || ctx.message.contains(''keylogger'') || ctx.message.contains(''keyboard'') || ctx.message.contains(''encrypted'') || ctx.message.contains(''password'')))'
+    tag: drop_12f53301
+- grok:
+    field: message
+    patterns:
+    - ^Device Control (?:audited a )?denied %{WORD:ivanti_device_control.event.operation} access for device "%{DATA:ivanti_device_control.event.device.name}" \(%{DATA:ivanti_device_control.event.device.class}\) accessing path "%{DATA:file.path}" by user %{DATA:ivanti_device_control.event.user} for reason %{DATA:event.reason} by process "%{DATA:process.executable}"\.?$
+    - ^Application Control (?:would have )?denied execution of the file "%{DATA:file.path}"
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_message_12befab7
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.code
+    copy_from: winlog.event_id
+    if: ctx.winlog?.event_id != null
+    tag: set_event_code_a9793745
+- set:
+    field: event.provider
+    copy_from: winlog.provider_name
+    if: ctx.winlog?.provider_name != null
+    tag: set_event_provider_e31314d7
+- set:
+    field: host.hostname
+    copy_from: winlog.computer_name
+    if: ctx.winlog?.computer_name != null
+    tag: set_host_hostname_12911d51
+- set:
+    field: event.action
+    value: execution-denied
+    if: ctx.event?.code == '7'
+    tag: set_event_action_fa27115d
+- set:
+    field: event.action
+    value: execution-would-be-denied
+    if: ctx.event?.code == '8'
+    tag: set_event_action_750e44a3
+- set:
+    field: event.action
+    value: device-attached
+    if: ctx.event?.code == '16'
+    tag: set_event_action_9b36289b
+- set:
+    field: event.action
+    value: copy-quota-exceeded
+    if: ctx.event?.code == '17'
+    tag: set_event_action_52f53647
+- set:
+    field: event.action
+    value: read-denied
+    if: ctx.event?.code == '18'
+    tag: set_event_action_30e6a580
+- set:
+    field: event.action
+    value: write-denied
+    if: ctx.event?.code == '19'
+    tag: set_event_action_4d9d34f8
+- set:
+    field: event.action
+    value: wlan-blocked
+    if: ctx.event?.code == '20'
+    tag: set_event_action_0321027b
+- set:
+    field: event.action
+    value: keylogger-detected
+    if: ctx.event?.code == '21'
+    tag: set_event_action_de458166
+- set:
+    field: event.action
+    value: keyboard-disabled
+    if: ctx.event?.code == '22'
+    tag: set_event_action_27923d0c
+- set:
+    field: event.action
+    value: medium-encrypted
+    if: ctx.event?.code == '23'
+    tag: set_event_action_4632c365
+- set:
+    field: event.action
+    value: invalid-device-password
+    if: ctx.event?.code == '24'
+    tag: set_event_action_9bcb320c
+- set:
+    field: event.action
+    value: write-shadowed
+    if: ctx.event?.code == '25'
+    tag: set_event_action_7c8f151e
+- set:
+    field: event.action
+    value: read-shadowed
+    if: ctx.event?.code == '26'
+    tag: set_event_action_136dcfba
+- set:
+    field: event.action
+    value: device-detached
+    if: ctx.event?.code == '27'
+    tag: set_event_action_9b03e031
+- set:
+    field: event.action
+    value: read-denied-audit
+    if: ctx.event?.code == '28'
+    tag: set_event_action_fd200c5a
+- set:
+    field: event.action
+    value: write-denied-audit
+    if: ctx.event?.code == '29'
+    tag: set_event_action_19cfcd5f
+- set:
+    field: event.action
+    value: medium-inserted
+    if: ctx.event?.code == '14'
+    tag: set_event_action_74990572
+- grok:
+    field: ivanti_device_control.event.user
+    patterns:
+    - ^%{DATA:user.domain}\\%{GREEDYDATA:user.name}$
+    - ^%{GREEDYDATA:user.name}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_ivanti_device_control_event_user_58061769
+- set:
+    field: process.name
+    value: '{{{process.executable}}}'
+    if: ctx.process?.executable != null
+    tag: set_process_name_8d5c82ae
+- gsub:
+    field: process.name
+    pattern: ^.*\\
+    replacement: ''
+    ignore_missing: true
+    tag: gsub_process_name_59b37859
+- set:
+    field: file.name
+    value: '{{{file.path}}}'
+    if: ctx.file?.path != null
+    tag: set_file_name_6d70aff6
+- gsub:
+    field: file.name
+    pattern: ^.*\\
+    replacement: ''
+    ignore_missing: true
+    tag: gsub_file_name_897a81b2
+- append:
+    field: event.category
+    value: file
+    if: ctx.file?.path != null
+    tag: append_event_category_51ce725f
+- append:
+    field: event.category
+    value: process
+    if: ctx.event?.code == '7' || ctx.event?.code == '8'
+    tag: append_event_category_b8fc10a4
+- append:
+    field: event.category
+    value: host
+    if: ctx.event?.category == null
+    tag: append_event_category_a4759dfe
+- append:
+    field: event.category
+    value: intrusion_detection
+    if: ctx.event?.code == '7' || ctx.event?.code == '18' || ctx.event?.code == '19' || ctx.event?.code == '20' || ctx.event?.code == '22'
+    tag: append_event_category_block_intrusion_detection
+- append:
+    field: event.type
+    value: denied
+    if: ctx.event?.code == '7' || ctx.event?.code == '18' || ctx.event?.code == '19' || ctx.event?.code == '20' || ctx.event?.code == '22'
+    tag: append_event_type_ce064338
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.event?.type != null && ctx.event.type.contains('denied')
+    tag: set_event_outcome_5eddaa41
+- set:
+    field: event.kind
+    value: alert
+    override: true
+    if: ctx.event?.code == '21'
+    tag: set_event_kind_3ec1ae4d
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{host.hostname}}}'
+    allow_duplicates: false
+    if: ctx.host?.hostname != null
+    tag: append_related_hosts_57312413
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_event_1acf99db
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_event_7db0992d
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_event_ad04565e
