@@ -1,0 +1,575 @@
+---
+description: Pipeline for processing Twingate Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: twingate.log
+    if: ctx.event?.original != null
+    tag: json_event_original_e6a8e22f
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_e6a8e22f_b343a2c2
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: twingate
+      ds: log
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: twingate.log.event.time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.twingate?.log?.event?.time != null
+    tag: date_twingate_log_event_time_6d02332a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_twingate_log_event_time_6d02332a_ed132545
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: source.ip
+    copy_from: twingate.log.event.connection.client_ip
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.client_ip != null
+    tag: set_source_ip_91cb7bf3
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: destination.ip
+    copy_from: twingate.log.event.connection.resource_ip
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.resource_ip != null
+    tag: set_destination_ip_4cbc068c
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: destination.port
+    copy_from: twingate.log.event.connection.resource_port
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.resource_port != null
+    tag: set_destination_port_268000d1
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - remove:
+        field: destination.port
+        ignore_missing: true
+        tag: remove_bad_destination_port_98444958
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: destination.domain
+    copy_from: twingate.log.event.resource.address
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.resource?.address != null
+    tag: set_destination_domain_f9567b96
+- convert:
+    field: destination.domain
+    type: string
+    ignore_missing: true
+    tag: convert_destination_domain_5314044e
+    on_failure:
+    - remove:
+        field: destination.domain
+        ignore_missing: true
+        tag: remove_bad_destination_domain_2442bdf0
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_domain_5314044e_ae4d9857
+- set:
+    field: network.transport
+    copy_from: twingate.log.event.connection.protocol
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.protocol != null
+    tag: set_network_transport_2a051993
+- convert:
+    field: network.transport
+    type: string
+    ignore_missing: true
+    tag: convert_network_transport_414b91c4
+    on_failure:
+    - remove:
+        field: network.transport
+        ignore_missing: true
+        tag: remove_bad_network_transport_d4909a4a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_network_transport_414b91c4_7633ce50
+- set:
+    field: source.bytes
+    copy_from: twingate.log.event.connection.tx
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.tx != null
+    tag: set_source_bytes_812ad3b2
+- convert:
+    field: source.bytes
+    type: long
+    ignore_missing: true
+    tag: convert_source_bytes_0a6dc4c0
+    on_failure:
+    - remove:
+        field: source.bytes
+        ignore_missing: true
+        tag: remove_bad_source_bytes_e875923c
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_bytes_0a6dc4c0_bba342f5
+- set:
+    field: destination.bytes
+    copy_from: twingate.log.event.connection.rx
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.rx != null
+    tag: set_destination_bytes_c672ec87
+- convert:
+    field: destination.bytes
+    type: long
+    ignore_missing: true
+    tag: convert_destination_bytes_ecb3b955
+    on_failure:
+    - remove:
+        field: destination.bytes
+        ignore_missing: true
+        tag: remove_bad_destination_bytes_bde3e007
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_bytes_ecb3b955_bf4f2e58
+- set:
+    field: user.id
+    copy_from: twingate.log.event.user.id
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.user?.id != null
+    tag: set_user_id_e2f81b02
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.email
+    copy_from: twingate.log.event.user.email
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.user?.email != null
+    tag: set_user_email_581b490e
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: host.id
+    copy_from: twingate.log.event.device.id
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.device?.id != null
+    tag: set_host_id_fab9b045
+- convert:
+    field: host.id
+    type: string
+    ignore_missing: true
+    tag: convert_host_id_cfb16c00
+    on_failure:
+    - remove:
+        field: host.id
+        ignore_missing: true
+        tag: remove_bad_host_id_fcc00e10
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_id_cfb16c00_e0ed1cdc
+- set:
+    field: rule.name
+    copy_from: twingate.log.event.resource.applied_rule
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.resource?.applied_rule != null
+    tag: set_rule_name_39163a57
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: event.id
+    copy_from: twingate.log.event.connection.id
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connection?.id != null
+    tag: set_event_id_15b0bc3f
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: observer.name
+    copy_from: twingate.log.event.connector.name
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.connector?.name != null
+    tag: set_observer_name_cf31e7fc
+- convert:
+    field: observer.name
+    type: string
+    ignore_missing: true
+    tag: convert_observer_name_dde6611c
+    on_failure:
+    - remove:
+        field: observer.name
+        ignore_missing: true
+        tag: remove_bad_observer_name_411ca00b
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_observer_name_dde6611c_f9dcbb98
+- set:
+    field: event.action
+    copy_from: twingate.log.event.action
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.action != null
+    tag: set_event_action_acf1a661
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: dns.question.name
+    copy_from: twingate.log.event.domain
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.domain != null
+    tag: set_dns_question_name_6f15e907
+- convert:
+    field: dns.question.name
+    type: string
+    ignore_missing: true
+    tag: convert_dns_question_name_93305e17
+    on_failure:
+    - remove:
+        field: dns.question.name
+        ignore_missing: true
+        tag: remove_bad_dns_question_name_436ba010
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_dns_question_name_93305e17_1ca181c1
+- set:
+    field: dns.question.registered_domain
+    copy_from: twingate.log.event.root
+    ignore_empty_value: true
+    if: ctx.twingate?.log?.event?.root != null
+    tag: set_dns_question_registered_domain_11c347dd
+- convert:
+    field: dns.question.registered_domain
+    type: string
+    ignore_missing: true
+    tag: convert_dns_question_registered_domain_2cc3383c
+    on_failure:
+    - remove:
+        field: dns.question.registered_domain
+        ignore_missing: true
+        tag: remove_bad_dns_question_registered_domain_cd940260
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_dns_question_registered_domain_2cc3383c_41200d60
+- set:
+    field: source.ip
+    copy_from: twingate.log.event.client_ip
+    if: ctx.twingate?.log?.event?.client_ip != null
+    tag: set_source_ip_198128b4
+- set:
+    field: source.geo.location.lat
+    copy_from: twingate.log.event.location.lat
+    if: ctx.twingate?.log?.event?.location?.lat != null
+    tag: set_source_geo_location_lat_50b76aa9
+- set:
+    field: source.geo.location.lon
+    copy_from: twingate.log.event.location.lon
+    if: ctx.twingate?.log?.event?.location?.lon != null
+    tag: set_source_geo_location_lon_3b30bbbf
+- set:
+    field: user.id
+    copy_from: twingate.log.event.actor.id
+    if: ctx.twingate?.log?.event?.actor?.id != null
+    tag: set_user_id_ac19fd72
+- set:
+    field: user.email
+    copy_from: twingate.log.event.actor.info.email
+    if: ctx.twingate?.log?.event?.actor?.info?.email != null
+    tag: set_user_email_d9e0fec6
+- set:
+    field: user.name
+    copy_from: twingate.log.event.actor.info.name
+    if: ctx.twingate?.log?.event?.actor?.info?.name != null
+    tag: set_user_name_4c0c4125
+- append:
+    field: event.category
+    value: network
+    if: ctx.twingate?.log?.event_type == 'network_access'
+    tag: append_event_category_8a6a308b
+- append:
+    field: event.type
+    value: connection
+    if: ctx.twingate?.log?.event_type == 'network_access'
+    tag: append_event_type_7091c0a1
+- append:
+    field: event.type
+    value: end
+    if: ctx.twingate?.log?.event_type == 'network_access' && ctx.twingate?.log.event?.connection?.status == 'closed'
+    tag: append_event_type_d4cc0a42
+- set:
+    field: event.action
+    value: '{{{twingate.log.event.connection.status}}}-connection'
+    if: ctx.twingate?.log?.event_type == 'network_access' && ctx.twingate?.log.event?.connection?.status != null
+    tag: set_event_action_5aef1f22
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.twingate?.log?.event_type == 'audit_log'
+    tag: append_event_category_0976510a
+- append:
+    field: event.category
+    value: iam
+    if: ctx.twingate?.log?.event_type == 'audit_log'
+    tag: append_event_category_0e16ea3d
+- append:
+    field: event.type
+    value: creation
+    if: ctx.twingate?.log?.event_type == 'audit_log' && ctx.twingate?.log.event?.action == 'create'
+    tag: append_event_type_8bd1c1bd
+- append:
+    field: event.type
+    value: change
+    if: ctx.twingate?.log?.event_type == 'audit_log' && ctx.twingate?.log.event?.action == 'edit'
+    tag: append_event_type_47432336
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.twingate?.log?.event_type == 'audit_log' && ctx.twingate?.log.event?.action == 'delete'
+    tag: append_event_type_2a54d169
+- append:
+    field: event.category
+    value: network
+    if: ctx.twingate?.log?.event_type == 'dns_filtering'
+    tag: append_event_category_4253f289
+- append:
+    field: event.type
+    value: protocol
+    if: ctx.twingate?.log?.event_type == 'dns_filtering'
+    tag: append_event_type_a89686dc
+- append:
+    field: event.type
+    value: denied
+    if: ctx.twingate?.log?.event_type == 'dns_filtering' && ctx.twingate?.log.event?.status == 'BLOCKED'
+    tag: append_event_type_cd58dbb9
+- set:
+    field: event.action
+    value: dns-{{{twingate.log.event.status}}}
+    if: ctx.twingate?.log?.event_type == 'dns_filtering' && ctx.twingate?.log.event?.status != null
+    tag: set_event_action_c6fe9320
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- set:
+    field: network.protocol
+    value: dns
+    if: ctx.twingate?.log?.event_type == 'dns_filtering'
+    tag: set_network_protocol_e100d2b7
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_a15c5937
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.hosts
+    value: '{{{destination.domain}}}'
+    allow_duplicates: false
+    if: ctx.destination?.domain != null
+    tag: append_related_hosts_63b9002b
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
