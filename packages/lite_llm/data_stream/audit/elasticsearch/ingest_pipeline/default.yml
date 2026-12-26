@@ -43,6 +43,108 @@ processors:
       target_field: _id
       ignore_missing: true
   - script:
+      description: >-
+        Decode the before_value and updated_values that LiteLLM records as JSON text. The audit logs that LiteLLM
+        exports to S3 hold both snapshots as JSON text; the /audit API returns them as objects. On /team/update,
+        LiteLLM also serialises every object it stores, and members_with_roles and budget_limits, before it writes
+        the audit log, so updated_values holds for example metadata as the string '{"key": "value"}'. These fields
+        are mapped as objects, so the string would reject the whole audit log. A value that is not JSON, such as
+        LiteLLM's 'failed-to-serialize-json', is removed and the event is tagged
+        lite_llm_audit_snapshot_not_json. LiteLLM also writes some timestamps with a space instead of the T, such
+        as budget_reset_at '2027-01-01 00:00:00+00:00'; the date fields would drop them as malformed, so the space
+        is replaced. LiteLLM masks the values of fields whose name contains "key", such as key_rotation_at
+        '2027*******************000Z', so a masked date is removed. Older LiteLLM versions write an absent object
+        as the text 'None' (for example object_permission), which is removed, and include the user's password
+        hash in the snapshot of a deleted user, which is removed too, with event.original.
+      tag: script_decode_json_snapshot_fields
+      lang: painless
+      params:
+        json_fields:
+          - budget_limits
+          - members_with_roles
+          - metadata
+          - model_max_budget
+          - model_spend
+          - object_permission
+          - router_settings
+        date_fields:
+          - budget_reset_at
+          - created_at
+          - expires
+          - key_rotation_at
+          - last_active
+          - last_rotation_at
+          - settings_updated_at
+          - updated_at
+      if: ctx.lite_llm?.audit != null
+      source: |-
+        boolean isSpacedTimestamp(String v) {
+          if (v.length() < 19 || v.charAt(4) != (char) '-' || v.charAt(7) != (char) '-' || v.charAt(10) != (char) ' ' || v.charAt(13) != (char) ':' || v.charAt(16) != (char) ':') {
+            return false;
+          }
+          for (int i : [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]) {
+            if (!Character.isDigit(v.charAt(i))) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean notJson = false;
+        for (String side : ['before_value', 'updated_values']) {
+          def snapshot = ctx.lite_llm.audit[side];
+          if (snapshot instanceof String) {
+            String text = snapshot.trim();
+            if (text.startsWith('{')) {
+              snapshot = Processors.json(text);
+              ctx.lite_llm.audit[side] = snapshot;
+            } else {
+              ctx.lite_llm.audit.remove(side);
+              notJson = notJson || text != '' && text != 'null';
+              continue;
+            }
+          }
+          if (!(snapshot instanceof Map)) {
+            continue;
+          }
+          if (snapshot.remove('password') != null && ctx.event instanceof Map) {
+            ctx.event.remove('original');
+          }
+          snapshot.values().removeIf(v -> v instanceof String && v == 'None');
+          for (String field : params.date_fields) {
+            def value = snapshot[field];
+            if (value instanceof String && isSpacedTimestamp(value)) {
+              snapshot[field] = value.substring(0, 10) + 'T' + value.substring(11);
+            } else if (value instanceof String && value.contains('*')) {
+              snapshot.remove(field);
+            }
+          }
+          for (String field : params.json_fields) {
+            def value = snapshot[field];
+            if (value instanceof String) {
+              String text = value.trim();
+              if (text.startsWith('{') || text.startsWith('[')) {
+                snapshot[field] = Processors.json(text);
+              } else {
+                snapshot.remove(field);
+                notJson = notJson || text != '';
+              }
+            }
+          }
+        }
+        if (notJson) {
+          if (!(ctx.tags instanceof List)) {
+            ctx.tags = ctx.tags == null ? [] : [ctx.tags];
+          }
+          if (!ctx.tags.contains('lite_llm_audit_snapshot_not_json')) {
+            ctx.tags.add('lite_llm_audit_snapshot_not_json');
+          }
+        }
+      on_failure:
+        - append:
+            tag: append_script_decode_json_snapshot_fields_error
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - script:
       description: >
         Convert field names from camelCase to snake_case recursively.
       tag: script_convert_camelcase_to_snake_case
@@ -87,6 +189,84 @@ processors:
       on_failure:
         - append:
             tag: append_script_convert_camelcase_to_snake_case_error
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - script:
+      description: >-
+        Normalise the before_value and updated_values snapshots. LiteLLM records a guardrail's litellm_params.mode
+        as a hook name, a list of hook names or a tag-based object such as {"tags": {...}, "default": "pre_call"}.
+        An object is moved to litellm_params.mode_config so that mode stays a keyword; otherwise the first document
+        in a backing index would fix the mapping and documents with the other shape would be rejected. The paths of
+        empty lists in before_value, the stored row before the change, are recorded in before_value_empty_lists
+        because empty values are removed later and LiteLLM treats some empty lists, such as models, as unrestricted
+        access. updated_values is not recorded: LiteLLM fills it with the request's default empty lists even for
+        fields that the change did not touch. The provider credentials of a model deployment's litellm_params
+        (LiteLLM's CredentialLiteLLMParams, which LiteLLM stores encrypted) are removed, and event.original is not
+        kept for such an audit log, because the raw JSON would still hold them.
+      tag: script_normalise_audit_snapshots
+      lang: painless
+      params:
+        credential_keys:
+          - anthropic_identity_token
+          - api_key
+          - aws_access_key_id
+          - aws_secret_access_key
+          - aws_session_token
+          - aws_web_identity_token
+          - azure_ad_token
+          - azure_password
+          - client_secret
+          - github_copilot_app_private_key
+          - oauth_client_credentials
+          - oauth_client_secret
+          - s3_access_key_id
+          - s3_secret_access_key
+          - valkey_password
+          - vertex_credentials
+      if: ctx.lite_llm?.audit != null
+      source: |-
+        void collectEmptyLists(def value, String path, List out) {
+          if (value instanceof Map) {
+            for (def entry : value.entrySet()) {
+              String child = path == '' ? entry.getKey() : path + '.' + entry.getKey();
+              collectEmptyLists(entry.getValue(), child, out);
+            }
+          } else if (value instanceof List && value.isEmpty() && path != '') {
+            out.add(path);
+          }
+        }
+        boolean removedCredentials = false;
+        for (String side : ['before_value', 'updated_values']) {
+          def snapshot = ctx.lite_llm.audit[side];
+          if (!(snapshot instanceof Map)) {
+            continue;
+          }
+          def litellmParams = snapshot.litellm_params;
+          if (litellmParams instanceof Map) {
+            if (litellmParams.mode instanceof Map) {
+              litellmParams.mode_config = litellmParams.remove('mode');
+            }
+            for (String credential : params.credential_keys) {
+              if (litellmParams.remove(credential) != null) {
+                removedCredentials = true;
+              }
+            }
+          }
+          if (side == 'before_value') {
+            List empty = [];
+            collectEmptyLists(snapshot, '', empty);
+            if (!empty.isEmpty()) {
+              Collections.sort(empty);
+              ctx.lite_llm.audit.before_value_empty_lists = empty;
+            }
+          }
+        }
+        if (removedCredentials && ctx.event instanceof Map) {
+          ctx.event.remove('original');
+        }
+      on_failure:
+        - append:
+            tag: append_script_normalise_audit_snapshots_error
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
@@ -209,9 +389,33 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
+      field: lite_llm.audit.before_value.model_id
+      tag: convert_before_value_model_id_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
+      field: lite_llm.audit.before_value.litellm_params.timeout
+      tag: convert_before_value_litellm_params_timeout_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
+      field: lite_llm.audit.updated_values.model_id
+      tag: convert_updated_values_model_id_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
+      field: lite_llm.audit.updated_values.litellm_params.timeout
+      tag: convert_updated_values_litellm_params_timeout_to_string
+      description: Keyword field that LiteLLM can also write as a number.
+      type: string
+      ignore_missing: true
+  - convert:
       field: lite_llm.audit.before_value.max_budget
-      tag: convert_before_value_max_budget_to_long
-      type: long
+      tag: convert_before_value_max_budget_to_double
+      type: double
       ignore_missing: true
       on_failure:
         - remove:
@@ -280,8 +484,8 @@ processors:
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: lite_llm.audit.updated_values.max_budget
-      tag: convert_updated_values_max_budget_to_long
-      type: long
+      tag: convert_updated_values_max_budget_to_double
+      type: double
       ignore_missing: true
       on_failure:
         - remove:
@@ -349,13 +553,23 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
-      field: user.email
-      tag: set_user_email_from_changed_by
+      field: user.id
+      tag: set_user_id_from_changed_by
+      description: >-
+        changed_by is the user who made the change: the LiteLLM user ID of the API key that made the request, or the
+        proxy admin name for the master key. When the metadata of that key or its team sets
+        allow_litellm_changed_by_header, LiteLLM records the value of the request's LiteLLM-Changed-By header instead.
       copy_from: lite_llm.audit.changed_by
       ignore_empty_value: true
+  - set:
+      field: user.email
+      tag: set_user_email_from_changed_by
+      description: LiteLLM user IDs are often email addresses.
+      copy_from: lite_llm.audit.changed_by
+      if: ctx.lite_llm?.audit?.changed_by instanceof String && ctx.lite_llm.audit.changed_by.contains('@')
   - append:
       field: related.user
-      tag: append_user_email_into_related_user
+      tag: append_user_id_into_related_user
       if: ctx.lite_llm?.audit?.changed_by != null
       value: '{{{lite_llm.audit.changed_by}}}'
       allow_duplicates: false
@@ -377,15 +591,34 @@ processors:
       if: ctx.event?.created == null && ctx.lite_llm?.audit?.before_value?.created_at != null
       ignore_empty_value: true
   - set:
-      field: user.id
-      tag: set_user_id_from_updated_values
+      field: user.target.id
+      tag: set_user_target_id_from_updated_values
+      description: The user that the changed user or key belongs to.
       copy_from: lite_llm.audit.updated_values.user_id
       ignore_empty_value: true
   - set:
-      field: user.id
-      tag: set_user_id_from_before_value_fallback
+      field: user.target.id
+      tag: set_user_target_id_from_before_value_fallback
       copy_from: lite_llm.audit.before_value.user_id
-      if: ctx.user?.id == null && ctx.lite_llm?.audit?.before_value?.user_id != null
+      if: ctx.user?.target?.id == null && ctx.lite_llm?.audit?.before_value?.user_id != null
+      ignore_empty_value: true
+  - set:
+      field: user.target.id
+      tag: set_user_target_id_from_user_table_object_id
+      description: The object of a UserTable audit log is the user, for example on a password change that records only fields_changed.
+      copy_from: lite_llm.audit.object_id
+      if: ctx.user?.target?.id == null && ctx.lite_llm?.audit?.table_name == 'LiteLLM_UserTable' && ctx.lite_llm.audit.object_id != null
+      ignore_empty_value: true
+  - set:
+      field: user.target.email
+      tag: set_user_target_email_from_updated_values
+      copy_from: lite_llm.audit.updated_values.user_email
+      ignore_empty_value: true
+  - set:
+      field: user.target.email
+      tag: set_user_target_email_from_before_value_fallback
+      copy_from: lite_llm.audit.before_value.user_email
+      if: ctx.user?.target?.email == null && ctx.lite_llm?.audit?.before_value?.user_email != null
       ignore_empty_value: true
   - remove:
       field:
@@ -397,9 +630,15 @@ processors:
       ignore_missing: true
   - append:
       field: related.user
-      tag: append_user_id_to_related_user
-      value: '{{{user.id}}}'
-      if: ctx.user?.id != null
+      tag: append_user_target_id_to_related_user
+      value: '{{{user.target.id}}}'
+      if: ctx.user?.target?.id != null
+      allow_duplicates: false
+  - append:
+      field: related.user
+      tag: append_user_target_email_to_related_user
+      value: '{{{user.target.email}}}'
+      if: ctx.user?.target?.email != null
       allow_duplicates: false
   - script:
       tag: remove_null_values
@@ -444,11 +683,6 @@ processors:
       value: preserve_original_event
       allow_duplicates: false
 on_failure:
-  - set:
-      field: event.kind
-      tag: set_pipeline_error_to_event_kind
-      value: pipeline_error
-      if: ctx.error?.message != null
   - append:
       tag: append_pipeline_failure_message
       field: error.message
@@ -456,9 +690,12 @@ on_failure:
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
   - append:
       field: tags
       tag: append_preserve_original_event
       value: preserve_original_event
       allow_duplicates: false
-      if: ctx.error?.message != null

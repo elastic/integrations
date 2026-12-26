@@ -1,4 +1,48 @@
 # newer versions go on top
+- version: '0.4.0'
+  changes:
+    - description: 'Map `lite_llm.audit.before_value.max_budget` and `lite_llm.audit.updated_values.max_budget` as `double` instead of `long`. The conversion to `long` failed for every decimal value, even a whole amount such as `20.0`, and LiteLLM records budgets read from its database as decimals, so the budget was removed and the event was marked as a pipeline error. ES|QL queries over backing indices created before and after this change must convert the fields with `TO_DOUBLE`.'
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Store the user who made an audit log change in `user.id`, and the user that the changed user or virtual key belongs to in `user.target.id` and `user.target.email`, as ECS defines them. `user.id` held the target user, and `user.email` held the ID of the user who made the change even when it was not an email address, such as `default_user_id`; `user.email` is now set only when that ID is an email address. Queries and rules that read the actor of an audit log from `user.email` must use `user.id`. The audit dashboard is updated.'
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix rejection of guardrail audit logs when LiteLLM records `litellm_params.mode` both as a hook name or a list and as a tag-based object. The field was not mapped, so the first guardrail audit log in a backing index decided its type. An object mode is now stored in `litellm_params.mode_config`.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix audit logs collected from S3, which LiteLLM exports with `before_value` and `updated_values` as JSON text: the pipeline now decodes them instead of failing to index the audit log.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix audit logs of LiteLLM 1.91 that write an absent object as the text `None` (for example `object_permission`), which were rejected, and remove the password hash that LiteLLM 1.91 includes in the snapshot of a deleted user, with `event.original` for that audit log.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix audit log timestamps that LiteLLM writes with a space instead of the `T`, such as the `budget_reset_at` of a team or the `created_at` of a user: they were dropped as malformed or marked the event as a pipeline error.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix rejection of team audit logs from `/team/update`. LiteLLM records the objects of the change, such as `metadata`, `model_max_budget` and `router_settings`, as JSON text in `updated_values`, which the object mappings refused. The pipeline now decodes them. `updated_values.router_settings` is mapped as `flattened`, like `before_value.router_settings`, and `budget_limits` is mapped.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix the audit CEL input republishing the newest audit log on every poll, and skipping or repeating audit logs that share a timestamp, such as the keys removed by one bulk delete, when they span two pages. The input now pages by timestamp in ascending order, reads a group of audit logs that share a timestamp until it has the number the API reports, and moves its cursor after every page, so a restart or a failed request no longer skips the remaining pages.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix the spend_tracking CEL input missing the spend logs of long or streaming requests. LiteLLM writes a spend log when the request ends, with the time the request started, so the cursor had already moved past it. The new `lookback` setting (default `10m`) makes each poll read that window again; spend logs that are already stored are dropped.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Fix the loss of `client.ip` when LiteLLM records an `X-Forwarded-For` header that lists more than one address, or an address with a port. `client.ip` is the first address, `related.ip` holds every address, and entries that are not addresses, such as `unknown`, are dropped.'
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Map more audit log snapshot fields, including `blocked`, `object_permission` in `before_value`, the `guardrails` of a key, and guardrail, team and model deployment fields such as the custom token prices and the per-model rate limits (as `flattened`, so that a new model name does not add a field), instead of relying on dynamic mapping. Remove the provider credentials of model deployments (`api_key`, AWS and S3 keys, Vertex credentials and so on), which LiteLLM stores encrypted, from audit logs. `event.original` is not kept for an audit log that carried credentials.'
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Parse the client user agent of spend logs into `user_agent.*`, and map the spend_tracking fields that recent LiteLLM versions add, including `error_information.normalized_error` (for example `429_BUDGET_EXCEEDED` or `403_MODEL_ACCESS_DENIED`), the budget that was exceeded and the request `cost`.'
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Add `lite_llm.audit.before_value_empty_lists`, which keeps the paths of the empty lists in `before_value` that are removed from the document. LiteLLM treats some empty lists as unrestricted access, for example a key with `models: []` can call every model.'
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23343
+    - description: 'Change the default collection interval of the CEL inputs from 24h to 5m, and document the LiteLLM license and API key role that audit log collection requires.'
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23343
 - version: '0.3.0'
   changes:
     - description: Map `lite_llm.spend_tracking.metadata.guardrail_information.guardrail_response` as `flattened` so that string, object, and list values from any guardrail provider are indexed. String values, such as the `REDACTED_BY_LITELM` redaction marker, are stored under the `value` key, and `guardrail_response.flagged` is no longer mapped as `boolean`.

@@ -24,7 +24,7 @@ The LiteLLM integration collects the following types of data:
 | Data stream | Description | Source |
 |---|---|---|
 | `spend_tracking` | Spend and usage tracking records retrieved from the LiteLLM `/spend/logs/v2` API or S3 buckets, including token usage, costs, errors, and authentication events for each LLM request. | `/spend/logs/v2` API or AWS S3 |
-| `audit` | Audit log records retrieved from the LiteLLM `/audit` API or S3 buckets, including API usage, authentication events, configuration changes, and user actions across LiteLLM_VerificationToken, LiteLLM_UserTable, and LiteLLM_TeamTable entities. | `/audit` API or AWS S3 |
+| `audit` | Audit log records retrieved from the LiteLLM `/audit` API or S3 buckets: configuration changes and user actions on virtual keys (LiteLLM_VerificationToken), users, teams, guardrails (LiteLLM_GuardrailsTable) and model deployments (LiteLLM_ProxyModelTable), with the state before and after each change. | `/audit` API or AWS S3 |
 
 ### Supported use cases
 
@@ -34,11 +34,15 @@ Integrating LiteLLM with Elastic provides centralized visibility into LLM API us
 
 ### From LiteLLM (API collection)
 
-To collect data via the API, you need an **API key** with permission to access the `/spend/logs/v2` and `/audit` endpoints.
+To collect data via the API, you need an **API key** that can read the `/spend/logs/v2` and `/audit` endpoints for the whole proxy.
 
 1. Sign in to your LiteLLM deployment admin panel.
-2. Navigate to **API Keys** or **Credentials**.
-3. Create or select an API key with permission to read from the `/spend/logs/v2` and `/audit` endpoints.
+2. Create a user with the **proxy_admin_viewer** role (read-only proxy admin), for example `elastic-collector`.
+3. Create an API key owned by that user and use it in the integration. Avoid using the master key.
+
+Allowing the routes on a key with `allowed_routes` is not enough: `/audit` requires a proxy admin role, and `/spend/logs/v2` only returns the key's own spend logs unless its owner can read all spend logs.
+
+Audit logs are a LiteLLM Enterprise feature. LiteLLM records them only when a valid `LITELLM_LICENSE` is configured and `litellm_settings.store_audit_logs` is `true`. Otherwise, the `/audit` API returns no records.
 
 For more information on configuring API keys in LiteLLM, refer to the [LiteLLM API documentation](https://docs.litellm.ai/docs/proxy/virtual_keys).
 
@@ -111,6 +115,12 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 * **Authentication failures (S3)**: Verify AWS credentials are correct and have appropriate S3 permissions. Check that cross-account role assumption is configured correctly if using a role in a different account.
 * **SSL certificate errors**: If LiteLLM or AWS endpoints use self-signed certificates, extract the certificate and configure it under the SSL settings of the integration, or add it to the Elastic Agent's trusted certificate store.
 * **Pagination or rate limiting (CEL)**: If data collection is incomplete, verify batch size and interval settings. LiteLLM may enforce rate limits on the endpoint.
+* **No audit logs (CEL)**: Audit logs require a LiteLLM Enterprise license and `litellm_settings.store_audit_logs: true`. An API key that is not owned by a proxy admin or proxy admin viewer receives `403` from `/audit`.
+* **Collection delay (CEL)**: Events are indexed only when they are collected, so an event can reach Elasticsearch up to one **Interval** after LiteLLM recorded it. Keep the interval short (the default is `5m`) if detection rules use the data.
+* **No `event.original` for some audit logs**: The audit pipeline removes the provider credentials of model deployments (for example `api_key` or the AWS keys) and does not keep `event.original` for such an audit log, even when **Preserve original event** is on, because the raw copy would still hold them. The same applies to the password hash that LiteLLM 1.91 includes in the snapshot of a deleted user.
+* **Actions without audit or spend logs**: LiteLLM 1.114 does not write audit logs when organizations, budgets or MCP servers are created, changed or deleted, or when a team is blocked or unblocked. A request rejected because its API key is invalid does not produce a spend log.
+* **Missing spend logs of long requests**: LiteLLM writes a spend log when the request ends, with the time the request started, so a long or streaming request is written after newer requests have been collected. The **Look-back** setting of the spend tracking data stream (default `10m`) collects these spend logs again; a request that takes longer than the look-back is missed. Increase it if your requests can take longer. Spend logs collected again are dropped because they are already stored, but the document `_id` is unique only within one backing index: right after a rollover of the data stream, the spend logs of the look-back can be stored a second time, which adds them to spend and request totals twice.
+* **Missing `client.ip`**: LiteLLM records the requester IP address in spend logs. Behind a load balancer, set `general_settings.use_x_forwarded_for: true` in LiteLLM. When the `X-Forwarded-For` header lists several addresses, `client.ip` is the first one and `related.ip` holds all the addresses. LiteLLM 1.114 does not record the requester IP address or user agent for successful requests that ran a `pre_call` guardrail.
 * **S3 access denied**: Verify IAM permissions include S3:GetObject, S3:ListBucket, and optionally SQS:ReceiveMessage, SQS:DeleteMessage (for SQS-based collection).
 * **SQS visibility timeout**: If messages are being reprocessed, increase the visibility timeout to allow sufficient processing time.
 
@@ -151,6 +161,12 @@ The `spend_tracking` data stream provides LLM request usage and cost records col
 ### Audit
 
 The `audit` data stream provides audit log records collected from LiteLLM via API or S3.
+
+The user fields of an audit log:
+
+* `user.id`: the user who made the change. LiteLLM records the user ID of the API key that made the request, or the proxy admin name (`default_user_id` by default) for the master key. When the metadata of that key or its team sets `allow_litellm_changed_by_header`, LiteLLM records the value of the request's `LiteLLM-Changed-By` header instead, which the caller chooses. `user.email` and `user.domain` are set when this ID is an email address.
+* `lite_llm.audit.changed_by_api_key`: the hash of the API key that made the request, or `litellm_proxy_master_key`.
+* `user.target.id` and `user.target.email`: the user that the changed user or virtual key belongs to.
 
 #### Audit fields
 
