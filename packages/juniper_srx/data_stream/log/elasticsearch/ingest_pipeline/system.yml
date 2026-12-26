@@ -8,10 +8,54 @@ processors:
     if: ctx._temp_?.unparsed?.message != null && ctx._temp_?.unparsed?.message != ""
     tag: grok_unparsed_message
     patterns:
-    # 1. SRX System Structured Brief
+    # 1. BSD-style login and sshd authentication messages, e.g.
+    #    "login[15758]: LOGIN_INFORMATION: User root logged in from host [unknown] on device ttyu0"
+    #    "sshd[43845]: Accepted publickey for alice.johnson from 198.51.100.50 port 18631 ssh2: ..."
+    #    Limited to these programs and message shapes so other BSD-style lines keep matching
+    #    the catch-all pattern below.
+    - '^%{JUNOS_LOGIN_PROG:syslog_program}\[%{POSINT:syslog_pid}\]:\s(?:%{JUNOS_LOGIN_TAG:_temp_.tag_brief}:\s)?%{JUNOS_LOGIN_MSG:_temp_.unparsed.bsd_login_message}$'
+    - '^%{JUNOS_SSHD_PROG:syslog_program}\[%{POSINT:syslog_pid}\]:\s%{JUNOS_SSHD_ACCEPTED_MSG:_temp_.unparsed.bsd_login_message}$'
+    # 2. SRX System Structured Brief
     - '^(?:%{PROG:syslog_program}|-)?\s(?:%{POSINT:syslog_pid}|-)?\s(?:%{WORD:tag}|-)?\s([-]+\s)?%{GREEDYDATA:_temp_.unparsed.system_structured_brief}\s?$'
-    # 2. SRX System Unstructured
+    # 3. SRX System Unstructured
     - '^%{GREEDYDATA:message}$'
+    pattern_definitions:
+      JUNOS_LOGIN_PROG: login
+      JUNOS_LOGIN_TAG: LOGIN_INFORMATION|LOGIN_ROOT
+      JUNOS_LOGIN_MSG: (?:User|Login attempt for user) .*
+      JUNOS_SSHD_PROG: sshd
+      JUNOS_SSHD_ACCEPTED_MSG: Accepted \S+ for .*
+
+# Keep the full line as message for the BSD-style login and sshd messages, as the
+# catch-all pattern does for every other unstructured line.
+- set:
+    tag: set_message_from_bsd_login_message
+    field: message
+    copy_from: _temp_.unparsed.message
+    if: ctx._temp_?.unparsed?.bsd_login_message != null
+
+# Parse the BSD-style login and sshd messages.
+- grok:
+    tag: grok_bsd_login_message
+    field: _temp_.unparsed.bsd_login_message
+    if: ctx._temp_?.unparsed?.bsd_login_message != null
+    patterns:
+    - '^User %{NOTSPACE:juniper.srx.username} logged in (?:as %{NOTSPACE} )?from host %{NOTSPACE:_temp_.login_host} on device %{NOTSPACE}\s*$'
+    - '^Login attempt for user %{NOTSPACE:juniper.srx.username} from host %{NOTSPACE:_temp_.login_host}\s*$'
+    - '^Accepted %{NOTSPACE} for %{NOTSPACE:juniper.srx.username} from %{IP:juniper.srx.source_address} port %{POSINT:juniper.srx.source_port}(?:\s.*)?$'
+    ignore_failure: true
+# The login host is "[unknown]" for console logins, an IP address, or a host name.
+- convert:
+    tag: convert_login_host_to_source_address
+    field: _temp_.login_host
+    target_field: juniper.srx.source_address
+    type: ip
+    if: ctx._temp_?.login_host != null && ctx._temp_.login_host != '[unknown]'
+    on_failure:
+    - set:
+        tag: set_source_domain_from_login_host
+        field: source.domain
+        copy_from: _temp_.login_host
 
 # A brief message can start with a host or component name only when the line
 # has no program (for example "- - - - node1.fpc0 PFE_FW_SYSLOG_IP: FW: ...")
@@ -523,6 +567,29 @@ processors:
     field: event.category
     value: authentication
     if: ctx.juniper?.srx?.tag == "SSHD_LOGIN_FAILED"
+# Successful logins: LOGIN_INFORMATION and LOGIN_ROOT (structured or BSD-style) and
+# accepted sshd logins. A root console login produces both LOGIN_INFORMATION and LOGIN_ROOT.
+- append:
+    tag: append_event_category_login_success
+    field: event.category
+    value: authentication
+    if: "['LOGIN_INFORMATION', 'LOGIN_ROOT'].contains(ctx.juniper?.srx?.tag) || (ctx._temp_?.unparsed?.bsd_login_message != null && ctx._temp_.unparsed.bsd_login_message.startsWith('Accepted '))"
+- append:
+    tag: append_event_type_login_success
+    field: event.type
+    value: start
+    if: "['LOGIN_INFORMATION', 'LOGIN_ROOT'].contains(ctx.juniper?.srx?.tag) || (ctx._temp_?.unparsed?.bsd_login_message != null && ctx._temp_.unparsed.bsd_login_message.startsWith('Accepted '))"
+# Login attempts are logged before the outcome is known.
+- append:
+    tag: append_event_category_login_attempt
+    field: event.category
+    value: authentication
+    if: "ctx._temp_?.unparsed?.bsd_login_message != null && ctx._temp_.unparsed.bsd_login_message.startsWith('Login attempt ')"
+- append:
+    tag: append_event_type_login_attempt
+    field: event.type
+    value: info
+    if: "ctx._temp_?.unparsed?.bsd_login_message != null && ctx._temp_.unparsed.bsd_login_message.startsWith('Login attempt ')"
 - append:
     tag: append_event_category_dot1xd_authenticated
     field: event.category
@@ -600,6 +667,11 @@ processors:
     field: event.outcome
     value: failure
     if: ctx.juniper?.srx?.tag == "SSHD_LOGIN_FAILED"
+- set:
+    tag: set_event_outcome_login_success
+    field: event.outcome
+    value: success
+    if: "['LOGIN_INFORMATION', 'LOGIN_ROOT'].contains(ctx.juniper?.srx?.tag) || (ctx._temp_?.unparsed?.bsd_login_message != null && ctx._temp_.unparsed.bsd_login_message.startsWith('Accepted '))"
 - set:
     tag: set_event_outcome_dot1xd_authenticated
     field: event.outcome
