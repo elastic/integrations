@@ -927,12 +927,22 @@ processors:
       tag: set_error_type_from_message_info_smtp_relay_error
       copy_from: google_workspace.gmail_reports.message_info.smtp_relay_error
       ignore_empty_value: true
+  - lowercase:
+      field: google_workspace.gmail_reports.actor.email
+      tag: lowercase_actor_email_into_tmp
+      target_field: _tmp.actor_email
+      ignore_missing: true
+      description: Lowercases the actor's address like user.email. When a delegate acted, user.email holds the delegate's address, so the actor's address is in no ECS field.
   - append:
       field: related.user
       tag: append_actor_email_into_related_user
-      value: '{{{google_workspace.gmail_reports.actor.email}}}'
+      value: '{{{_tmp.actor_email}}}'
       allow_duplicates: false
-      if: ctx.google_workspace?.gmail_reports?.actor?.email != null
+      if: ctx._tmp?.actor_email != null
+  - remove:
+      field: _tmp
+      tag: remove_tmp
+      ignore_missing: true
   - append:
       field: related.user
       tag: append_actor_profile_id_into_related_user
@@ -948,7 +958,8 @@ processors:
   - append:
       field: related.user
       tag: append_event_info_client_context_session_context_delegate_user_email_into_related_user
-      value: '{{{google_workspace.gmail_reports.event_info.client_context.session_context.delegate_user_email}}}'
+      description: user.email holds the delegate's address, lowercased.
+      value: '{{{user.email}}}'
       allow_duplicates: false
       if: ctx.google_workspace?.gmail_reports?.event_info?.client_context?.session_context?.delegate_user_email != null
   - foreach:
