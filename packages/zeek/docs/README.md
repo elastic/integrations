@@ -7,7 +7,7 @@ The Zeek integration for Elastic enables you to collect and analyze high-fidelit
 
 ### Compatibility
 
-This integration has been tested against Zeek version 2.6.1, which was the primary version used during development. However, it's expected to work with all later versions, including the latest LTS releases.
+This integration has been tested against Zeek version 2.6.1, which was the primary version used during development. However, it's expected to work with all later versions, including the latest LTS releases. The `ldap` and `ldap_search` data streams require Zeek 6.1 or later and have been tested with Zeek 6.1, 7.0, 7.2, 8.0 and 9.0.
 
 For the integration to parse data correctly, you must configure Zeek with the `json-logs` policy.
 
@@ -36,6 +36,8 @@ The Zeek integration collects log messages of the following types:
 *   `known_certs`: Certificates observed on the network during TLS handshakes.
 *   `known_hosts`: Addresses of hosts observed participating in network traffic.
 *   `known_services`: Services identified as running on specific hosts and ports.
+*   `ldap`: LDAP operations other than searches, such as binds (authentication), modifications and extended operations. Requires Zeek 6.1 or later.
+*   `ldap_search`: LDAP search requests, including the search base, scope, filter and the number of results. Requires Zeek 6.1 or later.
 *   `modbus`: Modbus protocol activity for industrial control system monitoring.
 *   `mysql`: Metadata for MySQL database queries and responses.
 *   `notice`: Significant or unusual network events identified by Zeek's notice framework.
@@ -158,6 +160,8 @@ To set up the integration in Kibana:
     *   **Filename of intel log file**: `['intel.log']`
     *   **Filename of irc log file**: `['irc.log']`
     *   **Filename of kerberos log file**: `['kerberos.log']`
+    *   **Filename of ldap log file**: `['ldap.log']`
+    *   **Filename of ldap_search log file**: `['ldap_search.log']`
     *   **Filename of modbus log file**: `['modbus.log']`
     *   **Filename of mysql log file**: `['mysql.log']`
     *   **Filename of notice log file**: `['notice.log']`
@@ -3598,6 +3602,465 @@ An example event for `known_services` looks as following:
         "forwarded",
         "zeek-known_services"
     ]
+}
+```
+
+#### LDAP
+
+The `ldap` data stream provides events from Zeek ldap logs, documenting LDAP operations other than searches: binds, unbinds, add, delete, modify and compare operations, and extended operations such as StartTLS and Who am I?. Zeek ships the LDAP analyzer from version 6.1 onwards and loads it by default. It analyzes LDAP on 389/tcp and 3268/tcp (Active Directory global catalog) and connectionless LDAP (CLDAP) on 389/udp. To analyze other ports, redefine `LDAP::ports_tcp` and `LDAP::ports_udp` in your `local.zeek`. LDAP over TLS (LDAPS, 636/tcp) and the traffic after a StartTLS operation are encrypted and are logged by the `ssl` data stream instead.
+
+The data stream maps the LDAP operation to `event.action` (for example `bind_simple`, `bind_sasl`, `modify` or `extended`), the LDAP result code to `event.outcome`, and the result code of failed operations to `error.code` (for example `invalid credentials`). Bind operations are additionally categorized as `authentication` events, and the name the client binds as is mapped to the `user` fields. For a DN such as `uid=alice,ou=people,dc=example,dc=org`, `user.id` is the DN and `user.name` is the value of its first component (`alice`), with DN escapes such as `\,` or `\2C` removed. For a multi-valued first component such as `uid=alice+cn=Alice`, `user.name` is the first value. For an Active Directory user principal name such as `alice@corp.example.com` or a down-level logon name such as `CORP\alice`, `user.name` is `alice` and `user.domain` is the domain. Anonymous binds have no `user` fields.
+
+Active Directory reports the reason a bind failed in the diagnostic message (`zeek.ldap.diagnostic_message`), for example `data 52e` (wrong password), `data 533` (account disabled), `data 701` (account expired) or `data 775` (account locked out).
+
+Zeek replaces the password of simple binds with `REDACTED` unless you set `LDAP::default_capture_password` to `T`. Zeek logs the values of modify operations as sent, so a modification of a password attribute such as `userPassword` would carry the new password in clear text. The integration redacts `zeek.ldap.argument` from the first value of an attribute that holds a password or a password hash to the end: `userPassword`, `unicodePwd`, the Samba `clearTextPassword`, `sambaClearTextPassword`, `sambaNTPassword` and `sambaLMPassword`, and the LAPS `ms-Mcs-AdmPwd` and `msLAPS-Password`, by name or by OID. Zeek does not escape the values, so the end of a password cannot be found reliably, and any changes after it are removed as well. Some applications check a password by searching for it, for example `(&(uid=alice)(userPassword=...))`, so the `ldap_search` data stream redacts the values of the same attributes in `zeek.ldap_search.filter`. If you enable **Preserve original event**, `event.original` keeps the line exactly as Zeek logged it. Zeek does not parse add, Modify DN and compare requests, so these operations are logged without the DN they refer to.
+
+`ldap.log` does not record whether a message was sent over TCP or UDP, so `network.transport` and `network.community_id` are not set. Use `zeek.session_id` to find the connection in the `connection` data stream.
+
+Bind names, DNs, search filters and modify values are directory data and can contain personal data, such as user names and email addresses. Restrict access to the `ldap` and `ldap_search` data streams accordingly.
+
+##### LDAP fields
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| cloud.account.id | The cloud account or organization id used to identify different entities in a multi-tenant environment. Examples: AWS account id, Google Cloud ORG Id, or other unique identifier. | keyword |
+| cloud.availability_zone | Availability zone in which this host, resource, or service is located. | keyword |
+| cloud.image.id | Image ID for the cloud instance. | keyword |
+| cloud.instance.id | Instance ID of the host machine. | keyword |
+| cloud.instance.name | Instance name of the host machine. | keyword |
+| cloud.machine.type | Machine type of the host machine. | keyword |
+| cloud.project.id | The cloud project identifier. Examples: Google Cloud Project id, Azure Project id. | keyword |
+| cloud.provider | Name of the cloud provider. Example values are aws, azure, gcp, or digitalocean. | keyword |
+| cloud.region | Region in which this host, resource, or service is located. | keyword |
+| container.id | Unique container id. | keyword |
+| container.image.name | Name of the image the container was built on. | keyword |
+| container.labels | Image labels. | object |
+| container.name | Container name. | keyword |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| destination.address | Some event destination addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
+| destination.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| destination.as.organization.name | Organization name. | keyword |
+| destination.as.organization.name.text | Multi-field of `destination.as.organization.name`. | match_only_text |
+| destination.geo.city_name | City name. | keyword |
+| destination.geo.continent_name | Name of the continent. | keyword |
+| destination.geo.country_iso_code | Country ISO code. | keyword |
+| destination.geo.country_name | Country name. | keyword |
+| destination.geo.location | Longitude and latitude. | geo_point |
+| destination.geo.name | User-defined description of a location, at the level of granularity they care about. Could be the name of their data centers, the floor number, if this describes a local physical entity, city names. Not typically used in automated geolocation. | keyword |
+| destination.geo.region_iso_code | Region ISO code. | keyword |
+| destination.geo.region_name | Region name. | keyword |
+| destination.ip | IP address of the destination (IPv4 or IPv6). | ip |
+| destination.port | Port of the destination. | long |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.id | Unique ID to describe the event. | keyword |
+| event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| host.architecture | Operating system architecture. | keyword |
+| host.containerized | If the host is a container. | boolean |
+| host.domain | Name of the domain of which the host is a member. For example, on Windows this could be the host's Active Directory domain or NetBIOS domain name. For Linux this could be the domain of the host's LDAP provider. | keyword |
+| host.hostname | Hostname of the host. It normally contains what the `hostname` command returns on the host machine. | keyword |
+| host.id | Unique host id. As hostname is not always unique, use values that are meaningful in your environment. Example: The current usage of `beat.name`. | keyword |
+| host.ip | Host ip addresses. | ip |
+| host.mac | Host MAC addresses. The notation format from RFC 7042 is suggested: Each octet (that is, 8-bit byte) is represented by two [uppercase] hexadecimal digits giving the value of the octet as an unsigned integer. Successive octets are separated by a hyphen. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| host.os.build | OS build information. | keyword |
+| host.os.codename | OS codename, if any. | keyword |
+| host.os.family | OS family (such as redhat, debian, freebsd, windows). | keyword |
+| host.os.kernel | Operating system kernel version as a raw string. | keyword |
+| host.os.name | Operating system name, without the version. | keyword |
+| host.os.name.text | Multi-field of `host.os.name`. | match_only_text |
+| host.os.platform | Operating system platform (such centos, ubuntu, windows). | keyword |
+| host.os.version | Operating system version as a raw string. | keyword |
+| host.type | Type of host. For Cloud providers this can be the machine type like `t2.medium`. If vm, this could be the container, for example, or other information meaningful in your environment. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| log.file.path | Full path to the log file this event came from, including the file name. It should include the drive letter, when appropriate. If the event wasn't read from a log file, do not populate this field. | keyword |
+| log.flags | Flags for the log file. | keyword |
+| log.offset | Offset of the entry in the log file. | long |
+| network.protocol | In the OSI Model this would be the Application Layer protocol. For example, `http`, `dns`, or `ssh`. The field value must be normalized to lowercase for querying. | keyword |
+| related.ip | All of the IPs seen on your event. | ip |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| source.address | Some event source addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
+| source.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| source.as.organization.name | Organization name. | keyword |
+| source.as.organization.name.text | Multi-field of `source.as.organization.name`. | match_only_text |
+| source.geo.city_name | City name. | keyword |
+| source.geo.continent_name | Name of the continent. | keyword |
+| source.geo.country_iso_code | Country ISO code. | keyword |
+| source.geo.country_name | Country name. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
+| source.geo.name | User-defined description of a location, at the level of granularity they care about. Could be the name of their data centers, the floor number, if this describes a local physical entity, city names. Not typically used in automated geolocation. | keyword |
+| source.geo.region_iso_code | Region ISO code. | keyword |
+| source.geo.region_name | Region name. | keyword |
+| source.ip | IP address of the source (IPv4 or IPv6). | ip |
+| source.port | Port of the source. | long |
+| tags | List of keywords used to tag each event. | keyword |
+| user.domain | Name of the directory the user is a member of. For example, an LDAP or Active Directory domain name. | keyword |
+| user.id | Unique identifier of the user. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+| zeek.ldap.argument | Additional arguments of the operation. For simple binds, the password, which Zeek replaces with `REDACTED` unless `LDAP::default_capture_password` is set. For SASL binds, the SASL mechanism, for example `GSSAPI` or `GSS-SPNEGO`. For delete operations, the DN of the deleted entry. For modify operations, the changes with their values, for example `replace(mail=user@example.com)`. The integration replaces everything from the first value of a password attribute (`userPassword`, `unicodePwd`, `clearTextPassword`, `sambaClearTextPassword`, `sambaNTPassword`, `sambaLMPassword`, `ms-Mcs-AdmPwd` or `msLAPS-Password`, by name or OID) to the end with `REDACTED`. For abandon operations, the ID of the abandoned message. | keyword |
+| zeek.ldap.diagnostic_message | The diagnostic message returned by the server. Active Directory returns its error detail here, for example `80090308: LdapErr: DSID-0C09044E, comment: AcceptSecurityContext error, data 52e, v4563`, where `data 52e` is the reason a bind failed. | keyword |
+| zeek.ldap.message_id | The LDAP message ID of the operation. It identifies the request and its response within the connection. | long |
+| zeek.ldap.object | The object the operation refers to. For binds this is the name the client binds as (a DN, or for Active Directory also `user@domain` or `DOMAIN\user`), for modify operations the DN of the modified entry, and for extended operations the request OID followed by its name, for example `1.3.6.1.4.1.1466.20037 (StartTLS)`. Zeek does not parse add, Modify DN and compare requests, so they have no object. | keyword |
+| zeek.ldap.opcode | The LDAP operation, for example `bind simple`, `bind SASL`, `sicily_negotiate`, `unbind`, `add`, `delete`, `modify`, `compare`, `abandon` or `extended`. Zeek logs Modify DN operations as `modify`. Search operations are logged in `ldap_search.log`. | keyword |
+| zeek.ldap.result | The LDAP result code returned by the server, for example `success`, `invalid credentials` or `insufficient access rights`. | keyword |
+| zeek.ldap.version | The LDAP protocol version requested in a bind request. | integer |
+| zeek.session_id | A unique identifier of the session | keyword |
+
+
+##### LDAP sample event
+
+An example event for `ldap` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-22T11:06:18.620Z",
+    "agent": {
+        "ephemeral_id": "a68cf6b6-37b6-48ec-95c0-60c8d3efff4f",
+        "id": "1a224a82-a2d6-4f2a-bcd4-757e28c4decb",
+        "name": "elastic-agent-41623",
+        "type": "filebeat",
+        "version": "9.6.0"
+    },
+    "data_stream": {
+        "dataset": "zeek.ldap",
+        "namespace": "90244",
+        "type": "logs"
+    },
+    "destination": {
+        "address": "192.168.20.20",
+        "ip": "192.168.20.20",
+        "port": 389
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "1a224a82-a2d6-4f2a-bcd4-757e28c4decb",
+        "snapshot": false,
+        "version": "9.6.0"
+    },
+    "error": {
+        "code": "invalid credentials"
+    },
+    "event": {
+        "action": "bind_simple",
+        "agent_id_status": "verified",
+        "category": [
+            "network",
+            "authentication"
+        ],
+        "created": "2026-12-22T11:12:11.691Z",
+        "dataset": "zeek.ldap",
+        "id": "Clhc211v0NVU6WTgW4",
+        "ingested": "2026-12-22T11:12:15Z",
+        "kind": "event",
+        "module": "zeek",
+        "outcome": "failure",
+        "type": [
+            "connection",
+            "protocol",
+            "start"
+        ]
+    },
+    "input": {
+        "type": "log"
+    },
+    "log": {
+        "file": {
+            "path": "/tmp/service_logs/ldap.log"
+        },
+        "offset": 0
+    },
+    "network": {
+        "protocol": "ldap"
+    },
+    "related": {
+        "ip": [
+            "89.160.20.156",
+            "192.168.20.20"
+        ],
+        "user": [
+            "frank"
+        ]
+    },
+    "source": {
+        "address": "89.160.20.156",
+        "as": {
+            "number": 29518,
+            "organization": {
+                "name": "Bredband2 AB"
+            }
+        },
+        "geo": {
+            "city_name": "Link\u00f6ping",
+            "continent_name": "Europe",
+            "country_iso_code": "SE",
+            "country_name": "Sweden",
+            "location": {
+                "lat": 58.4167,
+                "lon": 15.6167
+            },
+            "region_iso_code": "SE-E",
+            "region_name": "\u00d6sterg\u00f6tland County"
+        },
+        "ip": "89.160.20.156",
+        "port": 50286
+    },
+    "tags": [
+        "forwarded",
+        "zeek-ldap"
+    ],
+    "user": {
+        "domain": "corp.example.com",
+        "name": "frank"
+    },
+    "zeek": {
+        "ldap": {
+            "argument": "REDACTED",
+            "diagnostic_message": "80090308: LdapErr: DSID-0C0903A9, comment: AcceptSecurityContext error, data 775, v1db1",
+            "message_id": 1,
+            "object": "frank@corp.example.com",
+            "opcode": "bind simple",
+            "result": "invalid credentials",
+            "version": 3
+        },
+        "session_id": "Clhc211v0NVU6WTgW4"
+    }
+}
+```
+
+#### LDAP search
+
+The `ldap_search` data stream provides events from Zeek ldap_search logs, documenting LDAP search requests and their results: the search base (`zeek.ldap_search.base_object`), scope, filter, the number of entries returned and the result code. Search filters show what a client looked for, for example accounts with a service principal name (`(servicePrincipalName=*)`, used for Kerberoasting), accounts that do not require Kerberos pre-authentication (`(userAccountControl:1.2.840.113556.1.4.803:=4194304)`, used for AS-REP roasting) or members of privileged groups. Zeek also logs the requested attributes (`zeek.ldap_search.attributes`) when you set `LDAP::default_log_search_attributes` to `T`.
+
+The data stream sets `event.action` to `search`, maps the LDAP result code to `event.outcome`, and sets `error.code` to the result code of failed searches. As for the `ldap` data stream, `network.transport` and `network.community_id` are not set, because connectionless LDAP (CLDAP) searches over UDP, such as the Active Directory domain controller locator, are logged in the same file.
+
+##### LDAP search fields
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| cloud.account.id | The cloud account or organization id used to identify different entities in a multi-tenant environment. Examples: AWS account id, Google Cloud ORG Id, or other unique identifier. | keyword |
+| cloud.availability_zone | Availability zone in which this host, resource, or service is located. | keyword |
+| cloud.image.id | Image ID for the cloud instance. | keyword |
+| cloud.instance.id | Instance ID of the host machine. | keyword |
+| cloud.instance.name | Instance name of the host machine. | keyword |
+| cloud.machine.type | Machine type of the host machine. | keyword |
+| cloud.project.id | The cloud project identifier. Examples: Google Cloud Project id, Azure Project id. | keyword |
+| cloud.provider | Name of the cloud provider. Example values are aws, azure, gcp, or digitalocean. | keyword |
+| cloud.region | Region in which this host, resource, or service is located. | keyword |
+| container.id | Unique container id. | keyword |
+| container.image.name | Name of the image the container was built on. | keyword |
+| container.labels | Image labels. | object |
+| container.name | Container name. | keyword |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| destination.address | Some event destination addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
+| destination.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| destination.as.organization.name | Organization name. | keyword |
+| destination.as.organization.name.text | Multi-field of `destination.as.organization.name`. | match_only_text |
+| destination.geo.city_name | City name. | keyword |
+| destination.geo.continent_name | Name of the continent. | keyword |
+| destination.geo.country_iso_code | Country ISO code. | keyword |
+| destination.geo.country_name | Country name. | keyword |
+| destination.geo.location | Longitude and latitude. | geo_point |
+| destination.geo.name | User-defined description of a location, at the level of granularity they care about. Could be the name of their data centers, the floor number, if this describes a local physical entity, city names. Not typically used in automated geolocation. | keyword |
+| destination.geo.region_iso_code | Region ISO code. | keyword |
+| destination.geo.region_name | Region name. | keyword |
+| destination.ip | IP address of the destination (IPv4 or IPv6). | ip |
+| destination.port | Port of the destination. | long |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.code | Error code describing the error. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.created | `event.created` contains the date/time when the event was first read by an agent, or by your pipeline. This field is distinct from `@timestamp` in that `@timestamp` typically contain the time extracted from the original event. In most situations, these two timestamps will be slightly different. The difference can be used to calculate the delay between your source generating an event, and the time when your agent first processed it. This can be used to monitor your agent's or pipeline's ability to keep up with your event source. In case the two timestamps are identical, `@timestamp` should be used. | date |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.id | Unique ID to describe the event. | keyword |
+| event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| host.architecture | Operating system architecture. | keyword |
+| host.containerized | If the host is a container. | boolean |
+| host.domain | Name of the domain of which the host is a member. For example, on Windows this could be the host's Active Directory domain or NetBIOS domain name. For Linux this could be the domain of the host's LDAP provider. | keyword |
+| host.hostname | Hostname of the host. It normally contains what the `hostname` command returns on the host machine. | keyword |
+| host.id | Unique host id. As hostname is not always unique, use values that are meaningful in your environment. Example: The current usage of `beat.name`. | keyword |
+| host.ip | Host ip addresses. | ip |
+| host.mac | Host MAC addresses. The notation format from RFC 7042 is suggested: Each octet (that is, 8-bit byte) is represented by two [uppercase] hexadecimal digits giving the value of the octet as an unsigned integer. Successive octets are separated by a hyphen. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| host.os.build | OS build information. | keyword |
+| host.os.codename | OS codename, if any. | keyword |
+| host.os.family | OS family (such as redhat, debian, freebsd, windows). | keyword |
+| host.os.kernel | Operating system kernel version as a raw string. | keyword |
+| host.os.name | Operating system name, without the version. | keyword |
+| host.os.name.text | Multi-field of `host.os.name`. | match_only_text |
+| host.os.platform | Operating system platform (such centos, ubuntu, windows). | keyword |
+| host.os.version | Operating system version as a raw string. | keyword |
+| host.type | Type of host. For Cloud providers this can be the machine type like `t2.medium`. If vm, this could be the container, for example, or other information meaningful in your environment. | keyword |
+| input.type | Type of Filebeat input. | keyword |
+| log.file.path | Full path to the log file this event came from, including the file name. It should include the drive letter, when appropriate. If the event wasn't read from a log file, do not populate this field. | keyword |
+| log.flags | Flags for the log file. | keyword |
+| log.offset | Offset of the entry in the log file. | long |
+| network.protocol | In the OSI Model this would be the Application Layer protocol. For example, `http`, `dns`, or `ssh`. The field value must be normalized to lowercase for querying. | keyword |
+| related.ip | All of the IPs seen on your event. | ip |
+| source.address | Some event source addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
+| source.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| source.as.organization.name | Organization name. | keyword |
+| source.as.organization.name.text | Multi-field of `source.as.organization.name`. | match_only_text |
+| source.geo.city_name | City name. | keyword |
+| source.geo.continent_name | Name of the continent. | keyword |
+| source.geo.country_iso_code | Country ISO code. | keyword |
+| source.geo.country_name | Country name. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
+| source.geo.name | User-defined description of a location, at the level of granularity they care about. Could be the name of their data centers, the floor number, if this describes a local physical entity, city names. Not typically used in automated geolocation. | keyword |
+| source.geo.region_iso_code | Region ISO code. | keyword |
+| source.geo.region_name | Region name. | keyword |
+| source.ip | IP address of the source (IPv4 or IPv6). | ip |
+| source.port | Port of the source. | long |
+| tags | List of keywords used to tag each event. | keyword |
+| zeek.ldap_search.attributes | The attributes the client requested. Only logged when `LDAP::default_log_search_attributes` is set to `T`. | keyword |
+| zeek.ldap_search.base_object | The DN the search starts from. Not set when the search starts from the root DSE (an empty DN). | keyword |
+| zeek.ldap_search.deref_aliases | How the server dereferences aliases during the search: `never`, `searching`, `finding` or `always`. | keyword |
+| zeek.ldap_search.diagnostic_message | The diagnostic message returned by the server, for example `00002020: Operation unavailable without authentication` from Active Directory. | keyword |
+| zeek.ldap_search.filter | The search filter in its string representation, for example `(&(samAccountType=805306368)(servicePrincipalName=\*))`. The integration replaces the values of assertions on password attributes (`userPassword`, `unicodePwd`, `clearTextPassword`, `sambaClearTextPassword`, `sambaNTPassword`, `sambaLMPassword`, `ms-Mcs-AdmPwd` or `msLAPS-Password`, by name or OID) with `REDACTED`, for example `(userPassword=REDACTED)`. Presence filters such as `(userPassword=\*)` are kept. | wildcard |
+| zeek.ldap_search.message_id | The LDAP message ID of the search. It identifies the request and its responses within the connection. | long |
+| zeek.ldap_search.result | The LDAP result code of the search, for example `success`, `no such object` or `size limit exceeded`. | keyword |
+| zeek.ldap_search.result_count | The number of entries returned by the search. | long |
+| zeek.ldap_search.scope | The scope of the search: `base` (only the base object), `single` (the direct children of the base object) or `tree` (the whole subtree). | keyword |
+| zeek.session_id | A unique identifier of the session | keyword |
+
+
+##### LDAP search sample event
+
+An example event for `ldap_search` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-22T11:06:18.636Z",
+    "agent": {
+        "ephemeral_id": "11d8c11b-958a-43c4-826f-d4758232ba2e",
+        "id": "708f3bd2-5684-4ef5-8675-7a354d21414e",
+        "name": "elastic-agent-50680",
+        "type": "filebeat",
+        "version": "9.6.0"
+    },
+    "data_stream": {
+        "dataset": "zeek.ldap_search",
+        "namespace": "67473",
+        "type": "logs"
+    },
+    "destination": {
+        "address": "192.168.20.20",
+        "ip": "192.168.20.20",
+        "port": 389
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "708f3bd2-5684-4ef5-8675-7a354d21414e",
+        "snapshot": false,
+        "version": "9.6.0"
+    },
+    "event": {
+        "action": "search",
+        "agent_id_status": "verified",
+        "category": [
+            "network"
+        ],
+        "created": "2026-12-22T11:12:11.695Z",
+        "dataset": "zeek.ldap_search",
+        "id": "CgvqJot8gePQjZMP",
+        "ingested": "2026-12-22T11:12:15Z",
+        "kind": "event",
+        "module": "zeek",
+        "outcome": "success",
+        "type": [
+            "connection",
+            "protocol"
+        ]
+    },
+    "input": {
+        "type": "log"
+    },
+    "log": {
+        "file": {
+            "path": "/tmp/service_logs/ldap_search.log"
+        },
+        "offset": 0
+    },
+    "network": {
+        "protocol": "ldap"
+    },
+    "related": {
+        "ip": [
+            "89.160.20.156",
+            "192.168.20.20"
+        ]
+    },
+    "source": {
+        "address": "89.160.20.156",
+        "as": {
+            "number": 29518,
+            "organization": {
+                "name": "Bredband2 AB"
+            }
+        },
+        "geo": {
+            "city_name": "Link\u00f6ping",
+            "continent_name": "Europe",
+            "country_iso_code": "SE",
+            "country_name": "Sweden",
+            "location": {
+                "lat": 58.4167,
+                "lon": 15.6167
+            },
+            "region_iso_code": "SE-E",
+            "region_name": "\u00d6sterg\u00f6tland County"
+        },
+        "ip": "89.160.20.156",
+        "port": 50342
+    },
+    "tags": [
+        "forwarded",
+        "zeek-ldap_search"
+    ],
+    "zeek": {
+        "ldap_search": {
+            "attributes": [
+                "sAMAccountName",
+                "servicePrincipalName"
+            ],
+            "base_object": "DC=corp,DC=example,DC=com",
+            "deref_aliases": "never",
+            "filter": "(&(samAccountType=805306368)(servicePrincipalName=*))",
+            "message_id": 2,
+            "result": "success",
+            "result_count": 2,
+            "scope": "tree"
+        },
+        "session_id": "CgvqJot8gePQjZMP"
+    }
 }
 ```
 
