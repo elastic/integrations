@@ -1,0 +1,38 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cloudflare_logpush
+      name: test-gcs-escape-string-cloudflare_logpush
+      streams:
+        - auth.credentials_file.path: '/etc/gcp: keys #it''s/service_account.json'
+          bucket_timeout: 120s
+          buckets:
+            - name: zaraz_events_logs
+          data_stream:
+            dataset: cloudflare_logpush.zaraz_events
+          max_workers: 3
+          poll: true
+          poll_interval: 15s
+          project_id: 'my-project: test #it''s'
+          publisher_pipeline.disable_host: true
+          tags:
+            - forwarded
+      type: gcs
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cloudflare_logpush.zaraz_events-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
