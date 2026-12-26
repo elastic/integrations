@@ -348,6 +348,22 @@ processors:
       target_field: http.response.status_code
       ignore_missing: true
       tag: rename-properties_response_statuscode_ac9b690e
+  # responseStatusCode may arrive as a string (e.g. "200"), as httpStatusCode
+  # does in aadgraphactivitylogs. The event.outcome processors compare it
+  # numerically.
+  # A value that is not a number is dropped, so the event keeps all other
+  # fields and only event.outcome stays unset.
+  - convert:
+      field: http.response.status_code
+      type: long
+      ignore_missing: true
+      tag: convert-http_response_status_code_to_long
+      if: ctx.http?.response?.status_code instanceof String
+      on_failure:
+        - remove:
+            field: http.response.status_code
+            ignore_missing: true
+            tag: remove-invalid_http_response_status_code
   - split:
       field: azure.graphactivitylogs.properties.roles
       if: ctx.azure?.graphactivitylogs?.properties?.roles != null && ctx.azure.graphactivitylogs.properties.roles != ''
