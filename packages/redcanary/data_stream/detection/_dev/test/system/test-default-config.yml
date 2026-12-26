@@ -1,0 +1,20 @@
+wait_for_data_timeout: 1m
+input: cel
+service: redcanary-detection-mock
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_key: test-api-key
+data_stream:
+  vars:
+    interval: 2s
+    # Include the fixed June 2024 detections in the initial lookback.
+    initial_interval: 87600h
+    batch_size: 2
+    max_pages: 2
+    preserve_original_event: true
+assert:
+  # Interval 1: publish 1001, 1002, then only 1003 at the shared 11:00 boundary.
+  # Interval 2: resume page 3 (1004, 1005); empty page 4 must discard its next link.
+  # Interval 3: skip 1004 and 1005 at 14:00, then follow the link to 1006.
+  # Later polls at 15:00 are empty. The agent drops retry placeholders.
+  hit_count: 6
