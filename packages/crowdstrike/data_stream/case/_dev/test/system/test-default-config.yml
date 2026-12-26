@@ -1,0 +1,20 @@
+wait_for_data_timeout: 1m
+input: cel
+service: crowdstrike-case
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  client_id: xxxx
+  client_secret: xxxx
+  token_url: http://{{Hostname}}:{{Port}}/oauth2/token
+data_stream:
+  vars:
+    interval: 2s
+    batch_size: 1
+    initial_interval: 24h
+    preserve_original_event: true
+assert:
+  # The first interval indexes the moved cs-case-0001 and stops. The next
+  # interval indexes cs-case-0002, cs-case-0003, cs-case-0004, and cs-case-0001
+  # at its new timestamp. cs-case-0002 moves after its boundary reread, and the
+  # id filter still returns cs-case-0003. Repeated reads keep the same document.
+  hit_count: 5
