@@ -1,4 +1,9 @@
 # newer versions go on top
+- version: "1.25.0"
+  changes:
+    - description: "Add a 90d transform `retention_policy` on `@timestamp` and `settings.docs_per_second: 2000` throttling to the `index_pivot` transform (`fleet_transform_version` 0.7.0) so `monitoring-indices` does not grow without bound. The new transform installs stopped; if you already manage `monitoring-indices` with ILM or require longer than 90 days of retention, update `retention_policy` (or set `\"retention_policy\": null`) via `POST _transform/logs-elasticsearch.index_pivot-default-0.7.0/_update` before starting it so data older than 90d is not deleted on the first checkpoint."
+      type: enhancement
+      link: https://github.com/elastic/integrations/issues/19714
 - version: "1.24.0"
   changes:
     - description: Wire index mode and codec through the index_pivot transform, leave missing values empty for pre-8.19 data, and add dashboard visualizations for index mode and codec adoption. Requires Metricbeat 8.19+ (beats#49237) to collect elasticsearch.index.mode and elasticsearch.index.codec in the index metricset source data.
