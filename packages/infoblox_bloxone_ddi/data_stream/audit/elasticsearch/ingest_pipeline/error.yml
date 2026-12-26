@@ -1,0 +1,18 @@
+---
+description: Record Infoblox Portal audit pipeline failures.
+processors:
+  - set:
+      tag: set_pipeline_error
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: preserve_failed_event
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+  - append:
+      tag: append_pipeline_error
+      field: error.message
+      value: >-
+        Processor '{{{_ingest.on_failure_processor_type}}}' with tag
+        '{{{_ingest.on_failure_processor_tag}}}' failed: {{{_ingest.on_failure_message}}}
