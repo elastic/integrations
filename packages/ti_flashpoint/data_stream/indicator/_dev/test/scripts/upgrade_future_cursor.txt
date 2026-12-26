@@ -26,11 +26,23 @@ add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 upgrade_package_latest -profile ${CONFIG_PROFILES}/${PROFILE}
 stdout 'upgraded package '${PACKAGE_NAME}
 
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+# The upgraded package collects "one" and "future" again before "three". They
+# are normally rejected as duplicates, but Kibana before 8.19.3 and 9.1.4 rolls
+# the data stream over on upgrade when LogsDB is enabled (elastic/kibana#232817),
+# and the new backing index accepts them. Wait until the upgraded package has
+# collected something, then for a few more polls so that "three" arrives, and
+# ignore the repeats.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -timeout 5m ${DATA_STREAM_NAME}
+sleep 30s
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m ${DATA_STREAM_NAME}
 cp stdout got_docs_post_upgrade.json
 
-exec jq -r '[.hits.hits[]._source.threat.indicator.id[]] | sort | join(",")' got_docs_post_upgrade.json
+exec jq -r '[.hits.hits[]._source.threat.indicator.id[]] | unique | join(",")' got_docs_post_upgrade.json
 stdout '^future,one,three$'
+
+# Within one backing index, the fingerprint _id must still reject the repeats.
+exec jq -r '[.hits.hits[] | ._index + " " + ._source.threat.indicator.id[]] | length == (unique | length)' got_docs_post_upgrade.json
+stdout '^true$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
