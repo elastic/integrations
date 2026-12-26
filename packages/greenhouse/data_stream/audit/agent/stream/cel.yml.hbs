@@ -132,7 +132,8 @@ State:
     window run in the same evaluation and can outlast a token that was
     only checked for 30 seconds. Tokens last 24 hours, so this costs at
     most one extra token request a day. If an early renewal fails (an
-    error response or a transport error), the current token is kept
+    error response, a transport error, or an HTTP 200 without a usable
+    access_token and expires_at), the current token is kept
     until it is within 30 seconds of expiring, and retry_at is set to
     when the renewal may be tried again: the time the response's
     Retry-After gives, in seconds or as an HTTP date, or 5 minutes.
@@ -224,9 +225,22 @@ program: |-
           ),
         }
       ).do_request()).as(resp,
-        (type(resp) != string && resp.StatusCode == 200) ?
-          state.with(
-            resp.Body.decode_json().as(tok,
+        // An HTTP 200 only renews the token if its body decodes and holds an access token and an expiry
+        // that parses. Any other 200 is a failed renewal like an error response, so it cannot fail the
+        // evaluation or store an expiry that the check above cannot read. tok is the decoded body, the
+        // decoding error, or null for any other response.
+        (
+          (type(resp) != string && resp.StatusCode == 200) ?
+            try(resp.Body.decode_json())
+          :
+            null
+        ).as(tok,
+          (
+            type(tok) == map &&
+            tok.?access_token.optMap(t, type(t) == string && t != "").orValue(false) &&
+            tok.?expires_at.optMap(e, type(e) == string && type(try(timestamp(e))) != string).orValue(false)
+          ) ?
+            state.with(
               {
                 "auth_token": {
                   "token": tok.access_token,
@@ -234,65 +248,74 @@ program: |-
                 },
               }
             )
-          )
-        : (
-          // An early renewal (enrichment on, token valid for under an hour) that fails is only an attempt:
-          // keep using the current token while it has more than 30 seconds left, as without enrichment.
-          // now() rather than now, because the failed request may have taken until its timeout.
-          state.?auth_token.token.hasValue() &&
-          state.?auth_token.expires.optMap(expires, timestamp(expires) >= now() + duration("30s")).orValue(false)
-        ) ?
-          // Try again when the response's Retry-After says, in seconds or as an HTTP date as the input reads
-          // it, and after 5 minutes when it is missing or neither. A token with 30 seconds or less left is
-          // renewed regardless (see the check above).
-          state.with(
-            {
-              "auth_token": state.auth_token.with(
-                {
-                  "retry_at": (
-                    (
-                      type(resp) != string &&
-                      "Retry-After" in resp.Header &&
-                      resp.Header["Retry-After"].size() > 0
-                    ) ?
-                      resp.Header["Retry-After"][0].as(ra,
-                        ra.matches("^[0-9]+$") ?
-                          now() + duration(ra + "s")
-                        :
-                          try(ra.parse_time(time_layout.HTTP)).as(t,
-                            (type(t) != string) ? t : now() + duration("5m")
-                          )
-                      )
-                    :
-                      now() + duration("5m")
-                  ).format(time_layout.RFC3339),
-                }
-              ),
-            }
-          )
-        :
-          state.with(
-            {
-              "events": {
-                "error": (type(resp) == string) ?
+          : (
+            // An early renewal (enrichment on, token valid for under an hour) that fails is only an attempt:
+            // keep using the current token while it has more than 30 seconds left, as without enrichment.
+            // now() rather than now, because the failed request may have taken until its timeout.
+            state.?auth_token.token.hasValue() &&
+            state.?auth_token.expires.optMap(expires, timestamp(expires) >= now() + duration("30s")).orValue(false)
+          ) ?
+            // Try again when the response's Retry-After says, in seconds or as an HTTP date as the input reads
+            // it, and after 5 minutes when it is missing or neither. A token with 30 seconds or less left is
+            // renewed regardless (see the check above).
+            state.with(
+              {
+                "auth_token": state.auth_token.with(
                   {
-                    "message": "POST " + state.token_url + ": " + resp,
-                  }
-                :
-                  {
-                    "code": string(resp.StatusCode),
-                    "id": string(resp.Status),
-                    "message": "POST " + state.token_url + ": " + (
-                      (size(resp.Body) != 0) ?
-                        string(resp.Body)
+                    "retry_at": (
+                      (
+                        type(resp) != string &&
+                        "Retry-After" in resp.Header &&
+                        resp.Header["Retry-After"].size() > 0
+                      ) ?
+                        resp.Header["Retry-After"][0].as(ra,
+                          ra.matches("^[0-9]+$") ?
+                            now() + duration(ra + "s")
+                          :
+                            try(ra.parse_time(time_layout.HTTP)).as(t,
+                              (type(t) != string) ? t : now() + duration("5m")
+                            )
+                        )
                       :
-                        string(resp.Status) + " (" + string(resp.StatusCode) + ")"
-                    ),
-                  },
-              },
-              "want_more": false,
-            }
-          )
+                        now() + duration("5m")
+                    ).format(time_layout.RFC3339),
+                  }
+                ),
+              }
+            )
+          :
+            state.with(
+              {
+                "events": {
+                  "error": (type(resp) == string) ?
+                    {
+                      "message": "POST " + state.token_url + ": " + resp,
+                    }
+                  : (resp.StatusCode == 200) ?
+                    // Not the body: it can hold an access token.
+                    {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "POST " + state.token_url + ": the response holds no usable access_token and expires_at" + (
+                        (type(tok) == string) ? ": " + tok : ""
+                      ),
+                    }
+                  :
+                    {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "POST " + state.token_url + ": " + (
+                        (size(resp.Body) != 0) ?
+                          string(resp.Body)
+                        :
+                          string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                      ),
+                    },
+                },
+                "want_more": false,
+              }
+            )
+        )
       )
   ).as(state,
     // Exit early if auth failed, which sets events to an error object. state.events can also hold the
