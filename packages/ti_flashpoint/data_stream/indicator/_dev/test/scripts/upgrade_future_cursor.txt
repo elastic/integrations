@@ -40,6 +40,10 @@ cp stdout got_docs_post_upgrade.json
 exec jq -r '[.hits.hits[]._source.threat.indicator.id[]] | unique | join(",")' got_docs_post_upgrade.json
 stdout '^future,one,three$'
 
+# Within one backing index, the fingerprint _id must still reject the repeats.
+exec jq -r '[.hits.hits[] | ._index + " " + ._source.threat.indicator.id[]] | length == (unique | length)' got_docs_post_upgrade.json
+stdout '^true$'
+
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
 docker_down flashpoint-mock
