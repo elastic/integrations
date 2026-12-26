@@ -1,0 +1,68 @@
+---
+description: >-
+  Pipeline for parsing Gunicorn error logs, e.g.
+  `[2026-12-07 16:38:39 +0000] [7] [INFO] Booting worker with pid: 7`.
+  Continuation lines of tracebacks are joined into `message` by the agent multiline parser.
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '9.5.0'
+  - set:
+      tag: set_event_ingested
+      field: event.ingested
+      value: '{{{_ingest.timestamp}}}'
+  - set:
+      tag: set_event_original
+      field: event.original
+      copy_from: message
+      if: ctx.event?.original == null && ctx.tags != null && ctx.tags.contains('preserve_original_event')
+  - grok:
+      tag: grok_error_line
+      field: message
+      patterns:
+        - '(?m)^\[%{TIMESTAMP_ISO8601:_tmp.timestamp} %{ISO8601_TIMEZONE:_tmp.tz}\] \[%{NUMBER:_tmp.pid}\] \[%{LOGLEVEL:log.level}\] %{GREEDYDATA:message}$'
+  - set:
+      tag: set_tmp_datetime
+      field: _tmp.datetime
+      value: '{{{_tmp.timestamp}}} {{{_tmp.tz}}}'
+  - date:
+      tag: date_timestamp
+      field: _tmp.datetime
+      target_field: '@timestamp'
+      formats:
+        - yyyy-MM-dd HH:mm:ss Z
+  - convert:
+      tag: convert_process_pid
+      field: _tmp.pid
+      target_field: process.pid
+      type: long
+  - uppercase:
+      tag: uppercase_log_level
+      field: log.level
+      ignore_missing: true
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: event
+  - append:
+      tag: append_event_category
+      field: event.category
+      value: web
+  - append:
+      tag: append_event_type
+      field: event.type
+      value: info
+  - remove:
+      tag: remove_tmp
+      field: _tmp
+      ignore_missing: true
+on_failure:
+  - set:
+      field: event.kind
+      value: pipeline_error
+  - append:
+      field: error.message
+      value: >-
+        Processor {{{ _ingest.on_failure_processor_type }}} with tag {{{ _ingest.on_failure_processor_tag }}}
+        in pipeline {{{ _ingest.pipeline }}} failed with message: {{{ _ingest.on_failure_message }}}
