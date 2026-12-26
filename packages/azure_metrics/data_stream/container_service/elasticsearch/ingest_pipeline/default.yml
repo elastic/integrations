@@ -2,17 +2,28 @@
 description: Pipeline for parsing azure container_service metrics.
 processors:
   - set:
+      tag: set_ecs_version
       field: ecs.version
       value: "8.0.0"
   - lowercase:
+      tag: lowercase_azure_dimensions_status
       field: azure.dimensions.status
       ignore_missing: true
       description: Normalize the `azure.dimentions.status` field value to lowercase. Values from Azure come in lowercase and capitalized versions (e.g., True/true/False/false).
   - rename:
+      tag: rename_azure_metrics
       field: azure.metrics
       target_field: azure.container_service
       ignore_missing: true
 on_failure:
   - set:
+      tag: set_event_kind
+      field: event.kind
+      value: pipeline_error
+  - set:
+      tag: set_error_message
       field: error.message
-      value: '{{ _ingest.on_failure_message }}'
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'

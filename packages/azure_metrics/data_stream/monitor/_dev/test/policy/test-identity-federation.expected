@@ -1,0 +1,41 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: azure_metrics
+      name: test-identity-federation-azure_metrics
+      streams:
+        - data_stream:
+            dataset: azure.monitor
+          metricsets:
+            - monitor
+          period: 300s
+          refresh_list_interval: 600s
+          resources:
+            - metrics:
+                - name:
+                    - DataUsage
+                    - DocumentCount
+                    - DocumentQuota
+                  namespace: Microsoft.DocumentDb/databaseAccounts
+              resource_query: resourceType eq 'Microsoft.DocumentDb/databaseAccounts'
+          subscription_id: 22222222-2222-2222-2222-222222222222
+          use_cloud_connectors: true
+      type: azure/metrics
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-*-*
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
