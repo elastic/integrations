@@ -1,0 +1,86 @@
+format_version: 3.3.2
+name: vanta
+title: Vanta
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect compliance test results and vulnerabilities from Vanta with Elastic Agent.
+type: integration
+categories:
+- security
+- vulnerability_management
+conditions:
+  kibana:
+    version: ^8.19.0 || ^9.1.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/vanta-logo.svg
+  title: Vanta logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: vanta
+  title: Vanta
+  description: Collect compliance test results and vulnerabilities from Vanta with Elastic Agent.
+  inputs:
+  - type: cel
+    title: Collect Vanta data via API
+    description: Collecting Vanta tests and vulnerabilities through the Vanta API.
+    vars:
+    - name: url
+      type: text
+      title: Vanta API URL
+      description: Vanta API base URL.
+      multi: false
+      required: true
+      show_user: true
+      default: https://api.vanta.com
+    - name: client_id
+      type: text
+      title: Client ID
+      description: OAuth2 client ID.
+      multi: false
+      required: true
+      show_user: true
+    - name: client_secret
+      type: password
+      title: Client Secret
+      description: OAuth2 client secret.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+    - name: enable_request_tracer
+      type: bool
+      title: Enable request tracing
+      description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+      multi: false
+      required: false
+      show_user: false
+      default: false
+owner:
+  github: zmour
+  type: community
