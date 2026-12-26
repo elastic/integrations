@@ -1,0 +1,326 @@
+---
+description: Pipeline for processing Censys Attack Surface Management Risk events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: censys.risk_event
+    if: ctx.event?.original != null
+    tag: json_event_original_2739f9e7
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_2739f9e7_651e6e89
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: censys
+      ds: risk_event
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: censys.risk_event.ts
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.censys?.risk_event?.ts != null
+    tag: date_censys_risk_event_ts_19cbd4a6
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_censys_risk_event_ts_19cbd4a6_dbab5e3e
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: vulnerability
+    allow_duplicates: false
+    tag: append_event_category_1ee7f685
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.id
+    copy_from: censys.risk_event.id
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.id != null
+    tag: set_event_id_8f8ea657
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: censys.risk_event.op
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.op != null
+    tag: set_event_action_b6efe618
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.reason
+    copy_from: censys.risk_event.reason
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.reason != null
+    tag: set_event_reason_34898626
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: vulnerability.id
+    copy_from: censys.risk_event.delta.risk_type
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.delta?.risk_type != null
+    tag: set_vulnerability_id_c8bfa4fa
+- convert:
+    field: vulnerability.id
+    type: string
+    ignore_missing: true
+    tag: convert_vulnerability_id_46c9a8ed
+    on_failure:
+    - remove:
+        field: vulnerability.id
+        ignore_missing: true
+        tag: remove_bad_vulnerability_id_91553093
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_vulnerability_id_46c9a8ed_d8435420
+- set:
+    field: vulnerability.description
+    copy_from: censys.risk_event.delta.name
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.delta?.name != null
+    tag: set_vulnerability_description_7ae86d4c
+- convert:
+    field: vulnerability.description
+    type: string
+    ignore_missing: true
+    tag: convert_vulnerability_description_f150407c
+    on_failure:
+    - remove:
+        field: vulnerability.description
+        ignore_missing: true
+        tag: remove_bad_vulnerability_description_e2ea24a9
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_vulnerability_description_f150407c_32e25e48
+- set:
+    field: vulnerability.severity
+    copy_from: censys.risk_event.delta.severity
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.delta?.severity != null
+    tag: set_vulnerability_severity_cfbbf9cb
+- convert:
+    field: vulnerability.severity
+    type: string
+    ignore_missing: true
+    tag: convert_vulnerability_severity_73a08945
+    on_failure:
+    - remove:
+        field: vulnerability.severity
+        ignore_missing: true
+        tag: remove_bad_vulnerability_severity_6240aa70
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_vulnerability_severity_73a08945_924ee025
+- set:
+    field: destination.ip
+    copy_from: censys.risk_event.delta.context.ip
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.delta?.context?.ip != null
+    tag: set_destination_ip_98601ca2
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: destination.port
+    copy_from: censys.risk_event.delta.context.port
+    ignore_empty_value: true
+    if: ctx.censys?.risk_event?.delta?.context?.port != null
+    tag: set_destination_port_3c305d2a
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - remove:
+        field: destination.port
+        ignore_missing: true
+        tag: remove_bad_destination_port_98444958
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: vulnerability.scanner.vendor
+    value: Censys
+    tag: set_vulnerability_scanner_vendor_6df3b25c
+- set:
+    field: message
+    value: '{{{censys.risk_event.op}}}: {{{censys.risk_event.delta.name}}} ({{{censys.risk_event.src_id}}})'
+    if: ctx.censys?.risk_event?.delta?.name != null
+    tag: set_message_62f93eb5
+- set:
+    field: event.severity
+    value: 99
+    if: ctx.censys?.risk_event?.delta?.severity == 'critical'
+    tag: set_event_severity_29163bf1
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.censys?.risk_event?.delta?.severity == 'high'
+    tag: set_event_severity_eeac822a
+- set:
+    field: event.severity
+    value: 47
+    if: ctx.censys?.risk_event?.delta?.severity == 'medium'
+    tag: set_event_severity_388650cb
+- set:
+    field: event.severity
+    value: 21
+    if: ctx.censys?.risk_event?.delta?.severity == 'low'
+    tag: set_event_severity_ec501a0f
+- append:
+    field: host.ip
+    value: '{{{destination.ip}}}'
+    if: ctx.destination?.ip != null
+    tag: append_host_ip_3411a476
+- fingerprint:
+    fields:
+    - censys.risk_event.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_censys_risk_event_id_0ec6c719
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_risk_event_be51d304
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_risk_event_27224344
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_risk_event_74343575
