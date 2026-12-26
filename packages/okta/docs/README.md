@@ -377,6 +377,9 @@ An example event for `system` looks as following:
 | okta.security_context.as.number | The AS number. | integer |
 | okta.security_context.as.organization.name | The organization name. | keyword |
 | okta.security_context.domain | The domain name. | keyword |
+| okta.security_context.ip_details.ip_service_categories.is_anonymous | Whether the IP service is an anonymizing service (`ipServiceCategories.isAnonymous`). | boolean |
+| okta.security_context.ip_details.ip_service_categories.operator | The operator of the IP service (`ipServiceCategories.operator`), such as the VPN provider. | keyword |
+| okta.security_context.ip_details.ip_service_categories.type | The type of the IP service category (`ipServiceCategories.type`), such as VPN, Proxy, Tor, Residential Proxy or Blockchain VPN. | keyword |
 | okta.security_context.is_proxy | Whether it is a proxy or not. | boolean |
 | okta.security_context.isp | The Internet Service Provider. | keyword |
 | okta.security_context.risk.level | The risk level Okta assigned to the request. | keyword |

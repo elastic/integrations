@@ -506,6 +506,42 @@ processors:
           }
           ctx.okta.security_context.user_behaviors = dst;
         }
+  - script:
+      tag: script_ip_service_categories_5fd77199
+      description: >-
+        Map securityContext.ipDetails.ipServiceCategories to a list of
+        objects, one per source element, dropping null and empty values.
+      lang: painless
+      if: ctx.json?.securityContext?.ipDetails?.ipServiceCategories instanceof List
+      source: |
+        def dst = new ArrayList();
+        for (def c: ctx.json.securityContext.ipDetails.ipServiceCategories) {
+          if (!(c instanceof Map)) {
+            continue;
+          }
+          def item = new HashMap();
+          if (c.type instanceof String && c.type != '') {
+            item.type = c.type;
+          }
+          if (c.operator instanceof String && c.operator != '') {
+            item.operator = c.operator;
+          }
+          if (c.isAnonymous instanceof Boolean) {
+            item.is_anonymous = c.isAnonymous;
+          }
+          if (item.size() != 0) {
+            dst.add(item);
+          }
+        }
+        if (dst.size() != 0) {
+          if (ctx.okta.security_context == null) {
+            ctx.okta.security_context = new HashMap();
+          }
+          if (ctx.okta.security_context.ip_details == null) {
+            ctx.okta.security_context.ip_details = new HashMap();
+          }
+          ctx.okta.security_context.ip_details.ip_service_categories = dst;
+        }
   - rename:
       tag: rename_ipChain_05b272ea
       field: json.request.ipChain
