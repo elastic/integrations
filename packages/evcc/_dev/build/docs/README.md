@@ -7,7 +7,7 @@ The evcc integration collects site and per-loadpoint metrics, and application lo
 
 ### Compatibility
 
-This integration collects data from the evcc REST API (`/api/state`) and, on Linux hosts where evcc runs as a systemd service, from its journald logs. It has been verified against evcc 0.312.x, but is expected to work with other recent evcc releases as well. Refer to the [evcc REST API documentation](https://docs.evcc.io/en/integrations/rest-api) for details. evcc's log line format is not formally documented upstream and may change between releases; unrecognized log lines are still shipped as plain `message` events rather than being dropped.
+This integration collects data from the evcc REST API (`/api/state`) and, on Linux hosts where evcc runs as a systemd service, from its journald logs. It has been verified against evcc 0.312.x and 0.320.0, and is expected to work with other recent evcc releases as well. Refer to the [evcc REST API documentation](https://docs.evcc.io/en/integrations/rest-api) for details. evcc's log line format is not formally documented upstream and may change between releases; unrecognized log lines are still shipped as plain `message` events rather than being dropped.
 
 ### How it works
 
