@@ -1,0 +1,83 @@
+# A malformed timestamp or IP address marks that indicator as failed instead of
+# failing the whole document: it keeps error.message (so the latest IOC
+# transform leaves it out) and nothing that would break the index mapping, and
+# the rest of the indicator is still mapped. A valid indicator has no error.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^4$'
+
+# Bad first_seen_ts: no threat.indicator.first_seen, the rest still mapped.
+exec jq -s -r '.[0].error.message | tostring' got.json
+stdout 'with tag .date_first_seen_4c6e8a0b. .*failed with message'
+exec jq -s -c '.[0] | [.threat.indicator.first_seen, .threat.indicator.last_seen, .threat.indicator.ip]' got.json
+stdout '^\[null,"2026-11-08T16:35:37.000Z","10.18.0.1"\]$'
+
+# Bad expiration_ts: the raw value is removed (it would fail the date mapping)
+# and the fallback expiry applies.
+exec jq -s -r '.[1].error.message | tostring' got.json
+stdout 'with tag .date_expiration_ts_7f9b1d3e. .*failed with message'
+exec jq -s -c '.[1].intel471.indicator | [.expiration_ts, .ioc_expiration_reason]' got.json
+stdout '^\[null,"Expiration set from ioc_expiration_duration: 90d"\]$'
+
+# Bad IP: neither threat.indicator.ip nor related.ip is set (both are ip fields).
+exec jq -s -r '.[2].error.message | tostring' got.json
+stdout 'with tag .convert_indicator_ip_2c4e6a8b. .*failed with message'
+exec jq -s -c '.[2] | [.threat.indicator.ip, .related.ip]' got.json
+stdout '^\[null,null\]$'
+
+# The failed ones are marked like a pipeline failure.
+exec jq -s -c '[.[0:3][] | [.event.kind, (.tags | index("preserve_original_event") != null)]]' got.json
+stdout '^\[\["pipeline_error",true\],\["pipeline_error",true\],\["pipeline_error",true\]\]$'
+
+# The valid indicator.
+exec jq -s -c '.[3] | [.error, .threat.indicator.ip, .related.ip, .event.kind, .tags]' got.json
+stdout '^\[null,"10.18.0.1",\["10.18.0.1"\],"enrichment",null\]$'
+
+# received_at comes from the CEL input's _received_at when it is set, and
+# from the ingest time otherwise.
+exec jq -s -c '[.[3].intel471.indicator.received_at, .[3]._received_at]' got.json
+stdout '^\["2026-11-09T10:00:00.000000003Z",null\]$'
+exec jq -s -r '.[0].intel471.indicator.received_at' got.json
+stdout '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+ "message": "{\"id\":\"malware-indicator--00000000-0000-5000-8000-0000000000d1\",\"type\":\"ipv4\",\"data\":{\"ipv4\":{\"ip_address\":\"10.18.0.1\"}},\"description\":\"test\",\"activity\":{\"first_seen_ts\":\"not-a-date\",\"last_seen_ts\":\"2026-11-08T16:35:37Z\"},\"expiration_ts\":\"2026-12-08T16:35:37Z\",\"confidence\":50,\"threat\":{\"type\":\"malware\",\"data\":{\"malware_family\":{\"name\":\"testfamily\"}}}}",
+ "_conf": {
+  "ioc_expiration_duration": "90d"
+ }
+}
+{
+ "message": "{\"id\":\"malware-indicator--00000000-0000-5000-8000-0000000000d2\",\"type\":\"ipv4\",\"data\":{\"ipv4\":{\"ip_address\":\"10.18.0.1\"}},\"description\":\"test\",\"activity\":{\"first_seen_ts\":\"2026-11-07T21:20:53Z\",\"last_seen_ts\":\"2026-11-08T16:35:37Z\"},\"expiration_ts\":\"2026-13-45T99:00:00Z\",\"confidence\":50,\"threat\":{\"type\":\"malware\",\"data\":{\"malware_family\":{\"name\":\"testfamily\"}}}}",
+ "_conf": {
+  "ioc_expiration_duration": "90d"
+ }
+}
+{
+ "message": "{\"id\":\"malware-indicator--00000000-0000-5000-8000-0000000000d3\",\"type\":\"ipv4\",\"data\":{\"ipv4\":{\"ip_address\":\"999.1.2.3\"}},\"description\":\"test\",\"activity\":{\"first_seen_ts\":\"2026-11-07T21:20:53Z\",\"last_seen_ts\":\"2026-11-08T16:35:37Z\"},\"expiration_ts\":\"2026-12-08T16:35:37Z\",\"confidence\":50,\"threat\":{\"type\":\"malware\",\"data\":{\"malware_family\":{\"name\":\"testfamily\"}}}}",
+ "_conf": {
+  "ioc_expiration_duration": "90d"
+ }
+}
+{
+ "message": "{\"id\":\"malware-indicator--00000000-0000-5000-8000-0000000000d4\",\"type\":\"ipv4\",\"data\":{\"ipv4\":{\"ip_address\":\"10.18.0.1\"}},\"description\":\"test\",\"activity\":{\"first_seen_ts\":\"2026-11-07T21:20:53Z\",\"last_seen_ts\":\"2026-11-08T16:35:37Z\"},\"expiration_ts\":\"2026-12-08T16:35:37Z\",\"confidence\":50,\"threat\":{\"type\":\"malware\",\"data\":{\"malware_family\":{\"name\":\"testfamily\"}}}}",
+ "_received_at": "2026-11-09T10:00:00.000000003Z",
+ "_conf": {
+  "ioc_expiration_duration": "90d"
+ }
+}

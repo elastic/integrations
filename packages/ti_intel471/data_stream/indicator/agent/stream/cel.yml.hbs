@@ -1,0 +1,154 @@
+config_version: 2
+interval: {{escape_string interval}}
+max_executions: {{max_executions}}
+resource.url: {{escape_string url}}
+resource.timeout: {{escape_string http_client_timeout}}
+# Retries 429 and 5xx with backoff (honours Retry-After); other 4xx fail fast.
+resource.retry.max_attempts: 5
+resource.retry.wait_min: 1s
+resource.retry.wait_max: 60s
+{{#if proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if enable_request_tracer}}
+resource.tracer.filename: "../../logs/cel/http-request-trace-*.ndjson"
+resource.tracer.maxbackups: 5
+{{/if}}
+
+state:
+  # Sent as HTTP Basic credentials on every request. (auth.basic in the input
+  # config only covers the direct get()/post() helpers, not request().)
+  client_id: {{escape_string client_id}}
+  client_secret: {{escape_string client_secret}}
+  user_agent: Intel471-Elastic/{{#if _meta.package.version}}{{_meta.package.version}}{{else}}unknown{{/if}}
+  page_size: {{page_size}}
+  initial_interval: {{escape_string initial_interval}}
+  # Filters are frozen together with the cursor: a cursor is only valid for the
+  # exact filter set it was issued for, so changing one restarts the stream.
+  threat_type: {{#if threat_type}}{{escape_string threat_type}}{{else}}""{{/if}}
+  indicator_type: {{#if indicator_type}}{{escape_string indicator_type}}{{else}}""{{/if}}
+  confidence: {{#if confidence}}{{escape_string confidence}}{{else}}""{{/if}}
+
+redact:
+  fields:
+    - client_secret
+
+program: |-
+  // The stream is followed with an opaque cursor (cursor_next). `from` is set
+  // once, on the first run, and replayed verbatim with every request, as are the
+  // filters; only the cursor ever advances. Elastic Agent persists state.cursor
+  // only after the events of an execution are published, so a failed page is
+  // re-fetched (at-least-once), never skipped.
+  {
+    "threat_type": state.threat_type,
+    "type": state.indicator_type,
+    "confidence": state.confidence,
+  }.as(filters,
+    filters.encode_json().as(filter_key,
+      (
+        (has(state.cursor) && has(state.cursor.from) && state.cursor.?filter_key.orValue("") == filter_key) ?
+          state.cursor
+        :
+          {
+            "from": string(int(now - duration(state.initial_interval)) * 1000),
+            "filter_key": filter_key,
+          }
+      ).as(cur,
+        request(
+          "GET",
+          state.url.trim_suffix("/") + "/integrations/indicators/v1/indicators/stream?" + {
+            "from": [cur.from],
+            "size": [string(state.page_size)],
+          }.with((filters.threat_type != "") ? {"threat_type": [filters.threat_type]} : {}).with((filters.type != "") ? {"type": [filters.type]} : {}).with((filters.confidence != "") ? {"confidence": [filters.confidence]} : {}).with(
+            (has(cur.next) && cur.next != null) ? {"cursor": [cur.next]} : {}
+          ).format_query()
+        ).with(
+          {
+            "Header": {
+              "Accept": ["application/json"],
+              "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()],
+              "User-Agent": [state.user_agent],
+            },
+          }
+        ).do_request().as(resp,
+          is_error(resp) ?
+            // A transport failure (timeout, DNS, TLS, refused connection) is
+            // reported like an HTTP error (see below).
+            state.with(
+              {
+                "events": {
+                  "error": {
+                    "code": "connection_error",
+                    "id": "transport_error",
+                    "message": "GET /indicators/stream: " + try(resp),
+                  },
+                },
+                "want_more": false,
+              }
+            )
+          : (resp.StatusCode == 200) ?
+            bytes(resp.Body).decode_json().as(body,
+              ((has(body.indicators) && body.indicators != null) ? body.indicators : []).as(items,
+                state.with(
+                  {
+                    // _received_at orders the versions of an indicator for the
+                    // latest IOC transform: this page's fetch time plus the
+                    // item's position, so it follows the stream's order and
+                    // an output retry cannot change it.
+                    "events": items.transformList(n, i,
+                      {
+                        "message": i.encode_json(),
+                        "_received_at": string(now + duration(string(n) + "ns")),
+                      }
+                    ),
+                    "cursor": {
+                      "from": cur.from,
+                      "filter_key": cur.filter_key,
+                      // The final short page still returns a resume token: keep it.
+                      "next": (has(body.cursor_next) && body.cursor_next != null) ? body.cursor_next : cur.?next.orValue(null),
+                    },
+                    // Drained when a page comes back with fewer items than requested.
+                    "want_more": size(items) >= state.page_size,
+                  }
+                )
+              )
+            )
+          :
+            // A single error object: the input reports itself degraded and keeps
+            // the last cursor it stored, so the next interval replays this
+            // request. On a first run (or after a filter change) there is no
+            // such cursor, and the next attempt computes `from` again.
+            state.with(
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": resp.Status,
+                    "message": "GET /indicators/stream: " + ((size(resp.Body) != 0) ? string(resp.Body) : (resp.Status + " (" + string(resp.StatusCode) + ")")),
+                  },
+                },
+                "want_more": false,
+              }
+            )
+        )
+      )
+    )
+  )
+tags:
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+fields_under_root: true
+fields:
+  _conf:
+    ioc_expiration_duration: {{escape_string ioc_expiration_duration}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

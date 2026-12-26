@@ -1,0 +1,51 @@
+# Keeps one document per indicator (the latest seen) for detection rules and
+# indicator match. Indicators are removed once intel471.indicator.ioc_expired_at
+# passes (revoked, expired per the API, or the configured fallback duration).
+source:
+  index:
+    - "logs-ti_intel471.indicator-*"
+  query:
+    bool:
+      must_not:
+        - exists:
+            field: error.message
+        # Keep checkpoints off cold and frozen storage, should a custom
+        # lifecycle move backing indices there.
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+# Bump the dest.index suffix on breaking mapping changes, and bump
+# fleet_transform_version for any change to this configuration.
+dest:
+  index: "logs-ti_intel471_latest.dest_indicator-1"
+  aliases:
+    - alias: "logs-ti_intel471_latest.indicator"
+      move_on_creation: true
+latest:
+  unique_key:
+    # Namespace deliberately excluded: indicators are global.
+    - event.id
+  # Most recently received version wins. The CEL input sets received_at to
+  # the page's fetch time plus the item's position, so versions keep the
+  # stream's order even within one page (event.ingested has second precision)
+  # and an output retry can't reorder them. @timestamp (last seen) may not
+  # change at all between versions.
+  sort: "intel471.indicator.received_at"
+description: Latest Intel 471 IOC data
+frequency: 30s
+sync:
+  time:
+    field: "event.ingested"
+    delay: 120s
+retention_policy:
+  time:
+    field: intel471.indicator.ioc_expired_at
+    max_age: 1m
+_meta:
+  managed: true
+  fleet_transform_version: 0.1.3
+settings:
+  # Keeps running through transient failures, and while the source data
+  # stream doesn't exist yet.
+  unattended: true

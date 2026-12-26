@@ -1,0 +1,31 @@
+# The API can't be reached (no such host): the transport error is reported as a
+# single error document instead of failing the input.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 15s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[0]._source.error.code' got_docs.json
+stdout '^connection_error$'
+exec jq -r '.hits.hits[0]._source.error.message' got_docs.json
+stdout '^GET /indicators/stream: .*intel471-unreachable\.invalid'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://intel471-unreachable.invalid:8080
+  client_id: test-client
+  client_secret: test-secret
+data_stream:
+  vars:
+    interval: 10m

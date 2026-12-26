@@ -1,0 +1,166 @@
+# IOC expiry and revocation in the latest IOC index, through the real ingest
+# pipeline and the package's transform:
+#   1. a live indicator appears in the latest index; one whose expiration_ts
+#      has passed does not stay there;
+#   2. an exact replay is rejected as a duplicate (same _id);
+#   3. the same indicator re-sent as revoked, with last_seen unchanged, is
+#      indexed as a new document and leaves the latest index;
+#   4. a live copy resent after its revocation (an output retry) does not
+#      win over it: the CEL input's _received_at orders them, not ingest time;
+#   5. neither does a live copy from a re-fetch of the page, after only the
+#      revocation was published: the re-fetched revocation is not rejected
+#      as a duplicate, while a resent copy (same _received_at) still is.
+# The transform runs every 30s and waits 120s for late data, so this takes a
+# few minutes.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+# Uninstalling an uploaded package (as earlier tests' cleanup does) keeps the
+# transform's destination index after Fleet has set its default_pipeline to "",
+# and a reinstall reuses it, so the transform can't index anything (Kibana
+# 9.5.6+). Start from no destination index.
+exec sh reset.sh
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+
+exec sh lifecycle.sh
+stdout '^step 1 ok$'
+stdout '^step 2 ok$'
+stdout '^step 3 ok$'
+stdout '^step 4 ok$'
+stdout '^step 5 ok$'
+
+-- reset.sh --
+#!/bin/sh
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+ES="https://localhost:9200"
+for idx in $(curl -sS -u elastic:changeme --cacert "$CA" "$ES/_cat/indices/logs-ti_intel471_latest.dest_*?h=index&expand_wildcards=all"); do
+  curl -sSf -u elastic:changeme --cacert "$CA" -o /dev/null -X DELETE "$ES/$idx"
+done
+
+-- lifecycle.sh --
+#!/bin/sh
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+ES="https://localhost:9200"
+SRC="logs-ti_intel471.indicator-default"
+LATEST="logs-ti_intel471_latest.indicator"
+
+es() { curl -sS -u elastic:changeme --cacert "$CA" -H 'Content-Type: application/json' "$@"; }
+fail() { echo "FAIL: $*" >&2; es "$ES/_transform/${TID}/_stats" >&2 || true; exit 1; }
+
+TID=$(es "$ES/_transform/logs-ti_intel471.latest_ioc-*" | jq -r '.transforms[0].id // empty')
+[ -n "$TID" ] || fail "latest IOC transform not installed"
+
+RUN=$(jq -n -r 'now * 1000 | floor | tostring')
+iso() { jq -n -r --argjson d "$1" 'now + $d * 86400 | floor | todate'; }
+FIRST_SEEN=$(iso -2)
+LAST_SEEN=$(iso -0.01)
+EXP_FUTURE=$(iso 30)
+EXP_PAST=$(iso -1)
+
+# indicator <id> <expiration_ts> <revoked>: the indicator JSON as the API sends it.
+indicator() {
+  jq -n -c --arg id "$1" --arg exp "$2" --argjson rev "$3" --arg fs "$FIRST_SEEN" --arg ls "$LAST_SEEN" \
+    '{id: $id, type: "domain", data: {domain: "lifecycle.example"}, description: "lifecycle test",
+      activity: {first_seen_ts: $fs, last_seen_ts: $ls}, expiration_ts: $exp, confidence: 85,
+      revocation: {revoked: $rev}, threat: {type: "malware", data: {malware_family: {name: "testfamily"}}}}'
+}
+# doc <indicator json> [received_at]: the event the CEL input publishes for it.
+# Without received_at the pipeline uses the ingest time.
+doc() {
+  jq -n -c --arg m "$1" --arg r "${2:-}" '{message: $m, _conf: {ioc_expiration_duration: "90d"}, tags: ["forwarded", "intel471-indicator"]}
+    + (if $r == "" then {} else {_received_at: $r} end)'
+}
+# create <indicator json>: index it through the data stream's pipeline; prints the HTTP status.
+create() {
+  doc "$1" | es -o /dev/null -w '%{http_code}' -X POST "$ES/$SRC/_doc?refresh=true&op_type=create" --data-binary @-
+}
+# count <index> <indicator id>: a failed request fails the script, so it never reads as 0.
+count() {
+  es -X POST "$ES/$1/_count" -d "{\"query\":{\"term\":{\"event.id\":\"$2\"}}}" | jq -e '.count'
+}
+# latest <indicator id>: count in the latest index, -1 while the index doesn't exist yet.
+latest() {
+  es -X POST "$ES/$LATEST/_count" -d "{\"query\":{\"term\":{\"event.id\":\"$1\"}}}" | jq '.count // -1'
+}
+# wait_until <description> <shell condition>: run the transform now and poll, up to 5 minutes.
+wait_until() {
+  i=0
+  while [ "$i" -lt 30 ]; do
+    es -o /dev/null -X POST "$ES/_transform/${TID}/_schedule_now" || true
+    if eval "$2"; then return 0; fi
+    i=$((i + 1))
+    sleep 10
+  done
+  fail "$1"
+}
+
+LIVE_ID="malware-indicator--lifecycle-live-$RUN"
+EXPIRED_ID="malware-indicator--lifecycle-expired-$RUN"
+PAIR_ID="malware-indicator--lifecycle-pair-$RUN"
+REFETCH_ID="malware-indicator--lifecycle-refetch-$RUN"
+LIVE=$(indicator "$LIVE_ID" "$EXP_FUTURE" false)
+
+# 1. Live and already-expired indicators.
+[ "$(create "$LIVE")" = 201 ] || fail "live indicator not indexed"
+[ "$(create "$(indicator "$EXPIRED_ID" "$EXP_PAST" false)")" = 201 ] || fail "expired indicator not indexed"
+wait_until "live indicator present in the latest index" '[ "$(latest "$LIVE_ID")" = 1 ]'
+# Same checkpoint as the live one, so retention has run on it too.
+wait_until "expired indicator absent from the latest index" '[ "$(latest "$EXPIRED_ID")" = 0 ]'
+echo "step 1 ok"
+
+# 2. An exact replay has the same _id and is rejected.
+[ "$(create "$LIVE")" = 409 ] || fail "replay not rejected as a duplicate"
+echo "step 2 ok"
+
+# 3. The same indicator revoked, last_seen unchanged: a new document, and the
+#    indicator leaves the latest index.
+[ "$(create "$(indicator "$LIVE_ID" "$EXP_FUTURE" true)")" = 201 ] || fail "revoked version not indexed"
+es -o /dev/null -X POST "$ES/$SRC/_refresh"
+[ "$(count "$SRC" "$LIVE_ID")" = 2 ] || fail "source data stream doesn't hold both versions"
+wait_until "revoked indicator removed from the latest index" '[ "$(latest "$LIVE_ID")" = 0 ]'
+echo "step 3 ok"
+
+# 4. The stream sent a live copy and then its revocation, one position apart
+#    in the same page. The revocation is indexed first and the live copy only
+#    afterwards, as when the output retries it.
+FETCHED=$(jq -n -r 'now | floor | todate | sub("Z$"; "")')
+{
+  echo '{"create":{}}'; doc "$(indicator "$PAIR_ID" "$EXP_FUTURE" true)" "${FETCHED}.000000001Z"
+  echo '{"create":{}}'; doc "$(indicator "$PAIR_ID" "$EXP_FUTURE" false)" "${FETCHED}.000000000Z"
+} | curl -sS -u elastic:changeme --cacert "$CA" -H 'Content-Type: application/x-ndjson' \
+  -X POST "$ES/$SRC/_bulk?refresh=true" --data-binary @- > bulk.json
+[ "$(jq -c '[.items[].create.status]' bulk.json)" = '[201,201]' ] || fail "bulk: $(cat bulk.json)"
+
+# 5. The same page, fetched first at FETCHED and again a second later after a
+#    failed publish: the first fetch only got the revocation indexed.
+REFETCHED=$(jq -n -r 'now + 1 | floor | todate | sub("Z$"; "")')
+REVOKED=$(indicator "$REFETCH_ID" "$EXP_FUTURE" true)
+[ "$(doc "$REVOKED" "${FETCHED}.000000001Z" | es -o /dev/null -w '%{http_code}' -X POST "$ES/$SRC/_doc?refresh=true&op_type=create" --data-binary @-)" = 201 ] \
+  || fail "first fetch's revocation not indexed"
+# An output retry of it resends the same event: rejected as a duplicate.
+[ "$(doc "$REVOKED" "${FETCHED}.000000001Z" | es -o /dev/null -w '%{http_code}' -X POST "$ES/$SRC/_doc?refresh=true&op_type=create" --data-binary @-)" = 409 ] \
+  || fail "resent revocation not rejected as a duplicate"
+{
+  echo '{"create":{}}'; doc "$(indicator "$REFETCH_ID" "$EXP_FUTURE" false)" "${REFETCHED}.000000000Z"
+  echo '{"create":{}}'; doc "$REVOKED" "${REFETCHED}.000000001Z"
+} | curl -sS -u elastic:changeme --cacert "$CA" -H 'Content-Type: application/x-ndjson' \
+  -X POST "$ES/$SRC/_bulk?refresh=true" --data-binary @- > refetch.json
+[ "$(jq -c '[.items[].create.status]' refetch.json)" = '[201,201]' ] || fail "re-fetch bulk: $(cat refetch.json)"
+
+SENT=$(jq -n 'now * 1000 | floor')
+# Once a checkpoint covers steps 4 and 5, the latest index holds whichever
+# version won: a live copy would stay (it expires in 30 days), a revocation is
+# deleted by the retention policy.
+wait_until "a transform checkpoint covers steps 4 and 5" \
+  '[ "$(es "$ES/_transform/${TID}/_stats" | jq ".transforms[0].checkpointing.last.time_upper_bound_millis // 0")" -ge "$SENT" ]'
+[ "$(latest "$PAIR_ID")" = 0 ] || fail "resent live copy won over its revocation"
+echo "step 4 ok"
+[ "$(latest "$REFETCH_ID")" = 0 ] || fail "re-fetched live copy won over the earlier revocation"
+echo "step 5 ok"
