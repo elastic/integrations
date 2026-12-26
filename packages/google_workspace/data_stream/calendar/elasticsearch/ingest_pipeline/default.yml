@@ -237,6 +237,16 @@ processors:
       tag: set_source_user_name_from_actor_email_cdf50af4
       copy_from: google_workspace.actor.email
       ignore_empty_value: true
+  - lowercase:
+      field: source.user.email
+      tag: lowercase_source_user_email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the actor's address so that the same user has the same identity in every data stream.
+  - lowercase:
+      field: source.user.name
+      tag: lowercase_source_user_name
+      ignore_missing: true
+      description: source.user.name holds the actor's email address.
   - dissect:
       field: source.user.email
       tag: dissect_user_email_48c6ecde
@@ -619,9 +629,9 @@ processors:
   - append:
       field: related.user
       tag: append_actor_email_into_related_user_c47582d2
-      value: '{{{google_workspace.actor.email}}}'
+      value: '{{{source.user.email}}}'
       allow_duplicates: false
-      if: ctx.google_workspace?.actor?.email != null
+      if: ctx.source?.user?.email != null
   - append:
       field: related.user
       tag: append_calendar_event_guest_into_related_user_c81a2a60

@@ -447,12 +447,6 @@ processors:
       allow_duplicates: false
       if: ctx.google_workspace?.chrome?.actor?.profile_id != null
   - append:
-      field: related.user
-      tag: append_actor_email_into_related_user_9c7c24fd
-      value: '{{{google_workspace.chrome.actor.email}}}'
-      allow_duplicates: false
-      if: ctx.google_workspace?.chrome?.actor?.email != null
-  - append:
       field: related.ip
       tag: append_ip_address_into_related_ip_1bed3861
       value: '{{{google_workspace.chrome.ip_address}}}'
@@ -568,6 +562,17 @@ processors:
       tag: set_user_email_from_chrome_actor_email_1951d47c
       copy_from: google_workspace.chrome.actor.email
       ignore_empty_value: true
+  - lowercase:
+      field: user.email
+      tag: lowercase_user_email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the actor's address so that the same user has the same identity in every data stream.
+  - append:
+      field: related.user
+      tag: append_actor_email_into_related_user_9c7c24fd
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
   - set:
       field: event.id
       tag: set_event_id_from_uniqueQualifier_0c6a801d
