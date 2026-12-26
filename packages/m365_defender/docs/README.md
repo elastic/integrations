@@ -218,13 +218,11 @@ The values used in `event.severity` are consistent with Elastic Detection Rules.
 
 Microsoft Graph generates a machine-learning `priorityScore` (0-100, where > 85 is top priority, 15-85 is medium, and < 15 is low) for each incident. The incident data stream stores it in `m365_defender.incident.priority_score` and copies it to the ECS field `event.risk_score`. The score is omitted when Microsoft returns `null`, which happens when the feature is not enabled for the tenant or the score is still pending calculation.
 
-By default `m365_defender.incident.priority_score` is removed after it is copied to `event.risk_score`; enable **Preserve duplicate custom fields** to keep both.
-
 The score is not used to prioritize Elastic Security alerts. The prebuilt *Microsoft Defender XDR Incident External Alerts* detection rule derives alert risk from `event.severity`, not from `event.risk_score`. To prioritize alerts by the Microsoft priority score, customize or duplicate that rule to map its risk score from `event.risk_score`. When you do, keep these caveats in mind:
 
 - Incidents without a score (the feature is off for the tenant, or the score is still pending) have no `event.risk_score`. For those, the rule falls back to its fixed base risk score rather than to `event.severity`.
-- If you duplicate the rule instead of editing the original, disable the original. Otherwise both rules match the same incidents and each raises its own alert.
-- When the rule suppresses a later update to an incident, the alert keeps the risk score it had when it was first created; it is not recalculated from a changed `event.risk_score`.
+- If you duplicate the rule instead of editing the original, turn off the original. Otherwise both rules match the same incidents and each raises its own alert.
+- When the rule suppresses a later update to an incident, the alert keeps the risk score it had when it was first created. It is not recalculated from a changed `event.risk_score`.
 
 ## Troubleshooting
 
@@ -1487,7 +1485,7 @@ An example event for `incident` looks as following:
 | m365_defender.incident.id | Unique identifier to represent the incident. | keyword |
 | m365_defender.incident.last_update_datetime | Time when the incident was last updated. | date |
 | m365_defender.incident.odata_type |  | keyword |
-| m365_defender.incident.priority_score | A priority score for the incident from 0 to 100, with \> 85 being the top priority, 15 - 85 medium priority, and \< 15 low priority. This score is generated using machine learning and is based on multiple factors, including severity, disruption impact, threat intelligence, alert types, asset criticality, threat analytics, incident rarity, and additional priority signals. The value can also be null, which indicates the feature is not open for the tenant or the value of the score is pending calculation. | long |
+| m365_defender.incident.priority_score | A priority score for the incident from 0 to 100, with \> 85 being the top priority, 15 - 85 medium priority, and \< 15 low priority. This score is generated using machine learning and is based on multiple factors, including severity, disruption impact, threat intelligence, alert types, asset criticality, threat analytics, incident rarity, and additional priority signals. The field is absent when Microsoft returns a null score, which means the feature is not turned on for the tenant or the score is still pending calculation. | long |
 | m365_defender.incident.redirect_incident_id | Only populated in case an incident is grouped together with another incident, as part of the logic that processes incidents. In such a case, the status property is redirected. | keyword |
 | m365_defender.incident.severity | Indicates the possible impact on assets. The higher the severity, the bigger the impact. Typically higher severity items require the most immediate attention. Possible values are: unknown, informational, low, medium, high, unknownFutureValue. | keyword |
 | m365_defender.incident.status | The status of the incident. Possible values are: active, resolved, redirected, unknownFutureValue. | keyword |
