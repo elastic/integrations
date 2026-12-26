@@ -226,7 +226,7 @@
                                                         "size": 30
                                                     },
                                                     "scale": "ordinal",
-                                                    "sourceField": "auditd.log.a0"
+                                                    "sourceField": "process.executable"
                                                 },
                                                 "dcf733cc-7a35-4a3d-807d-8fc643778a56": {
                                                     "customLabel": true,
@@ -279,19 +279,9 @@
                                     "meta": {
                                         "alias": null,
                                         "disabled": false,
-                                        "field": "event.action",
                                         "index": "92347886-7ba3-4991-a1fb-336f02f3a957",
-                                        "key": "event.action",
                                         "negate": false,
-                                        "params": [
-                                            "execve",
-                                            "EXECVE"
-                                        ],
-                                        "type": "phrases",
-                                        "value": [
-                                            "execve",
-                                            "EXECVE"
-                                        ]
+                                        "type": "custom"
                                     },
                                     "query": {
                                         "bool": {
@@ -305,6 +295,22 @@
                                                 {
                                                     "match_phrase": {
                                                         "event.action": "EXECVE"
+                                                    }
+                                                },
+                                                {
+                                                    "bool": {
+                                                        "filter": [
+                                                            {
+                                                                "match_phrase": {
+                                                                    "event.action": "executed"
+                                                                }
+                                                            },
+                                                            {
+                                                                "exists": {
+                                                                    "field": "auditd.message_type"
+                                                                }
+                                                            }
+                                                        ]
                                                     }
                                                 }
                                             ]
@@ -361,7 +367,7 @@
                 "embeddableConfig": {
                     "columns": [
                         "event.action",
-                        "auditd.log.sequence",
+                        "event.sequence",
                         "user.name"
                     ],
                     "enhancements": {},
