@@ -1,0 +1,356 @@
+# Mock of the Microsoft Defender for Endpoint machines and logon users APIs
+# for the logged_on_user system tests. The machines list is matched on $top
+# and $skip only, because its $filter holds a time relative to the run.
+rules:
+  # OAuth2 client_credentials token for the default test.
+  - path: /tenant-id/oauth2/v2.0/token
+    methods: [POST]
+    query_params:
+      grant_type: client_credentials
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "token_type": "Bearer",
+            "expires_in": 3599,
+            "ext_expires_in": 3599,
+            "access_token": "test-logged-on-user-access-token"
+          }
+  # Devices, page 1 of 2 (a full page, so the collector reads the next one).
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "2"
+      $skip: "0"
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines",
+            "value": [
+              {
+                "id": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "computerDnsName": "ws-example-01.example.com",
+                "firstSeen": "2026-01-10T08:00:00Z",
+                "lastSeen": "2026-12-08T05:00:00Z",
+                "osPlatform": "Windows11",
+                "version": "24H2",
+                "osProcessor": "x64",
+                "lastIpAddress": "192.0.2.21",
+                "lastExternalIpAddress": "203.0.113.5",
+                "agentVersion": "10.8760.26100.1",
+                "osBuild": 26100,
+                "healthStatus": "Active",
+                "deviceValue": "Normal",
+                "rbacGroupId": 12,
+                "rbacGroupName": "Example-Workstations",
+                "riskScore": "Low",
+                "exposureLevel": "Medium",
+                "isAadJoined": true,
+                "aadDeviceId": "00000000-0000-0000-0000-000000000000",
+                "machineTags": [
+                  "Finance"
+                ],
+                "onboardingStatus": "Onboarded",
+                "osArchitecture": "64-bit"
+              },
+              {
+                "id": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c",
+                "computerDnsName": "srv-example-02.example.com",
+                "firstSeen": "2026-01-10T08:00:00Z",
+                "lastSeen": "2026-12-08T05:00:00Z",
+                "osPlatform": "WindowsServer2019",
+                "version": "1809",
+                "osProcessor": "x64",
+                "lastIpAddress": "198.51.100.7",
+                "lastExternalIpAddress": "203.0.113.5",
+                "agentVersion": "10.8760.26100.1",
+                "osBuild": 17763,
+                "healthStatus": "Active",
+                "deviceValue": "Normal",
+                "rbacGroupId": 12,
+                "rbacGroupName": "Example-Servers",
+                "riskScore": "Low",
+                "exposureLevel": "Medium",
+                "isAadJoined": true,
+                "aadDeviceId": "00000000-0000-0000-0000-000000000000",
+                "machineTags": [
+                  "Production",
+                  "Database"
+                ],
+                "onboardingStatus": "Onboarded",
+                "osArchitecture": "64-bit"
+              }
+            ]
+          }
+  # Devices, page 2 of 2.
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "2"
+      $skip: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines",
+            "value": [
+              {
+                "id": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+                "computerDnsName": "linux-example-03.example.com",
+                "firstSeen": "2026-01-10T08:00:00Z",
+                "lastSeen": "2026-12-08T05:00:00Z",
+                "osPlatform": "Ubuntu",
+                "version": "24.04",
+                "osProcessor": "x64",
+                "lastIpAddress": "192.0.2.33",
+                "lastExternalIpAddress": "203.0.113.5",
+                "agentVersion": "10.8760.26100.1",
+                "osBuild": null,
+                "healthStatus": "Active",
+                "deviceValue": "Normal",
+                "rbacGroupId": 12,
+                "rbacGroupName": "Example-Linux",
+                "riskScore": "Low",
+                "exposureLevel": "Medium",
+                "isAadJoined": true,
+                "aadDeviceId": "00000000-0000-0000-0000-000000000000",
+                "machineTags": [],
+                "onboardingStatus": "Onboarded",
+                "osArchitecture": "64-bit"
+              }
+            ]
+          }
+  # Two users on the first device.
+  - path: /api/machines/1e2d3c4b5a69788796a5b4c3d2e1f00112233445/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Users",
+            "value": [
+              {
+                "id": "example\\alice",
+                "accountName": "alice",
+                "accountDomain": "example",
+                "accountSid": "S-1-5-21-1004336348-1177238915-682003330-1104",
+                "firstSeen": "2026-11-10T08:02:54Z",
+                "lastSeen": "2026-12-07T17:41:12Z",
+                "mostPrevalentMachineId": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "leastPrevalentMachineId": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c",
+                "logonTypes": "Network, Interactive, RemoteInteractive",
+                "logOnMachinesCount": 2,
+                "isDomainAdmin": true,
+                "isOnlyNetworkUser": false
+              },
+              {
+                "id": "example\\bob",
+                "accountName": "bob",
+                "accountDomain": "example",
+                "accountSid": null,
+                "firstSeen": "2026-11-24T09:15:00Z",
+                "lastSeen": "2026-12-08T05:58:31Z",
+                "mostPrevalentMachineId": null,
+                "leastPrevalentMachineId": null,
+                "logonTypes": "Interactive",
+                "logOnMachinesCount": null,
+                "isDomainAdmin": false,
+                "isOnlyNetworkUser": null
+              }
+            ]
+          }
+  # Two users on the second device, one of them also on the first device.
+  - path: /api/machines/5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Users",
+            "value": [
+              {
+                "id": "example\\svc_backup",
+                "accountName": "svc_backup",
+                "accountDomain": "example",
+                "accountSid": null,
+                "firstSeen": "2026-10-02T22:00:01Z",
+                "lastSeen": "2026-12-07T22:00:03Z",
+                "mostPrevalentMachineId": null,
+                "leastPrevalentMachineId": null,
+                "logonTypes": "Batch",
+                "logOnMachinesCount": null,
+                "isDomainAdmin": false,
+                "isOnlyNetworkUser": null
+              },
+              {
+                "id": "example\\alice",
+                "accountName": "alice",
+                "accountDomain": "example",
+                "accountSid": null,
+                "firstSeen": "2026-12-05T08:00:00Z",
+                "lastSeen": "2026-12-05T08:30:00Z",
+                "mostPrevalentMachineId": null,
+                "leastPrevalentMachineId": null,
+                "logonTypes": "Network",
+                "logOnMachinesCount": null,
+                "isDomainAdmin": true,
+                "isOnlyNetworkUser": true
+              }
+            ]
+          }
+  # No users on the third device.
+  - path: /api/machines/9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Users",
+            "value": []
+          }
+  # OAuth2 token for the field errors test.
+  - path: /tenant-field-errors/oauth2/v2.0/token
+    methods: [POST]
+    query_params:
+      grant_type: client_credentials
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "token_type": "Bearer",
+            "expires_in": 3599,
+            "ext_expires_in": 3599,
+            "access_token": "test-logged-on-user-field-errors-token"
+          }
+  # One device with an invalid lastIpAddress.
+  - path: /api/machines
+    methods: [GET]
+    query_params:
+      $top: "2"
+      $skip: "0"
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-field-errors-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines",
+            "value": [
+              {
+                "id": "0f1e2d3c4b5a69788796a5b4c3d2e1f001122334",
+                "computerDnsName": "ws-example-04.example.com",
+                "firstSeen": "2026-01-10T08:00:00Z",
+                "lastSeen": "2026-12-08T05:00:00Z",
+                "osPlatform": "Windows10",
+                "version": "24H2",
+                "osProcessor": "x64",
+                "lastIpAddress": "not-an-ip",
+                "lastExternalIpAddress": "203.0.113.5",
+                "agentVersion": "10.8760.26100.1",
+                "osBuild": 26100,
+                "healthStatus": "Active",
+                "deviceValue": "Normal",
+                "rbacGroupId": 12,
+                "rbacGroupName": "Example-Workstations",
+                "riskScore": "Low",
+                "exposureLevel": "Medium",
+                "isAadJoined": true,
+                "aadDeviceId": "00000000-0000-0000-0000-000000000000",
+                "machineTags": [],
+                "onboardingStatus": "Onboarded",
+                "osArchitecture": "64-bit"
+              }
+            ]
+          }
+  # One user with an invalid lastSeen and one with a non-numeric logOnMachinesCount.
+  - path: /api/machines/0f1e2d3c4b5a69788796a5b4c3d2e1f001122334/logonusers
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-logged-on-user-field-errors-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Users",
+            "value": [
+              {
+                "id": "example\\erin",
+                "accountName": "erin",
+                "accountDomain": "example",
+                "accountSid": null,
+                "firstSeen": "2026-12-01T08:00:00Z",
+                "lastSeen": "not a date",
+                "mostPrevalentMachineId": null,
+                "leastPrevalentMachineId": null,
+                "logonTypes": "Interactive",
+                "logOnMachinesCount": null,
+                "isDomainAdmin": false,
+                "isOnlyNetworkUser": null
+              },
+              {
+                "id": "example\\frank",
+                "accountName": "frank",
+                "accountDomain": "example",
+                "accountSid": null,
+                "firstSeen": "2026-12-01T08:00:00Z",
+                "lastSeen": "2026-12-07T08:00:00Z",
+                "mostPrevalentMachineId": null,
+                "leastPrevalentMachineId": null,
+                "logonTypes": "Interactive",
+                "logOnMachinesCount": "many",
+                "isDomainAdmin": false,
+                "isOnlyNetworkUser": null
+              }
+            ]
+          }

@@ -1,0 +1,20 @@
+input: cel
+service: microsoft-defender-endpoint-logged-on-user-cel
+wait_for_data_timeout: 1m
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  login_url: http://{{Hostname}}:{{Port}}
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-id
+data_stream:
+  vars:
+    interval: 2s
+    page_size: 2
+    preserve_original_event: true
+    enable_request_tracer: true
+# Each run lists 3 devices (2 pages) and indexes 4 users: 2 on the first
+# device, 2 on the second and none on the third. Same-day deduplication is
+# checked by scripts/rate_limited_device.txt.
+assert:
+  hit_count: 4
