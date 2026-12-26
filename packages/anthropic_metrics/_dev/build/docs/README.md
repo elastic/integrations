@@ -41,6 +41,8 @@ Rate limit configuration snapshots:
 - Requests per minute (RPM), input tokens per minute (ITPM), output tokens per minute (OTPM)
 - Model group membership and batch request limits
 
+`gen_ai.request.model` on a rate-limit document lists every model in the group. A search or count for one model also matches that snapshot. Filter by `data_stream.dataset` when counting by model.
+
 ### Supported use cases
 
 - **Token usage monitoring**: Track consumption trends across models and workspaces
