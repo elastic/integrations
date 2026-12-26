@@ -91,7 +91,7 @@ program: |
         "query": state.query,
         "variables": {
           "first": state.batch_size,
-          "after": state.?end_cursor.value.orValue(null),
+          "after": state.want_more ? state.?end_cursor.value.orValue(null) : null,
           "filterBy": {
             "includeDeleted": false,
             "status": ["OPEN", "RESOLVED"]
@@ -119,7 +119,12 @@ program: |
         }
       :
         {
-          "events": [],
+          "events": {
+            "error": {
+              "code": "graphql",
+              "message": "POST " + state.url.trim_right("/").trim_suffix("/graphql") + "/graphql:" + string(resp.Body),
+            },
+          },
           "want_more": false,
         }
       )
