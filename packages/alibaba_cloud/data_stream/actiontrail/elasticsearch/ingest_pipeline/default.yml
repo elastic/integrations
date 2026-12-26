@@ -1,0 +1,407 @@
+---
+description: Pipeline for processing Alibaba Cloud ActionTrail ActionTrail events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: alibaba_cloud.actiontrail
+    if: ctx.event?.original != null
+    tag: json_event_original_e80f4398
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_e80f4398_10920cc3
+- rename:
+    field: alibaba_cloud.actiontrail
+    target_field: alibaba_cloud.sls
+    description: Keep the SLS envelope apart.
+    tag: rename_alibaba_cloud_actiontrail_8b1a56d9
+- json:
+    field: alibaba_cloud.sls.event
+    target_field: alibaba_cloud.actiontrail
+    if: ctx.alibaba_cloud?.sls?.event != null
+    tag: json_alibaba_cloud_sls_event_c4607438
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_alibaba_cloud_sls_event_c4607438_b616f732
+- remove:
+    field: alibaba_cloud.sls
+    ignore_missing: true
+    tag: remove_alibaba_cloud_sls_4a3995e0
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: alibaba_cloud
+      ds: actiontrail
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: alibaba_cloud.actiontrail.event_time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.alibaba_cloud?.actiontrail?.event_time != null
+    tag: date_alibaba_cloud_actiontrail_event_time_be3709b8
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_alibaba_cloud_actiontrail_event_time_be370_b38acdb4
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- set:
+    field: event.id
+    copy_from: alibaba_cloud.actiontrail.event_id
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.event_id != null
+    tag: set_event_id_92c089c7
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: alibaba_cloud.actiontrail.event_name
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.event_name != null
+    tag: set_event_action_28bd5614
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.provider
+    copy_from: alibaba_cloud.actiontrail.event_source
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.event_source != null
+    tag: set_event_provider_eb78602a
+- convert:
+    field: event.provider
+    type: string
+    ignore_missing: true
+    tag: convert_event_provider_5cb196e9
+    on_failure:
+    - remove:
+        field: event.provider
+        ignore_missing: true
+        tag: remove_bad_event_provider_bc775998
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_provider_5cb196e9_9f74ca08
+- set:
+    field: source.ip
+    copy_from: alibaba_cloud.actiontrail.source_ip_address
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.source_ip_address != null
+    tag: set_source_ip_9d1f7785
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user_agent.original
+    copy_from: alibaba_cloud.actiontrail.user_agent
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.user_agent != null
+    tag: set_user_agent_original_2b1d7f75
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: user.name
+    copy_from: alibaba_cloud.actiontrail.user_identity.user_name
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.user_identity?.user_name != null
+    tag: set_user_name_91ee332f
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: user.id
+    copy_from: alibaba_cloud.actiontrail.user_identity.principal_id
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.user_identity?.principal_id != null
+    tag: set_user_id_1db0986e
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: cloud.account.id
+    copy_from: alibaba_cloud.actiontrail.user_identity.account_id
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.user_identity?.account_id != null
+    tag: set_cloud_account_id_c85eb004
+- convert:
+    field: cloud.account.id
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_account_id_293068b9
+    on_failure:
+    - remove:
+        field: cloud.account.id
+        ignore_missing: true
+        tag: remove_bad_cloud_account_id_2ca97198
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_account_id_293068b9_c3c73921
+- set:
+    field: cloud.region
+    copy_from: alibaba_cloud.actiontrail.acs_region
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.acs_region != null
+    tag: set_cloud_region_caf7f403
+- convert:
+    field: cloud.region
+    type: string
+    ignore_missing: true
+    tag: convert_cloud_region_0201fe79
+    on_failure:
+    - remove:
+        field: cloud.region
+        ignore_missing: true
+        tag: remove_bad_cloud_region_117db09f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cloud_region_0201fe79_525ce52e
+- set:
+    field: error.code
+    copy_from: alibaba_cloud.actiontrail.error_code
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.error_code != null
+    tag: set_error_code_834beb94
+- convert:
+    field: error.code
+    type: string
+    ignore_missing: true
+    tag: convert_error_code_18de6d53
+    on_failure:
+    - remove:
+        field: error.code
+        ignore_missing: true
+        tag: remove_bad_error_code_27373099
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_error_code_18de6d53_ec3ee875
+- set:
+    field: error.message
+    copy_from: alibaba_cloud.actiontrail.error_message
+    ignore_empty_value: true
+    if: ctx.alibaba_cloud?.actiontrail?.error_message != null
+    tag: set_error_message_0b02e116
+- set:
+    field: cloud.provider
+    value: alibaba_cloud
+    tag: set_cloud_provider_2653f72b
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.alibaba_cloud?.actiontrail?.error_code != null
+    tag: set_event_outcome_36dbc4e7
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.alibaba_cloud?.actiontrail?.error_code == null
+    tag: set_event_outcome_9cb5313c
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.action == 'ConsoleSignin'
+    tag: append_event_category_f88ccca2
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'ConsoleSignin'
+    tag: append_event_type_aeba6610
+- append:
+    field: event.category
+    value: iam
+    if: ctx.event?.provider == 'ram.aliyuncs.com'
+    tag: append_event_category_141a90f9
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.event?.action != null && ctx.event.action.startsWith('Delete')
+    tag: append_event_type_3bfa05d1
+- append:
+    field: event.type
+    value: creation
+    if: ctx.event?.action != null && ctx.event.action.startsWith('Create')
+    tag: append_event_type_8ca0713e
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.action != null && (ctx.event.action.startsWith('Modify') || ctx.event.action.startsWith('Attach') || ctx.event.action.startsWith('Update'))
+    tag: append_event_type_280e31d5
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_actiontrail_c68bf0c6
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_actiontrail_7e4ca740
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_actiontrail_9e79ebf9
