@@ -1,0 +1,300 @@
+---
+description: Pipeline for processing JFrog Artifactory Router access logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: jfrog_artifactory.router
+    if: ctx.event?.original != null
+    tag: json_event_original_ba80d983
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_ba80d983_e0636bf2
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: jfrog_artifactory
+      ds: router
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- rename:
+    field: jfrog_artifactory.router.request_user-agent
+    target_field: jfrog_artifactory.router.request_user_agent
+    ignore_missing: true
+    tag: rename_jfrog_artifactory_router_request_user_agent_4ae7d643
+- rename:
+    field: jfrog_artifactory.router.request_uber-trace-id
+    target_field: jfrog_artifactory.router.request_uber_trace_id
+    ignore_missing: true
+    tag: rename_jfrog_artifactory_router_request_uber_trace_id_b604074a
+- date:
+    field: jfrog_artifactory.router.start_utc
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.jfrog_artifactory?.router?.start_utc != null
+    tag: date_jfrog_artifactory_router_start_utc_a3d098b6
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_jfrog_artifactory_router_start_utc_a3d098b_aa78e2a1
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: web
+    allow_duplicates: false
+    tag: append_event_category_b5ec0bc9
+- append:
+    field: event.category
+    value: network
+    allow_duplicates: false
+    tag: append_event_category_bdd47514
+- append:
+    field: event.type
+    value: access
+    allow_duplicates: false
+    tag: append_event_type_d3b74f03
+- set:
+    field: source.ip
+    copy_from: jfrog_artifactory.router.client_host
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.client_host != null
+    tag: set_source_ip_bcaf380b
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: http.request.method
+    copy_from: jfrog_artifactory.router.request_method
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.request_method != null
+    tag: set_http_request_method_90b351a8
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: url.path
+    copy_from: jfrog_artifactory.router.request_path
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.request_path != null
+    tag: set_url_path_711f0584
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: url.original
+    copy_from: jfrog_artifactory.router.request_path
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.request_path != null
+    tag: set_url_original_ead8d6d2
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: http.response.status_code
+    copy_from: jfrog_artifactory.router.downstream_status
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.downstream_status != null
+    tag: set_http_response_status_code_2238d1e2
+- set:
+    field: http.response.body.bytes
+    copy_from: jfrog_artifactory.router.downstream_content_size
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.downstream_content_size != null
+    tag: set_http_response_body_bytes_4466edb4
+- set:
+    field: event.duration
+    copy_from: jfrog_artifactory.router.duration
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.duration != null
+    tag: set_event_duration_97296a46
+- set:
+    field: user_agent.original
+    copy_from: jfrog_artifactory.router.request_user_agent
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.request_user_agent != null
+    tag: set_user_agent_original_de5f7640
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: http.version
+    copy_from: jfrog_artifactory.router.request_protocol
+    ignore_empty_value: true
+    if: ctx.jfrog_artifactory?.router?.request_protocol != null
+    tag: set_http_version_6bd55d3d
+- convert:
+    field: http.version
+    type: string
+    ignore_missing: true
+    tag: convert_http_version_afb3696c
+    on_failure:
+    - remove:
+        field: http.version
+        ignore_missing: true
+        tag: remove_bad_http_version_8256c2c0
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_version_afb3696c_f5a40aed
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+    tag: set_event_outcome_331b80a7
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+    tag: set_event_outcome_208fe59a
+- append:
+    field: event.type
+    value: denied
+    if: ctx.http?.response?.status_code == 401 || ctx.http?.response?.status_code == 403
+    tag: append_event_type_8d2b636b
+- gsub:
+    field: http.version
+    pattern: ^HTTP/
+    replacement: ''
+    ignore_missing: true
+    tag: gsub_http_version_f1c3e3ba
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_router_09bdbea9
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_router_1c01923d
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_router_5e192e50
