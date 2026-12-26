@@ -52,7 +52,7 @@ Data is retrieved from Elasticsearch using the `_all,*:_all` index search endpoi
 | `destination.geo.location.lon`| Longitude of the destination                                       | Required          |               |
 | `destination.geo.country_name`| Country name of the destination                                    | Required          |               |
 | `destination.ip`              | IP address of the destination                                      | Required          |               |
-| `color`                       | Arc color                                                          | Optional          | `"#54B399"`   |
+| `color`                       | Arc color. Overrides `COLOR_CONFIG`.                               | Optional          | Set by `COLOR_CONFIG`, which is `"#54B399"` unless customized |
 | `animate`                     | Determines if the arc is animated                                  | Optional          | `true`       |
 | `weight`                      | Arc line thickness                                                 | Optional          | `1`           |
 | `source_label`                | Label at the source location                                       | Optional          |               |
@@ -121,7 +121,7 @@ The following options are available for customization:
 
 | Option              | Description                                               | Default Value         |
 |---------------------|-----------------------------------------------------------|-----------------------|
-| `COLOR_CONFIG`      | Modular country color mapping based on `source.geo.country_name`. An explicit document `color` field takes precedence. | Red/Blue country lists |
+| `COLOR_CONFIG`      | Colors a route by `source.geo.country_name` when the document has no `color` field: countries in `redCountries` use `colorRed`, countries in `blueCountries` use `colorBlue`, and all others use `colorDefault`. | Empty country lists; `colorRed` `"#E74C3C"`, `colorBlue` `"#3498DB"`, `colorDefault` `"#54B399"` |
 | `emsTileServiceId`  | Sets the EMS-layer for the map.                           | `"undefined"`         |
 | `Latitude`          | Starting latitude of the map                              |  `10`                 |
 | `Longitude`         | Starting longitude of the map                             |  `0`                  |
@@ -129,6 +129,17 @@ The following options are available for customization:
 | `scrollWheelZoom`   | If true, disables mouse wheel zoom to avoid accidental zooming | `falses`         |
 
 To customize these options, click on **Edit visualization** from the dropdown in the top right corner of the visualization. A Vega editor will open, where you can modify the following configurations.
+
+### Color routes by source country
+
+By default, both country lists in `COLOR_CONFIG` are empty and every route without a `color` field is drawn in `colorDefault`. To highlight traffic from specific countries, add their names to a list in the Vega editor. Names must match the values in `source.geo.country_name` exactly. For example:
+
+```json
+"redCountries": ["Brazil", "Japan"],
+"blueCountries": ["Canada"]
+```
+
+The package assigns no meaning to either color. Choose the countries and colors that fit your use case.
 
 For additional customization options, see the [Vega Kibana Guide](https://www.elastic.co/guide/en/kibana/current/vega.html#vega-with-a-map).
 
