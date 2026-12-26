@@ -9,6 +9,8 @@ The EfficientIP integration for Elastic collects and parses logs from [Efficient
 
 This integration is tested with EfficientIP version 8.4.7e.
 
+This integration requires Kibana and Elastic Agent 9.4.0 or later.
+
 This integration requires an active Elastic Agent enrolled in a Fleet policy.
 
 ### How it works
@@ -54,10 +56,10 @@ Elastic Agent is required to stream data from the syslog receiver and ship the d
 Configure your EfficientIP appliance to forward events to the Elastic Agent host:
 
 1. Access the EfficientIP administration interface.
-2. Navigate to **System Settings** > **Logging** or **Event Forwarding**.
-3. Select **Syslog** as the destination type.
+2. Navigate to **Administration** > **Monitoring** > **Configuration**.
+3. Add a remote syslog target with protocol **UDP**.
 4. Enter the syslog receiver host IP address and the port configured in the integration (default is `9028`).
-5. Verify the connection and enable syslog forwarding.
+5. Enable forwarding of the DNS (`named`) and DHCP (`dhcpd`, `dhcpdv6`) logs and save.
 
 Refer to the EfficientIP documentation for your version for detailed configuration steps specific to your deployment.
 
@@ -73,7 +75,7 @@ To add the integration to your Elastic Agent policy, follow these steps:
 #### UDP input configuration
 
 This input collects logs over a UDP socket. Configure the following settings:
-- **Listen Address**: The interface address to bind the UDP listener. Set to `0.0.0.0` to listen on all interfaces. Default: `localhost`.
+- **Listen Address**: The interface address to bind the UDP listener. Set to `0.0.0.0` to listen on all interfaces. Default: `0.0.0.0`.
 - **Listen Port**: The UDP port number to receive syslog traffic. Default: `9028`.
 - **Preserve original event**: If enabled, this preserves a raw copy of the original event in the `event.original` field. Default: `false`.
 - **Tags**: Custom tags for the event. Default: `forwarded`, `efficientip-log`.
