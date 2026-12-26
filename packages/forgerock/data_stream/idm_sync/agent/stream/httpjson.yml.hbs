@@ -68,6 +68,22 @@ request.transforms:
           [[- end -]]
         [[- end -]]
 
+response.transforms:
+  # An empty result publishes no events, so httpjson never stores endTime and the
+  # same window is requested again. Two markers are published because Publish records
+  # the cursor from before updateCursor; the second marker stores endTime.
+  # The ingest pipeline drops both markers.
+  - set:
+      target: body.result
+      value: |-
+        [[- if eq (len .last_response.body.result) 0 -]]
+        [{"_empty_page_marker":true},{"_empty_page_marker":true}]
+        [[- else -]]
+        [[- terminate "result is not empty" -]]
+        [[- end -]]
+      value_type: json
+      do_not_log_failure: true
+
 response.split:
   target: body.result
   ignore_empty_value: true
