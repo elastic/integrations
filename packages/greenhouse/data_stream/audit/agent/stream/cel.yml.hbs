@@ -122,10 +122,21 @@ Rejection enrichment (optional, enrich_rejections):
     harvest:notes:list
 
 State:
-  auth_token — shallow-replaced object holding token and expires.
+  auth_token — shallow-replaced object holding token, expires and, after
+    a failed early renewal, retry_at.
     Cleared to {} on 401 so the fields are absent, not sentinel-valued.
     The 401 is reported as a single error object; the input keeps the last
     published cursor.
+    Renewed when it expires within 30 seconds, or within an hour when
+    rejection enrichment is on: the Harvest lookups at the end of a long
+    window run in the same evaluation and can outlast a token that was
+    only checked for 30 seconds. Tokens last 24 hours, so this costs at
+    most one extra token request a day. If an early renewal fails (an
+    error response, a transport error, or an HTTP 200 without a usable
+    access_token and expires_at), the current token is kept
+    until it is within 30 seconds of expiring, and retry_at is set to
+    when the renewal may be tried again: the time the response's
+    Retry-After gives, in seconds or as an HTTP date, or 5 minutes.
 
 Cursor:
   window_start_time — frozen after_time used for every request in the
@@ -176,14 +187,29 @@ Cursor:
 --}}
 program: |-
   // 1. Resolve auth token (sequential state pipeline — avoids nesting the event fetch inside the auth block).
+  //    With rejection enrichment the token must also last through the Harvest lookups at the end of a
+  //    window, which run in this evaluation and can take minutes, so it is renewed an hour early. After
+  //    an early renewal fails, it is not tried again before auth_token.retry_at.
   (
     (
       state.?auth_token.token.hasValue() &&
-      state.?auth_token.expires.optMap(expires, timestamp(expires) >= now + duration("30s")).orValue(false)
+      state.?auth_token.expires.optMap(expires,
+        timestamp(expires) >= now + duration(
+          (
+            state.enrich_rejections &&
+            !state.?auth_token.retry_at.optMap(r, timestamp(r) > now).orValue(false)
+          ) ?
+            "1h"
+          :
+            "30s"
+        )
+      ).orValue(false)
     ) ?
       state
     :
-      request("POST", state.token_url).with(
+      // try() turns a transport error (timeout, refused connection) into a string, so that an early
+      // renewal can fall back to the current token below instead of failing the evaluation.
+      try(request("POST", state.token_url).with(
         {
           "Header": {
             "Content-Type": ["application/x-www-form-urlencoded"],
@@ -198,10 +224,23 @@ program: |-
             }.format_query()
           ),
         }
-      ).do_request().as(resp,
-        (resp.StatusCode == 200) ?
-          state.with(
-            resp.Body.decode_json().as(tok,
+      ).do_request()).as(resp,
+        // An HTTP 200 only renews the token if its body decodes and holds an access token and an expiry
+        // that parses. Any other 200 is a failed renewal like an error response, so it cannot fail the
+        // evaluation or store an expiry that the check above cannot read. tok is the decoded body, the
+        // decoding error, or null for any other response.
+        (
+          (type(resp) != string && resp.StatusCode == 200) ?
+            try(resp.Body.decode_json())
+          :
+            null
+        ).as(tok,
+          (
+            type(tok) == map &&
+            tok.?access_token.optMap(t, type(t) == string && t != "").orValue(false) &&
+            tok.?expires_at.optMap(e, type(e) == string && type(try(timestamp(e))) != string).orValue(false)
+          ) ?
+            state.with(
               {
                 "auth_token": {
                   "token": tok.access_token,
@@ -209,25 +248,74 @@ program: |-
                 },
               }
             )
-          )
-        :
-          state.with(
-            {
-              "events": {
-                "error": {
-                  "code": string(resp.StatusCode),
-                  "id": string(resp.Status),
-                  "message": "POST " + state.token_url + ": " + (
-                    (size(resp.Body) != 0) ?
-                      string(resp.Body)
-                    :
-                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
-                  ),
+          : (
+            // An early renewal (enrichment on, token valid for under an hour) that fails is only an attempt:
+            // keep using the current token while it has more than 30 seconds left, as without enrichment.
+            // now() rather than now, because the failed request may have taken until its timeout.
+            state.?auth_token.token.hasValue() &&
+            state.?auth_token.expires.optMap(expires, timestamp(expires) >= now() + duration("30s")).orValue(false)
+          ) ?
+            // Try again when the response's Retry-After says, in seconds or as an HTTP date as the input reads
+            // it, and after 5 minutes when it is missing or neither. A token with 30 seconds or less left is
+            // renewed regardless (see the check above).
+            state.with(
+              {
+                "auth_token": state.auth_token.with(
+                  {
+                    "retry_at": (
+                      (
+                        type(resp) != string &&
+                        "Retry-After" in resp.Header &&
+                        resp.Header["Retry-After"].size() > 0
+                      ) ?
+                        resp.Header["Retry-After"][0].as(ra,
+                          ra.matches("^[0-9]+$") ?
+                            now() + duration(ra + "s")
+                          :
+                            try(ra.parse_time(time_layout.HTTP)).as(t,
+                              (type(t) != string) ? t : now() + duration("5m")
+                            )
+                        )
+                      :
+                        now() + duration("5m")
+                    ).format(time_layout.RFC3339),
+                  }
+                ),
+              }
+            )
+          :
+            state.with(
+              {
+                "events": {
+                  "error": (type(resp) == string) ?
+                    {
+                      "message": "POST " + state.token_url + ": " + resp,
+                    }
+                  : (resp.StatusCode == 200) ?
+                    // Not the body: it can hold an access token.
+                    {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "POST " + state.token_url + ": the response holds no usable access_token and expires_at" + (
+                        (type(tok) == string) ? ": " + tok : ""
+                      ),
+                    }
+                  :
+                    {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "POST " + state.token_url + ": " + (
+                        (size(resp.Body) != 0) ?
+                          string(resp.Body)
+                        :
+                          string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                      ),
+                    },
                 },
-              },
-              "want_more": false,
-            }
-          )
+                "want_more": false,
+              }
+            )
+        )
       )
   ).as(state,
     // Exit early if auth failed, which sets events to an error object. state.events can also hold the
@@ -367,7 +455,10 @@ program: |-
                 //    pages remain. At window end an action is resolved unless it is being seen for the
                 //    first time and either has no sibling yet or is recent enough that its request may
                 //    still be writing audit events; such actions are held for exactly one more window.
-                (state.?cursor.rd_carry.orValue([]) + state.?cursor.rd_win.orValue([]) + pg.rd_now).as(rd_all,
+                //    While pages remain every action is held and the result is discarded, so the scan is
+                //    skipped: it compares every held action with every pair, and over a long window, such as
+                //    a backfill, that work grows with every page.
+                (pg.has_more ? [] : (state.?cursor.rd_carry.orValue([]) + state.?cursor.rd_win.orValue([]) + pg.rd_now)).as(rd_all,
                   (pg.held + pg.acts_now.map(e, {"e": e, "w": 0})).map(p,
                     // RejectionDetails sharing this action's request.id, and their unique application IDs.
                     rd_all.filter(rd,
@@ -396,8 +487,9 @@ program: |-
                       "hold": corr.filter(c, c.hold).map(c, {"e": c.e, "w": pg.has_more ? c.w : 1}),
                       // This window's pairs not consumed by a resolved action: their action may be in the
                       // next window, or is held above and must still see them next time. Pairs carried in
-                      // from the previous window are not carried again, which bounds the cursor size.
-                      "rd_carry": corr.filter(c, !c.hold).map(c, c.e.?request.id.orValue("")).as(rids,
+                      // from the previous window are not carried again, which bounds the cursor size. Only used
+                      // when the window completes; while pages remain the cursor keeps its rd_carry.
+                      "rd_carry": pg.has_more ? [] : corr.filter(c, !c.hold).map(c, c.e.?request.id.orValue("")).as(rids,
                         (state.?cursor.rd_win.orValue([]) + pg.rd_now).filter(rd, !(rd.r in rids))
                       ),
                     }.as(cx,
