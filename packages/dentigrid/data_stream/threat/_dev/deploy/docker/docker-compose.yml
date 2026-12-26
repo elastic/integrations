@@ -1,0 +1,11 @@
+services:
+  dentigrid-log-writer:
+    image: alpine:3.20
+    volumes:
+      - ../../..:/pkg:ro
+      - ${SERVICE_LOGS_DIR:-/tmp/dentigrid-logs}:/var/log/dentigrid
+    command: >
+      sh -c 'mkdir -p /var/log/dentigrid &&
+      cat /pkg/sample_event.json > /var/log/dentigrid/dentigrid.log &&
+      echo "" >> /var/log/dentigrid/dentigrid.log &&
+      tail -f /dev/null'
