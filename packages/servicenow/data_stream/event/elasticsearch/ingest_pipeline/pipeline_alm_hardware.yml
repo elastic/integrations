@@ -9,10 +9,82 @@ processors:
       field: event.type
       tag: append_event_type_alm_hardware_5eab37e6
       value: info
+  - script:
+      lang: painless
+      tag: script_alm_hardware_computing_device_6b2f8e14
+      description: >-
+        Decide from the model category label whether the asset is a computing device. Writes
+        _temp.alm_computing_device (true or false) only when model_category has a display value;
+        without one (value-only rows hold the category's sys_id) the asset is left undecided.
+      if: ctx.servicenow?.event?.model_category?.display_value instanceof String
+      params:
+        # Model categories (display labels, compared case-insensitively) that are hosts.
+        computing_categories:
+          - computer
+          - server
+      source: |-
+        String label = ctx.servicenow.event.model_category.display_value.trim();
+        if (label == '') {
+          return;
+        }
+        if (ctx._temp == null) {
+          ctx._temp = new HashMap();
+        }
+        ctx._temp.alm_computing_device = params.computing_categories.contains(label.toLowerCase());
   - append:
       field: event.category
       tag: append_event_category_alm_hardware_5098f71a
       value: host
+      description: Computing devices, and assets whose model category is not known, keep the host category.
+      if: ctx._temp?.alm_computing_device != false
+  - append:
+      field: event.category
+      tag: append_event_category_configuration_alm_hardware_a3d50c97
+      value: configuration
+      description: Assets whose model category is not a computing device (network gear, printers, ...) are not hosts.
+      if: ctx._temp?.alm_computing_device == false
+  # Host identity: the asset is a second view of the CI it is linked to. The asset row's own class
+  # is alm_hardware, so no entity.sub_type is written. No entity.last_seen_timestamp either: the asset row
+  # is a link to the CI, and its update time would replace the CI's own last-seen time in the Entity Store.
+  - set:
+      field: host.id
+      tag: set_host_id_from_ci_value_alm_hardware_e81c4a27
+      copy_from: servicenow.event.ci.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.alm_computing_device == true
+  - set:
+      field: host.name
+      tag: set_host_name_from_ci_display_value_alm_hardware_5f07b3d9
+      copy_from: servicenow.event.ci.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.alm_computing_device == true && ctx.host?.id != null
+  - set:
+      field: host.entity.id
+      tag: set_host_entity_id_from_host_id_alm_hardware_9a46d1e0
+      copy_from: host.id
+      override: false
+      if: ctx._temp?.alm_computing_device == true && ctx.host?.id != null
+  - set:
+      field: host.entity.name
+      tag: set_host_entity_name_from_host_name_alm_hardware_2c8b7f53
+      copy_from: host.name
+      ignore_empty_value: true
+      override: false
+      if: ctx.host?.entity?.id != null && ctx.host?.name != null
+  - set:
+      field: host.entity.type
+      tag: set_host_entity_type_alm_hardware_d6e2a0b8
+      value: [host]
+      override: false
+      if: ctx.host?.entity?.id != null
+  - set:
+      field: host.entity.source
+      tag: set_host_entity_source_alm_hardware_47f9c31e
+      value: servicenow
+      override: false
+      if: ctx.host?.entity?.id != null
   - convert:
       field: servicenow.event.depreciated_amount.value
       tag: convert_depreciated_amount_value_to_double_6e43b011

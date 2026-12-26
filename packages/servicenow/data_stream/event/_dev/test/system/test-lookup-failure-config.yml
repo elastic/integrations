@@ -1,0 +1,22 @@
+deployer: docker
+input: cel
+service: servicenow
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    username: xxxx
+    password: xxxx
+    initial_interval: 24h
+    interval: 5m
+    table_name: sys_user_grmember
+    batch_size: 2
+    # Selects the group whose members' sys_user lookup the mock answers with
+    # HTTP 500: the rows must still arrive, without looked-up users, with one
+    # error document reporting the failed lookup.
+    query: group=5118d11e37492a75b1d7770ed932bed9
+    lookup_references: true
+    date_format_preference: ddMM
+assert:
+  hit_count: 3
+  fields_present:
+    - error.message
