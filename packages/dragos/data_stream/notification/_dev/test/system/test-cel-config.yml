@@ -1,0 +1,20 @@
+wait_for_data_timeout: 1m
+input: cel
+service: dragos-api
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_key_id: dGVzdC1rZXktaWQ=
+  api_key_secret: test-key-secret
+data_stream:
+  vars:
+    interval: 2s
+    # 50 years: the first window starts in the 1900s, so the mock can tell the
+    # first round from the rounds that resume from the persisted cursor.
+    initial_interval: 438000h
+    batch_size: 2
+    filter: "type!='Baseline'"
+    enable_request_tracer: true
+assert:
+  # Round 1: 5 notifications over 3 pages. Round 2: 2 notifications, then an
+  # empty page. See _dev/deploy/docker/files/config-notification.yml.
+  hit_count: 7

@@ -1,0 +1,100 @@
+# Syslog messages that the pipeline cannot parse must be indexed as
+# pipeline_error documents that keep the raw message, so that the failure can be
+# diagnosed from the document itself.
+#
+# - LEEF, JSON-over-syslog and unquoted key=value payloads, and an empty
+#   message, are neither CEF nor quoted key="value" pairs. pipeline_syslog
+#   fails them with a message that tells the user to switch the Output Message
+#   Format to CEF. Free text is not taken for quoted key="value" pairs when
+#   key="value" appears later in it: the pairs must start the payload.
+# - A CEF payload whose header is cut short (UDP truncation, a relay that limits
+#   the line length) fails the CEF header parse. The syslog header that was
+#   parsed before the failure is kept.
+#
+# This is a script test because the pipeline test runner treats any
+# error.message as a failure and cannot expect one.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^7$'
+
+# Every document is a pipeline error that keeps the raw message and is tagged
+# so that event.original is kept even when preserve_original_event is off.
+exec jq -s 'all(.event.kind == "pipeline_error")' got.json
+stdout '^true$'
+exec jq -s 'all(.tags | index("preserve_original_event") != null)' got.json
+stdout '^true$'
+exec jq -s 'all(.event.original | type == "string")' got.json
+stdout '^true$'
+
+# No document was mapped: the normalized object, ECS detection fields and the
+# fingerprint _id are absent.
+exec jq -s 'all((has("dragos") | not) and (has("rule") | not) and (.event | has("id") | not) and (has("observer") | not))' got.json
+stdout '^true$'
+
+# Documents 1 to 5 (LEEF, JSON over syslog, unquoted key=value, empty, free
+# text with key="value" in it) are rejected with a message that names the
+# fix, and only that message.
+exec jq -s -r '.[0:5][] | [.error.message] | flatten | length' got.json
+stdout -count=5 '^1$'
+exec jq -s -r '.[0:5][] | [.error.message] | flatten | .[0]' got.json
+stdout -count=5 'with tag .fail_unsupported_format. in pipeline [^ ]+ failed with message .unsupported Dragos notification format: set the Dragos syslog Output Message Format to CEF \(see README\)'
+
+# Documents 6 and 7 (CEF header cut short) fail the CEF header grok.
+exec jq -s -r '.[5:7][] | [.error.message] | flatten | .[0]' got.json
+stdout -count=2 'with tag .grok_cef_header. in pipeline .pipeline_syslog_cef[^ ]* failed with message .Provided Grok expressions do not match field value'
+
+# The syslog header parsed before the CEF failure is kept, and @timestamp is
+# not overwritten from it (the date fallback is skipped for pipeline errors).
+exec jq -s -r '.[5] | "\(.log.syslog.hostname)|\(.log.syslog.appname)|\(.log.syslog.priority)"' got.json
+stdout '^dragos\|dragos_syslog\|14$'
+exec jq -s -r '.[5]["@timestamp"]' got.json
+! stdout '^2024-12-01T10:06:00'
+
+# Temporary fields are removed on failure.
+exec jq -s 'all(has("_tmp") | not)' got.json
+stdout '^true$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:01:00.000000Z dragos dragos_syslog - - - LEEF:2.0|Dragos|Platform|2|notification|^|id=900201^type=Communication^summary=Telnet Traffic^severity=2"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:02:00.000000Z dragos dragos_syslog - - - {\"id\": 900202, \"type\": \"Communication\", \"summary\": \"Telnet Traffic\", \"severity\": 2}"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:03:00.000000Z dragos dragos_syslog - - - id=900203 type=Communication summary=Telnet Traffic severity=2"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": ""
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:05:00.000000Z dragos dragos_syslog - - - Login seen for user=\"admin\" from 198.51.100.9"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:06:00.000000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "CEF:0|Dragos|Platform|2|notification|Telnet Traffic|2"
+}

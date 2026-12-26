@@ -1,0 +1,120 @@
+# A CEF notification with a value that does not have the expected type must
+# still be indexed with every other field mapped. The bad value is dropped and
+# reported in error.message, and the document is not a pipeline_error:
+#
+# 1. An IP address list with an entry that is not an IP address, in the custom
+#    keys of the recommended template (src_asset_ip, dst_asset_ip, asset_ip).
+# 2. The same in the standard keys of the Sentinel template (src, dst).
+# 3. A CEF header severity that is not a number, and an originalSeverity that is
+#    not a number.
+# 4. A reviewed value that is not a boolean.
+# 5. createdAt and occurredAt values that are not dates. @timestamp then comes
+#    from the RFC 5424 syslog header.
+#
+# This is a script test because the pipeline test runner treats any
+# error.message as a failure and cannot expect one.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^5$'
+
+# No document failed as a whole: each is mapped, keeps its id and rule name, and
+# reports exactly one problem.
+exec jq -s 'all(.event.kind == "alert")' got.json
+stdout '^true$'
+exec jq -s -r '[.[].event.id] | join(",")' got.json
+stdout '^900301,900302,900303,900304,900305$'
+exec jq -s 'all(.rule.name == "Telnet Traffic")' got.json
+stdout '^true$'
+exec jq -s -r '.[] | [.error.message] | flatten | length' got.json
+stdout -count=3 '^1$'
+stdout -count=2 '^2$'
+exec jq -s 'all(.tags | index("preserve_original_event") != null)' got.json
+stdout '^true$'
+exec jq -s 'all(has("_tmp") | not)' got.json
+stdout '^true$'
+
+# 1. Custom keys: the bad entries are dropped and named; the valid ones are kept
+#    in the asset group and in the ECS source, destination and related fields.
+#    The asset groups are not reported in a fixed order, so the entries are
+#    compared as a sorted list.
+exec jq -s -r '.[0].error.message[] | ltrimstr("Dropped values that are not IP addresses: ") | split(", ") | sort | join(" ")' got.json
+stdout '^asset_ip=host\.example\.com dst_asset_ip=fe80::zz src_asset_ip=192\.0\.2\.300 src_asset_ip=not-an-ip$'
+exec jq -s -r '.[0].error.message[]' got.json
+stdout '^Dropped values that are not IP addresses: '
+exec jq -s -c '.[0].dragos.notification.source_asset.ip' got.json
+stdout '^\["192\.0\.2\.31","2001:db8::31"\]$'
+exec jq -s -c '.[0] | [.source.ip, .destination.ip]' got.json
+stdout '^\["192\.0\.2\.31","192\.0\.2\.32"\]$'
+exec jq -s -c '.[0].related.ip | sort' got.json
+stdout '^\["192\.0\.2\.31","192\.0\.2\.32","2001:db8::31"\]$'
+exec jq -s '.[0].dragos.notification | has("other_asset") and (.other_asset | has("ip") | not)' got.json
+stdout '^true$'
+
+# 2. Sentinel keys are checked the same way, and reported by the custom key
+#    they are translated to.
+exec jq -s -r '.[1].error.message[] | ltrimstr("Dropped values that are not IP addresses: ") | split(", ") | sort | join(" ")' got.json
+stdout '^dst_asset_ip=10\.0\.0 src_asset_ip=unknown$'
+exec jq -s -c '.[1] | [.source.ip, .destination.ip, .dragos.notification.format]' got.json
+stdout '^\["198\.51\.100\.33","198\.51\.100\.34","cef"\]$'
+
+# 3. Severity and originalSeverity that are not numbers are removed and reported.
+exec jq -s -r '.[2].error.message[]' got.json
+stdout 'with tag .convert_syslog_severity. in pipeline'
+stdout 'with tag .convert_syslog_original_severity. in pipeline'
+exec jq -s '.[2] | (.event | has("severity")) or (.dragos.notification | has("original_severity"))' got.json
+stdout '^false$'
+
+# 4. A reviewed value that is not a boolean is removed and reported.
+exec jq -s -r '.[3].error.message[]' got.json
+stdout 'with tag .convert_syslog_reviewed. in pipeline'
+exec jq -s '.[3].dragos.notification | has("reviewed")' got.json
+stdout '^false$'
+exec jq -s '.[3].event.severity' got.json
+stdout '^2$'
+
+# 5. createdAt and occurredAt that are not dates are removed and reported, and
+#    @timestamp falls back to the syslog header time.
+exec jq -s -r '.[4].error.message[]' got.json
+stdout 'with tag .date_syslog_created_at. in pipeline'
+stdout 'with tag .date_syslog_occurred_at. in pipeline'
+exec jq -s '.[4] | (.dragos.notification | has("occurred_at")) or (.event | has("start"))' got.json
+stdout '^false$'
+exec jq -s -r '.[4]["@timestamp"]' got.json
+stdout '^2024-12-01T10:05:00\.000Z$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:01:00.000000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic|2|id=900301 type=Communication detection_quad=Indicator originalSeverity=2 reviewed=False createdAt=2024-12-01T10:01:00Z occurredAt=2024-12-01T10:00:00Z src_asset_id=931 src_asset_ip=192.0.2.31,not-an-ip,2001:db8::31,192.0.2.300 dst_asset_id=932 dst_asset_ip=fe80::zz,192.0.2.32 asset_id=933 asset_ip=host.example.com content=Constructed: bad entries in IP address lists."
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:02:00.000000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic|2|msg=Constructed: bad entries in the Sentinel src and dst lists. externalId=900302 suid=934 src=unknown,198.51.100.33 sproc=Asset 934 duid=935 dst=198.51.100.34,10.0.0 dproc=Asset 935 cs3=Indicator cs3Label=detection_quad deviceCustomDate2=2024-12-01T10:02:00Z deviceCustomDate2Label=createdAt"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:03:00.000000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic|High|id=900303 type=Communication detection_quad=Indicator originalSeverity=medium reviewed=False createdAt=2024-12-01T10:03:00Z content=Constructed: severities that are not numbers."
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:04:00.000000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic|2|id=900304 type=Communication detection_quad=Indicator originalSeverity=2 reviewed=maybe createdAt=2024-12-01T10:04:00Z content=Constructed: reviewed is not a boolean."
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "<14>1 2024-12-01T10:05:00.000000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic|2|id=900305 type=Communication detection_quad=Indicator originalSeverity=2 reviewed=True createdAt=yesterday occurredAt=2024-13-45T99:00:00Z content=Constructed: dates that do not parse."
+}

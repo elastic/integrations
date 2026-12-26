@@ -1,0 +1,110 @@
+---
+description: >-
+  Split a Dragos syslog message into its syslog header and its payload, map the header
+  to log.syslog.*, and parse the payload into one map keyed by Dragos template variable
+  names (_tmp.vars): a CEF payload in pipeline_syslog_cef, a quoted key="value" payload
+  in pipeline_syslog_kv. pipeline_syslog_vars then writes the normalized
+  dragos.notification object from that map, the same way for every payload. Any other
+  payload (LEEF, JSON, unquoted key=value, an empty message) fails with a message that
+  names the fix.
+processors:
+  - grok:
+      tag: grok_split_syslog_payload
+      description: >-
+        The header is RFC 5424 (with or without the structured-data field, optionally
+        behind an RFC 3164 relay prefix) or RFC 3164, or absent. PRI is kept only as
+        log.syslog.priority: Dragos remaps it through an admin table, so the notification
+        severity comes from the payload. The RFC 3164 time has no year or zone and is not
+        kept. The patterns are tried in order: a CEF payload right after such a header; a
+        quoted key="value" payload right after such a header (so a "CEF:0|" inside one of
+        its values does not make it CEF); then a CEF payload behind any other text, with
+        the header left unparsed. A quoted key="value" payload is never taken behind
+        unparsed text, so that a JSON or free-text payload that contains key="value" is
+        not mistaken for one.
+      field: event.original
+      pattern_definitions:
+        DRAGOS_RELAY_PREFIX: '(?:<%{NONNEGINT}>)?%{SYSLOGTIMESTAMP} %{SYSLOGHOST} '
+        DRAGOS_SYSLOG_PRI: '<%{NONNEGINT:log.syslog.priority:long}>'
+        DRAGOS_SYSLOG_APPNAME: '[^\s\[:]+'
+        DRAGOS_SYSLOG_SD: '(?:-|(?:\[(?:[^\]"\\]|\\.|"(?:[^"\\]|\\.)*")*\])+)'
+        DRAGOS_RFC5424_HEADER: '(?:%{DRAGOS_RELAY_PREFIX})?(?:%{DRAGOS_SYSLOG_PRI})?%{NONNEGINT:log.syslog.version} %{TIMESTAMP_ISO8601:_tmp.syslog_timestamp} %{SYSLOGHOST:log.syslog.hostname} %{NOTSPACE:log.syslog.appname} %{NOTSPACE} %{NOTSPACE}(?: %{DRAGOS_SYSLOG_SD})?\s+'
+        DRAGOS_RFC3164_HEADER: '(?:%{DRAGOS_SYSLOG_PRI})?%{SYSLOGTIMESTAMP} %{SYSLOGHOST:log.syslog.hostname} %{DRAGOS_SYSLOG_APPNAME:log.syslog.appname}(?:\[%{POSINT}\])?(?::\s*|\s+)'
+        DRAGOS_SYSLOG_HEADER: '(?:%{DRAGOS_RFC5424_HEADER}|%{DRAGOS_RFC3164_HEADER})'
+        DRAGOS_CEF_PAYLOAD: 'CEF:0\|[\s\S]*'
+        DRAGOS_KV_PAYLOAD: '[A-Za-z_][A-Za-z0-9_]*="[\s\S]*'
+      patterns:
+        - '^%{DRAGOS_SYSLOG_HEADER}?%{DRAGOS_CEF_PAYLOAD:_tmp.cef_message}$'
+        - '^\s*%{DRAGOS_SYSLOG_HEADER}?%{DRAGOS_KV_PAYLOAD:_tmp.kv_message}$'
+        - '^[\s\S]*?%{DRAGOS_CEF_PAYLOAD:_tmp.cef_message}$'
+      on_failure:
+        - set:
+            tag: set_unsupported_payload
+            field: _tmp.unsupported_payload
+            value: true
+  - fail:
+      tag: fail_unsupported_format
+      description: LEEF, JSON-over-syslog, unquoted key=value payloads and empty messages are not supported.
+      message: 'unsupported Dragos notification format: set the Dragos syslog Output Message Format to CEF (see README)'
+      if: ctx._tmp?.unsupported_payload == true
+  - remove:
+      tag: remove_nil_syslog_hostname
+      description: RFC 5424 writes "-" for a nil hostname.
+      field: log.syslog.hostname
+      if: ctx.log?.syslog?.hostname == '-'
+  - remove:
+      tag: remove_nil_syslog_appname
+      description: RFC 5424 writes "-" for a nil app name.
+      field: log.syslog.appname
+      if: ctx.log?.syslog?.appname == '-'
+
+  # Payload to the Dragos variable map.
+  - pipeline:
+      tag: pipeline_syslog_cef
+      name: '{{ IngestPipeline "pipeline_syslog_cef" }}'
+      description: Parse a CEF payload (any key layout) into the Dragos variable map.
+      if: ctx._tmp?.cef_message != null
+  - pipeline:
+      tag: pipeline_syslog_kv
+      name: '{{ IngestPipeline "pipeline_syslog_kv" }}'
+      description: Parse a quoted key="value" payload into the Dragos variable map.
+      if: ctx._tmp?.kv_message != null
+
+  # Dragos variable map to the normalized object.
+  - pipeline:
+      tag: pipeline_syslog_vars
+      name: '{{ IngestPipeline "pipeline_syslog_vars" }}'
+      description: >-
+        Write the normalized dragos.notification object from the Dragos variable map.
+        Skipped when the payload pipeline failed: its on_failure handler already set
+        event.kind to pipeline_error.
+      if: ctx._tmp?.vars instanceof Map && ctx.event?.kind != 'pipeline_error'
+
+  - date:
+      tag: date_syslog_timestamp_fallback
+      description: >-
+        Use the RFC 5424 header time (it has a zone) for @timestamp when the payload has no
+        createdAt. pipeline_common otherwise sets @timestamp from created_at.
+      field: _tmp.syslog_timestamp
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx._tmp?.syslog_timestamp != null && ctx.dragos?.notification?.created_at == null && ctx.event?.kind != 'pipeline_error'
+      on_failure:
+        - append:
+            tag: append_error_message_date_syslog_timestamp
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+on_failure:
+  - append:
+      tag: append_pipeline_syslog_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_syslog_error_to_event_kind
+      field: event.kind
+      value: pipeline_error

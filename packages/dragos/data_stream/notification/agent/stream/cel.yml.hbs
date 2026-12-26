@@ -1,0 +1,166 @@
+config_version: 2
+interval: {{escape_string interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
+{{/if}}
+# The Dragos Platform API documents no rate limit; the SiteStore's capacity is
+# the constraint. The default of 0.5 requests per second (30 per minute) suits
+# lower-spec SiteStores. 429 and 5xx responses are retried by the input's HTTP
+# client.
+resource.rate_limit.limit: {{resource_rate_limit_limit}}
+resource.rate_limit.burst: {{resource_rate_limit_burst}}
+resource.headers:
+  Accept:
+    - application/json
+resource.url: {{escape_string url}}
+# HTTP Basic: username = API Key ID, password = API Key Secret. auth.basic is
+# applied to get() calls, so no credentials are kept in the program state.
+auth.basic:
+  user: {{escape_string api_key_id}}
+  password: {{escape_string api_key_secret}}
+state:
+  initial_interval: {{escape_string initial_interval}}
+  batch_size: {{batch_size}}
+  lag_time: {{escape_string lag_time}}
+{{#if filter}}
+  filter: {{escape_string filter}}
+{{/if}}
+redact:
+  fields: ~
+# One evaluation per page. 1000 pages at the default batch_size of 200 is
+# 200,000 notifications, enough for a first run over the default 24h
+# initial_interval on a SiteStore that creates up to about 8,000 notifications
+# an hour. If a run stops at this limit, the cursor keeps the window and the
+# last id, and the next interval resumes from there.
+max_executions: 1000
+program: |-
+  // Each run reads the closed createdAt window [since, end), paged by an id keyset.
+  // since:   cursor.since, or now - initial_interval on the first run.
+  // end:     cursor.end while a window is being paged, else now - lag_time.
+  // last_id: highest id of the previous full page of this window (0: none).
+  // Every cursor value is type-checked: a missing or malformed value falls back
+  // to its default instead of failing the evaluation.
+  {
+    "since": (type(state.?cursor.since.orValue(null)) == string) ?
+      state.cursor.since
+    :
+      (now - duration(state.initial_interval)).format(time_layout.RFC3339),
+    "end": (type(state.?cursor.end.orValue(null)) == string) ?
+      state.cursor.end
+    :
+      (now - duration(state.lag_time)).format(time_layout.RFC3339),
+    "last_id": (type(state.?cursor.last_id.orValue(null)) in [int, double]) ? int(state.cursor.last_id) : 0,
+    "user_filter": (type(state.?filter.orValue(null)) == string) ? state.filter.trim("; \t\r\n") : "",
+  }.as(w,
+    state.with(
+      try(
+        get(
+          state.url.trim_right("/") + "/notifications/api/v2/notification?" + {
+            // FIQL: ';' is AND. The user filter is grouped so that an OR (',') in it
+            // cannot widen the window or the keyset.
+            "filter": [
+              "createdAt=ge='" + w.since + "';createdAt=lt='" + w.end + "'" + ((w.last_id > 0) ? (";id=gt=" + string(w.last_id)) : "") + ((w.user_filter != "") ? (";(" + w.user_filter + ")") : ""),
+            ],
+            "sorts": ["id:a"],
+            "pageSize": [string(int(state.batch_size))],
+            "pageNumber": ["1"],
+          }.format_query()
+        ),
+        "transport_error"
+      ).as(resp,
+        // Reduce the response to {"error": message} or
+        // {"content": notifications, "page_size": the page size the server applied}.
+        ("transport_error" in resp) ?
+          {"error": resp.transport_error}
+        : (resp.StatusCode != 200) ?
+          {"error": string(resp.Status) + ((size(resp.Body) != 0) ? (": " + string(resp.Body)) : "")}
+        :
+          try(resp.Body.decode_json(), "decode_error").as(body,
+            (type(body) == map && type(body.?content.orValue(null)) == list) ?
+              dyn({"content": body.content, "page_size": body.?pageSize.orValue(null)})
+            : (type(body) == map && "decode_error" in body) ?
+              dyn({"error": string(body.decode_error)})
+            :
+              dyn({"error": "response is not a notification page with a content list"})
+          )
+      ).as(page,
+        ("error" in page) ?
+          // Failed page: one error event. The cursor is left unchanged, so the
+          // next run retries the same page.
+          {
+            "events": {"error": {"message": "GET /notifications/api/v2/notification: " + page.error}},
+            "want_more": false,
+          }
+        : (
+          // A page is short when it holds fewer records than the page size that the
+          // server reports, so a server-side cap on pageSize does not end a window
+          // early. The requested batch_size is the fallback.
+          size(page.content) == 0 || size(page.content) < (
+            (type(page.?page_size.orValue(null)) in [int, double] && page.page_size > 0) ?
+              int(page.page_size)
+            :
+              int(state.batch_size)
+          )
+        ) ?
+          // Short or empty page: the window is drained and the next window starts
+          // at this end. An empty page publishes a placeholder, dropped by the
+          // input's processors, so that the cursor change is persisted.
+          {
+            "events": (size(page.content) != 0) ?
+              dyn(page.content.map(n, {"message": n.encode_json()}))
+            :
+              dyn([{"retry": true}]),
+            "cursor": {"since": w.end},
+            "want_more": false,
+          }
+        :
+          // Full page: continue after its highest id, which must advance past
+          // last_id (records without a numeric id count as -1).
+          page.content.map(n,
+            (type(n) == map && type(n.?id.orValue(null)) in [int, double]) ? double(n.id) : -1.0
+          ).max().as(max_id,
+            (int(max_id) > w.last_id) ?
+              {
+                "events": page.content.map(n, {"message": n.encode_json()}),
+                "cursor": {"since": w.since, "end": w.end, "last_id": int(max_id)},
+                "want_more": true,
+              }
+            :
+              {
+                "events": {
+                  "error": {
+                    "message": "GET /notifications/api/v2/notification: full page without a notification id above " + string(w.last_id),
+                  },
+                },
+                "want_more": false,
+              }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+# Drop the placeholder event that persists the cursor after an empty page.
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
