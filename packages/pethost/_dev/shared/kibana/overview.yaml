@@ -1,0 +1,302 @@
+---
+# Pethost Overview Dashboard
+# The machine's resource use and the projects' health and traffic, from the Pethost API.
+#
+# Data:
+#   - metrics-pethost.machine-*: one document per poll for the workspace's machine
+#   - metrics-pethost.project-*: one document per project per poll
+dashboards:
+  - id: pethost-overview
+    name: '[Pethost] Overview'
+    description: A Pethost machine's CPU, memory and disk, and its projects' problems, requests and 5xx responses.
+    minimum_kibana_version: '8.19.0'
+    filters:
+      - field: event.module
+        equals: pethost
+    controls:
+      - type: options
+        label: Workspace
+        data_view: metrics-*
+        field: pethost.workspace.name
+    panels:
+      - title: '[Pethost] Overview'
+        hide_title: true
+        size: {w: 16, h: 12}
+        position: {x: 0, y: 0}
+        markdown:
+          content: |
+            ## [Pethost] Overview
+
+            A [Pethost](https://pethost.dev/) machine and the Docker Compose projects on it:
+            - How full the machine's CPU, memory and disk are
+            - Which projects have a problem, and what it is
+            - Each project's requests and 5xx responses in the last day
+
+            Pick a workspace above when you collect from several.
+      - title: CPU Used
+        hide_title: true
+        size: {w: 8, h: 6}
+        position: {x: 16, y: 0}
+        esql:
+          type: metric
+          query:
+            - FROM metrics-pethost.machine-*
+            - WHERE pethost.machine.cpu.used.pct IS NOT NULL
+            - STATS cpu = AVG(pethost.machine.cpu.used.pct)
+          primary:
+            field: cpu
+            label: CPU Used
+            format:
+              type: percent
+              decimals: 1
+      - title: Memory Used
+        hide_title: true
+        size: {w: 8, h: 6}
+        position: {x: 24, y: 0}
+        esql:
+          type: metric
+          query:
+            - FROM metrics-pethost.machine-*
+            - WHERE pethost.machine.memory.used.pct IS NOT NULL
+            - STATS memory = AVG(pethost.machine.memory.used.pct)
+          primary:
+            field: memory
+            label: Memory Used
+            format:
+              type: percent
+              decimals: 1
+      - title: Disk Used
+        hide_title: true
+        size: {w: 8, h: 6}
+        position: {x: 32, y: 0}
+        esql:
+          type: metric
+          query:
+            - FROM metrics-pethost.machine-*
+            - WHERE pethost.machine.disk.used.pct IS NOT NULL
+            - STATS disk = MAX(pethost.machine.disk.used.pct)
+          primary:
+            field: disk
+            label: Disk Used
+            format:
+              type: percent
+              decimals: 1
+      - title: Projects With Problems
+        hide_title: true
+        size: {w: 8, h: 6}
+        position: {x: 40, y: 0}
+        esql:
+          type: metric
+          query:
+            - FROM metrics-pethost.machine-*
+            - WHERE pethost.machine.projects.with_problems.count IS NOT NULL
+            - STATS problems = MAX(pethost.machine.projects.with_problems.count)
+          primary:
+            field: problems
+            label: Projects With Problems
+            format:
+              type: number
+              decimals: 0
+      - title: Projects
+        hide_title: true
+        size: {w: 16, h: 6}
+        position: {x: 16, y: 6}
+        esql:
+          type: metric
+          query:
+            - FROM metrics-pethost.machine-*
+            - WHERE pethost.machine.projects.count IS NOT NULL
+            - STATS projects = MAX(pethost.machine.projects.count)
+          primary:
+            field: projects
+            label: Projects
+            format:
+              type: number
+              decimals: 0
+      - title: Requests in the Last Day
+        hide_title: true
+        size: {w: 16, h: 6}
+        position: {x: 32, y: 6}
+        esql:
+          type: metric
+          query:
+            - FROM metrics-pethost.project-*
+            - WHERE pethost.project.http.last_day.requests.count IS NOT NULL
+            - STATS requests = MAX(pethost.project.http.last_day.requests.count) BY pethost.project.id
+            - STATS requests = SUM(requests)
+          primary:
+            field: requests
+            label: Requests in the Last Day
+            format:
+              type: number
+              decimals: 0
+      - title: Machine CPU, Memory and Disk Over Time
+        size: {w: 24, h: 15}
+        position: {x: 0, y: 12}
+        esql:
+          type: line
+          query:
+            - FROM metrics-pethost.machine-*
+            - STATS CPU = AVG(pethost.machine.cpu.used.pct), Memory = AVG(pethost.machine.memory.used.pct), Disk = AVG(pethost.machine.disk.used.pct) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend)
+            - SORT time_bucket ASC
+          dimension:
+            field: time_bucket
+            data_type: date
+          appearance:
+            x_axis:
+              title: false
+            y_left_axis:
+              title: Share used
+          metrics:
+            - field: CPU
+              format:
+                type: percent
+                decimals: 1
+            - field: Memory
+              format:
+                type: percent
+                decimals: 1
+            - field: Disk
+              format:
+                type: percent
+                decimals: 1
+      - title: Memory Used by Project Over Time
+        size: {w: 24, h: 15}
+        position: {x: 24, y: 12}
+        esql:
+          type: area
+          query:
+            - FROM metrics-pethost.project-*
+            - STATS memory = AVG(pethost.project.memory.used.bytes) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), pethost.project.id
+            - SORT time_bucket ASC
+          dimension:
+            field: time_bucket
+            data_type: date
+          appearance:
+            x_axis:
+              title: false
+            y_left_axis:
+              title: Memory used
+          metrics:
+            - field: memory
+              label: Memory used
+              format:
+                type: bytes
+                decimals: 1
+          breakdown:
+            field: pethost.project.id
+      - title: Requests in the Last Day by Project
+        size: {w: 24, h: 15}
+        position: {x: 0, y: 27}
+        esql:
+          type: line
+          query:
+            - FROM metrics-pethost.project-*
+            - WHERE pethost.project.http.last_day.requests.count > 0
+            - STATS requests = MAX(pethost.project.http.last_day.requests.count) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), pethost.project.id
+            - SORT time_bucket ASC
+          dimension:
+            field: time_bucket
+            data_type: date
+          appearance:
+            x_axis:
+              title: false
+            y_left_axis:
+              title: Requests in the last day
+          metrics:
+            - field: requests
+              label: Requests in the last day
+              format:
+                type: number
+                decimals: 0
+          breakdown:
+            field: pethost.project.id
+      - title: Problems by Kind Over Time
+        size: {w: 24, h: 15}
+        position: {x: 24, y: 27}
+        esql:
+          type: bar
+          query:
+            - FROM metrics-pethost.project-*
+            - WHERE pethost.project.problems.count > 0
+            - MV_EXPAND pethost.project.problems.kinds
+            - STATS projects = COUNT_DISTINCT(pethost.project.id) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), pethost.project.problems.kinds
+            - SORT time_bucket ASC
+          dimension:
+            field: time_bucket
+            data_type: date
+          appearance:
+            x_axis:
+              title: false
+            y_left_axis:
+              title: Projects
+          metrics:
+            - field: projects
+              label: Projects
+          breakdown:
+            field: pethost.project.problems.kinds
+      - title: Projects
+        size: {w: 48, h: 10}
+        position: {x: 0, y: 42}
+        esql:
+          type: datatable
+          query:
+            - FROM metrics-pethost.project-*
+            - STATS problems = MAX(pethost.project.problems.count), kinds = VALUES(pethost.project.problems.kinds), cpu = AVG(pethost.project.cpu.used.cores), memory = AVG(pethost.project.memory.used.bytes), disk = MAX(pethost.project.disk.used.bytes), requests = MAX(pethost.project.http.last_day.requests.count), errors = MAX(pethost.project.http.last_day.server_errors.count) BY pethost.project.id
+            - EVAL kinds = COALESCE(MV_CONCAT(kinds, ", "), "")
+            - SORT problems DESC, requests DESC
+          breakdowns:
+            - field: pethost.project.id
+              label: Project
+          metrics:
+            - field: problems
+              label: Most problems at once
+              format:
+                type: number
+                decimals: 0
+            - field: kinds
+              label: Problem kinds
+            - field: cpu
+              label: CPU (cores)
+              format:
+                type: number
+                decimals: 3
+            - field: memory
+              label: Memory
+              format:
+                type: bytes
+                decimals: 1
+            - field: disk
+              label: Disk
+              format:
+                type: bytes
+                decimals: 1
+            - field: requests
+              label: Requests (last day)
+              format:
+                type: number
+                decimals: 0
+            - field: errors
+              label: 5xx (last day)
+              format:
+                type: number
+                decimals: 0
+      - title: Problems by Project
+        size: {w: 48, h: 8}
+        position: {x: 0, y: 52}
+        esql:
+          type: datatable
+          query:
+            - FROM metrics-pethost.project-*
+            - WHERE pethost.project.problems.count > 0
+            - STATS last_seen = MAX(@timestamp) BY pethost.project.id, pethost.project.problems.kinds
+            - SORT last_seen DESC
+            - LIMIT 50
+          breakdowns:
+            - field: pethost.project.id
+              label: Project
+            - field: pethost.project.problems.kinds
+              label: Problem kind
+          metrics:
+            - field: last_seen
+              label: Last seen
