@@ -1,0 +1,454 @@
+---
+description: Pipeline for processing Ubiquiti UniFi Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    pattern_definitions:
+      CEFF: (?:\\\||[^|])*
+    patterns:
+    - ^(?:<%{NONNEGINT:log.syslog.priority:int}>)?(?:%{DATA:unifi.log.syslog_header} )?CEF:%{INT:unifi.log.cef_version}\|%{CEFF:observer.vendor}\|%{CEFF:observer.product}\|%{CEFF:observer.version}\|%{CEFF:event.code}\|%{CEFF:message}\|%{CEFF:unifi.log.severity}\|%{GREEDYDATA:unifi.log.extension_raw}$
+    if: ctx.event?.original != null && ctx.event.original.contains('CEF:')
+    tag: grok_event_original_32d90f26
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_32d90f26_c9fbc9c6
+- kv:
+    field: unifi.log.extension_raw
+    target_field: unifi.log.extensions
+    field_split: ' (?=[A-Za-z0-9_.]+=)'
+    value_split: '='
+    if: ctx.unifi?.log?.extension_raw != null && ctx.unifi.log.extension_raw != ''
+    tag: kv_unifi_log_extension_raw_23111e7b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_kv_unifi_log_extension_raw_23111e7b_a8eafcca
+- gsub:
+    field: message
+    pattern: \\\|
+    replacement: '|'
+    ignore_missing: true
+    tag: gsub_message_e3c46043
+- grok:
+    field: event.original
+    patterns:
+    - '^<%{NONNEGINT:log.syslog.priority:int}>%{SYSLOGTIMESTAMP:unifi.log.syslog_timestamp} %{HOSTNAME:observer.name} (?:kernel: )?\[%{DATA:unifi.log.firewall.rule}\] IN=%{DATA:observer.ingress.interface.name} OUT=%{DATA:observer.egress.interface.name} (?:MAC=%{NOTSPACE:unifi.log.firewall.mac} )?SRC=%{IP:source.ip} DST=%{IP:destination.ip} LEN=%{INT:network.bytes:long} .*?PROTO=%{WORD:network.transport}(?: SPT=%{INT:source.port:long} DPT=%{INT:destination.port:long})?.*$'
+    if: ctx.event?.original != null && !ctx.event.original.contains('CEF:')
+    tag: grok_event_original_fa4da9a6
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_fa4da9a6_20e6ae65
+- grok:
+    field: unifi.log.firewall.rule
+    patterns:
+    - ^%{DATA:unifi.log.firewall.chain}-%{WORD:unifi.log.firewall.action_code}-%{DATA:rule.id}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_unifi_log_firewall_rule_8904d374
+- set:
+    field: unifi.log.syslog_timestamp
+    value: '{{{unifi.log.syslog_header}}}'
+    if: ctx.unifi?.log?.syslog_header != null
+    tag: set_unifi_log_syslog_timestamp_cd51dbfe
+- grok:
+    field: unifi.log.syslog_header
+    patterns:
+    - ^%{SYSLOGTIMESTAMP:unifi.log.syslog_timestamp} %{HOSTNAME:observer.name}$
+    ignore_missing: true
+    ignore_failure: true
+    tag: grok_unifi_log_syslog_header_e4d8d8e5
+- date:
+    field: unifi.log.syslog_timestamp
+    target_field: '@timestamp'
+    formats:
+    - MMM  d HH:mm:ss
+    - MMM dd HH:mm:ss
+    if: ctx.unifi?.log?.syslog_timestamp != null
+    tag: date_unifi_log_syslog_timestamp_f1322ffd
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_unifi_log_syslog_timestamp_f1322ffd_e70c5817
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: source.ip
+    copy_from: unifi.log.extensions.src
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.extensions?.src != null
+    tag: set_source_ip_deee69ee
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: source.port
+    copy_from: unifi.log.extensions.spt
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.extensions?.spt != null
+    tag: set_source_port_c00151b3
+- convert:
+    field: source.port
+    type: long
+    ignore_missing: true
+    tag: convert_source_port_00b5cd69
+    on_failure:
+    - remove:
+        field: source.port
+        ignore_missing: true
+        tag: remove_bad_source_port_0c78b2d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_port_00b5cd69_40a243c9
+- set:
+    field: destination.ip
+    copy_from: unifi.log.extensions.dst
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.extensions?.dst != null
+    tag: set_destination_ip_ae8071cd
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: destination.port
+    copy_from: unifi.log.extensions.dpt
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.extensions?.dpt != null
+    tag: set_destination_port_4d92cb00
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - remove:
+        field: destination.port
+        ignore_missing: true
+        tag: remove_bad_destination_port_98444958
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: network.transport
+    copy_from: unifi.log.extensions.proto
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.extensions?.proto != null
+    tag: set_network_transport_646f8964
+- convert:
+    field: network.transport
+    type: string
+    ignore_missing: true
+    tag: convert_network_transport_414b91c4
+    on_failure:
+    - remove:
+        field: network.transport
+        ignore_missing: true
+        tag: remove_bad_network_transport_d4909a4a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_network_transport_414b91c4_7633ce50
+- set:
+    field: event.action
+    copy_from: unifi.log.extensions.act
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.extensions?.act != null
+    tag: set_event_action_2b5f28cc
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.severity
+    copy_from: unifi.log.severity
+    ignore_empty_value: true
+    if: ctx.unifi?.log?.severity != null
+    tag: set_event_severity_1b4ef23b
+- convert:
+    field: event.severity
+    type: long
+    ignore_missing: true
+    tag: convert_event_severity_f7d31e7c
+    on_failure:
+    - remove:
+        field: event.severity
+        ignore_missing: true
+        tag: remove_bad_event_severity_444d016f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_severity_f7d31e7c_9390d279
+- set:
+    field: observer.vendor
+    value: Ubiquiti
+    override: false
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: UniFi Network
+    override: false
+    tag: set_observer_product_b2d0aedf
+- set:
+    field: observer.name
+    copy_from: unifi.log.extensions.UNIFIhost
+    override: false
+    if: ctx.unifi?.log?.extensions?.UNIFIhost != null
+    tag: set_observer_name_35335a72
+- lowercase:
+    field: network.transport
+    ignore_missing: true
+    tag: lowercase_network_transport_49839862
+- set:
+    field: event.action
+    value: firewall-deny
+    if: ctx.unifi?.log?.firewall?.action_code == 'D'
+    tag: set_event_action_a0d64fe7
+- set:
+    field: event.action
+    value: firewall-reject
+    if: ctx.unifi?.log?.firewall?.action_code == 'R'
+    tag: set_event_action_4b1e6547
+- set:
+    field: event.action
+    value: firewall-accept
+    if: ctx.unifi?.log?.firewall?.action_code == 'A'
+    tag: set_event_action_62c86e18
+- set:
+    field: rule.name
+    copy_from: unifi.log.firewall.rule
+    if: ctx.unifi?.log?.firewall?.rule != null
+    tag: set_rule_name_c3efa664
+- append:
+    field: event.category
+    value: network
+    if: ctx.unifi?.log?.firewall?.rule != null
+    tag: append_event_category_60d81fa2
+- append:
+    field: event.type
+    value: connection
+    if: ctx.unifi?.log?.firewall?.rule != null
+    tag: append_event_type_fc4ee2ca
+- append:
+    field: event.type
+    value: denied
+    if: ctx.event?.action == 'firewall-deny' || ctx.event?.action == 'firewall-reject' || ctx.event?.action == 'blocked'
+    tag: append_event_type_a163a432
+- append:
+    field: event.type
+    value: allowed
+    if: ctx.event?.action == 'firewall-accept'
+    tag: append_event_type_0748defa
+- set:
+    field: message
+    copy_from: unifi.log.extensions.msg
+    override: true
+    if: ctx.unifi?.log?.extensions?.msg != null
+    tag: set_message_7bfd4910
+- set:
+    field: rule.name
+    copy_from: unifi.log.extensions.UNIFIipsSignature
+    if: ctx.unifi?.log?.extensions?.UNIFIipsSignature != null
+    tag: set_rule_name_f7aa549b
+- set:
+    field: rule.id
+    copy_from: unifi.log.extensions.UNIFIipsSignatureId
+    if: ctx.unifi?.log?.extensions?.UNIFIipsSignatureId != null
+    tag: set_rule_id_9d13a165
+- set:
+    field: event.kind
+    value: alert
+    override: true
+    if: ctx.unifi?.log?.extensions?.UNIFIcategory == 'Security'
+    tag: set_event_kind_a2f56860
+- append:
+    field: event.category
+    value: intrusion_detection
+    if: ctx.unifi?.log?.extensions?.UNIFIcategory == 'Security'
+    tag: append_event_category_02d8e963
+- append:
+    field: event.category
+    value: iam
+    if: ctx.unifi?.log?.extensions?.UNIFIsubCategory == 'Admin'
+    tag: append_event_category_2add236e
+- append:
+    field: event.type
+    value: admin
+    if: ctx.unifi?.log?.extensions?.UNIFIsubCategory == 'Admin'
+    tag: append_event_type_9034e092
+- set:
+    field: user.name
+    copy_from: unifi.log.extensions.UNIFIadmin
+    if: ctx.unifi?.log?.extensions?.UNIFIadmin != null
+    tag: set_user_name_3c0a0ae1
+- set:
+    field: client.ip
+    copy_from: unifi.log.extensions.UNIFIclientIp
+    if: ctx.unifi?.log?.extensions?.UNIFIclientIp != null
+    tag: set_client_ip_51d540af
+- set:
+    field: client.mac
+    copy_from: unifi.log.extensions.UNIFIclientMac
+    if: ctx.unifi?.log?.extensions?.UNIFIclientMac != null
+    tag: set_client_mac_d20fba79
+- gsub:
+    field: client.mac
+    pattern: ':'
+    replacement: '-'
+    ignore_missing: true
+    tag: gsub_client_mac_eb30e9b5
+- uppercase:
+    field: client.mac
+    ignore_missing: true
+    tag: uppercase_client_mac_87f6dce8
+- append:
+    field: event.category
+    value: network
+    if: ctx.unifi?.log?.extensions?.UNIFIsubCategory == 'WiFi'
+    tag: append_event_category_d1fdc37a
+- append:
+    field: event.type
+    value: connection
+    if: ctx.unifi?.log?.extensions?.UNIFIsubCategory == 'WiFi'
+    tag: append_event_type_76dc326d
+- append:
+    field: event.category
+    value: host
+    if: ctx.event?.category == null
+    tag: append_event_category_3202305a
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_596b6752
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- append:
+    field: related.ip
+    value: '{{{client.ip}}}'
+    allow_duplicates: false
+    if: ctx.client?.ip != null
+    tag: append_related_ip_ddb9e18f
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{observer.name}}}'
+    allow_duplicates: false
+    if: ctx.observer?.name != null
+    tag: append_related_hosts_88e60c1a
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- remove:
+    field: unifi.log.extension_raw
+    ignore_missing: true
+    tag: remove_unifi_log_extension_raw_4aa7635d
+- remove:
+    field: unifi.log.syslog_header
+    ignore_missing: true
+    tag: remove_unifi_log_syslog_header_d4d2034a
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
