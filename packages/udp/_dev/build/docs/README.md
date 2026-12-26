@@ -115,7 +115,7 @@ You can configure the integration in Kibana using these steps:
    - **Preserve Original Event**: Enable this to store the raw, unmodified log in the `event.original` field.
    - **Timeout**: (Advanced) Set the read and write timeout for socket operations. Valid time units are `ns`, `us`, `ms`, `s`, `m`, `h`.
    - **Keep Null Values**: (Advanced) If you enable this setting, the system publishes fields with null values in the output document. Default: disabled.
-   - **Use the "logs" data stream**: (Advanced) Enable this to send all ingested data to the "logs" data stream. Requires Elasticsearch 9.2.0 or later. When enabled, the Dataset name option is ignored. Note: "Write to logs streams" must also be enabled in the output settings. Default: disabled.
+   - **Use the "logs" data stream**: (Advanced) Enable this to send all ingested data to the `logs.ecs` data stream. Requires Elasticsearch 9.4.0 or later. When enabled, the Dataset name option is ignored. Note: "Write to logs streams" must also be enabled in the output settings. Default: disabled.
    - **Syslog Options**: (Advanced) Configure syslog parsing options in YAML format, including format type and timezone settings.
    - **Custom configurations**: (Advanced) Add custom YAML configuration options. Use with caution as incorrect settings might break your configuration.
 4. (Optional) In the **Processors** field, add `YAML`-formatted processors to drop, rename, or add fields at the Agent level.
