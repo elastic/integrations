@@ -1,0 +1,114 @@
+- name: scc
+  type: group
+  description: SCAP Compliance Checker (SCC) specific fields.
+  fields:
+    - name: document_type
+      type: keyword
+      description: Type of SCC document emitted (`scan_summary` or `rule_result`).
+    - name: schema
+      type: group
+      description: SCC Elastic NDJSON schema metadata.
+      fields:
+        - name: version
+          type: keyword
+          description: Version of the SCC Elastic NDJSON output schema.
+    - name: benchmark
+      type: group
+      description: SCAP or STIG benchmark metadata evaluated by SCC.
+      fields:
+        - name: id
+          type: keyword
+          description: Identifier of the evaluated SCAP or STIG benchmark.
+        - name: profile
+          type: keyword
+          description: Benchmark profile applied during the scan.
+        - name: score
+          type: double
+          description: Overall benchmark compliance score percentage (0 to 100) for a scan summary.
+        - name: version
+          type: keyword
+          description: Version string of the evaluated SCAP or STIG benchmark.
+    - name: scan
+      type: group
+      description: Scan execution metadata used to correlate scan summaries and rule results.
+      fields:
+        - name: id
+          type: keyword
+          description: Unique SHA-256 scan identifier correlating a `scan_summary` document with its `rule_result` documents.
+        - name: completed_at
+          type: date
+          description: UTC timestamp when the SCC benchmark scan completed.
+    - name: check
+      type: group
+      description: Rule check execution metadata.
+      fields:
+        - name: type
+          type: keyword
+          description: Execution method for the rule check (`Automated` or `Manual`).
+    - name: result
+      type: group
+      description: Rule evaluation outcome and diagnostic details.
+      fields:
+        - name: status
+          type: keyword
+          description: Rule evaluation status (`pass`, `fail`, `error`, `notchecked`, `notapplicable`, or `informational`).
+        - name: details
+          type: keyword
+          ignore_above: 1024
+          description: Diagnostic output explaining why a rule evaluation failed or encountered an error.
+          multi_fields:
+            - name: text
+              type: match_only_text
+    - name: rule
+      type: group
+      description: STIG-specific rule cross-reference identifiers.
+      fields:
+        - name: cci_id
+          type: keyword
+          description: DoD Control Correlation Identifier (CCI) associated with the rule.
+        - name: vuln_id
+          type: keyword
+          description: DISA STIG Vulnerability ID associated with the rule.
+    - name: summary
+      type: group
+      description: Aggregate compliance counts and rate for a `scan_summary` document.
+      fields:
+        - name: cat1_fails
+          type: long
+          description: Number of failed Category I (high severity) STIG rules.
+        - name: cat2_fails
+          type: long
+          description: Number of failed Category II (medium severity) STIG rules.
+        - name: cat3_fails
+          type: long
+          description: Number of failed Category III (low severity) STIG rules.
+        - name: cat4_fails
+          type: long
+          description: Number of failed Category IV (informational) STIG rules.
+        - name: compliance_rate
+          type: double
+          description: Ratio of passed rules to assessed rules (0.0 to 1.0).
+        - name: rules_assessed
+          type: long
+          description: Number of rules actively assessed during the scan.
+        - name: rules_error
+          type: long
+          description: Number of rules that encountered an evaluation error.
+        - name: rules_failed
+          type: long
+          description: Number of rules that failed compliance checks.
+        - name: rules_informational
+          type: long
+          description: Number of rules with informational status.
+        - name: rules_not_applicable
+          type: long
+          description: Number of rules determined to be not applicable to the host.
+        - name: rules_not_checked
+          type: long
+          description: Number of rules not checked during the scan.
+        - name: rules_passed
+          type: long
+          description: Number of rules that passed compliance checks.
+        - name: rules_total
+          type: long
+          description: Total number of rules in the evaluated benchmark profile.
