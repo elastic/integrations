@@ -1,0 +1,179 @@
+---
+description: Parse F5 BIG-IP native syslog events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '8.11.0'
+  - set:
+      field: event.timezone
+      tag: set_event_timezone
+      value: '{{{_conf.tz_offset}}}'
+      if: ctx._conf?.tz_offset != null && ctx._conf.tz_offset != ''
+  - set:
+      field: event.timezone
+      tag: set_default_event_timezone
+      value: UTC
+      if: ctx.event?.timezone == null || ctx.event.timezone == ''
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: F5
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: BIG-IP
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-header" }}'
+      tag: pipeline_header
+      if: ctx.event?.original != null
+  - script:
+      lang: painless
+      tag: detect_ncsa_access_line
+      description: Detect NCSA/Apache combined lines, including named remote users, before product-token routing.
+      if: ctx._temp?.route == null && ctx._temp?.message instanceof String
+      source: |-
+        def m = ctx._temp.message;
+        if (m.contains('[ssl_acc]') || m.contains('[ssl_req]')) {
+          return;
+        }
+        int i = m.indexOf(' [');
+        if (i < 0 || i + 13 >= m.length()) {
+          return;
+        }
+        int end = i + 15;
+        if (end > m.length()) {
+          end = m.length();
+        }
+        def slice = m.substring(i + 2, end);
+        if (slice.length() < 12) {
+          return;
+        }
+        if (slice.charAt(2) != (char)'/' || slice.charAt(6) != (char)'/' || slice.charAt(11) != (char)':') {
+          return;
+        }
+        def months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        if (!months.contains(slice.substring(3, 6))) {
+          return;
+        }
+        ctx._temp.is_ncsa = true;
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-ncsa" }}'
+      tag: route_ncsa
+      if: ctx._temp?.route == null && ctx._temp?.is_ncsa == true
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-asm" }}'
+      tag: route_asm
+      if: >-
+        ctx._temp?.route == null && (
+          ctx._temp?.asm_envelope == 'ASM' ||
+          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|'))
+        )
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-bot" }}'
+      tag: route_bot
+      if: >-
+        ctx._temp?.route == null && ctx._temp?.message != null &&
+        ctx._temp.message.contains('device_product="Application Security Module"')
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-dos" }}'
+      tag: route_dos
+      if: >-
+        ctx._temp?.route == null && ctx._temp?.message != null &&
+        !ctx._temp.message.contains('CEF:') &&
+        (ctx._temp.message.contains(';device_product=ASM') ||
+         ctx._temp.message.contains(';device_product="ASM"') ||
+         ctx._temp.message.contains(',device_product=ASM') ||
+         ctx._temp.message.contains(',device_product="ASM"') ||
+         ctx._temp.message.contains(' device_product=ASM') ||
+         ctx._temp.message.contains(' device_product="ASM"') ||
+         ctx._temp.message.startsWith('device_product=ASM') ||
+         ctx._temp.message.startsWith('device_product="ASM"'))
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-afm" }}'
+      tag: route_afm
+      if: >-
+        ctx._temp?.route == null && (
+          (ctx.event?.code != null && ['23003137','23003138','23003142','23003161'].contains(ctx.event.code.toString())) ||
+          (ctx._temp?.message != null && (
+            ctx._temp.message.contains('CEF:0|F5|Advanced Firewall Module|') ||
+            ctx._temp.message.contains('acl_policy_name=') ||
+            ctx._temp.message.contains('device_product="Advanced Firewall Module"') ||
+            ctx._temp.message.contains('acl_rule_name=') ||
+            /(^|[\s:])(23003137|23003138|23003142|23003161)([:\s,"]|$)/.matcher(ctx._temp.message).find()
+          ))
+        )
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-cef" }}'
+      tag: route_request_cef
+      if: >-
+        ctx._temp?.route == null && ctx._temp?.message != null &&
+        ctx._temp.message.contains('CEF:0|F5|BIG-IP|') &&
+        !ctx._temp.message.contains('|F5|ASM|') &&
+        !ctx._temp.message.contains('Advanced Firewall Module')
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-irule" }}'
+      tag: route_irule
+      if: ctx._temp?.route == null && ctx._temp?.message != null && ctx._temp.message.contains('f5_irule=')
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-syslog" }}'
+      tag: route_syslog
+      if: ctx._temp?.route == null && ctx.event?.original != null
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-ecs" }}'
+      tag: pipeline_ecs
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-common" }}'
+      tag: pipeline_common
+  - remove:
+      field: _conf
+      tag: remove_conf
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_into_event_kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - remove:
+      field: _conf
+      tag: remove_conf_on_failure
+      ignore_missing: true
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

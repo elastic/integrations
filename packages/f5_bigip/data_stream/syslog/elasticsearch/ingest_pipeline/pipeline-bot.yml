@@ -1,0 +1,183 @@
+---
+description: Parse F5 BIG-IP Bot Defense HSL key-value syslog.
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_bot
+      value: bot
+  - kv:
+      field: _temp.message
+      tag: kv_bot
+      field_split: '(?<="),(?=\s*[a-zA-Z0-9_]+=")'
+      value_split: '='
+      target_field: _temp.kv
+      trim_key: ' '
+      trim_value: ' "'
+      ignore_missing: true
+      ignore_failure: true
+  - date:
+      field: _temp.kv.request_date_time
+      tag: date_bot_request_date_time
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+      if: ctx._temp?.kv?.request_date_time != null && ctx._temp.kv.request_date_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: _temp.kv.timestamp
+      tag: date_bot_timestamp
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+      if: ctx._temp?.kv?.request_date_time == null && ctx._temp?.kv?.timestamp != null && ctx._temp.kv.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: source.ip
+      tag: set_bot_source_ip
+      copy_from: _temp.kv.client_ip
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.client_ip != null && ctx._temp.kv.client_ip != ''
+  - set:
+      field: source.port
+      tag: set_bot_source_port
+      copy_from: _temp.kv.client_port
+      ignore_empty_value: true
+  - set:
+      field: destination.ip
+      tag: set_bot_destination_ip
+      copy_from: _temp.kv.dest_ip
+      ignore_empty_value: true
+  - set:
+      field: destination.port
+      tag: set_bot_destination_port
+      copy_from: _temp.kv.dest_port
+      ignore_empty_value: true
+  - set:
+      field: http.request.method
+      tag: set_bot_http_method
+      copy_from: _temp.kv.http_method
+      ignore_empty_value: true
+  - set:
+      field: url.path
+      tag: set_bot_url_path
+      copy_from: _temp.kv.client_request_uri
+      ignore_empty_value: true
+  - set:
+      field: observer.hostname
+      tag: set_bot_observer_hostname
+      copy_from: _temp.kv.hostname
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.hostname != null && ctx._temp.kv.hostname != ''
+  - append:
+      field: observer.ip
+      tag: set_bot_observer_ip
+      value: '{{{_temp.kv.bigip_mgmt_ip}}}'
+      allow_duplicates: false
+      if: ctx._temp?.kv?.bigip_mgmt_ip != null && ctx._temp.kv.bigip_mgmt_ip != '' && ctx._temp.kv.bigip_mgmt_ip != '::'
+  - set:
+      field: event.action
+      tag: set_bot_event_action
+      copy_from: _temp.kv.action
+      ignore_empty_value: true
+  - set:
+      field: event.action
+      tag: set_bot_event_action_from_status
+      copy_from: _temp.kv.request_status
+      ignore_empty_value: true
+      if: ctx.event?.action == null || ctx.event.action == ''
+  - set:
+      field: event.code
+      tag: set_bot_event_code
+      copy_from: _temp.kv.errdefs_msgno
+      ignore_empty_value: true
+  - set:
+      field: event.id
+      tag: set_bot_event_id
+      copy_from: _temp.kv.support_id
+      ignore_empty_value: true
+  - rename:
+      field: _temp.kv.session_id
+      target_field: f5_bigip.syslog.session.id
+      tag: rename_bot_session_id
+      ignore_missing: true
+      if: ctx._temp?.kv?.session_id != null && ctx._temp.kv.session_id != ''
+  - rename:
+      field: _temp.kv.http_request
+      target_field: f5_bigip.syslog.request
+      tag: rename_bot_request
+      ignore_missing: true
+      if: ctx._temp?.kv?.http_request != null && ctx._temp.kv.http_request != ''
+  - dissect:
+      field: f5_bigip.syslog.request
+      tag: dissect_bot_user_agent_escaped
+      pattern: '%{}User-Agent: %{user_agent.original}\r\n%{}'
+      ignore_failure: true
+      if: ctx.f5_bigip?.syslog?.request != null
+  - dissect:
+      field: f5_bigip.syslog.request
+      tag: dissect_bot_user_agent
+      pattern: "%{}User-Agent: %{user_agent.original}\r\n%{}"
+      ignore_failure: true
+      if: ctx.user_agent?.original == null && ctx.f5_bigip?.syslog?.request != null
+  - rename:
+      field: _temp.kv.virtual_server_name
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_bot_virtual_server
+      ignore_missing: true
+      if: ctx._temp?.kv?.virtual_server_name != null && ctx._temp.kv.virtual_server_name != ''
+  - set:
+      field: network.protocol
+      tag: set_bot_network_protocol
+      copy_from: _temp.kv.http_protocol_indication
+      ignore_empty_value: true
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_bot_denied
+      value: bot:denied
+      if: >-
+        ctx.event?.action instanceof String &&
+        (ctx.event.action.toLowerCase().contains('den') || ctx.event.action.toLowerCase().contains('block'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_bot_accepted
+      value: bot:accepted
+      if: ctx._temp?.cat_key == null && ctx.event?.action instanceof String && ctx.event.action.toLowerCase().contains('accept')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_bot
+      value: bot
+      if: ctx._temp?.cat_key == null
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

@@ -1,0 +1,882 @@
+---
+description: Parse F5 BIG-IP errdefs, APM, audit, GTM, Linux host, and RFC5424 iRule syslog.
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_syslog
+      value: linux
+  - dissect:
+      field: _temp.message
+      tag: dissect_errdefs
+      pattern: '%{_temp.msgno}:%{_temp.errdefs_sev}: %{_temp.body}'
+      ignore_failure: true
+      if: 'ctx._temp?.message != null && ctx._temp.message =~ /^[0-9A-Fa-f]{8}:[0-9]+: /'
+  - dissect:
+      field: _temp.message
+      tag: dissect_audit_prefix
+      pattern: 'AUDIT - %{_temp.body}'
+      ignore_failure: true
+      if: ctx._temp?.body == null && ctx._temp?.message != null && ctx._temp.message.startsWith('AUDIT - ')
+  - gsub:
+      field: _temp.body
+      tag: strip_audit_prefix_from_body
+      pattern: '^AUDIT - '
+      replacement: ''
+      ignore_missing: true
+      if: ctx._temp?.body != null && ctx._temp.body.startsWith('AUDIT - ')
+  - dissect:
+      field: _temp.message
+      tag: dissect_apm_hsl_sd
+      pattern: '[F5@12276 %{_temp.sd}] %{_temp.body}'
+      ignore_failure: true
+      if: >-
+        ctx._temp?.body == null && ctx._temp?.message != null &&
+        ctx._temp.message.startsWith('[F5@12276')
+  - kv:
+      field: _temp.sd
+      tag: kv_apm_hsl_sd
+      field_split: ' (?=[a-zA-Z_][A-Za-z0-9_]*=)'
+      value_split: '='
+      target_field: _temp.kv
+      trim_value: '"'
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.sd != null && ctx._temp.sd != ''
+  - grok:
+      field: _temp.kv.errdefs_msgno
+      tag: grok_apm_hsl_sd_msgno
+      ignore_failure: true
+      pattern_definitions:
+        F5MSGNO: '[0-9A-Fa-f]{8}'
+      patterns:
+        - '^%{F5MSGNO:_temp.msgno}:%{NONNEGINT:_temp.errdefs_sev:int}:$'
+        - '^%{F5MSGNO:_temp.msgno}:%{NONNEGINT:_temp.errdefs_sev:int}$'
+      if: ctx._temp?.msgno == null && ctx._temp?.kv?.errdefs_msgno != null
+  - grok:
+      field: _temp.msgid
+      tag: grok_apm_hsl_msgid
+      ignore_failure: true
+      pattern_definitions:
+        F5MSGNO: '[0-9A-Fa-f]{8}'
+      patterns:
+        - '^%{F5MSGNO:_temp.msgno}:%{NONNEGINT:_temp.errdefs_sev:int}:$'
+        - '^%{F5MSGNO:_temp.msgno}:%{NONNEGINT:_temp.errdefs_sev:int}$'
+      if: ctx._temp?.msgno == null && ctx._temp?.msgid != null && ctx._temp.msgid != '-'
+  - convert:
+      field: _temp.errdefs_sev
+      tag: convert_errdefs_sev
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx._temp?.errdefs_sev instanceof String && ctx._temp.errdefs_sev != ''
+  - set:
+      field: event.code
+      tag: set_errdefs_event_code
+      copy_from: _temp.msgno
+      ignore_empty_value: true
+      if: ctx._temp?.msgno != null && ctx._temp.msgno != ''
+  - set:
+      field: event.severity
+      tag: set_errdefs_event_severity
+      copy_from: _temp.errdefs_sev
+      ignore_empty_value: true
+      if: ctx._temp?.errdefs_sev != null
+  - set:
+      field: message
+      tag: set_message_from_body
+      copy_from: _temp.body
+      ignore_empty_value: true
+      if: ctx._temp?.body != null && ctx._temp.body != ''
+  - set:
+      field: message
+      tag: set_message_from_temp
+      copy_from: _temp.message
+      ignore_empty_value: true
+      if: ctx.message == null && ctx._temp?.message != null && ctx._temp.message != ''
+  - rename:
+      field: _temp.kv.Access_Profile
+      target_field: f5_bigip.syslog.access.profile
+      tag: rename_apm_access_profile_from_sd
+      ignore_missing: true
+      if: ctx.f5_bigip?.syslog?.access?.profile == null && ctx._temp?.kv?.Access_Profile != null && ctx._temp.kv.Access_Profile != ''
+  - dissect:
+      field: _temp.body
+      tag: dissect_apm_session_prefix
+      pattern: '/%{f5_bigip.syslog.access.profile}:%{f5_bigip.syslog.partition}:%{f5_bigip.syslog.session.id}: %{_temp.apm_text}'
+      ignore_failure: true
+      if: >-
+        ctx._temp?.msgno != null && ctx._temp?.body != null && ctx._temp.body.startsWith('/') &&
+        (ctx._temp.msgno.startsWith('0149') || ctx._temp.msgno.startsWith('0158') || ctx._temp.msgno.startsWith('0187'))
+  - dissect:
+      field: _temp.body
+      tag: dissect_apm_session_id_only
+      pattern: '%{f5_bigip.syslog.session.id}: %{_temp.apm_text}'
+      ignore_failure: true
+      if: >-
+        ctx._temp?.apm_text == null && ctx._temp?.msgno != null &&
+        (ctx._temp.msgno.startsWith('0149') || ctx._temp.msgno.startsWith('0158') || ctx._temp.msgno.startsWith('0187'))
+  - set:
+      field: message
+      tag: set_message_from_apm_text
+      copy_from: _temp.apm_text
+      ignore_empty_value: true
+      if: ctx._temp?.apm_text != null && ctx._temp.apm_text != ''
+  - dissect:
+      field: _temp.apm_text
+      tag: dissect_apm_new_session
+      pattern: 'New session from client IP %{source.ip} (%{_temp.apm_geo}) at VIP %{destination.ip} Listener %{f5_bigip.syslog.virtual_server} (Reputation=%{f5_bigip.syslog.reputation})'
+      ignore_failure: true
+      if: ctx._temp?.apm_text != null && ctx._temp.apm_text.startsWith('New session from client IP')
+  - dissect:
+      field: _temp.apm_text
+      tag: dissect_apm_new_session_no_reputation
+      pattern: 'New session from client IP %{source.ip} (%{_temp.apm_geo}) at VIP %{destination.ip} Listener %{f5_bigip.syslog.virtual_server}'
+      ignore_failure: true
+      if: ctx.source?.ip == null && ctx._temp?.apm_text != null && ctx._temp.apm_text.startsWith('New session from client IP')
+  - set:
+      field: source.ip
+      tag: set_apm_source_ip_from_sd
+      copy_from: _temp.kv.Client_IP
+      ignore_empty_value: true
+      if: ctx.source?.ip == null && ctx._temp?.kv?.Client_IP != null && ctx._temp.kv.Client_IP != ''
+  - set:
+      field: destination.ip
+      tag: set_apm_destination_ip_from_sd
+      copy_from: _temp.kv.Virtual_IP
+      ignore_empty_value: true
+      if: ctx.destination?.ip == null && ctx._temp?.kv?.Virtual_IP != null && ctx._temp.kv.Virtual_IP != ''
+  - rename:
+      field: _temp.kv.Listener
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_apm_virtual_server_from_sd
+      ignore_missing: true
+      if: ctx.f5_bigip?.syslog?.virtual_server == null && ctx._temp?.kv?.Listener != null && ctx._temp.kv.Listener != ''
+  - dissect:
+      field: _temp.apm_text
+      tag: dissect_apm_acl
+      pattern: '%{event.action} ACL: %{rule.name} packet: %{network.transport} %{_temp.src_endpoint} -> %{_temp.dst_endpoint}'
+      ignore_failure: true
+      if: ctx._temp?.apm_text != null && (ctx._temp.apm_text.startsWith('allow ACL:') || ctx._temp.apm_text.startsWith('deny ACL:'))
+  - dissect:
+      field: _temp.apm_text
+      tag: dissect_apm_username
+      pattern: "Username '%{user.name}'"
+      ignore_failure: true
+      if: ctx._temp?.apm_text != null && ctx._temp.apm_text.startsWith("Username '")
+  - dissect:
+      field: _temp.apm_text
+      tag: dissect_apm_client_hostname
+      pattern: 'Received client info - Hostname: %{f5_bigip.syslog.client.hostname} Type:%{}'
+      ignore_failure: true
+      if: ctx._temp?.apm_text != null && ctx._temp.apm_text.startsWith('Received client info')
+  - dissect:
+      field: message
+      tag: dissect_ssl_handshake
+      pattern: '%{}SSL Handshake failed for %{network.transport} %{_temp.src_endpoint} -> %{_temp.dst_endpoint}'
+      ignore_failure: true
+      if: ctx.message != null && ctx.message.contains('SSL Handshake failed')
+  - dissect:
+      field: message
+      tag: dissect_ltm_clientside
+      pattern: '%{}clientside (%{_temp.src_endpoint} -> %{_temp.dst_endpoint})'
+      ignore_failure: true
+      if: ctx.message != null && ctx.message.contains('clientside (')
+  - script:
+      lang: painless
+      tag: parse_syslog_endpoints
+      description: Split IPv4, IPv6, and route-domain endpoints into ECS ip and port.
+      if: ctx._temp?.src_endpoint instanceof String || ctx._temp?.dst_endpoint instanceof String
+      source: |-
+        boolean isDigits(String s) {
+          if (s == null || s.length() == 0) {
+            return false;
+          }
+          for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < (char)'0' || c > (char)'9') {
+              return false;
+            }
+          }
+          return true;
+        }
+        Map parseEndpoint(String ep) {
+          def out = [:];
+          if (!(ep instanceof String) || ep == '') {
+            return out;
+          }
+          if (ep.startsWith('[')) {
+            int close = ep.indexOf(']');
+            if (close > 1) {
+              out.ip = ep.substring(1, close);
+              if (close + 2 < ep.length() && ep.charAt(close + 1) == (char)':') {
+                out.port = ep.substring(close + 2);
+              }
+            }
+            return out;
+          }
+          int colons = 0;
+          for (int i = 0; i < ep.length(); i++) {
+            if (ep.charAt(i) == (char)':') {
+              colons++;
+            }
+          }
+          int lastColon = ep.lastIndexOf(':');
+          int lastDot = ep.lastIndexOf('.');
+          int pct = ep.lastIndexOf('%');
+          if (colons == 1 && lastColon >= 0) {
+            def maybePort = ep.substring(lastColon + 1);
+            if (isDigits(maybePort)) {
+              out.ip = ep.substring(0, lastColon);
+              out.port = maybePort;
+            } else {
+              out.ip = ep;
+            }
+            return out;
+          }
+          if (colons > 1) {
+            if (lastDot > lastColon && isDigits(ep.substring(lastDot + 1))) {
+              out.ip = ep.substring(0, lastDot);
+              out.port = ep.substring(lastDot + 1);
+            } else if (pct >= 0 && lastColon > pct && isDigits(ep.substring(lastColon + 1))) {
+              out.ip = ep.substring(0, lastColon);
+              out.port = ep.substring(lastColon + 1);
+            } else {
+              out.ip = ep;
+            }
+            return out;
+          }
+          out.ip = ep;
+          return out;
+        }
+        if (ctx._temp.src_endpoint instanceof String) {
+          def parsed = parseEndpoint(ctx._temp.src_endpoint);
+          if (parsed.ip != null) {
+            ctx.source = ctx.source ?: [:];
+            ctx.source.ip = parsed.ip;
+          }
+          if (parsed.port != null) {
+            ctx.source = ctx.source ?: [:];
+            ctx.source.port = parsed.port;
+          }
+        }
+        if (ctx._temp.dst_endpoint instanceof String) {
+          def parsed = parseEndpoint(ctx._temp.dst_endpoint);
+          if (parsed.ip != null) {
+            ctx.destination = ctx.destination ?: [:];
+            ctx.destination.ip = parsed.ip;
+          }
+          if (parsed.port != null) {
+            ctx.destination = ctx.destination ?: [:];
+            ctx.destination.port = parsed.port;
+          }
+        }
+  - dissect:
+      field: message
+      tag: dissect_ltm_pool
+      pattern: '%{}Pool %{f5_bigip.syslog.pool.name} member%{}'
+      ignore_failure: true
+      if: ctx.message != null && ctx.message.contains('Pool ')
+  - grok:
+      field: message
+      tag: grok_ltm_vip
+      ignore_failure: true
+      patterns:
+        - 'vip=%{DATA:f5_bigip.syslog.virtual_server}(?:[\s)]|$)'
+      if: ctx.f5_bigip?.syslog?.virtual_server == null && ctx.message != null && ctx.message.contains('vip=')
+  - dissect:
+      field: _temp.body
+      tag: dissect_audit_tmsh
+      pattern: 'pid=%{process.pid} user=%{user.name} folder=%{f5_bigip.syslog.folder} module=%{f5_bigip.syslog.module} status=[%{_temp.audit_status}] cmd_data=%{f5_bigip.syslog.cmd_data}'
+      ignore_failure: true
+      if: ctx._temp?.body != null && ctx._temp.body.contains('cmd_data=')
+  - dissect:
+      field: _temp.body
+      tag: dissect_audit_raw_end
+      pattern: 'user %{_temp.audit_user} - RAW: %{_temp.audit_raw_prog}: user=%{user.name}(%{_temp.audit_user_paren}) partition=[%{f5_bigip.syslog.partition}] level=%{_temp.audit_role} tty=%{f5_bigip.syslog.tty} host=%{source.ip} attempts=%{f5_bigip.syslog.attempts} start="%{_temp.audit_start}" end="%{_temp.audit_end}".'
+      ignore_failure: true
+      if: ctx._temp?.body != null && ctx._temp.body.contains(' RAW:') && ctx._temp.body.contains(' end="')
+  - dissect:
+      field: _temp.body
+      tag: dissect_audit_raw
+      pattern: 'user %{_temp.audit_user} - RAW: %{_temp.audit_raw_prog}: user=%{user.name}(%{_temp.audit_user_paren}) partition=[%{f5_bigip.syslog.partition}] level=%{_temp.audit_role} tty=%{f5_bigip.syslog.tty} host=%{source.ip} attempts=%{f5_bigip.syslog.attempts} start="%{_temp.audit_start}".'
+      ignore_failure: true
+      if: ctx._temp?.audit_start == null && ctx._temp?.body != null && ctx._temp.body.contains(' RAW:')
+  - dissect:
+      field: _temp.body
+      tag: dissect_audit_raw_no_period
+      pattern: 'user %{_temp.audit_user} - RAW: %{_temp.audit_raw_prog}: user=%{user.name}(%{_temp.audit_user_paren}) partition=[%{f5_bigip.syslog.partition}] level=%{_temp.audit_role} tty=%{f5_bigip.syslog.tty} host=%{source.ip} attempts=%{f5_bigip.syslog.attempts} start="%{_temp.audit_start}"'
+      ignore_failure: true
+      if: ctx._temp?.audit_start == null && ctx._temp?.body != null && ctx._temp.body.contains(' RAW:')
+  - dissect:
+      field: _temp.message
+      tag: dissect_audit_raw_no_errdefs_end
+      pattern: 'user=%{user.name}(%{_temp.audit_user_paren}) partition=[%{f5_bigip.syslog.partition}] level=%{_temp.audit_role} tty=%{f5_bigip.syslog.tty} host=%{source.ip} attempts=%{f5_bigip.syslog.attempts} start="%{_temp.audit_start}" end="%{_temp.audit_end}".'
+      ignore_failure: true
+      if: ctx._temp?.body == null && ctx._temp?.message != null && ctx._temp.message.contains('partition=[') && ctx._temp.message.contains(' end="')
+  - dissect:
+      field: _temp.message
+      tag: dissect_audit_raw_no_errdefs
+      pattern: 'user=%{user.name}(%{_temp.audit_user_paren}) partition=[%{f5_bigip.syslog.partition}] level=%{_temp.audit_role} tty=%{f5_bigip.syslog.tty} host=%{source.ip} attempts=%{f5_bigip.syslog.attempts} start="%{_temp.audit_start}".'
+      ignore_failure: true
+      if: ctx._temp?.body == null && ctx._temp?.audit_start == null && ctx._temp?.message != null && ctx._temp.message.contains('partition=[')
+  - dissect:
+      field: _temp.message
+      tag: dissect_pam_authz
+      pattern: '%{}pam_bigip_authz: authenticated user %{user.name} with role %{_temp.audit_role_id} (%{_temp.audit_role}) in partition [%{f5_bigip.syslog.partition}]'
+      ignore_failure: true
+      if: ctx._temp?.message != null && ctx._temp.message.contains('pam_bigip_authz')
+  - dissect:
+      field: _temp.message
+      tag: dissect_pam_authenticated
+      pattern: '%{}user %{user.name} successfully authenticated%{}'
+      ignore_failure: true
+      if: ctx.user?.name == null && ctx._temp?.message != null && ctx._temp.message.contains('successfully authenticated')
+  - grok:
+      field: _temp.message
+      tag: grok_logger_ssl_acc
+      ignore_failure: true
+      patterns:
+        - '^\[ssl_acc\] %{IPORHOST:source.ip} - %{NOTSPACE:_temp.ssl_acc_user} \[%{HTTPDATE:_temp.ncsa_time}\] "%{NOTSPACE:url.original}" %{NUMBER:http.response.status_code:int} (?:%{NUMBER:destination.bytes:long}|-)$'
+        - '^\[ssl_req\]\[%{HTTPDATE:_temp.ncsa_time}\] %{IPORHOST:source.ip} %{NOTSPACE:tls.version} %{NOTSPACE:tls.cipher} "%{NOTSPACE:url.original}" (?:%{NUMBER:destination.bytes:long}|-)$'
+      if: ctx._temp?.message != null && (ctx._temp.message.contains('[ssl_acc]') || ctx._temp.message.contains('[ssl_req]'))
+  - set:
+      field: user.name
+      tag: set_ssl_acc_user_name
+      copy_from: _temp.ssl_acc_user
+      ignore_empty_value: true
+      if: ctx._temp?.ssl_acc_user != null && ctx._temp.ssl_acc_user != '' && ctx._temp.ssl_acc_user != '-'
+  - date:
+      field: _temp.ncsa_time
+      tag: date_logger_ncsa
+      target_field: '@timestamp'
+      formats:
+        - dd/MMM/yyyy:HH:mm:ss Z
+        - ISO8601
+      if: ctx._temp?.ncsa_time != null && ctx._temp.ncsa_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: _temp.audit_start
+      tag: date_audit_start
+      target_field: event.start
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - EEE MMM dd HH:mm:ss yyyy
+        - EEE MMM  d HH:mm:ss yyyy
+      if: ctx._temp?.audit_start != null && ctx._temp.audit_start != ''
+      on_failure:
+        - remove:
+            field: event.start
+            ignore_missing: true
+            tag: remove_unparsed_audit_start
+  - date:
+      field: _temp.audit_end
+      tag: date_audit_end
+      target_field: event.end
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - EEE MMM dd HH:mm:ss yyyy
+        - EEE MMM  d HH:mm:ss yyyy
+      if: ctx._temp?.audit_end != null && ctx._temp.audit_end != ''
+      on_failure:
+        - remove:
+            field: event.end
+            ignore_missing: true
+            tag: remove_unparsed_audit_end
+  - append:
+      field: user.roles
+      tag: append_audit_role
+      value: '{{{_temp.audit_role}}}'
+      allow_duplicates: false
+      if: ctx._temp?.audit_role != null && ctx._temp.audit_role != ''
+  - gsub:
+      field: _temp.message
+      tag: gsub_rfc5424_nil_sd_before_json
+      pattern: '^- '
+      replacement: ''
+      if: ctx._temp?.message != null && ctx._temp.message.startsWith('- {')
+  - json:
+      field: _temp.message
+      tag: json_rfc5424_irule
+      target_field: _temp.kv
+      if: ctx._temp?.message != null && ctx._temp.message.startsWith('{')
+      on_failure:
+        - remove:
+            field: _temp.kv
+            ignore_missing: true
+            tag: remove_failed_json_kv
+  - pipeline:
+      name: '{{ IngestPipeline "pipeline-cef" }}'
+      tag: route_syslog_cef
+      if: ctx._temp?.kv == null && ctx._temp?.message != null && ctx._temp.message.contains('CEF:')
+  - set:
+      field: source.ip
+      tag: set_syslog_source_ip_from_src_ip
+      copy_from: _temp.kv.src_ip
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.src_ip != null
+  - set:
+      field: source.port
+      tag: set_syslog_source_port_from_src_port
+      copy_from: _temp.kv.src_port
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.src_port != null
+  - set:
+      field: destination.ip
+      tag: set_syslog_destination_ip_from_dest_ip
+      copy_from: _temp.kv.dest_ip
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.dest_ip != null
+  - set:
+      field: destination.port
+      tag: set_syslog_destination_port_from_dest_port
+      copy_from: _temp.kv.dest_port
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.dest_port != null
+  - set:
+      field: source.ip
+      tag: set_syslog_source_ip_from_src
+      copy_from: _temp.kv.src
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.source?.ip == null && ctx._temp?.kv?.src != null
+  - set:
+      field: source.port
+      tag: set_syslog_source_port_from_spt
+      copy_from: _temp.kv.spt
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.source?.port == null && ctx._temp?.kv?.spt != null
+  - set:
+      field: destination.ip
+      tag: set_syslog_destination_ip_from_dst
+      copy_from: _temp.kv.dst
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.destination?.ip == null && ctx._temp?.kv?.dst != null
+  - set:
+      field: destination.port
+      tag: set_syslog_destination_port_from_dpt
+      copy_from: _temp.kv.dpt
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.destination?.port == null && ctx._temp?.kv?.dpt != null
+  - set:
+      field: http.request.method
+      tag: set_syslog_http_method_from_http_method
+      copy_from: _temp.kv.http_method
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.http_method != null
+  - set:
+      field: http.request.method
+      tag: set_syslog_http_method_from_request_method
+      copy_from: _temp.kv.requestMethod
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.http?.request?.method == null && ctx._temp?.kv?.requestMethod != null
+  - set:
+      field: url.path
+      tag: set_syslog_url_path_from_uri_path
+      copy_from: _temp.kv.uri_path
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.uri_path != null
+  - set:
+      field: url.path
+      tag: set_syslog_url_path_from_request
+      copy_from: _temp.kv.request
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.url?.path == null && ctx._temp?.kv?.request != null
+  - set:
+      field: url.query
+      tag: set_syslog_url_query
+      copy_from: _temp.kv.uri_query
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.uri_query != null
+  - script:
+      lang: painless
+      tag: parse_syslog_http_host
+      description: Split hostname:port without breaking bracketed IPv6 authorities.
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.http_host instanceof String && ctx._temp.kv.http_host != ''
+      source: |-
+        def host = ctx._temp.kv.http_host;
+        ctx.url = ctx.url ?: [:];
+        if (host.startsWith('[')) {
+          int close = host.indexOf(']');
+          if (close > 1) {
+            ctx.url.domain = host.substring(0, close + 1);
+            if (close + 2 < host.length() && host.charAt(close + 1) == (char)':') {
+              ctx.url.port = host.substring(close + 2);
+            }
+            return;
+          }
+        }
+        int colon = host.lastIndexOf(':');
+        if (colon > 0 && host.indexOf(':') == colon) {
+          ctx.url.domain = host.substring(0, colon);
+          ctx.url.port = host.substring(colon + 1);
+          return;
+        }
+        ctx.url.domain = host;
+  - convert:
+      field: url.port
+      tag: convert_syslog_url_port
+      type: long
+      ignore_missing: true
+      if: ctx.url?.port instanceof String && ctx.url.port != ''
+      on_failure:
+        - remove:
+            field: url.port
+            tag: remove_invalid_syslog_url_port
+            ignore_missing: true
+  - set:
+      field: user_agent.original
+      tag: set_syslog_user_agent_from_http_user_agent
+      copy_from: _temp.kv.http_user_agent
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.http_user_agent != null
+  - set:
+      field: user_agent.original
+      tag: set_syslog_user_agent_from_request_client_application
+      copy_from: _temp.kv.requestClientApplication
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx.user_agent?.original == null && ctx._temp?.kv?.requestClientApplication != null
+  - set:
+      field: event.action
+      tag: set_syslog_event_action_from_event_type
+      copy_from: _temp.kv.event_type
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.event_type != null
+  - set:
+      field: tls.version
+      tag: set_syslog_tls_version
+      copy_from: _temp.kv.ssl_version
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.ssl_version != null
+  - set:
+      field: tls.cipher
+      tag: set_syslog_tls_cipher
+      copy_from: _temp.kv.ssl_cipher
+      ignore_empty_value: true
+      if: ctx._temp?.sd == null && ctx._temp?.kv?.ssl_cipher != null
+  - script:
+      lang: painless
+      tag: normalize_tls_version
+      description: Store ECS tls.version as the numeric protocol version (1.2), not TLSv1.2.
+      if: ctx.tls?.version instanceof String && ctx.tls.version != ''
+      source: |-
+        def v = ctx.tls.version;
+        def lower = v.toLowerCase();
+        if (lower.startsWith('tlsv')) {
+          v = v.substring(4);
+        } else if (lower.startsWith('tls')) {
+          v = v.substring(3);
+        } else if (lower.startsWith('sslv')) {
+          v = v.substring(4);
+        } else if (lower.startsWith('ssl')) {
+          v = v.substring(3);
+        }
+        if (v.startsWith('v') || v.startsWith('V')) {
+          v = v.substring(1);
+        }
+        ctx.tls.version = v;
+  - date:
+      field: _temp.kv.timestamp
+      tag: date_json_irule_timestamp
+      target_field: '@timestamp'
+      formats:
+        - EEE, dd MMM yyyy HH:mm:ss zzz
+        - ISO8601
+      if: ctx._temp?.kv?.timestamp != null && ctx._temp.kv.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm_acl_deny
+      value: apm_acl:deny
+      if: ctx.event?.code != null && ctx.event.code.startsWith('0158') && ctx.event?.action != null && ctx.event.action.equalsIgnoreCase('deny')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm_acl_allow
+      value: apm_acl:allow
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null && ctx.event.code.startsWith('0158')
+  - set:
+      field: _temp.route
+      tag: set_route_apm_from_0158
+      value: apm
+      if: ctx.event?.code != null && ctx.event.code.startsWith('0158')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm_start
+      value: apm:start
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.code != null &&
+        (ctx.event.code.startsWith('0149') || ctx.event.code.startsWith('0187')) &&
+        ((ctx._temp?.apm_text != null && ctx._temp.apm_text.startsWith('New session')) ||
+         (ctx._temp?.apm_text == null && ctx.message != null && ctx.message.startsWith('New session')))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm_end
+      value: apm:end
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.code != null &&
+        (ctx.event.code.startsWith('0149') || ctx.event.code.startsWith('0187')) &&
+        ((ctx._temp?.apm_text != null && (ctx._temp.apm_text.contains('session deleted') || ctx._temp.apm_text.contains('Session deleted'))) ||
+         (ctx._temp?.apm_text == null && ctx.message != null && (ctx.message.contains('session deleted') || ctx.message.contains('Session deleted'))))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm_allow
+      value: apm:allow
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.code != null &&
+        (ctx.event.code.startsWith('0149') || ctx.event.code.startsWith('0187')) &&
+        ((ctx._temp?.apm_text != null && (ctx._temp.apm_text.contains("ending 'Allow'") || ctx._temp.apm_text.contains('ending Allow'))) ||
+         (ctx._temp?.apm_text == null && ctx.message != null && (ctx.message.contains("ending 'Allow'") || ctx.message.contains('ending Allow'))))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm_deny
+      value: apm:deny
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.code != null &&
+        (ctx.event.code.startsWith('0149') || ctx.event.code.startsWith('0187')) &&
+        ((ctx._temp?.apm_text != null && (ctx._temp.apm_text.contains('Logon_Deny') || ctx._temp.apm_text.contains("ending 'Deny'") || ctx._temp.apm_text.contains('ending Deny'))) ||
+         (ctx._temp?.apm_text == null && ctx.message != null && (ctx.message.contains('Logon_Deny') || ctx.message.contains("ending 'Deny'") || ctx.message.contains('ending Deny'))))
+  - set:
+      field: event.action
+      tag: set_apm_action_allow
+      value: allow
+      if: ctx._temp?.cat_key == 'apm:allow' && (ctx.event?.action == null || ctx.event.action == '')
+  - set:
+      field: event.action
+      tag: set_apm_action_deny
+      value: deny
+      if: ctx._temp?.cat_key == 'apm:deny' && (ctx.event?.action == null || ctx.event.action == '')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_apm
+      value: apm
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null && (ctx.event.code.startsWith('0149') || ctx.event.code.startsWith('0187'))
+  - set:
+      field: _temp.route
+      tag: set_route_apm_from_0149_0187
+      value: apm
+      if: ctx.event?.code != null && (ctx.event.code.startsWith('0149') || ctx.event.code.startsWith('0187'))
+  - set:
+      field: _temp.route
+      tag: set_route_rfc5424_from_kv
+      value: rfc5424
+      if: >-
+        ctx._temp?.cat_key == null && ctx._temp?.kv instanceof Map && ctx._temp?.msgno == null &&
+        (ctx.event?.code == null || ctx.event.code.length() != 8)
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_rfc5424_from_kv
+      value: rfc5424
+      if: >-
+        ctx._temp?.cat_key == null && ctx._temp?.kv instanceof Map && ctx._temp?.msgno == null &&
+        (ctx.event?.code == null || ctx.event.code.length() != 8)
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_pam_audit_end
+      value: auth:end
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01070417' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('mod_auth_pam'))) &&
+        ctx.event?.end != null
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_pam_audit_start
+      value: auth:start
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01070417' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('mod_auth_pam')))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_audit_success
+      value: audit:success
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01420002' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('AUDIT')) ||
+         (ctx.message != null && ctx.message.contains('AUDIT')) ||
+         ctx._temp?.audit_status != null) &&
+        ctx._temp?.audit_status != null && ctx._temp.audit_status.toLowerCase().contains('ok')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_audit_failure
+      value: audit:failure
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01420002' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('AUDIT')) ||
+         (ctx.message != null && ctx.message.contains('AUDIT')) ||
+         ctx._temp?.audit_status != null) &&
+        ctx._temp?.audit_status != null &&
+        (ctx._temp.audit_status.toLowerCase().contains('fail') || ctx._temp.audit_status.toLowerCase().contains('error'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_audit
+      value: audit
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.event?.code == '01420002' ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('AUDIT')) ||
+         (ctx.message != null && ctx.message.contains('AUDIT')) ||
+         ctx._temp?.audit_status != null)
+  - set:
+      field: _temp.route
+      tag: set_route_audit
+      value: audit
+      if: ctx._temp?.cat_key != null && ctx._temp.cat_key.startsWith('audit')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_auth_failure
+      value: auth:failure
+      if: >-
+        ctx._temp?.cat_key == null && ctx.process?.name != null &&
+        (ctx.process.name.contains('sshd') || ctx.process.name.contains('pam') ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('pam_bigip_authz'))) &&
+        ctx._temp?.message != null && ctx._temp.message.toLowerCase().contains('fail')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_auth_end
+      value: auth:end
+      if: >-
+        ctx._temp?.cat_key == null && ctx.process?.name != null &&
+        (ctx.process.name.contains('sshd') || ctx.process.name.contains('pam') ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('pam_bigip_authz'))) &&
+        ctx.event?.end != null
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_auth_start
+      value: auth:start
+      if: >-
+        ctx._temp?.cat_key == null && ctx.process?.name != null &&
+        (ctx.process.name.contains('sshd') || ctx.process.name.contains('pam') ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('pam_bigip_authz'))) &&
+        ctx._temp?.message != null && (ctx._temp.message.contains('authenticated') || ctx._temp.message.contains('AUDIT'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_auth
+      value: auth
+      if: >-
+        ctx._temp?.cat_key == null && ctx.process?.name != null &&
+        (ctx.process.name.contains('sshd') || ctx.process.name.contains('pam') ||
+         (ctx._temp?.message != null && ctx._temp.message.contains('pam_bigip_authz')))
+  - set:
+      field: _temp.route
+      tag: set_route_auth
+      value: auth
+      if: ctx._temp?.cat_key != null && ctx._temp.cat_key.startsWith('auth')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_httpd
+      value: httpd
+      if: ctx._temp?.cat_key == null && ctx._temp?.message != null && ctx._temp.message.contains('[ssl_acc]')
+  - set:
+      field: _temp.route
+      tag: set_route_httpd
+      value: httpd
+      if: ctx._temp?.cat_key == 'httpd'
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_gtm_error
+      value: gtm:error
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.code != null &&
+        (ctx.event.code.startsWith('011a') || ctx.event.code.startsWith('0115')) &&
+        (ctx.log?.level == 'err' || ctx.log?.level == 'error' || ctx.log?.level == 'alert' || ctx.log?.level == 'crit' || ctx.log?.level == 'critical' ||
+         ctx.log?.level == 'emerg' || ctx.log?.level == 'emergency' || (ctx.message != null && ctx.message.toLowerCase().contains('down')))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_gtm
+      value: gtm
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null && (ctx.event.code.startsWith('011a') || ctx.event.code.startsWith('0115'))
+  - set:
+      field: _temp.route
+      tag: set_route_gtm
+      value: gtm
+      if: ctx._temp?.cat_key != null && ctx._temp.cat_key.startsWith('gtm')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_rfc5424_from_version
+      value: rfc5424
+      if: ctx._temp?.cat_key == null && ctx._temp?.rfc5424_version != null && ctx.event?.code == null
+  - set:
+      field: _temp.route
+      tag: set_route_rfc5424_from_version
+      value: rfc5424
+      if: ctx._temp?.cat_key == 'rfc5424' && ctx._temp?.rfc5424_version != null && ctx.event?.code == null
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_ltm_ssl
+      value: ltm:ssl
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null && ctx.message != null && ctx.message.contains('SSL Handshake failed')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_ltm_tcl
+      value: ltm:tcl
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null && ctx.message != null && ctx.message.contains('TCL error')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_ltm_monitor_down
+      value: ltm:monitor_down
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null && ctx.message != null && ctx.message.contains('monitor status down')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_ltm_error
+      value: ltm:error
+      if: >-
+        ctx._temp?.cat_key == null && ctx.event?.code != null &&
+        (ctx.log?.level == 'err' || ctx.log?.level == 'error' || ctx.log?.level == 'alert' || ctx.log?.level == 'crit' || ctx.log?.level == 'critical' || ctx.log?.level == 'emerg' || ctx.log?.level == 'emergency')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_ltm
+      value: ltm
+      if: ctx._temp?.cat_key == null && ctx.event?.code != null
+  - set:
+      field: _temp.route
+      tag: set_route_ltm
+      value: ltm
+      if: ctx._temp?.cat_key != null && ctx._temp.cat_key.startsWith('ltm')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_linux_error
+      value: linux:error
+      if: >-
+        ctx._temp?.cat_key == null &&
+        (ctx.log?.level == 'err' || ctx.log?.level == 'error' || ctx.log?.level == 'alert' || ctx.log?.level == 'crit' || ctx.log?.level == 'critical' || ctx.log?.level == 'emerg' || ctx.log?.level == 'emergency')
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_linux
+      value: linux
+      if: ctx._temp?.cat_key == null
+  - set:
+      field: _temp.route
+      tag: set_route_linux
+      value: linux
+      if: ctx._temp?.cat_key != null && ctx._temp.cat_key.startsWith('linux')
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

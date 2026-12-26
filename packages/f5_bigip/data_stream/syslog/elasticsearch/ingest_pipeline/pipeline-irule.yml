@@ -1,0 +1,272 @@
+---
+description: Parse F5 BIG-IP HSL iRule key-value syslog (f5_irule=).
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_irule
+      value: irule
+  - dissect:
+      field: _temp.message
+      tag: dissect_irule_host_prefix
+      pattern: '%{_temp.irule_host},%{_temp.kv_line}'
+      ignore_failure: true
+      if: >-
+        ctx._temp?.message != null && ctx._temp.message.indexOf(',') > 0 &&
+        ctx._temp.message.substring(0, ctx._temp.message.indexOf(',')).indexOf('=') < 0
+  - set:
+      field: _temp.kv_line
+      tag: set_irule_kv_line
+      copy_from: _temp.message
+      ignore_empty_value: true
+      if: ctx._temp?.kv_line == null && ctx._temp?.message != null
+  - script:
+      lang: painless
+      tag: kv_irule
+      description: Split iRule key=value pairs without breaking commas inside quoted values.
+      if: ctx._temp?.kv_line instanceof String && ctx._temp.kv_line.contains('=')
+      source: |-
+        def m = ctx._temp.kv_line;
+        def kv = [:];
+        boolean quoted = false;
+        int start = 0;
+        int n = m.length();
+        for (int i = 0; i <= n; i++) {
+          boolean atEnd = i == n;
+          if (!atEnd) {
+            char c = m.charAt(i);
+            if (c == (char)'"') {
+              if (!quoted) {
+                if (i > start && m.indexOf('=', start) == i - 1) {
+                  quoted = true;
+                }
+              } else if (i + 1 == n || m.charAt(i + 1) == (char)',') {
+                quoted = false;
+              }
+              continue;
+            }
+            if (quoted || c != (char)',') {
+              continue;
+            }
+            int j = i + 1;
+            while (j < n) {
+              char ch = m.charAt(j);
+              if ((ch >= (char)'a' && ch <= (char)'z') ||
+                  (ch >= (char)'A' && ch <= (char)'Z') ||
+                  (ch >= (char)'0' && ch <= (char)'9') ||
+                  ch == (char)'_') {
+                j++;
+                continue;
+              }
+              break;
+            }
+            if (j == i + 1 || j >= n || m.charAt(j) != (char)'=') {
+              continue;
+            }
+          }
+          if (i > start) {
+            def part = m.substring(start, i);
+            int eq = part.indexOf('=');
+            if (eq > 0) {
+              def k = part.substring(0, eq).trim();
+              def v = part.substring(eq + 1).trim();
+              if (v.startsWith('"') && v.length() > 0) {
+                v = v.substring(1);
+              }
+              if (v.endsWith('"') && v.length() > 0) {
+                v = v.substring(0, v.length() - 1);
+              }
+              if (k != '' && !kv.containsKey(k)) {
+                kv[k] = v;
+              }
+            }
+          }
+          start = i + 1;
+        }
+        if (!kv.isEmpty()) {
+          ctx._temp.kv = kv;
+        }
+  - set:
+      field: observer.hostname
+      tag: set_irule_observer_hostname
+      copy_from: _temp.irule_host
+      ignore_empty_value: true
+      if: ctx.observer?.hostname == null && ctx._temp?.irule_host != null && ctx._temp.irule_host != ''
+  - date:
+      field: _temp.kv.req_start_time
+      tag: date_irule_req_start_time
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - yyyy/MM/dd HH:mm:ss
+        - ISO8601
+      if: ctx._temp?.kv?.req_start_time != null && ctx._temp.kv.req_start_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: source.ip
+      tag: set_irule_source_ip
+      copy_from: _temp.kv.src_ip
+      ignore_empty_value: true
+  - set:
+      field: destination.ip
+      tag: set_irule_destination_ip
+      copy_from: _temp.kv.node
+      ignore_empty_value: true
+  - set:
+      field: destination.port
+      tag: set_irule_destination_port
+      copy_from: _temp.kv.node_port
+      ignore_empty_value: true
+  - set:
+      field: destination.ip
+      tag: set_irule_destination_ip_from_vip
+      copy_from: _temp.kv.vip
+      ignore_empty_value: true
+      if: ctx.destination?.ip == null
+  - rename:
+      field: _temp.kv.vip
+      target_field: f5_bigip.syslog.virtual_ip
+      tag: rename_irule_virtual_ip
+      ignore_missing: true
+      if: ctx._temp?.kv?.vip != null && ctx._temp.kv.vip != ''
+  - set:
+      field: http.request.method
+      tag: set_irule_http_method
+      copy_from: _temp.kv.http_method
+      ignore_empty_value: true
+  - set:
+      field: url.path
+      tag: set_irule_url_path
+      copy_from: _temp.kv.http_uri
+      ignore_empty_value: true
+  - set:
+      field: url.original
+      tag: set_irule_url_original
+      copy_from: _temp.kv.http_url
+      ignore_empty_value: true
+  - script:
+      lang: painless
+      tag: parse_irule_http_host
+      description: Split hostname:port without breaking bracketed IPv6 authorities.
+      if: ctx._temp?.kv?.http_host instanceof String && ctx._temp.kv.http_host != ''
+      source: |-
+        def host = ctx._temp.kv.http_host;
+        ctx.url = ctx.url ?: [:];
+        if (host.startsWith('[')) {
+          int close = host.indexOf(']');
+          if (close > 1) {
+            ctx.url.domain = host.substring(0, close + 1);
+            if (close + 2 < host.length() && host.charAt(close + 1) == (char)':') {
+              ctx.url.port = host.substring(close + 2);
+            }
+            return;
+          }
+        }
+        int colon = host.lastIndexOf(':');
+        if (colon > 0 && host.indexOf(':') == colon) {
+          ctx.url.domain = host.substring(0, colon);
+          ctx.url.port = host.substring(colon + 1);
+          return;
+        }
+        ctx.url.domain = host;
+  - set:
+      field: url.domain
+      tag: set_irule_url_domain
+      copy_from: _temp.kv.http_host
+      ignore_empty_value: true
+      if: ctx.url?.domain == null && ctx._temp?.kv?.http_host != null && ctx._temp.kv.http_host != ''
+  - convert:
+      field: url.port
+      tag: convert_irule_url_port
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.url?.port instanceof String && ctx.url.port != ''
+  - set:
+      field: http.version
+      tag: set_irule_http_version
+      copy_from: _temp.kv.http_version
+      ignore_empty_value: true
+  - set:
+      field: user_agent.original
+      tag: set_irule_user_agent
+      copy_from: _temp.kv.http_user_agent
+      ignore_empty_value: true
+  - set:
+      field: http.request.referrer
+      tag: set_irule_http_referrer
+      copy_from: _temp.kv.http_referrer
+      ignore_empty_value: true
+  - set:
+      field: http.response.status_code
+      tag: set_irule_http_status
+      copy_from: _temp.kv.http_status
+      ignore_empty_value: true
+  - set:
+      field: source.bytes
+      tag: set_irule_source_bytes
+      copy_from: _temp.kv.bytes_in
+      ignore_empty_value: true
+  - set:
+      field: destination.bytes
+      tag: set_irule_destination_bytes
+      copy_from: _temp.kv.bytes_out
+      ignore_empty_value: true
+  - set:
+      field: user.name
+      tag: set_irule_user_name
+      copy_from: _temp.kv.user
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.user != null && ctx._temp.kv.user != '' && ctx._temp.kv.user != 'N/A' && ctx._temp.kv.user != '-'
+  - rename:
+      field: _temp.kv.virtual_server
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_irule_virtual_server
+      ignore_missing: true
+      if: ctx._temp?.kv?.virtual_server != null && ctx._temp.kv.virtual_server != ''
+  - set:
+      field: dns.question.name
+      tag: set_irule_dns_question_name
+      copy_from: _temp.kv.question_name
+      ignore_empty_value: true
+  - set:
+      field: dns.question.type
+      tag: set_irule_dns_question_type
+      copy_from: _temp.kv.question_type
+      ignore_empty_value: true
+  - set:
+      field: dns.question.class
+      tag: set_irule_dns_question_class
+      copy_from: _temp.kv.question_class
+      ignore_empty_value: true
+  - set:
+      field: event.action
+      tag: set_irule_event_action
+      copy_from: _temp.kv.f5_irule
+      ignore_empty_value: true
+  - set:
+      field: _temp.cat_key
+      tag: set_irule_cat_key
+      value: irule
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

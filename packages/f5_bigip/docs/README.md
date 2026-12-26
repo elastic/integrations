@@ -4,28 +4,35 @@
 
 The [F5 BIG-IP](https://www.f5.com/products/big-ip-services) integration allows users to monitor LTM, AFM, APM, ASM, AVR, System Information, iHealth Information, BOT, and DOS activity. F5 BIG-IP covers software and hardware designed around application availability, access control, and security solutions.
 
-Use the F5 BIG-IP integration to collect and parse data from F5 BIG-IP using **telemetry streaming** and then visualize that data in Kibana. For **LTM, AFM, APM, ASM (WAF), AVR, System Information, and iHealth Information**, the integration expects **JSON** telemetry. **Bot Defense and DoS** events are not parsed through that JSON category path: they must appear in the raw log as **key=value** fields. Ingesting or parsing the **syslog events** produced at the operating system level is not supported. Use the [Custom Logs integration](https://docs.elastic.co/integrations/log) to ingest these system-level log messages instead.
+Use the F5 BIG-IP integration to collect and parse data from F5 BIG-IP using **telemetry streaming** or **native syslog**, then visualize that data in Kibana. For **LTM, AFM, APM, ASM (WAF), AVR, System Information, and iHealth Information**, the **log** data stream expects **JSON** telemetry. **Bot Defense and DoS** events on that stream are not parsed through that JSON category path: they must appear in the raw log as **key=value** fields. Native syslog-ng, ASM logging-profile, High-Speed Logging (HSL), and syslog-formatted files are collected by the **syslog** data stream over TCP, UDP, or filestream.
 
-The F5 BIG-IP integration can be used in three different modes to collect data:
+The F5 BIG-IP integration can be used in the following modes to collect data:
 - **HTTP Endpoint mode** - F5 BIG-IP pushes logs directly to an HTTP endpoint hosted by users’ Elastic Agent.
 - **AWS S3 polling mode** - F5 BIG-IP writes data to S3 and Elastic Agent polls the S3 bucket by listing its contents and reading new files.
 - **AWS S3 SQS mode** - F5 BIG-IP writes data to S3, S3 pushes a new object notification to SQS, Elastic Agent receives the notification from SQS, and then reads the S3 object. Multiple Agents can be used in this mode.
+- **TCP/UDP syslog mode** - F5 BIG-IP pushes native syslog to an Elastic Agent listener (syslog-ng remote logging, ASM logging profile, or HSL).
+- **Filestream syslog mode** - Elastic Agent tails syslog-formatted files on a collector host (for example a central syslog cluster). Do not install Elastic Agent on BIG-IP.
 
 For example, users can use the data from this integration to analyze the traffic that passes through their F5 BIG-IP network.
 
 ## Data streams
 
-The F5 BIG-IP integration collects one type of data stream: log.
+The F5 BIG-IP integration collects two log data streams:
 
-**Logs** help users to keep a record of events happening on the network using telemetry streaming.
-The log data stream collected by the F5 BIG-IP integration includes events that are related to network traffic. See more details in the [logs examples documentation](https://clouddocs.f5.com/products/extensions/f5-telemetry-streaming/latest/output-example.html). Most routed log types use the `telemetryEventCategory` field in JSON; Bot Defense and DoS use the **key=value** log format described above instead of that category.
+- **log** — telemetry streaming JSON (HTTP Endpoint, AWS S3, or JSON/key=value files).
+- **syslog** — native syslog over TCP or UDP, or syslog-formatted files.
+
+**Logs** help users to keep a record of events happening on the network.
+The `log` data stream includes events related to network traffic from telemetry streaming. See more details in the [logs examples documentation](https://clouddocs.f5.com/products/extensions/f5-telemetry-streaming/latest/output-example.html). Most routed log types use the `telemetryEventCategory` field in JSON; Bot Defense and DoS use the **key=value** log format described above instead of that category.
+
+The `syslog` data stream parses mixed native syslog from syslog-ng, ASM logging profiles, and HSL, including LTM errdefs, audit, APM (BSD syslog and RFC5424 HSL with F5 structured data), ASM KV/CEF/CSV, AFM Field-List/RFC5424, Bot Defense, L7 DoS, and request logging.
 
 This integration targets the event types mentioned below:
 
 - **LTM** provides the platform for creating virtual servers, performance, service, protocol, authentication, and security profiles to define and shape users’ application traffic. For more information, refer to the link [here](https://www.f5.com/products/big-ip-services/local-traffic-manager).
 - **AFM** is designed to reduce the hardware and extra hops required when ADC's are paired with traditional firewalls and helps to protect traffic destined for the user's data center. For more information, refer to the link [here](https://www.f5.com/products/security/advanced-firewall-manager).
 - **APM** provides federation, SSO, application access policies, and secure web tunneling and allows granular access to users' various applications, virtualized desktop environments, or just go full VPN tunnel. For more information, refer to the link [here](https://www.f5.com/products/security/access-policy-manager).
-- **ASM** is F5's web application firewall (WAF) solution. It allows users to tailor acceptable and expected application behavior on a per-application basis. For more information, refer to the link [here](https://www.f5.com/pdf/products/big-ip-application-security-manager-overview.pdf). **ASM request/security events** in this integration are JSON telemetry with `telemetryEventCategory` set to **ASM**.
+- **ASM** is F5's web application firewall (WAF) solution. It allows users to tailor acceptable and expected application behavior on a per-application basis. For more information, refer to the link [here](https://www.f5.com/pdf/products/big-ip-application-security-manager-overview.pdf). **ASM request/security events** arrive as JSON telemetry on the `log` stream (`telemetryEventCategory: ASM`) or as native syslog KV, CEF, and CSV on the `syslog` stream.
 - **BOT and DOS** (Bot Defense and distributed DoS) are supported when the forwarded message uses the **key=value** logging shape the ingest pipeline expects (`device_product="Application Security Module"` with comma-separated fields for many Bot events, or `device_product=ASM` with semicolon-separated fields for many DoS events). That is different from JSON routed only by `telemetryEventCategory`. For more information on BOT, refer to the knowledge base article [here](https://my.f5.com/manage/s/article/K17680287). For more information on DOS, refer to the article [here](https://my.f5.com/manage/s/article/K75699030).
 - **AVR** provides detailed charts and graphs to give users more insight into the performance of web applications, with detailed views on HTTP and TCP stats, as well as system performance (CPU, memory, etc.). For more information, refer to the link [here](https://clouddocs.f5.com/training/community/analytics/html/class1/class1.html).
 - **System Information** provides the system information that F5 BIG-IP Telemetry Streaming collects. For more information, refer to the documentation [here](https://clouddocs.f5.com/products/extensions/f5-telemetry-streaming/latest/output-example.html#system-information).
@@ -144,11 +151,29 @@ To configure logging using AS3, refer to the link [here](https://clouddocs.f5.co
 
 ### Enabling the integration in Elastic
 
-1. In Kibana go to **Management > Integrations**.
+1. In Kibana go to **Management → Integrations**.
 2. In the "Search for integrations" search bar, type **F5 BIG-IP**.
 3. Click on **F5 BIG-IP** integration from the search results.
 4. Click on the **Add F5 BIG-IP** button to add F5 BIG-IP integration.
-5. Enable the Integration to collect logs via AWS S3 or HTTP endpoint input.
+5. Enable the Integration to collect logs via AWS S3, HTTP endpoint, TCP/UDP syslog, or syslog-formatted files.
+
+### To collect native syslog from F5 BIG-IP
+
+BIG-IP is the syslog **client**. Elastic Agent is the **server**. Set F5 `remote-port` / HSL pool member port / ASM logging-profile port to the Fleet **Listen Port**. The GUI **System → Logs → Configuration → Remote Logging** path is UDP only; TCP requires a syslog-ng `include`, an ASM logging profile, or HSL (HSL protocol default is TCP).
+
+- Prefer an unprivileged Agent port such as **9514**. Binding 514 on the Agent requires elevated privileges.
+- Use listen address `0.0.0.0` (or the interface IP) to receive remote BIG-IP traffic. The default `localhost` only receives local traffic.
+- Native BIG-IP syslog-ng and HSL do not implement TLS (`tls()` is a no-op). Leave the TCP **SSL Configuration** empty unless traffic is terminated on an F5 encrypting virtual server or a syslog relay.
+- syslog-ng destinations must be on the management network or route domain 0. Destinations outside RD0 need HSL.
+- Do not install Elastic Agent on BIG-IP (F5 does not support third-party software on TMOS).
+- The existing `log` filestream input is for Telemetry Streaming JSON / Bot-DoS key=value files. Point syslog files at the **syslog** filestream input instead.
+- If both UDP and TCP syslog are enabled on the same Agent, consider using two ports (typically **9514** UDP and **9515** TCP) so the two listeners are easy to tell apart.
+
+Do not also list the same remote IP under syslog-ng `remote-servers` when using a TCP `include` (that duplicates UDP+TCP). After changes, `tmsh save /sys config` and ConfigSync on HA. Set `local-ip` per HA member (it is not synced).
+
+BSD timestamps (`MMM dd HH:mm:ss`) have no zone. The **Timezone Offset** setting (`tz_offset`, default `UTC`) is stored on `event.timezone` and used to parse those stamps. Set an IANA zone (for example `America/New_York`) or a UTC offset (for example `-05:00`) to interpret device-local time. The Filebeat timezone ID `Local` is not valid for Elasticsearch date parsing and is treated as UTC.
+
+Reference: F5 [K13080](https://my.f5.com/manage/s/article/K13080), [K000137310](https://my.f5.com/manage/s/article/K000137310), [K000159057](https://my.f5.com/manage/s/article/K000159057), and [Configuring Remote High-Speed Logging](https://techdocs.f5.com/en-us/bigip-16-0-0/external-monitoring-of-big-ip-systems-implementations/configuring-remote-high-speed-logging.html).
 
 ## Logs Reference
 
@@ -890,4 +915,378 @@ An example event for `log` looks as following:
 | log.file.inode | Inode number of the log file. | keyword |
 | log.file.vol | The serial number of the volume that contains a file. (Windows-only) | keyword |
 | log.offset | Log offset | long |
+
+
+### syslog
+
+This is the `syslog` dataset.
+
+#### Example
+
+An example event for `syslog` looks as following:
+
+```json
+{
+    "@timestamp": "2012-02-24T08:47:40.000Z",
+    "agent": {
+        "ephemeral_id": "0fb3039f-0086-4cdc-84bc-d87aaba4e0f8",
+        "id": "f277f36e-9171-43e4-90d9-728191515cab",
+        "name": "elastic-agent-47719",
+        "type": "filebeat",
+        "version": "9.6.0"
+    },
+    "data_stream": {
+        "dataset": "f5_bigip.syslog",
+        "namespace": "30545",
+        "type": "logs"
+    },
+    "destination": {
+        "bytes": 222
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "elastic_agent": {
+        "id": "f277f36e-9171-43e4-90d9-728191515cab",
+        "snapshot": false,
+        "version": "9.6.0"
+    },
+    "event": {
+        "agent_id_status": "verified",
+        "category": [
+            "web",
+            "network"
+        ],
+        "dataset": "f5_bigip.syslog",
+        "ingested": "2026-12-24T05:50:55Z",
+        "kind": "event",
+        "module": "f5_bigip",
+        "original": "81.2.69.144 - - [24/Feb/2012:03:47:40 -0500] \"GET / HTTP/1.1\" 200 222",
+        "outcome": "success",
+        "provider": "ncsa",
+        "timezone": "UTC",
+        "type": [
+            "access",
+            "connection"
+        ]
+    },
+    "http": {
+        "request": {
+            "method": "GET"
+        },
+        "response": {
+            "status_code": 200
+        },
+        "version": "1.1"
+    },
+    "input": {
+        "type": "filestream"
+    },
+    "log": {
+        "file": {
+            "device_id": "44",
+            "fingerprint": "7782e16359c478d383b99f200d7c88e6e09bd04d759aae2d60aeb22d6c41ec5f",
+            "inode": "147",
+            "path": "/tmp/service_logs/f5_bigip-syslog.log"
+        },
+        "offset": 26755
+    },
+    "observer": {
+        "product": "BIG-IP",
+        "vendor": "F5"
+    },
+    "related": {
+        "ip": [
+            "81.2.69.144"
+        ]
+    },
+    "source": {
+        "address": "81.2.69.144",
+        "geo": {
+            "city_name": "London",
+            "continent_name": "Europe",
+            "country_iso_code": "GB",
+            "country_name": "United Kingdom",
+            "location": {
+                "lat": 51.5142,
+                "lon": -0.0931
+            },
+            "region_iso_code": "GB-ENG",
+            "region_name": "England"
+        },
+        "ip": "81.2.69.144"
+    },
+    "tags": [
+        "preserve_original_event",
+        "forwarded",
+        "f5_bigip-syslog"
+    ],
+    "url": {
+        "original": "/",
+        "path": "/"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| destination.address | Some event destination addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
+| destination.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| destination.as.organization.name | Organization name. | keyword |
+| destination.as.organization.name.text | Multi-field of `destination.as.organization.name`. | match_only_text |
+| destination.bytes | Bytes sent from the destination to the source. | long |
+| destination.geo.city_name | City name. | keyword |
+| destination.geo.continent_name | Name of the continent. | keyword |
+| destination.geo.country_iso_code | Country ISO code. | keyword |
+| destination.geo.country_name | Country name. | keyword |
+| destination.geo.location | Longitude and latitude. | geo_point |
+| destination.geo.region_iso_code | Region ISO code. | keyword |
+| destination.geo.region_name | Region name. | keyword |
+| destination.ip | IP address of the destination (IPv4 or IPv6). | ip |
+| destination.nat.ip | Translated ip of destination based NAT sessions (e.g. internet to private DMZ) Typically used with load balancers, firewalls, or routers. | ip |
+| destination.nat.port | Port the source session is translated to by NAT Device. Typically used with load balancers, firewalls, or routers. | long |
+| destination.port | Port of the destination. | long |
+| dns.question.class | The class of records being queried. | keyword |
+| dns.question.name | The name being queried. If the name field contains non-printable characters (below 32 or above 126), those characters should be represented as escaped base 10 integers (\DDD). Back slashes and quotes should be escaped. Tabs, carriage returns, and line feeds should be converted to \t, \r, and \n respectively. | keyword |
+| dns.question.type | The type of record being queried. | keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| error.message | Error message. | match_only_text |
+| event.action | The action captured by the event. This describes the information in the event. It is more specific than `event.category`. Examples are `group-add`, `process-started`, `file-created`. The value is normally defined by the implementer. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
+| event.code | Identification code for this event, if one exists. Some event sources use event codes to identify messages unambiguously, regardless of message language or wording adjustments over time. An example of this is the Windows Event ID. | keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.duration | Duration of the event in nanoseconds. If `event.start` and `event.end` are known this value should be the difference between the end and start time. | long |
+| event.end | `event.end` contains the date when the event ended or when the activity was last observed. | date |
+| event.id | Unique ID to describe the event. | keyword |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.outcome | This is one of four ECS Categorization Fields, and indicates the lowest level in the ECS category hierarchy. `event.outcome` simply denotes whether the event represents a success or a failure from the perspective of the entity that produced the event. Note that when a single transaction is described in multiple events, each event may populate different values of `event.outcome`, according to their perspective. Also note that in the case of a compound event (a single event that contains multiple logical events), this field should be populated with the value that best captures the overall success or failure from the perspective of the event producer. Further note that not all events will have an associated outcome. For example, this field is generally not populated for metric events, events with `event.type:info`, or any events for which an outcome does not make logical sense. | keyword |
+| event.provider | Source of the event. Event transports such as Syslog or the Windows Event Log typically mention the source of an event. It can be the name of the software that generated the event (e.g. Sysmon, httpd), or of a subsystem of the operating system (kernel, Microsoft-Windows-Security-Auditing). | keyword |
+| event.severity | The numeric severity of the event according to your event source. What the different severity values mean can be different between sources and use cases. It's up to the implementer to make sure severities are consistent across events from the same source. The Syslog severity belongs in `log.syslog.severity.code`. `event.severity` is meant to represent the severity according to the event source (e.g. firewall, IDS). If the event source does not publish its own severity, you may optionally copy the `log.syslog.severity.code` to `event.severity`. | long |
+| event.start | `event.start` contains the date when the event started or when the activity was first observed. | date |
+| event.timezone | This field should be populated when the event's timestamp does not include timezone information already (e.g. default Syslog timestamps). It's optional otherwise. Acceptable timezone formats are: a canonical ID (e.g. "Europe/Amsterdam"), abbreviated (e.g. "EST") or an HH:mm differential (e.g. "-05:00"). | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
+| f5_bigip.syslog.access.profile | APM access profile path. | keyword |
+| f5_bigip.syslog.acl_policy_type | AFM ACL policy type. | keyword |
+| f5_bigip.syslog.acl_rule_uuid | AFM ACL rule UUID. | keyword |
+| f5_bigip.syslog.actual_mitigation_action | Bot Defense actual mitigation action. | keyword |
+| f5_bigip.syslog.actual_mitigation_action_reason | Reason for the actual Bot Defense mitigation action. | keyword |
+| f5_bigip.syslog.additional_bot_signatures | Additional Bot Defense signatures. | keyword |
+| f5_bigip.syslog.anomalies | Bot Defense anomaly names. | keyword |
+| f5_bigip.syslog.anomaly_attack_type | ASM anomaly attack type. | keyword |
+| f5_bigip.syslog.anomaly_categories | Bot Defense anomaly categories. | keyword |
+| f5_bigip.syslog.answer | DNS answer from GTM or iRule logs. | keyword |
+| f5_bigip.syslog.application_display_name | Bot Defense application display name. | keyword |
+| f5_bigip.syslog.application_version | Bot Defense application version. | keyword |
+| f5_bigip.syslog.attack_id | ASM anomaly attack identifier. | keyword |
+| f5_bigip.syslog.attack_status | ASM anomaly attack status. | keyword |
+| f5_bigip.syslog.attack_type | Vendor attack type string. | keyword |
+| f5_bigip.syslog.attempts | Authentication attempt count from audit logs. | long |
+| f5_bigip.syslog.bot_name | Detected bot name. | keyword |
+| f5_bigip.syslog.bot_signature | Bot signature. | keyword |
+| f5_bigip.syslog.bot_signature_category | Bot signature category. | keyword |
+| f5_bigip.syslog.browser_actual_verification_action | Bot Defense browser verification action taken. | keyword |
+| f5_bigip.syslog.browser_actual_verification_action_reason | Reason for the browser verification action. | keyword |
+| f5_bigip.syslog.browser_configured_verification_action | Configured Bot Defense browser verification action. | keyword |
+| f5_bigip.syslog.browser_verification_status | Bot Defense browser verification status. | keyword |
+| f5_bigip.syslog.captcha_status | CAPTCHA challenge status. | keyword |
+| f5_bigip.syslog.class | Bot Defense classification. | keyword |
+| f5_bigip.syslog.classification_reason | Bot Defense classification reason. | keyword |
+| f5_bigip.syslog.client.hostname | APM client hostname. | keyword |
+| f5_bigip.syslog.client_ip_geo_location | Vendor client geo location label. | keyword |
+| f5_bigip.syslog.client_type | Bot Defense client type. | keyword |
+| f5_bigip.syslog.cmd_data | Audit command text. | keyword |
+| f5_bigip.syslog.configuration_date_time | Bot or DoS configuration timestamp as sent by the device. | keyword |
+| f5_bigip.syslog.configured_mitigation_action | Configured Bot Defense mitigation action. | keyword |
+| f5_bigip.syslog.configured_mitigation_action_reason | Reason for the configured mitigation action. | keyword |
+| f5_bigip.syslog.context_name | Virtual server or context name. | keyword |
+| f5_bigip.syslog.context_type | AFM or Bot context type. | keyword |
+| f5_bigip.syslog.current_mitigation | ASM current mitigation mode. | keyword |
+| f5_bigip.syslog.data_center | GTM data center path from iRule DNS logs. | keyword |
+| f5_bigip.syslog.detection_mode | ASM anomaly detection mode. | keyword |
+| f5_bigip.syslog.device_blade | DoS device blade identifier. | keyword |
+| f5_bigip.syslog.device_id | Bot or DoS device identifier. | keyword |
+| f5_bigip.syslog.device_id_action | Bot Defense device ID action. | keyword |
+| f5_bigip.syslog.device_id_status | Bot Defense device ID status. | keyword |
+| f5_bigip.syslog.device_product | F5 module name from the log payload. | keyword |
+| f5_bigip.syslog.device_version | BIG-IP software version from the log payload. | keyword |
+| f5_bigip.syslog.dns_len | DNS message length from iRule DNS logs. | long |
+| f5_bigip.syslog.dns_server_ip | DNS server IP from iRule DNS logs. | ip |
+| f5_bigip.syslog.dos_attack_detection_mode | DoS attack detection mode. | keyword |
+| f5_bigip.syslog.dos_attack_event | DoS attack event. | keyword |
+| f5_bigip.syslog.dos_attack_id | DoS attack identifier. | keyword |
+| f5_bigip.syslog.dos_attack_latency | DoS attack latency. | keyword |
+| f5_bigip.syslog.dos_attack_name | DoS attack name. | keyword |
+| f5_bigip.syslog.dos_attack_tps | DoS attack transactions per second. | keyword |
+| f5_bigip.syslog.dos_baseline_latency | DoS baseline latency. | keyword |
+| f5_bigip.syslog.dos_baseline_tps | DoS baseline transactions per second. | keyword |
+| f5_bigip.syslog.dos_baseline_traffic_percent | DoS baseline traffic percent. | keyword |
+| f5_bigip.syslog.dos_current_traffic_percent | DoS current traffic percent. | keyword |
+| f5_bigip.syslog.dos_detection_condition | DoS detection condition. | keyword |
+| f5_bigip.syslog.dos_detection_threshold | DoS detection threshold. | keyword |
+| f5_bigip.syslog.dos_dropped_requests_count | Count of requests dropped by DoS mitigation. | long |
+| f5_bigip.syslog.dos_incoming_requests_count | Count of incoming requests during a DoS event. | long |
+| f5_bigip.syslog.dos_mitigate_to_threshold | DoS mitigate-to threshold. | keyword |
+| f5_bigip.syslog.dos_mitigation_action | DoS mitigation action. | keyword |
+| f5_bigip.syslog.dos_mitigation_reason | DoS mitigation reason. | keyword |
+| f5_bigip.syslog.drop_reason | AFM drop reason. | keyword |
+| f5_bigip.syslog.errdefs_msg_name | F5 errdefs message name. | keyword |
+| f5_bigip.syslog.event_id | DoS event identifier. | keyword |
+| f5_bigip.syslog.event_name | AFM NAT event name. | keyword |
+| f5_bigip.syslog.f5_asm | ASM product identifier from vendor logs. | keyword |
+| f5_bigip.syslog.flow_id | AFM connection flow identifier. | keyword |
+| f5_bigip.syslog.folder | tmsh working folder from audit logs. | keyword |
+| f5_bigip.syslog.geo_location | Vendor geo location label. | keyword |
+| f5_bigip.syslog.gtm_server | GTM server path from iRule DNS logs. | keyword |
+| f5_bigip.syslog.http_class_name | ASM HTTP class name. | keyword |
+| f5_bigip.syslog.http_content_type | HTTP content type from iRule request logging. | keyword |
+| f5_bigip.syslog.http_protocol_indication | HTTP or HTTPS protocol indication from Bot Defense logs. | keyword |
+| f5_bigip.syslog.human_behaviour | Bot Defense human behaviour label. | keyword |
+| f5_bigip.syslog.imei | Device IMEI from Bot Defense. | keyword |
+| f5_bigip.syslog.ip_address_intelligence | ASM IP intelligence categories. | keyword |
+| f5_bigip.syslog.ip_intelligence_policy_name | AFM IP intelligence policy name. | keyword |
+| f5_bigip.syslog.ip_intelligence_threat_name | AFM IP intelligence threat categories. | keyword |
+| f5_bigip.syslog.ip_route_domain | IP with route domain from ASM or AFM logs. | keyword |
+| f5_bigip.syslog.ip_with_route_domain | Client IP with route domain suffix. | keyword |
+| f5_bigip.syslog.is_trunct | ASM truncated-request flag. | keyword |
+| f5_bigip.syslog.is_wideip | Whether the DNS name is a GTM wide IP. | keyword |
+| f5_bigip.syslog.jailbroken_or_rooted_device | Bot Defense jailbroken or rooted device flag. | keyword |
+| f5_bigip.syslog.login_stress | ASM brute-force login stress value. | keyword |
+| f5_bigip.syslog.micro_service_matched_wildcard_url | Bot Defense micro-service matched wildcard URL. | keyword |
+| f5_bigip.syslog.micro_service_name | Bot Defense micro-service name. | keyword |
+| f5_bigip.syslog.micro_service_type | Bot Defense micro-service type. | keyword |
+| f5_bigip.syslog.mitigated_entity_failed_logins | Failed logins for the mitigated entity. | long |
+| f5_bigip.syslog.mitigated_entity_failed_logins_threshold | Failed logins threshold for the mitigated entity. | long |
+| f5_bigip.syslog.mitigated_entity_name | ASM mitigated entity name. | keyword |
+| f5_bigip.syslog.mitigated_entity_value | ASM mitigated entity value. | keyword |
+| f5_bigip.syslog.mitigated_ipaddr_geo | Geo label for the mitigated IP. | keyword |
+| f5_bigip.syslog.mobile_in_emulation_mode | Bot Defense mobile emulation flag. | keyword |
+| f5_bigip.syslog.module | tmsh module prompt from audit logs. | keyword |
+| f5_bigip.syslog.operation_mode | ASM policy operation mode. | keyword |
+| f5_bigip.syslog.os_name | Bot Defense client OS name. | keyword |
+| f5_bigip.syslog.partition | BIG-IP partition name. | keyword |
+| f5_bigip.syslog.partition_name | BIG-IP partition name from AFM or DoS logs. | keyword |
+| f5_bigip.syslog.policy_apply_date | ASM policy apply timestamp as sent by the device. | keyword |
+| f5_bigip.syslog.pool.name | LTM pool name. | keyword |
+| f5_bigip.syslog.previous_action | Previous Bot Defense action. | keyword |
+| f5_bigip.syslog.previous_initiated_action | Previous initiated Bot Defense action. | keyword |
+| f5_bigip.syslog.previous_initiated_action_status | Status of the previous initiated action. | keyword |
+| f5_bigip.syslog.previous_request_date_time | Previous request timestamp as sent by the device. | keyword |
+| f5_bigip.syslog.previous_support_id | Previous Bot Defense support ID. | keyword |
+| f5_bigip.syslog.profile_name | Bot or DoS profile name. | keyword |
+| f5_bigip.syslog.reported_entity_type | DoS reported entity type. | keyword |
+| f5_bigip.syslog.reputation | APM IP reputation label. | keyword |
+| f5_bigip.syslog.req_elapsed_time | iRule request elapsed time. | long |
+| f5_bigip.syslog.req_start_time | iRule request start time as sent by the device. | keyword |
+| f5_bigip.syslog.request | Full HTTP request dump. | keyword |
+| f5_bigip.syslog.res_start_time | iRule response start time as sent by the device. | keyword |
+| f5_bigip.syslog.response | ASM response body or logging status. | keyword |
+| f5_bigip.syslog.route_domain | Route domain identifier. | keyword |
+| f5_bigip.syslog.sa_translation_pool | AFM source address translation pool. | keyword |
+| f5_bigip.syslog.sa_translation_type | AFM source address translation type. | keyword |
+| f5_bigip.syslog.session.id | APM, ASM, or Bot session identifier. | keyword |
+| f5_bigip.syslog.severity | Vendor severity string or number from the payload. | keyword |
+| f5_bigip.syslog.sig_ids | ASM attack signature identifiers. | keyword |
+| f5_bigip.syslog.sig_names | ASM attack signature names. | keyword |
+| f5_bigip.syslog.slot | vCMP or chassis slot from the syslog hostname. | keyword |
+| f5_bigip.syslog.software_version | ASM software version. | keyword |
+| f5_bigip.syslog.src_geo_info | Source geo label from iRule DNS logs. | keyword |
+| f5_bigip.syslog.sub_violations | ASM sub-violations. | keyword |
+| f5_bigip.syslog.translated_ip_protocol | Translated IP protocol. | keyword |
+| f5_bigip.syslog.translated_route_domain | Translated route domain. | keyword |
+| f5_bigip.syslog.translated_vlan | Translated VLAN path. | keyword |
+| f5_bigip.syslog.tty | Audit tty or login path. | keyword |
+| f5_bigip.syslog.uri_path | URI path from RFC5424 JSON iRule logs. | keyword |
+| f5_bigip.syslog.violate_rate | ASM or DoS violation rate. | keyword |
+| f5_bigip.syslog.violations | ASM violations. | keyword |
+| f5_bigip.syslog.virtual_ip | Virtual server IP from iRule request logging. | ip |
+| f5_bigip.syslog.virtual_server | Virtual server name or path. | keyword |
+| f5_bigip.syslog.virus_name | ASM virus name. | keyword |
+| f5_bigip.syslog.vlan | VLAN path. | keyword |
+| f5_bigip.syslog.wideip | GTM wide IP path from iRule DNS logs. | keyword |
+| f5_bigip.syslog.x_forwarded_for | X-Forwarded-For header value. | keyword |
+| f5_bigip.syslog.x_forwarded_for_header_value | X-Forwarded-For header value from ASM logs. | keyword |
+| host.name | Name of the host. It can contain what hostname returns on Unix systems, the fully qualified domain name (FQDN), or a name specified by the user. The recommended value is the lowercase FQDN of the host. | keyword |
+| http.request.method | HTTP request method. The value should retain its casing from the original event. For example, `GET`, `get`, and `GeT` are all considered valid values for this field. | keyword |
+| http.request.referrer | Referrer for this HTTP request. | keyword |
+| http.response.status_code | HTTP response status code. | long |
+| http.version | HTTP version. | keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.file.device_id | Device ID of the file. | keyword |
+| log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
+| log.file.idxhi | Windows file identity high index. | keyword |
+| log.file.idxlo | Windows file identity low index. | keyword |
+| log.file.inode | Inode number of the file. | keyword |
+| log.file.path | Path to the log file. | keyword |
+| log.file.vol | Windows file identity volume. | keyword |
+| log.level | Original log level of the log event. If the source of the event provides a log level or textual severity, this is the one that goes in `log.level`. If your source doesn't specify one, you may put your event transport's severity here (e.g. Syslog severity). Some examples are `warn`, `err`, `i`, `informational`. | keyword |
+| log.offset | Log offset. | long |
+| log.source.address | Source address from which the syslog message was received. | keyword |
+| log.syslog.facility.code | The Syslog numeric facility of the log event, if available. According to RFCs 5424 and 3164, this value should be an integer between 0 and 23. | long |
+| log.syslog.facility.name | The Syslog text-based facility of the log event, if available. | keyword |
+| log.syslog.priority | Syslog numeric priority of the event, if available. According to RFCs 5424 and 3164, the priority is 8 \* facility + severity. This number is therefore expected to contain a value between 0 and 191. | long |
+| log.syslog.severity.code | The Syslog numeric severity of the log event, if available. If the event source publishing via Syslog provides a different numeric severity value (e.g. firewall, IDS), your source's numeric severity should go to `event.severity`. If the event source does not specify a distinct severity, you can optionally copy the Syslog severity to `event.severity`. | long |
+| log.syslog.severity.name | The Syslog numeric severity of the log event, if available. If the event source publishing via Syslog provides a different severity value (e.g. firewall, IDS), your source's text severity should go to `log.level`. If the event source does not specify a distinct severity, you can optionally copy the Syslog severity to `log.level`. | keyword |
+| message | For log events the message field contains the log message, optimized for viewing in a log viewer. For structured logs without an original message field, other fields can be concatenated to form a human-readable summary of the event. If multiple messages exist, they can be combined into one message. | match_only_text |
+| network.community_id | A hash of source and destination IPs and ports, as well as the protocol used in a communication. This is a tool-agnostic standard to identify flows. Learn more at https://github.com/corelight/community-id-spec. | keyword |
+| network.protocol | In the OSI Model this would be the Application Layer protocol. For example, `http`, `dns`, or `ssh`. The field value must be normalized to lowercase for querying. | keyword |
+| network.transport | Same as network.iana_number, but instead using the Keyword name of the transport layer (udp, tcp, ipv6-icmp, etc.) The field value must be normalized to lowercase for querying. | keyword |
+| observer.hostname | Hostname of the observer. | keyword |
+| observer.ip | IP addresses of the observer. | ip |
+| observer.product | The product name of the observer. | keyword |
+| observer.vendor | Vendor name of the observer. | keyword |
+| process.name | Process name. Sometimes called program name or similar. | keyword |
+| process.name.text | Multi-field of `process.name`. | match_only_text |
+| process.pid | Process id. | long |
+| related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |
+| related.ip | All of the IPs seen on your event. | ip |
+| related.user | All the user names or other user identifiers seen on the event. | keyword |
+| rule.id | A rule ID that is unique within the scope of an agent, observer, or other entity using the rule for detection of this event. | keyword |
+| rule.name | The name of the rule or signature generating the event. | keyword |
+| source.address | Some event source addresses are defined ambiguously. The event will sometimes list an IP, a domain or a unix socket.  You should always store the raw address in the `.address` field. Then it should be duplicated to `.ip` or `.domain`, depending on which one it is. | keyword |
+| source.as.number | Unique number allocated to the autonomous system. The autonomous system number (ASN) uniquely identifies each network on the Internet. | long |
+| source.as.organization.name | Organization name. | keyword |
+| source.as.organization.name.text | Multi-field of `source.as.organization.name`. | match_only_text |
+| source.bytes | Bytes sent from the source to the destination. | long |
+| source.geo.city_name | City name. | keyword |
+| source.geo.continent_name | Name of the continent. | keyword |
+| source.geo.country_iso_code | Country ISO code. | keyword |
+| source.geo.country_name | Country name. | keyword |
+| source.geo.location | Longitude and latitude. | geo_point |
+| source.geo.region_iso_code | Region ISO code. | keyword |
+| source.geo.region_name | Region name. | keyword |
+| source.ip | IP address of the source (IPv4 or IPv6). | ip |
+| source.nat.ip | Translated ip of source based NAT sessions (e.g. internal client to internet) Typically connections traversing load balancers, firewalls, or routers. | ip |
+| source.nat.port | Translated port of source based NAT sessions. (e.g. internal client to internet) Typically used with load balancers, firewalls, or routers. | long |
+| source.port | Port of the source. | long |
+| tags | List of keywords used to tag each event. | keyword |
+| tls.cipher | String indicating the cipher used during the current connection. | keyword |
+| tls.version | Numeric part of the version parsed from the original string. | keyword |
+| url.domain | Domain of the url, such as "www.elastic.co". In some cases a URL may refer to an IP and/or port directly, without a domain name. In this case, the IP address would go to the `domain` field. If the URL contains a literal IPv6 address enclosed by `[` and `]` (IETF RFC 2732), the `[` and `]` characters should also be captured in the `domain` field. | keyword |
+| url.original | Unmodified original url as seen in the event source. Note that in network monitoring, the observed URL may be a full URL, whereas in access logs, the URL is often just represented as a path. This field is meant to represent the URL as it was observed, complete or not. | wildcard |
+| url.original.text | Multi-field of `url.original`. | match_only_text |
+| url.path | Path of the request, such as "/search". | wildcard |
+| url.port | Port of the request, such as 443. | long |
+| url.query | The query field describes the query string of the request, such as "q=elasticsearch". The `?` is excluded from the query string. If a URL contains no `?`, there is no query field. If there is a `?` but no query, the query field exists with an empty string. The `exists` query can be used to differentiate between the two cases. | keyword |
+| url.scheme | Scheme of the request, such as "https". Note: The `:` is not part of the scheme. | keyword |
+| user.name | Short name or login of the user. | keyword |
+| user.name.text | Multi-field of `user.name`. | match_only_text |
+| user.roles | Array of user roles at the time of the event. | keyword |
+| user_agent.device.name | Name of the device. | keyword |
+| user_agent.name | Name of the user agent. | keyword |
+| user_agent.original | Unparsed user_agent string. | keyword |
+| user_agent.original.text | Multi-field of `user_agent.original`. | match_only_text |
+| user_agent.os.full | Operating system name, including the version or code name. | keyword |
+| user_agent.os.full.text | Multi-field of `user_agent.os.full`. | match_only_text |
+| user_agent.os.name | Operating system name, without the version. | keyword |
+| user_agent.os.name.text | Multi-field of `user_agent.os.name`. | match_only_text |
+| user_agent.os.version | Operating system version as a raw string. | keyword |
+| user_agent.version | Version of the user agent. | keyword |
 
