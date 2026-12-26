@@ -94,12 +94,12 @@ Some TAXII 2.1 servers issue an API key and secret instead of a username and pas
 
 ### Expiration of Indicators of Compromise (IOCs)
 
-The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), the following options are available to determine the expiration of indicators:
-- The `valid_until` field that indicates the time at which this Indicator should no longer be considered a valid indicator
-- The `revoked` field that means that the indicator is no longer considered valid by the object creator.
-- When missing `valid_until` and `revoked`, the indicator expires according to the default expiration set by `IOC Expiration Duration` configuration parameter. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
+The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), expiration is chosen in this order:
+- When `revoked` is true, the indicator expires at `modified` (`threat.indicator.modified_at`). This applies when `valid_until` is also set, so a future `valid_until` cannot keep a revoked indicator active.
+- `valid_until` applies when the indicator is not revoked. It is the time at which this Indicator should no longer be considered valid.
+- `IOC Expiration Duration` applies when neither `revoked` nor `valid_until` sets an expiration. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
 
-The field `stix.ioc_expiration_reason` indicates which among the 3 methods stated above is the reason for indicator expiration.
+The field `stix.ioc_expiration_reason` indicates which of these methods set the expiration.
 
 An [Elastic Transform](https://www.elastic.co/guide/en/elasticsearch/reference/current/transforms.html) is created to faciliate only active IOCs be available to the end users. This transform creates destination indices named `logs-ti_custom_latest.dest_indicator-*` which only contains active and unexpired IOCs. The latest destination index also has an alias named `logs-ti_custom_latest.indicator`. When querying for active indicators or setting up indicator match rules, only use the latest destination indices or the alias to avoid false positives from expired IOCs.
 

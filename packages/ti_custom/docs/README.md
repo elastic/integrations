@@ -94,12 +94,12 @@ Some TAXII 2.1 servers issue an API key and secret instead of a username and pas
 
 ### Expiration of Indicators of Compromise (IOCs)
 
-The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), the following options are available to determine the expiration of indicators:
-- The `valid_until` field that indicates the time at which this Indicator should no longer be considered a valid indicator
-- The `revoked` field that means that the indicator is no longer considered valid by the object creator.
-- When missing `valid_until` and `revoked`, the indicator expires according to the default expiration set by `IOC Expiration Duration` configuration parameter. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
+The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), expiration is chosen in this order:
+- When `revoked` is true, the indicator expires at `modified` (`threat.indicator.modified_at`). This applies when `valid_until` is also set, so a future `valid_until` cannot keep a revoked indicator active.
+- `valid_until` applies when the indicator is not revoked. It is the time at which this Indicator should no longer be considered valid.
+- `IOC Expiration Duration` applies when neither `revoked` nor `valid_until` sets an expiration. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
 
-The field `stix.ioc_expiration_reason` indicates which among the 3 methods stated above is the reason for indicator expiration.
+The field `stix.ioc_expiration_reason` indicates which of these methods set the expiration.
 
 An [Elastic Transform](https://www.elastic.co/guide/en/elasticsearch/reference/current/transforms.html) is created to faciliate only active IOCs be available to the end users. This transform creates destination indices named `logs-ti_custom_latest.dest_indicator-*` which only contains active and unexpired IOCs. The latest destination index also has an alias named `logs-ti_custom_latest.indicator`. When querying for active indicators or setting up indicator match rules, only use the latest destination indices or the alias to avoid false positives from expired IOCs.
 
@@ -146,24 +146,24 @@ An example event for `indicator` looks as following:
 {
     "@timestamp": "2020-03-24T14:31:50.000Z",
     "agent": {
-        "ephemeral_id": "43af6da1-b18c-4817-8688-f525c200d434",
-        "id": "8257fe94-2ac6-48cf-bd18-2ded67e2c463",
-        "name": "elastic-agent-58386",
+        "ephemeral_id": "d5390d98-39b6-4768-a814-db7f71c85ee9",
+        "id": "d5e2077c-8f4d-4633-96e7-230d72adf123",
+        "name": "elastic-agent-61059",
         "type": "filebeat",
-        "version": "8.16.0"
+        "version": "8.19.16"
     },
     "data_stream": {
         "dataset": "ti_custom.indicator",
-        "namespace": "43369",
+        "namespace": "25123",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "8257fe94-2ac6-48cf-bd18-2ded67e2c463",
+        "id": "d5e2077c-8f4d-4633-96e7-230d72adf123",
         "snapshot": false,
-        "version": "8.16.0"
+        "version": "8.19.16"
     },
     "event": {
         "agent_id_status": "verified",
@@ -171,9 +171,9 @@ An example event for `indicator` looks as following:
             "threat"
         ],
         "dataset": "ti_custom.indicator",
-        "ingested": "2025-07-09T06:39:52Z",
+        "ingested": "2026-12-23T09:47:59Z",
         "kind": "enrichment",
-        "original": "{\"confidence\":20,\"created\":\"2020-03-24T14:31:50.000Z\",\"created_by_ref\":\"identity--4f347cc9-4658-59ee-9707-134f434f9d1c\",\"description\":\"RiskIQ expansion\",\"id\":\"indicator--33041420-b509-504c-b30d-9a8ec505d7ea\",\"labels\":[\"certainty-50\",\"perpetual\",\"osint\"],\"lang\":\"en\",\"modified\":\"2023-10-18T07:51:59.171Z\",\"name\":\"abbbe10e3c6e5ed480a0743c540dbaba62ecaaf6\",\"object_marking_refs\":[\"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9\"],\"pattern\":\"[file:hashes.'SHA-1' = 'abbbe10e3c6e5ed480a0743c540dbaba62ecaaf6']\",\"pattern_type\":\"stix\",\"pattern_version\":\"2.1\",\"revoked\":true,\"spec_version\":\"2.1\",\"type\":\"indicator\",\"valid_from\":\"2020-03-24T14:31:50.000Z\",\"valid_until\":\"2021-03-24T14:31:50.000Z\"}",
+        "original": "{\"confidence\":20,\"created\":\"2020-03-24T14:31:50.000Z\",\"created_by_ref\":\"identity--4f347cc9-4658-59ee-9707-134f434f9d1c\",\"description\":\"RiskIQ expansion\",\"id\":\"indicator--33041420-b509-504c-b30d-9a8ec505d7ee\",\"labels\":[\"certainty-50\",\"perpetual\",\"osint\"],\"lang\":\"en\",\"modified\":\"2023-10-18T07:51:59.171Z\",\"name\":\"abbbe10e3c6e5ed480a0743c540dbaba62ecaaf6\",\"object_marking_refs\":[\"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9\"],\"pattern\":\"[file:hashes.'SHA-1' = 'abbbe10e3c6e5ed480a0743c540dbaba62ecaaf6']\",\"pattern_type\":\"stix\",\"pattern_version\":\"2.1\",\"revoked\":true,\"spec_version\":\"2.1\",\"type\":\"indicator\",\"valid_from\":\"2020-03-24T14:31:50.000Z\",\"valid_until\":\"2021-03-24T14:31:50.000Z\"}",
         "type": [
             "indicator"
         ]
@@ -190,10 +190,10 @@ An example event for `indicator` looks as following:
         "confidence": 20,
         "created": "2020-03-24T14:31:50.000Z",
         "created_by_ref": "identity--4f347cc9-4658-59ee-9707-134f434f9d1c",
-        "id": "indicator--33041420-b509-504c-b30d-9a8ec505d7ea",
-        "ioc_expiration_date": "2021-03-24T14:31:50.000Z",
+        "id": "indicator--33041420-b509-504c-b30d-9a8ec505d7ee",
+        "ioc_expiration_date": "2023-10-18T07:51:59.171Z",
         "ioc_expiration_duration": "5d",
-        "ioc_expiration_reason": "Expiration set from valid_until field",
+        "ioc_expiration_reason": "Expiration set from revoked field",
         "lang": "en",
         "modified": "2023-10-18T07:51:59.171Z",
         "object_marking_refs": [
@@ -266,7 +266,7 @@ An example event for `indicator` looks as following:
 | stix.external_references | The external_references property specifies a list of external references which refers to non-STIX information. This property is used to provide one or more URLs, descriptions, or IDs to records in other systems. | flattened |
 | stix.id | The ID of the indicator. | keyword |
 | stix.indicator_types |  | keyword |
-| stix.ioc_expiration_date | The expiration date of the indicator. It can be defined from the source event, by the revoked or valid_until fields, or from the integration configuration by ioc_expiration_duration. | date |
+| stix.ioc_expiration_date | The expiration date of the indicator. When the indicator is revoked this is threat.indicator.modified_at, including when valid_until is set. Otherwise it comes from valid_until, or from ioc_expiration_duration when valid_until is missing. | date |
 | stix.ioc_expiration_duration | The configured expiration duration for the indicator. | keyword |
 | stix.ioc_expiration_reason | Reason why the indicator is expired. Defined by the integration in the ingest pipeline. | keyword |
 | stix.kill_chain_phases | Describes the various phases of the kill chain that the attacker undertakes. | flattened |
