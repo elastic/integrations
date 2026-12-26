@@ -42,9 +42,11 @@ processors:
   #       - ISO8601
   #     ignore_failure: true
   #     if: ctx?.winlog?.event_data?.UtcTime == null && ctx?.sysmon?.log?.timestamp != null
+  # The syslog app name is the Sysmon logger, not the process. Keep it aside and
+  # only use it as process.name when it cannot be derived from process.executable.
   - rename:
       field: log.syslog.appname
-      target_field: process.name
+      target_field: _temp.syslog_appname
       ignore_missing: true
       ignore_failure: true
       if: ctx?.log?.syslog?.appname != null
@@ -510,7 +512,9 @@ processors:
         (ctx?.process?.parent?.executable != null && ctx.process.parent.executable.length() > 1)
       source: |-
         def getProcessName(def path) {
-          def idx = path.lastIndexOf("\\");
+          int bs = path.lastIndexOf("\\");
+          int fs = path.lastIndexOf("/");
+          int idx = bs > fs ? bs : fs;
           if (idx > -1) {
               return path.substring(idx+1);
           }
@@ -532,6 +536,12 @@ processors:
             ctx.process.parent.name = name;
           }
         }
+
+  - set:
+      tag: set_process_name_from_syslog_appname
+      field: process.name
+      copy_from: _temp.syslog_appname
+      if: ctx?.process?.name == null && ctx?._temp?.syslog_appname != null
 
 ## File fields
 
@@ -621,17 +631,19 @@ processors:
       if: ctx?.file?.path != null && ctx.file.path.length() > 1
       source: |-
         def path = ctx.file.path;
-        def idx = path.lastIndexOf("\\");
+        int bs = path.lastIndexOf("\\");
+        int fs = path.lastIndexOf("/");
+        int idx = bs > fs ? bs : fs;
         if (idx > -1) {
             if (ctx?.file == null) {
                 ctx.file = new HashMap();
             }
             ctx.file.name = path.substring(idx+1);
-            ctx.file.directory = path.substring(0, idx);
+            ctx.file.directory = idx == 0 ? path.substring(0, 1) : path.substring(0, idx);
 
-            def extIdx = path.lastIndexOf(".");
+            def extIdx = ctx.file.name.lastIndexOf(".");
             if (extIdx > -1) {
-                ctx.file.extension = path.substring(extIdx+1);
+                ctx.file.extension = ctx.file.name.substring(extIdx+1);
             }
         }
 
@@ -924,6 +936,14 @@ processors:
       ignore_failure: true
       ignore_empty_value: true
       if: ctx?._temp?.user_parts != null && ctx._temp.user_parts.size() == 2
+  # Linux user names have no domain part.
+  - set:
+      tag: set_user_name_from_single_part_user
+      field: user.name
+      value: "{{{_temp.user_parts.0}}}"
+      ignore_failure: true
+      ignore_empty_value: true
+      if: ctx?._temp?.user_parts != null && ctx._temp.user_parts.size() == 1
   # Get user details from the translate_sid processor enrichment
   # if they are available and we don't already have them.
   - rename:
