@@ -240,7 +240,7 @@ Keep the following in mind:
 
 - Under the per-query minimums, instances that call the same query share that query's counter. On the gateway, `event` and `audit` share the account point budget. See [Rate Limiting](#rate-limiting).
 
-- The Cato Networks AuditFeed API contains certain fields with inconsistent data types across different events. These type conflicts can cause indexing failures in Elasticsearch, resulting in discrepancies between the document count stored in Elasticsearch and the total number of events returned by the API. Users can observe that not all events from the API response are successfully indexed due to these type mapping conflicts.
+- The Cato Networks AuditFeed API returns each changed field through a `fieldsMap` whose JSON type can vary between events: the same name may be a scalar in one event and an object or list in another. Those values are stored under `cato_networks.audit.change.after` and `cato_networks.audit.change.before` as Elasticsearch `flattened` fields, keyed by the path Cato sends (for example `countryRaw` or `adminRoles.0.name`). That avoids scalar-versus-object mapping conflicts without a per-field type table. When `change.after.countryRaw` is a string, the pipeline also copies it to `cato_networks.audit.change.after_country_raw` for the audit dashboard.
 
 ## Performance and scaling
 
