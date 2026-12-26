@@ -1,0 +1,84 @@
+# Error documents from the software pipeline. Pipeline tests cannot hold
+# documents with error.message, so the outcomes are checked here with simulate:
+# 1. a collection error from the CEL program stops at the terminate processor
+#    and keeps its error fields, with no event.kind;
+# 2. a body that is not JSON, 3. JSON that is not an object and 4. a record
+#    without deviceId reach the pipeline-level on_failure handler and get
+#    event.kind: pipeline_error, with the raw record kept in event.original;
+# 5. a record with an unparseable endOfSupportDate and a non-numeric
+#    numberOfWeaknesses keeps event.kind: asset without those two values, so
+#    the latest_software transform (event.kind: asset) still includes it.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^5$'
+
+# 1. Collection error: error fields kept, no event.kind, no inventory fields.
+exec jq -s -r '.[0] | .error.code, (.event.kind // "none"), (has("microsoft_defender_endpoint") | tostring)' got.json
+stdout '^403$'
+stdout '^none$'
+stdout '^false$'
+
+# 2-4. Pipeline errors.
+exec jq -s '[.[1:4][] | .event.kind == "pipeline_error"] | all' got.json
+stdout '^true$'
+exec jq -s '[.[1:4][] | (.event.original | length > 0) and (.tags | index("preserve_original_event") != null)] | all' got.json
+stdout '^true$'
+exec jq -s -r '.[1].error.message | tostring' got.json
+stdout 'with tag .json_event_original. in pipeline'
+exec jq -s -r '.[2].error.message | tostring' got.json
+stdout 'with tag .fail_json_not_object. in pipeline'
+exec jq -s -r '.[3].error.message | tostring' got.json
+stdout 'with tag .fail_missing_device_id. in pipeline'
+
+# 5. Field errors: still an inventory record, without the two bad values.
+exec jq -s -r '.[4] | .event.kind, .package.name, (.error.message | length | tostring)' got.json
+stdout '^asset$'
+stdout '^example_tool$'
+stdout '^2$'
+exec jq -s -r '.[4].microsoft_defender_endpoint.software | (has("end_of_support_date") | tostring), (has("number_of_weaknesses") | tostring)' got.json
+stdout '^false$'
+! stdout '^true$'
+exec jq -s -r '.[4].error.message[]' got.json
+stdout 'date_end_of_support_date'
+stdout 'convert_number_of_weaknesses_to_long'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-11-25T12:00:00.000Z",
+	"error": {
+		"code": "403",
+		"id": "403 Forbidden",
+		"message": "GET /api/machines/SoftwareInventoryByMachine: {\"error\":{\"code\":\"Forbidden\",\"message\":\"Missing permission.\"}}"
+	}
+}
+{
+	"@timestamp": "2026-11-25T12:00:00.000Z",
+	"message": "this is not json"
+}
+{
+	"@timestamp": "2026-11-25T12:00:00.000Z",
+	"message": "[\"not\",\"an\",\"object\"]"
+}
+{
+	"@timestamp": "2026-11-25T12:00:00.000Z",
+	"message": "{\"DeviceId\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"softwareName\":\"example_tool\",\"sourceEndpoint\":\"SoftwareInventoryByMachine\"}"
+}
+{
+	"@timestamp": "2026-11-25T12:00:00.000Z",
+	"message": "{\"deviceId\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"deviceName\":\"ws-example-01.example.com\",\"softwareVendor\":\"example_vendor\",\"softwareName\":\"example_tool\",\"softwareVersion\":\"1.0\",\"numberOfWeaknesses\":\"unknown\",\"endOfSupportDate\":\"not-a-date\",\"sourceEndpoint\":\"SoftwareInventoryByMachine\"}"
+}
