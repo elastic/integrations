@@ -158,3 +158,23 @@ rules:
               "_version": "v2"
             }
           ]
+  # Search Events — later interval. A lookback rewind sends a created time that
+  # matches none of the rules above. Return an empty page so collection stops.
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"indices":\["events"\].*"searchAfter":\[/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          []
