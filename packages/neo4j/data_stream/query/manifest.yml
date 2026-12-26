@@ -1,0 +1,50 @@
+title: Neo4j Query logs
+type: logs
+streams:
+- input: filestream
+  title: Neo4j Query logs
+  description: Collect Neo4j query logs.
+  template_path: filestream.yml.hbs
+  vars:
+  - name: paths
+    type: text
+    title: Paths
+    description: Paths of the log files to collect.
+    multi: true
+    required: true
+    show_user: true
+    default:
+    - /var/log/neo4j/query.log*
+  - name: exclude_files
+    type: text
+    title: Exclude files
+    description: Patterns of files to ignore.
+    multi: true
+    required: false
+    show_user: false
+    default:
+    - \\.gz$
+  - name: tags
+    type: text
+    title: Tags
+    description: Tags for the events.
+    multi: true
+    required: false
+    show_user: true
+    default:
+    - neo4j-query
+  - name: preserve_original_event
+    type: bool
+    title: Preserve original event
+    description: Preserves a raw copy of the original event, added to the field `event.original`.
+    multi: false
+    required: true
+    show_user: true
+    default: false
+  - name: processors
+    type: yaml
+    title: Processors
+    description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+    multi: false
+    required: false
+    show_user: false
