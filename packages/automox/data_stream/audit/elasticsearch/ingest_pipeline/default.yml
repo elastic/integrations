@@ -1,0 +1,359 @@
+---
+description: Pipeline for processing Automox Audit trail.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: automox.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_deb608ea
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_deb608ea_0a99cb9f
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: automox
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: automox.audit.time
+    target_field: '@timestamp'
+    formats:
+    - UNIX_MS
+    if: ctx.automox?.audit?.time != null
+    tag: date_automox_audit_time_56e7fa74
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_automox_audit_time_56e7fa74_9ebc31ed
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: automox.audit.metadata.uid
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.metadata?.uid != null
+    tag: set_event_id_d78dd809
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: automox.audit.activity_name
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.activity_name != null
+    tag: set_event_action_7cba470b
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: message
+    copy_from: automox.audit.message
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.message != null
+    tag: set_message_6e06698f
+- set:
+    field: user.email
+    copy_from: automox.audit.actor.user.email_addr
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.actor?.user?.email_addr != null
+    tag: set_user_email_eb861d06
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: user.name
+    copy_from: automox.audit.actor.user.name
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.actor?.user?.name != null
+    tag: set_user_name_98b38d76
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: user.id
+    copy_from: automox.audit.actor.user.uid
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.actor?.user?.uid != null
+    tag: set_user_id_4fa43ecc
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: source.ip
+    copy_from: automox.audit.src_endpoint.ip
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.src_endpoint?.ip != null
+    tag: set_source_ip_cde0b14d
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user_agent.original
+    copy_from: automox.audit.http_request.user_agent
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.http_request?.user_agent != null
+    tag: set_user_agent_original_cfa5afc5
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: event.reason
+    copy_from: automox.audit.status_detail
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.status_detail != null
+    tag: set_event_reason_986650c8
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: event.code
+    copy_from: automox.audit.type_uid
+    ignore_empty_value: true
+    if: ctx.automox?.audit?.type_uid != null
+    tag: set_event_code_d8cdfe8d
+- convert:
+    field: event.code
+    type: string
+    ignore_missing: true
+    tag: convert_event_code_8fefa41d
+    on_failure:
+    - remove:
+        field: event.code
+        ignore_missing: true
+        tag: remove_bad_event_code_e931500a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_code_8fefa41d_7b398133
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.automox?.audit?.class_uid == 3002
+    tag: append_event_category_81585925
+- append:
+    field: event.category
+    value: iam
+    if: ctx.automox?.audit?.category_uid == 3 && ctx.automox.audit.class_uid != 3002
+    tag: append_event_category_cec3f5e5
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.category == null
+    tag: append_event_category_be2d3d17
+- append:
+    field: event.type
+    value: start
+    if: ctx.automox?.audit?.class_uid == 3002
+    tag: append_event_type_483ba807
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.type == null
+    tag: append_event_type_c19bf01f
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.automox?.audit?.status_id == 1
+    tag: set_event_outcome_714ccd30
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.automox?.audit?.status_id == 2
+    tag: set_event_outcome_a13b0255
+- fingerprint:
+    fields:
+    - automox.audit.metadata.uid
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_automox_audit_metadata_uid_5504cc3a
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
