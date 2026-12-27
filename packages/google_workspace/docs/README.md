@@ -1440,24 +1440,24 @@ An example event for `login` looks as following:
 {
     "@timestamp": "2022-05-04T15:04:05.000Z",
     "agent": {
-        "ephemeral_id": "5c8ef506-9c6f-42a4-a355-a439129305b0",
-        "id": "57a41a13-a06f-4050-9451-8b40bc4df38b",
-        "name": "elastic-agent-96730",
+        "ephemeral_id": "1cc24422-e0da-414b-8a4a-0ea7e5cc5902",
+        "id": "4b68df5c-0aa7-448f-9c89-628d334f3535",
+        "name": "elastic-agent-82642",
         "type": "filebeat",
-        "version": "8.19.4"
+        "version": "9.5.0"
     },
     "data_stream": {
         "dataset": "google_workspace.login",
-        "namespace": "70737",
+        "namespace": "56116",
         "type": "logs"
     },
     "ecs": {
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "57a41a13-a06f-4050-9451-8b40bc4df38b",
+        "id": "4b68df5c-0aa7-448f-9c89-628d334f3535",
         "snapshot": false,
-        "version": "8.19.4"
+        "version": "9.5.0"
     },
     "event": {
         "action": "account_disabled_password_leak",
@@ -1465,11 +1465,12 @@ An example event for `login` looks as following:
         "category": [
             "iam"
         ],
-        "created": "2026-08-21T07:43:05.339Z",
+        "created": "2026-12-27T11:58:36.765Z",
         "dataset": "google_workspace.login",
         "id": "1",
-        "ingested": "2026-08-21T07:43:08Z",
+        "ingested": "2026-12-27T11:58:40Z",
         "kind": "event",
+        "module": "google_workspace",
         "original": "{\"actor\":{\"callerType\":\"USER\",\"email\":\"foo@bar.com\",\"profileId\":1},\"events\":{\"name\":\"account_disabled_password_leak\",\"parameters\":[{\"name\":\"affected_email_address\",\"value\":\"foo@elastic.co\"}],\"type\":\"account_warning\"},\"id\":{\"applicationName\":\"login\",\"customerId\":\"1\",\"time\":\"2022-05-04T15:04:05Z\",\"uniqueQualifier\":1},\"ipAddress\":\"98.235.162.24\",\"kind\":\"admin#reports#activity\",\"ownerDomain\":\"elastic.com\"}",
         "provider": "login",
         "type": [
@@ -1503,7 +1504,6 @@ An example event for `login` looks as following:
             "98.235.162.24"
         ],
         "user": [
-            "foo",
             "foo"
         ]
     },

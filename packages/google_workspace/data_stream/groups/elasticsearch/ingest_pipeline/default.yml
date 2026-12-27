@@ -353,6 +353,19 @@ processors:
         ctx.user.target.name = splitmail[0];
         ctx.user.target.domain = splitmail[1];
         ctx.user.target.email = ctx.google_workspace.groups.member.email;
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
   - set:
       tag: set_user_target_group_name_fa952c70
       field: user.target.group.name

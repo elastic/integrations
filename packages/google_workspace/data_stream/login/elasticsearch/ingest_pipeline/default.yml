@@ -347,6 +347,19 @@ processors:
         ctx.user.target.name = splitmail[0];
         ctx.user.target.domain = splitmail[1];
         ctx.related.user.add(splitmail[0]);
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
   - geoip:
       tag: geoip_source_ip_to_source_geo_da2e41b2
       field: source.ip

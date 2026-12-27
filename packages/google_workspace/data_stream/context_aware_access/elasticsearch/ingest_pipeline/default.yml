@@ -287,6 +287,19 @@ processors:
       if: ctx.source?.user?.name != null
       allow_duplicates: false
   - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
+  - script:
       tag: script_map_event_parameters_into_key_0fda2261
       lang: painless
       description: Map Event parameters into key value pair.
