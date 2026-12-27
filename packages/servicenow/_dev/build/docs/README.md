@@ -81,7 +81,7 @@ Rows of the user, group and CMDB tables describe things that exist, not things t
 - Add the `cmdb_rel_ci` relationships `depends_on`, `owns` and `administers` to the parent CI's entity.
 - Add `supervises` to a manager's entity, through one extra document per user that has a manager, tagged `sys_user.manager`.
 
-The account needs read access to `sys_user` and `cmdb_ci`. When a lookup fails, the rows are sent without the looked-up data, together with one document that holds the failure in `error.message`.
+The account needs read access to `sys_user` and `cmdb_ci`. Without it, the lookup finds no records and sends no error document. When a lookup fails, the rows are sent without the looked-up data, together with one document that holds the failure in `error.message`.
 
 Good to know:
 
@@ -100,7 +100,7 @@ Version 3.0.0 changes values that saved searches, visualizations and detection r
 
 | Before 3.0.0 | From 3.0.0 |
 |---|---|
-| `@timestamp` = `sys_updated_on` on user, group, CMDB, `alm_hardware`, `cmn_department` and `cmn_location` documents, and on `sys_user_has_role` documents collected as a custom table | `@timestamp` = collection time. `sys_updated_on` (or `last_discovered`) is in `<user\|host\|service>.entity.last_seen_timestamp`, and stays in `servicenow.event.sys_updated_on` |
+| `@timestamp` = `sys_updated_on` on user, group, CMDB, `alm_hardware`, `cmn_department` and `cmn_location` documents, and on `sys_user_has_role` documents collected as a custom table | `@timestamp` = collection time. `sys_updated_on` stays in `servicenow.event.sys_updated_on`. On `sys_user` documents and host and service CIs, it (or `last_discovered`) is also in `<user\|host\|service>.entity.last_seen_timestamp` |
 | `event.kind: event` on `cmdb`, `cmdb_ci`, `cmdb_ci_appl`, `cmdb_ci_business_app`, `cmdb_ci_db_instance`, `cmdb_ci_esx_server`, `cmdb_ci_infra_service`, `cmdb_ci_service`, `cmdb_ci_vm`, `cmdb_rel_ci` | `event.kind: asset` |
 | `event.category: host` on software CIs (`cmdb_ci_app_server`, `cmdb_ci_vm`, `cmdb_ci_infra_service`, `cmdb_ci_business_app`), `package` on `cmdb_ci_appl`, `database` on `cmdb_ci_db_instance` | `event.category: configuration` |
 | `event.category: [host, configuration]` on `cmdb_ci_esx_server`, `cmdb_ci_hyper_v_server` | `event.category: host` |
