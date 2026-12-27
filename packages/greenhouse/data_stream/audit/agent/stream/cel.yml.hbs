@@ -256,8 +256,8 @@ program: |-
             state.?auth_token.expires.optMap(expires, timestamp(expires) >= now() + duration("30s")).orValue(false)
           ) ?
             // Try again when the response's Retry-After says, in seconds or as an HTTP date as the input reads
-            // it, and after 5 minutes when it is missing or neither. A token with 30 seconds or less left is
-            // renewed regardless (see the check above).
+            // it, and after 5 minutes when it is missing or cannot be read. A token with 30 seconds or less
+            // left is renewed regardless (see the check above).
             state.with(
               {
                 "auth_token": state.auth_token.with(
@@ -268,13 +268,15 @@ program: |-
                         "Retry-After" in resp.Header &&
                         resp.Header["Retry-After"].size() > 0
                       ) ?
-                        resp.Header["Retry-After"][0].as(ra,
-                          ra.matches("^[0-9]+$") ?
-                            now() + duration(ra + "s")
-                          :
-                            try(ra.parse_time(time_layout.HTTP)).as(t,
-                              (type(t) != string) ? t : now() + duration("5m")
-                            )
+                        try(
+                          resp.Header["Retry-After"][0].as(ra,
+                            ra.matches("^[0-9]+$") ?
+                              now() + duration(ra + "s")
+                            :
+                              ra.parse_time(time_layout.HTTP)
+                          )
+                        ).as(t,
+                          (type(t) != string) ? t : now() + duration("5m")
                         )
                       :
                         now() + duration("5m")
@@ -296,9 +298,7 @@ program: |-
                     {
                       "code": string(resp.StatusCode),
                       "id": string(resp.Status),
-                      "message": "POST " + state.token_url + ": the response holds no usable access_token and expires_at" + (
-                        (type(tok) == string) ? ": " + tok : ""
-                      ),
+                      "message": "POST " + state.token_url + ": the response holds no usable access_token and expires_at",
                     }
                   :
                     {
