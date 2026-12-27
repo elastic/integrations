@@ -86,7 +86,7 @@ The account needs read access to `sys_user` and `cmdb_ci`. When a lookup fails, 
 Good to know:
 
 - For the first read, set **Initial Interval** to cover the whole table, for example `87600h`. Collection is incremental, and entity rows rarely change.
-- Deleted rows are never collected, so the Entity Store keeps deleted users, roles, memberships and relationships.
+- Deleted rows are never collected, so the Entity Store keeps deleted users, roles, memberships, and relationships.
 - Reading `sys_user_has_role` needs the `itil` role. Without read access, a table returns empty pages, not errors.
 - When a parent table such as `cmdb_ci` and one of its class tables are both configured, each CI is collected twice. Configure only the class tables, or add `sys_class_name=<parent table>` to the parent table's **Sysparm Query**.
 - `host.id` is the CMDB `sys_id`, so these hosts do not merge with the same machines reported by Elastic Agent. Service entities are keyed by name.
@@ -96,7 +96,7 @@ Good to know:
 
 ### Upgrading to 3.0.0
 
-Version 3.0.0 changes values that saved searches, visualizations and detection rules may read:
+Version 3.0.0 changes values that saved searches, visualizations and detection rules might read:
 
 | Before 3.0.0 | From 3.0.0 |
 |---|---|
@@ -105,7 +105,7 @@ Version 3.0.0 changes values that saved searches, visualizations and detection r
 | `event.category: host` on software CIs (`cmdb_ci_app_server`, `cmdb_ci_vm`, `cmdb_ci_infra_service`, `cmdb_ci_business_app`), `package` on `cmdb_ci_appl`, `database` on `cmdb_ci_db_instance` | `event.category: configuration` |
 | `event.category: [host, configuration]` on `cmdb_ci_esx_server`, `cmdb_ci_hyper_v_server` | `event.category: host` |
 | `event.category: host` on every `cmdb_ci_hardware` and `alm_hardware` row | `host` for host classes and computing assets, and for `alm_hardware` rows without a model category label (S3 data without display values). Other rows get `configuration` |
-| `user.email` and `user.domain` from the group's e-mail on `sys_user_group` documents | removed. The address stays in `servicenow.event.email`. The group is in `group.id` and `group.name` |
+| `user.email` and `user.domain` from the group's e-mail, and the group's name and e-mail in `related.user`, on `sys_user_group` documents | removed. The address stays in `servicenow.event.email`. The group is in `group.id` and `group.name` |
 | `user.domain` = e-mail domain on `sys_user` documents | removed. The address stays in `user.email` |
 | `user.name` = member display name on `sys_user_grmember` documents | `user.full_name`. With **Look Up Referenced Users and CIs** on, the member's `sys_id`, `user_name` and e-mail are in `user.id`, `user.name` and `user.email` |
 | The CI's `name` in `related.user` on CMDB and `alm_hardware` documents | removed. The name is in `host.name` or `service.name`, and in `servicenow.event.name` |

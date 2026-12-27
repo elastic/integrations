@@ -5161,7 +5161,11 @@ processors:
       tag: append_servicenow_event_email_display_value_into_related_user_2ec562ad
       value: '{{{servicenow.event.email.display_value}}}'
       allow_duplicates: false
-      if: ctx.servicenow?.event?.email?.display_value != null
+      description: >-
+        On sys_user_group the e-mail is the group's address, not a user's, so it is not added there.
+      if: >-
+        ctx.servicenow?.event?.email?.display_value != null &&
+        ctx.servicenow?.event?.table_name != 'sys_user_group'
   - append:
       field: related.ip
       tag: append_servicenow_event_ip_address_display_value_into_related_ip_fa74e4b2
@@ -5211,10 +5215,11 @@ processors:
       allow_duplicates: false
       description: >-
         The name column is a person's name on sys_user. On CMDB and asset tables it names a CI,
-        which is not a user, so it is not added there.
+        and on sys_user_group a group, which are not users, so it is not added there.
       if: >-
         ctx.servicenow?.event?.name?.display_value != null &&
         ctx.servicenow?.event?.table_name != 'alm_hardware' &&
+        ctx.servicenow?.event?.table_name != 'sys_user_group' &&
         !(ctx.servicenow?.event?.table_name instanceof String && ctx.servicenow.event.table_name.startsWith('cmdb'))
   - append:
       field: related.hash
@@ -5402,7 +5407,6 @@ processors:
         - servicenow.event.country.display_value
         - servicenow.event.description.display_value
         - servicenow.event.end_date.value
-        - servicenow.event.host_name.display_value
         - servicenow.event.ip_address.display_value
         - servicenow.event.location.display_value
         - servicenow.event.manufacturer.display_value
@@ -5423,7 +5427,6 @@ processors:
         - servicenow.event.severity.value
         - servicenow.event.author.display_value
         - servicenow.event.user.display_value
-        - servicenow.event.opened_by.display_value
         - servicenow.event.url.display_value
       tag: remove_custom_duplicate_fields_23020822
       ignore_missing: true
@@ -5436,6 +5439,22 @@ processors:
         sys_user_group rows do not copy it, so they keep it.
       ignore_missing: true
       if: (ctx.tags == null || !ctx.tags.contains('preserve_duplicate_custom_fields')) && ctx.user?.email != null
+  - remove:
+      field: servicenow.event.host_name.display_value
+      tag: remove_custom_duplicate_host_name_display_value_9f19a363
+      description: >-
+        The host name display value is a duplicate only when it was copied to host.hostname.
+        Service CIs do not copy it, so they keep it.
+      ignore_missing: true
+      if: (ctx.tags == null || !ctx.tags.contains('preserve_duplicate_custom_fields')) && ctx.host?.hostname != null
+  - remove:
+      field: servicenow.event.opened_by.display_value
+      tag: remove_custom_duplicate_opened_by_display_value_65f41c6c
+      description: >-
+        The opened_by display value is a duplicate only when it was copied to user.name.
+        Host and service CIs and alm_hardware rows do not copy it, so they keep it.
+      ignore_missing: true
+      if: (ctx.tags == null || !ctx.tags.contains('preserve_duplicate_custom_fields')) && ctx.user?.name != null
   - remove:
       field:
         - _conf.timestamp_field

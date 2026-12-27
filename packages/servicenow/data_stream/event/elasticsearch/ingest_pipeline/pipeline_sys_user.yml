@@ -684,6 +684,16 @@ processors:
       ignore_empty_value: true
       override: false
       if: ctx.servicenow?.event?.table_name == 'sys_user'
+  - set:
+      field: user.email
+      tag: set_user_email_from_email_value_e430b6ea
+      description: >-
+        The main pipeline copies email.display_value. S3 data without display values has the
+        address in email.value only.
+      copy_from: servicenow.event.email.value
+      ignore_empty_value: true
+      override: false
+      if: ctx.servicenow?.event?.table_name == 'sys_user'
   # Member and group on sys_user_grmember rows, user on sys_user_has_role rows. The row has the
   # user's sys_id and display name only; the login name and email come from the user record
   # the CEL program looked up (_temp.lookup.user). Without that record (lookup off or failed,
@@ -777,8 +787,9 @@ processors:
       if: ctx.servicenow?.event?.table_name == 'sys_user_group'
   # sys_user.manager documents: one per sys_user row with a manager, about the manager. The
   # manager's identity comes from the reference and the looked-up record (_temp.lookup.manager),
-  # the reporting user's from the columns of its row (_temp.report). Apart from their tag, nothing
-  # else is set on them.
+  # the reporting user's from the columns of its row (_temp.report). Apart from their tag and
+  # user.entity.id, type and source (set with the other user entity fields below), nothing else
+  # is set on them.
   - script:
       lang: painless
       tag: script_replace_sys_user_tag_on_sys_user_manager_d0c5c076
@@ -844,7 +855,7 @@ processors:
       if: >-
         ctx.servicenow?.event?.table_name == 'sys_user.manager' &&
         ctx._temp?.report?.user_name?.value instanceof String && ctx._temp.report.user_name.value != ''
-  # User entity fields (sys_user, sys_user_grmember and sys_user_has_role).
+  # User entity fields (sys_user, sys_user_grmember, sys_user_has_role and sys_user.manager).
   - set:
       field: user.entity.id
       tag: set_user_entity_id_from_user_id_677ed92b
@@ -855,7 +866,8 @@ processors:
         ctx.user?.id != null && (
           ctx.servicenow?.event?.table_name == 'sys_user' ||
           ctx.servicenow?.event?.table_name == 'sys_user_grmember' ||
-          ctx.servicenow?.event?.table_name == 'sys_user_has_role'
+          ctx.servicenow?.event?.table_name == 'sys_user_has_role' ||
+          ctx.servicenow?.event?.table_name == 'sys_user.manager'
         )
   - set:
       field: user.entity.name
