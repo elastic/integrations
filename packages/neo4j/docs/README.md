@@ -141,6 +141,9 @@ An example event for `security` looks as following:
 | event.dataset | Event dataset. | constant_keyword |
 | event.module | Event module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The SHA-256 fingerprint that identifies the file. | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
 | log.offset | Log offset. | long |
 | neo4j.security.authenticated_user | Authenticated user as reported by Neo4j. | keyword |
 | neo4j.security.database | Database as reported by Neo4j. | keyword |
@@ -262,6 +265,9 @@ An example event for `query` looks as following:
 | event.dataset | Event dataset. | constant_keyword |
 | event.module | Event module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The SHA-256 fingerprint that identifies the file. | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
 | log.offset | Log offset. | long |
 | neo4j.query.allocated_bytes | Allocated bytes as reported by Neo4j. | long |
 | neo4j.query.annotation_data | Annotation data as reported by Neo4j. | keyword |
