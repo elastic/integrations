@@ -27,12 +27,14 @@ state:
   api_key: {{api_key}}
   {{!--
     max_page_limit: 3000 — Cato EventsFeed API returns at most 3000 records per call.
-    want_more is true when a full page is returned, indicating more data may be available.
-    With filters, Cato scans the event queue until it finds matches or hits a search limit, so a
-    page can be short while more events are pending. A short page still ends the cycle. For
-    unfiltered requests Cato documents an empty marker when there are no new events (API
-    changelog, 2025-04-27). For filtered requests it documents only that the marker is where the
-    scan stopped, not how to tell that from the end of the queue, so the marker is not relied on.
+    want_more is true when a full page is returned and the response includes a usable next
+    marker. A full page with an empty or null marker ends the cycle so the empty-marker
+    cursor fallback cannot repeat the same request until max_executions. With filters, Cato
+    scans the event queue until it finds matches or hits a search limit, so a page can be
+    short while more events are pending. A short page still ends the cycle. For unfiltered
+    requests Cato documents an empty marker when there are no new events (API changelog,
+    2025-04-27). For filtered requests it documents only that the marker is where the scan
+    stopped, not how to tell that from the end of the queue.
   --}}
   max_page_limit: 3000
   query: >-
@@ -117,10 +119,16 @@ program: |
                     ).flatten()
                   :
                     [],
+                  // Only advance the marker when the API returns a non-empty string.
+                  // Empty or null markers must not clear the previous cursor, or the
+                  // next request can be treated as "current queue head" and skip events.
                   "cursor": {
-                    ?"marker": body.?data.eventsFeed.marker,
+                    ?"marker": body.data.eventsFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).or(state.?cursor.marker),
                   },
-                  "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit,
+                  // End the page cycle when a full page has no usable next marker,
+                  // so an empty/null marker fallback cannot re-send the same request
+                  // until max_executions (same guard as audit).
+                  "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit && body.data.eventsFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).hasValue(),
                 }
             )
           :

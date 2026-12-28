@@ -60,7 +60,8 @@ inputs:
                           // hasMore=false: advance last_timestamp to response "to", clear paging state via clobber
                           "cursor": body.data.auditFeed.?hasMore.orValue(false) ?
                             {
-                              ?"marker": body.data.auditFeed.?marker,
+                              // Keep the previous marker when the response marker is empty or null.
+                              ?"marker": body.data.auditFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).or(state.?cursor.marker),
                               "last_timestamp": window_from,
                               "window_to": window_to,
                             }
@@ -76,7 +77,9 @@ inputs:
                                 )
                               ).orValue(window_to),
                             },
-                          "want_more": body.data.auditFeed.?hasMore.orValue(false),
+                          // End the page cycle when hasMore is true but there is no usable next marker,
+                          // so an empty/null marker fallback cannot re-send the same request in a loop.
+                          "want_more": body.data.auditFeed.?hasMore.orValue(false) && body.data.auditFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).hasValue(),
                         }
                       :
                         {
