@@ -1,0 +1,27 @@
+title: Corelight SSL/TLS Events
+dataset: corelight.ssl
+type: logs
+elasticsearch:
+  index_template:
+    mappings:
+      dynamic: true
+      date_detection: true
+      dynamic_templates:
+        - strings_as_keyword:
+            match_mapping_type: string
+            mapping:
+              type: keyword
+              ignore_above: 4096
+        - numeric_long_fields_as_long:
+            match_mapping_type: long
+            mapping:
+              type: long
+        - numeric_double_fields_as_double:
+            match_mapping_type: double
+            mapping:
+              type: double
+    settings:
+      index:
+        mapping:
+          total_fields:
+            limit: 10000
