@@ -258,7 +258,7 @@ processors:
   - uri_parts:
       field: url.original
       tag: uri_parts_url_original
-      keep_original: true
+      target_field: _temp.uri_parts
       ignore_failure: true
       if: >-
         ctx.url?.original instanceof String && ctx.url.original != '' &&
@@ -266,11 +266,39 @@ processors:
   - uri_parts:
       field: url.path
       tag: uri_parts_url_path
+      target_field: _temp.uri_parts_path
       ignore_failure: true
-      if: >-
-        (ctx.url?.original == null || ctx.url.original == '') &&
-        ctx.url?.path instanceof String &&
-        (ctx.url.path.contains('?') || ctx.url.path.contains('#'))
+      if: ctx.url?.path instanceof String && (ctx.url.path.contains('?') || ctx.url.path.contains('#'))
+  - script:
+      lang: painless
+      tag: merge_uri_parts
+      description: Merge parsed URI parts into url.* and keep host, port, and scheme set by the sub-pipelines.
+      if: ctx._temp?.uri_parts instanceof Map || ctx._temp?.uri_parts_path instanceof Map
+      source: |-
+        ctx.url = ctx.url ?: [:];
+        def sources = [ctx._temp.uri_parts, ctx._temp.uri_parts_path];
+        for (def parts : sources) {
+          if (!(parts instanceof Map)) {
+            continue;
+          }
+          for (def e : parts.entrySet()) {
+            def k = e.getKey();
+            if (k == 'original') {
+              continue;
+            }
+            def v = e.getValue();
+            if (v == null || v == '') {
+              continue;
+            }
+            if (k == 'path') {
+              ctx.url.path = v;
+              continue;
+            }
+            if (ctx.url[k] == null || ctx.url[k] == '') {
+              ctx.url[k] = v;
+            }
+          }
+        }
   - lowercase:
       field: url.scheme
       tag: lowercase_url_scheme_after_uri_parts

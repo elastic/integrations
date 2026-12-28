@@ -265,6 +265,25 @@ processors:
       copy_from: _temp.kv.out
       ignore_empty_value: true
       if: ctx.destination?.bytes == null
+  - date:
+      field: _temp.kv.rt
+      tag: date_cef_rt
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - yyyy-MM-dd HH:mm:ss
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+        - ISO8601
+      if: ctx._temp?.kv?.rt != null && ctx._temp.kv.rt != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
   - set:
       field: url.query
       tag: set_cef_url_query
