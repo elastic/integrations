@@ -97,7 +97,7 @@ program: |
               ).as(events,
                 {
                   // Empty pages still publish a placeholder so the cursor update is
-                  // persisted; the ingest pipeline drops it before indexing.
+                  // persisted; drop_event below removes it before shipping.
                   "events": (size(events) > 0) ? dyn(events) : dyn([{"retry": true}]),
                   // hasMore=true: freeze window boundaries and advance marker for next page
                   // hasMore=false: advance last_timestamp to response "to", clear paging state via clobber
@@ -165,7 +165,11 @@ tags:
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true
 {{/contains}}
-{{#if processors}}
 processors:
+- drop_event:
+    when:
+      equals:
+        retry: true
+{{#if processors}}
 {{processors}}
 {{/if}}

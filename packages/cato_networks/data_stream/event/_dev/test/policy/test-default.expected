@@ -11,6 +11,11 @@ inputs:
             dataset: cato_networks.event
           interval: 5m
           max_executions: 1000
+          processors:
+            - drop_event:
+                when:
+                    equals:
+                        retry: true
           program: |
             state.with(
               request(
@@ -77,7 +82,7 @@ inputs:
                           ).as(events,
                             {
                               // Empty pages still publish a placeholder so the cursor update is
-                              // persisted; the ingest pipeline drops it before indexing.
+                              // persisted; drop_event below removes it before shipping.
                               "events": (size(events) > 0) ? dyn(events) : dyn([{"retry": true}]),
                               // Only advance the marker when the API returns a non-empty string.
                               // Empty or null markers must not clear the previous cursor, or the

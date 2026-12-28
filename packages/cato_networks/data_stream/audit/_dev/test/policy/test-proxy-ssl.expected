@@ -10,6 +10,11 @@ inputs:
           data_stream:
             dataset: cato_networks.audit
           interval: 5m
+          processors:
+            - drop_event:
+                when:
+                    equals:
+                        retry: true
           program: |
             // window_from: previous response's "to" stored in cursor, or initial lookback (capped at 90 days)
             state.?cursor.last_timestamp.orValue(
@@ -59,7 +64,7 @@ inputs:
                         ).as(events,
                           {
                             // Empty pages still publish a placeholder so the cursor update is
-                            // persisted; the ingest pipeline drops it before indexing.
+                            // persisted; drop_event below removes it before shipping.
                             "events": (size(events) > 0) ? dyn(events) : dyn([{"retry": true}]),
                             // hasMore=true: freeze window boundaries and advance marker for next page
                             // hasMore=false: advance last_timestamp to response "to", clear paging state via clobber
