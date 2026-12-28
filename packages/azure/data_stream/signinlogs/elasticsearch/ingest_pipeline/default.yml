@@ -19,6 +19,12 @@ processors:
       tag: json_message_to_azure_signinlogs_42a8864a
       field: message
       target_field: azure.signinlogs
+  - json:
+      tag: json_azure_signinlogs_properties_agent
+      description: Decode JSON-encoded agent details before normalizing their keys.
+      field: azure.signinlogs.properties.agent
+      if: ctx.azure?.signinlogs?.properties instanceof Map && ctx.azure.signinlogs.properties.agent instanceof String
+      ignore_failure: true
   - script:
       description: Convert Azure JSON keys to snake case.
       tag: azure_json_keys_to_snake_case_ffb87af5
@@ -55,6 +61,17 @@ processors:
       tag: drop_non_signinlogs_8d6904af
       description: Drop non-SignInLogs.
       if: ctx.azure?.signinlogs?.category == null || !ctx.azure.signinlogs.category.endsWith('SignInLogs')
+  - append:
+      tag: flag_invalid_azure_signinlogs_properties_agent
+      field: tags
+      value: azure_signin_invalid_agent
+      allow_duplicates: false
+      if: ctx.azure.signinlogs.properties?.agent != null && ctx.azure.signinlogs.properties.agent != '' && !(ctx.azure.signinlogs.properties.agent instanceof Map)
+  - remove:
+      tag: remove_invalid_azure_signinlogs_properties_agent
+      description: Prevent a non-object value from causing an indexing failure.
+      field: azure.signinlogs.properties.agent
+      if: ctx.azure.signinlogs.properties?.agent != null && !(ctx.azure.signinlogs.properties.agent instanceof Map)
     # Unfortunately, some Azure services generate logs with
     # `created_date_time` field instead of `time` field.
     #

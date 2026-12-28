@@ -84,6 +84,10 @@ https://management.usgovcloudapi.net/
 
 Retrieves Microsoft Entra ID sign-in logs. The sign-ins report provides information about the usage of managed applications and user sign-in activities.
 
+Interactive user, non-interactive user, and service principal sign-ins can include [Microsoft Entra Agent ID details](https://learn.microsoft.com/en-us/entra/agent-id/identity-professional/sign-in-audit-logs-agents#sign-in-logs). When present, the integration stores the agent and subject types and their parent IDs under `azure.signinlogs.properties.agent`.
+
+The integration accepts `properties.agent` as an object or a JSON-encoded object. If the value is malformed or has an unexpected type, the integration omits the field, adds the `azure_signin_invalid_agent` tag, and keeps the sign-in event.
+
 {{event "signinlogs"}}
 
 **ECS Field Reference**
