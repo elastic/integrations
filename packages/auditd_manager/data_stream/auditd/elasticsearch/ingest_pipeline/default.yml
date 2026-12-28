@@ -108,6 +108,52 @@ processors:
             }
           }
         }
+  - script:
+      lang: painless
+      tag: normalize_event_category
+      description: >-
+        Remap non-ECS event.category strings emitted by go-libaudit's
+        auditEventTypeNames (the scalar fallback when no aucoalesce
+        normalization supplies an ECS category) to ECS-valid values, and
+        dedup event.category lists. Unmapped strings such as unknown and
+        audit-rule are removed. The table matches the auditd package so both
+        integrations emit the same event.category for the same record type.
+      if: ctx.event?.category != null
+      params:
+        remap:
+          user-login: authentication
+          user-account: iam
+          group-change: iam
+          configuration: configuration
+          mac-decision: intrusion_detection
+          dac-decision: intrusion_detection
+          anomaly: intrusion_detection
+          anomaly-response: intrusion_detection
+          integrity: file
+        # The mac bucket covers USER_ROLE_CHANGE (a routine session event) and
+        # the SELinux policy records, so it is split on auditd.message_type.
+        mac_by_message_type:
+          user_role_change: session
+        mac_default: configuration
+      source: |
+        if (ctx.event.category instanceof String) {
+          def mapped = params.remap.get(ctx.event.category);
+          if (ctx.event.category == 'mac') {
+            mapped = params.mac_by_message_type.getOrDefault(ctx.auditd?.message_type, params.mac_default);
+          }
+          if (mapped != null) {
+            ctx.event.category = [mapped];
+          } else {
+            ctx.event.remove('category');
+          }
+        } else if (ctx.event.category instanceof List) {
+          def seen = new HashSet();
+          def deduped = new ArrayList();
+          for (def v : ctx.event.category) {
+            if (seen.add(v)) { deduped.add(v); }
+          }
+          ctx.event.category = deduped;
+        }
   - rename:
       field: auditd.sequence
       target_field: event.sequence

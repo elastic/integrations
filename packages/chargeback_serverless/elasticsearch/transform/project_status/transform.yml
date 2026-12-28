@@ -1,16 +1,16 @@
 description: Aggregates daily Serverless project harvest status into a single daily figure per project.
 source:
   index:
-  - metrics-chargeback_serverless.usage-*
-  - serverless_project_status_lookup-1*
-  - -serverless_project_status_lookup-2*
+    - metrics-chargeback_serverless.usage-*
+    - serverless_project_status_lookup-1*
+    - -serverless_project_status_lookup-2*
   query:
     bool:
       should:
-      - term:
-          doc_type: project_status
-      - term:
-          _index: serverless_project_status_lookup-1
+        - term:
+            doc_type: project_status
+        - term:
+            _index: serverless_project_status_lookup-1
       minimum_should_match: 1
   runtime_mappings:
     cb_ing_ms:
@@ -413,8 +413,8 @@ source:
 dest:
   index: serverless_project_status_lookup-2
   aliases:
-  - alias: serverless_project_status_lookup
-    move_on_creation: true
+    - alias: serverless_project_status_lookup
+      move_on_creation: true
   pipeline: logs-chargeback_serverless.lookup-{{ ingestPipelineName "lookup_usage" }}
 frequency: 5m
 sync:
@@ -455,8 +455,8 @@ pivot:
         field: cb_status_rec
         size: 20
         order:
-        - max_upd: desc
-        - _key: desc
+          - max_upd: desc
+          - _key: desc
       aggs:
         max_upd:
           max:
@@ -466,8 +466,8 @@ pivot:
         field: cb_meta_rec
         size: 20
         order:
-        - max_ing: desc
-        - _key: desc
+          - max_ing: desc
+          - _key: desc
       aggs:
         max_ing:
           max:
@@ -477,8 +477,8 @@ pivot:
         field: cb_v1_ps_rec
         size: 5
         order:
-        - max_ing: desc
-        - _key: desc
+          - max_ing: desc
+          - _key: desc
       aggs:
         max_ing:
           max:
@@ -489,5 +489,5 @@ settings:
 _meta:
   managed: true
   run_as_kibana_system: false
-  fleet_transform_version: 0.2.0
+  fleet_transform_version: 0.3.0
   order: 5

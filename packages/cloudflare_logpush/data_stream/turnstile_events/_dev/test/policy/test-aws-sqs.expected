@@ -1,0 +1,48 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cloudflare_logpush
+      name: test-aws-sqs-cloudflare_logpush
+      streams:
+        - access_key_id: ${SECRET_0}
+          api_timeout: 120s
+          data_stream:
+            dataset: cloudflare_logpush.turnstile_events
+          fields:
+            _conf:
+                enable_deduplication: true
+          fields_under_root: true
+          file_selectors:
+            - regex: turnstile_events/
+          max_number_of_messages: 5
+          number_of_workers: 5
+          publisher_pipeline.disable_host: true
+          queue_url: https://sqs.us-east-1.amazonaws.com/123456789012/cloudflare-turnstile-events
+          secret_access_key: ${SECRET_1}
+          ssl: null
+          tags:
+            - collect_sqs_logs
+            - preserve_original_event
+            - forwarded
+          visibility_timeout: 300s
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cloudflare_logpush.turnstile_events-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}

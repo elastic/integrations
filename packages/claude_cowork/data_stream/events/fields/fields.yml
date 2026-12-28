@@ -1,38 +1,9 @@
-# ECS gen_ai.* fields (not yet in the external ECS schema used by elastic-package).
-- name: gen_ai.provider.name
-  type: constant_keyword
-  value: anthropic
-  description: Generative AI provider name.
-- name: gen_ai.request.model
+- name: gen_ai.request.stop_sequences
   type: keyword
-  description: Model used for the generative AI request.
-- name: gen_ai.response.model
+  description: Sequences that stop generation.
+- name: gen_ai.response.finish_reasons
   type: keyword
-  description: Model that generated the response.
-- name: gen_ai.response.id
-  type: keyword
-  description: Identifier for the generative AI response.
-- name: gen_ai.usage.input_tokens
-  type: long
-  description: Number of input tokens consumed.
-- name: gen_ai.usage.output_tokens
-  type: long
-  description: Number of output tokens generated.
-- name: gen_ai.usage.cache_read.input_tokens
-  type: long
-  description: Number of input tokens served from cache.
-- name: gen_ai.usage.cache_creation.input_tokens
-  type: long
-  description: Number of input tokens used for cache creation.
-- name: gen_ai.operation.name
-  type: keyword
-  description: Source or type of the generative AI operation.
-- name: gen_ai.tool.name
-  type: keyword
-  description: Name of the tool invoked by the model.
-- name: gen_ai.tool.call.id
-  type: keyword
-  description: Unique identifier for the tool call.
+  description: Why the model stopped, using the raw Messages API stop_reason.
 # Claude Cowork namespaced fields
 - name: claude_cowork.events
   type: group
@@ -41,6 +12,9 @@
     - name: session.id
       type: keyword
       description: Claude Cowork session identifier.
+    - name: query_source
+      type: keyword
+      description: Internal source that issued an API request, such as sdk. This is not the model operation.
     - name: prompt.id
       type: keyword
       description: Prompt turn identifier within a session.
@@ -71,6 +45,16 @@
       type: date
       description: Event timestamp from OTel attributes.
     # Tool events
+    - name: tool_input
+      type: text
+      description: JSON-encoded tool arguments. Present when otlpContentCapture includes toolDetails.
+    - name: tool_parameters
+      type: text
+      description: JSON-encoded tool parameters, including file paths and URLs. Present when otlpContentCapture includes toolDetails.
+    - name: tool_parameters_flattened
+      type: flattened
+      ignore_above: 8191
+      description: Parsed tool_parameters. Populated by the ingest pipeline.
     - name: tool_input_size_bytes
       type: long
       description: Size of tool input in bytes.
@@ -89,6 +73,12 @@
       description: >-
         Source of the permission decision (config, user_temporary, user_permanent, user_reject).
     # API request events
+    - name: cache_read_tokens
+      type: long
+      description: Number of input tokens served from cache.
+    - name: cache_creation_tokens
+      type: long
+      description: Number of input tokens used for cache creation.
     - name: cost_usd
       type: double
       description: Cost of the API request in USD.
@@ -101,14 +91,27 @@
     - name: effort
       type: keyword
       description: Thinking effort level (high, medium, low).
+    - name: body
+      type: text
+      description: Raw Messages API JSON from api_request_body and api_response_body events.
+    - name: body_length
+      type: long
+      description: Length of the raw Messages API body in bytes.
     # User prompt events
     - name: prompt_text
       type: text
       description: >-
-        User prompt text. Only present when prompt logging is enabled. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path.
+        User prompt text. Present on user_prompt events when otlpContentCapture includes userPrompts. Renamed from OTel attribute 'prompt' to avoid conflict with prompt.id path.
+    - name: response
+      type: text
+      description: >-
+        Model response text. Present on assistant_response events when otlpContentCapture includes assistantResponses, or when it includes userPrompts.
     - name: prompt_length
       type: long
       description: Length of the user prompt in characters.
+    - name: response_length
+      type: long
+      description: Length of the assistant response in characters.
     # Error events
     - name: error
       type: keyword

@@ -1,0 +1,25 @@
+# initial_interval is 876000h (100 years) so the first RSQL since is in
+# the 1900s. The mock treats that as round 1 (two pages, four commands).
+# A later poll uses the saved since (about one minute ago, year 20xx).
+# The mock returns one older command once, then an empty page. That
+# command is outside (since, until], so it is not published. The manifest
+# default remains 720h.
+wait_for_data_timeout: 1m
+input: cel
+service: jamf_pro_mdm_command
+vars:
+  api_host: http://{{Hostname}}:{{Port}}
+  client_id: test-client-id
+  client_secret: test-client-secret
+data_stream:
+  vars:
+    interval: 2s
+    initial_interval: 876000h
+    page_size: 2
+    command_types: ERASE_DEVICE,DEVICE_LOCK,ENABLE_LOST_MODE,DISABLE_LOST_MODE
+    client_types: ""
+    resolve_issuer: true
+    http_client_timeout: 30s
+    enable_request_tracer: false
+assert:
+  hit_count: 4

@@ -1,0 +1,160 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 10
+            },
+            "group_by": [
+                "host.id",
+                "process.parent.entity_id"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies potential network scanning through shell TCP or UDP pseudo-devices and zsh networking features. The rule detects a single parent process that targets at least five distinct destination addresses or at least five distinct destination ports within the nine-minute lookback.",
+        "from": "now-9m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Potential Network Scan via Shell TCP or UDP",
+        "note": "## Triage and analysis\n\n### Investigating Potential Network Scan via Shell TCP or UDP\n\nBash and compatible shells can open connections by redirecting input or output to `/dev/tcp/host/port` or\n`/dev/udp/host/port`. The Zsh TCP networking module provides similar functionality through `zsh/net/tcp` and `ztcp`.\nAdversaries can repeatedly invoke these features to identify reachable hosts or exposed services without using a\ndedicated scanning utility.\n\nThis rule groups process command lines by their direct parent and alerts when one parent targets at least five distinct\ndestination addresses or five distinct ports in the nine-minute lookback. The destination parser supports IPv4 addresses,\nbracketed or unbracketed IPv6 addresses, and domain names. Address values are lowercased, IPv6 brackets are removed, and\ndomain names with a trailing dot are normalized before counting.\n\nBecause the rule aggregates concrete endpoints from process-start events, a scan loop contained in one shell process is\noutside scope when its destination or port remains an unresolved variable in `process.command_line`.\n\n### Possible investigation steps\n\n- Review the parent process executable, command line, user, working directory, and ancestry to determine what initiated\n  the scan.\n- Examine the extracted transports, destination addresses, and ports to establish whether the activity is a horizontal\n  host scan, a vertical port scan, or a combination of both.\n- Correlate the activity with network connection events to determine which connection attempts succeeded and whether\n  subsequent authentication, exploitation, or lateral movement occurred.\n- Check for related shell scripts, downloaded payloads, interactive sessions, web server exploitation, or suspicious\n  scheduled tasks around the alert time.\n- Confirm whether the parent belongs to an approved vulnerability scanner, monitoring check, deployment workflow, or\n  administrator troubleshooting session.\n\n### False positive analysis\n\n- Administrators and security teams may use shell networking features for service availability checks, troubleshooting,\n  or authorized security assessments.\n- Monitoring and orchestration scripts can probe multiple hosts or ports in quick succession. Add narrowly scoped\n  exceptions for verified parent executables, command lines, users, or hosts.\n\n### Response and remediation\n\n- If unauthorized, terminate the scanning process and isolate the host when additional compromise indicators are\n  present.\n- Determine how the parent process was launched and remediate the associated initial-access, persistence, or\n  credential-compromise vector.\n- Review successful connections for follow-on activity and scope the same destination set, script, or parent executable\n  across other hosts.\n",
+        "query": "FROM logs-endpoint.events.process-*\n| WHERE KQL(\"\"\"event.type:start and event.action:exec\"\"\")\n    AND host.os.type IN (\"linux\", \"macos\")\n    AND host.id IS NOT NULL\n    AND process.parent.entity_id IS NOT NULL\n    AND process.command_line IS NOT NULL\n    AND (\n      process.command_line LIKE \"*/dev/tcp/*\"\n      OR process.command_line LIKE \"*/dev/udp/*\"\n      OR process.command_line LIKE \"*zsh/net/tcp*\"\n      OR process.command_line LIKE \"*ztcp *\"\n    )\n| GROK process.command_line \"\"\"(?<Esql.shell_network_endpoint>(?:/dev|zsh/net)/(?<Esql.path_transport>tcp|udp)/[\"']?(?<Esql.path_destination_address>[^/\\s\"']+)[\"']?/[\"']?(?<Esql.path_destination_port>[0-9]{1,5})[\"']?)(?:[\"'\\s;&|]|$)\"\"\"\n| GROK process.command_line \"\"\"(?:^|.*[\\s;&|\"'])(?<Esql.zsh_network_utility>ztcp)\\s+(?:-[A-Za-z]+\\s+)*(?:[0-9]+\\s+)?[\"']?(?<Esql.zsh_destination_address>[^;\"'\\s]+)[\"']?\\s+[\"']?(?<Esql.zsh_destination_port>[0-9]{1,5})[\"']?(?:[\"'\\s;&|]|$)\"\"\"\n| EVAL\n    Esql.destination_address = COALESCE(Esql.path_destination_address, Esql.zsh_destination_address),\n    Esql.destination_port_string = COALESCE(Esql.path_destination_port, Esql.zsh_destination_port),\n    Esql.network_transport = CASE(\n      Esql.path_transport IS NOT NULL, Esql.path_transport,\n      Esql.zsh_network_utility == \"ztcp\", \"tcp\"\n    ),\n    Esql.shell_network_endpoint = CASE(\n      Esql.shell_network_endpoint IS NOT NULL, Esql.shell_network_endpoint,\n      Esql.zsh_network_utility IS NOT NULL,\n        CONCAT(\n          Esql.zsh_network_utility, \" \", Esql.zsh_destination_address, \" \", Esql.zsh_destination_port\n        )\n    )\n| WHERE Esql.destination_address IS NOT NULL AND Esql.destination_port_string IS NOT NULL\n| EVAL\n    Esql.destination_address = TO_LOWER(REPLACE(Esql.destination_address, \"\"\"^\\[|\\]$\"\"\", \"\")),\n    Esql.destination_port = TO_INTEGER(Esql.destination_port_string)\n| EVAL Esql.destination_address = REPLACE(Esql.destination_address, \"\"\"\\.$\"\"\", \"\")\n| WHERE Esql.destination_port >= 1 AND Esql.destination_port <= 65535\n| STATS\n    Esql.event_count = COUNT(*),\n    Esql.destination_address_count_distinct = COUNT_DISTINCT(Esql.destination_address),\n    Esql.destination_port_count_distinct = COUNT_DISTINCT(Esql.destination_port),\n    Esql.destination_address_values = VALUES(Esql.destination_address),\n    Esql.destination_port_values = VALUES(Esql.destination_port),\n    Esql.network_transport_values = VALUES(Esql.network_transport),\n    Esql.shell_network_endpoint_values = VALUES(Esql.shell_network_endpoint),\n    Esql.host_name_values = VALUES(host.name),\n    Esql.user_id_values = VALUES(user.id),\n    Esql.user_name_values = VALUES(user.name),\n    Esql.namespace_values = VALUES(data_stream.namespace),\n    Esql.process_name_values = VALUES(process.name),\n    Esql.process_executable_values = VALUES(process.executable),\n    Esql.process_command_line_values = VALUES(process.command_line),\n    Esql.process_parent_pid_values = VALUES(process.parent.pid),\n    Esql.process_parent_name_values = VALUES(process.parent.name),\n    Esql.process_parent_executable_values = VALUES(process.parent.executable),\n    Esql.process_parent_command_line_values = VALUES(process.parent.command_line),\n    Esql.first_time_seen = MIN(@timestamp),\n    Esql.last_time_seen = MAX(@timestamp)\n  BY host.id, process.parent.entity_id\n| WHERE Esql.destination_address_count_distinct >= 5 OR Esql.destination_port_count_distinct >= 5\n| EVAL\n    host.name = MV_FIRST(Esql.host_name_values),\n    user.id = MV_FIRST(Esql.user_id_values),\n    user.name = MV_FIRST(Esql.user_name_values),\n    data_stream.namespace = MV_FIRST(Esql.namespace_values),\n    destination.address = Esql.destination_address_values,\n    destination.port = Esql.destination_port_values,\n    network.transport = Esql.network_transport_values,\n    process.name = MV_FIRST(Esql.process_name_values),\n    process.executable = MV_FIRST(Esql.process_executable_values),\n    process.command_line = MV_FIRST(Esql.process_command_line_values),\n    process.parent.pid = MV_FIRST(Esql.process_parent_pid_values),\n    process.parent.name = MV_FIRST(Esql.process_parent_name_values),\n    process.parent.executable = MV_FIRST(Esql.process_parent_executable_values),\n    process.parent.command_line = MV_FIRST(Esql.process_parent_command_line_values)\n| KEEP\n    Esql.*,\n    host.id,\n    host.name,\n    user.id,\n    user.name,\n    data_stream.namespace,\n    destination.address,\n    destination.port,\n    network.transport,\n    process.name,\n    process.executable,\n    process.command_line,\n    process.parent.entity_id,\n    process.parent.pid,\n    process.parent.name,\n    process.parent.executable,\n    process.parent.command_line\n",
+        "references": [
+            "https://www.gnu.org/software/bash/manual/html_node/Redirections.html",
+            "https://zsh.sourceforge.io/Doc/Release/Zsh-Modules.html#The-zsh_002fnet_002ftcp-Module"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.namespace",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.executable",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.pid",
+                "type": "long"
+            },
+            {
+                "ecs": true,
+                "name": "user.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "ac6819cc-1d91-4942-9a8a-85ee5ab3245a",
+        "setup": "## Setup\n\nThis rule requires process events from Elastic Defend on Linux or macOS. It evaluates the nine-minute lookback and groups\nactivity by `host.id` and `process.parent.entity_id`.\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Discovery",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: Linux",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0007",
+                    "name": "Discovery",
+                    "reference": "https://attack.mitre.org/tactics/TA0007/"
+                },
+                "technique": [
+                    {
+                        "id": "T1046",
+                        "name": "Network Service Discovery",
+                        "reference": "https://attack.mitre.org/techniques/T1046/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "ac6819cc-1d91-4942-9a8a-85ee5ab3245a_1",
+    "type": "security-rule"
+}
