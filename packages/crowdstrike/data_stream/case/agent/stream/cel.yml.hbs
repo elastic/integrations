@@ -135,7 +135,7 @@ program: |-
                   "want_more": listed.more,
                   "cursor": (size(tie_ids) == 0) ?
                     {
-                      ?"last_timestamp": state.?cursor.last_timestamp,
+                      "last_timestamp": start_time,
                     }
                   :
                     {
@@ -179,10 +179,17 @@ program: |-
                               "events": [],
                               "start_time": start_time,
                               "offset": 0,
+                              "tie_ids": tie_ids,
                               "want_more": false,
-                              "cursor": {
-                                ?"last_timestamp": state.?cursor.last_timestamp,
-                              },
+                              "cursor": (size(tie_ids) == 0) ?
+                                {
+                                  "last_timestamp": start_time,
+                                }
+                              :
+                                {
+                                  "last_timestamp": start_time,
+                                  "tie_ids": tie_ids,
+                                },
                             }
                           :
                             // Ignore timestamps later than the clock captured before this ID query.
