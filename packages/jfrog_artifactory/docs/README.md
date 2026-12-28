@@ -166,6 +166,9 @@ An example event for `request` looks as following:
 | jfrog_artifactory.request.url | Url as reported by JFrog Artifactory. | keyword |
 | jfrog_artifactory.request.user_agent | User agent as reported by JFrog Artifactory. | keyword |
 | jfrog_artifactory.request.username | Username as reported by JFrog Artifactory. | keyword |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The SHA-256 fingerprint that identifies the file. | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
 | log.offset | Log offset. | long |
 
 
@@ -293,5 +296,8 @@ An example event for `router` looks as following:
 | jfrog_artifactory.router.router_name | Router name as reported by JFrog Artifactory. | keyword |
 | jfrog_artifactory.router.start_utc | Start utc as reported by JFrog Artifactory. | date |
 | jfrog_artifactory.router.time | Time as reported by JFrog Artifactory. | date |
+| log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
+| log.file.fingerprint | The SHA-256 fingerprint that identifies the file. | keyword |
+| log.file.inode | Inode number of the log file. | keyword |
 | log.offset | Log offset. | long |
 
