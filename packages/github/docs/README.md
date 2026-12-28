@@ -2225,22 +2225,22 @@ An example event for `dependencies` looks as following:
 {
     "@timestamp": "2026-12-09T09:00:01.000Z",
     "agent": {
-        "ephemeral_id": "6e590c18-54a3-4c1d-b739-6059893955e5",
-        "id": "1d53a426-922e-4e1d-8850-cc11d57e8e96",
-        "name": "elastic-agent-44524",
+        "ephemeral_id": "ce5241d7-a808-468c-8098-b81607e8c29d",
+        "id": "4c9c6a92-867f-49a2-809b-057d0c3bbc71",
+        "name": "elastic-agent-58834",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "github.dependencies",
-        "namespace": "81455",
+        "namespace": "79491",
         "type": "logs"
     },
     "ecs": {
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "1d53a426-922e-4e1d-8850-cc11d57e8e96",
+        "id": "4c9c6a92-867f-49a2-809b-057d0c3bbc71",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -2249,9 +2249,9 @@ An example event for `dependencies` looks as following:
         "category": [
             "package"
         ],
-        "created": "2026-12-13T23:36:07.860Z",
+        "created": "2026-12-28T15:27:01.736Z",
         "dataset": "github.dependencies",
-        "ingested": "2026-12-13T23:36:14Z",
+        "ingested": "2026-12-28T15:27:03Z",
         "kind": "asset",
         "module": "github",
         "type": [
@@ -2362,14 +2362,17 @@ An example event for `dependencies` looks as following:
                     "internal-lib"
                 ],
                 "relationship_count": 4,
-                "report_id": "11111111-2222-4333-8444-000000000001",
-                "requested_at": "2026-12-13T23:36:03.000Z"
+                "report_id": "11111111-2222-4333-8444-000000001001",
+                "requested_at": "2026-12-28T15:26:59.000Z"
             },
-            "sweep_started_at": "2026-12-13T23:36:00.642Z"
+            "sweep_started_at": "2026-12-28T15:26:59.731Z"
         }
     },
     "input": {
         "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
     },
     "organization": {
         "id": "9001",
