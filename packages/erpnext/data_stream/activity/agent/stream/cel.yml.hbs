@@ -1,0 +1,125 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  api_secret: {{escape_string api_secret}}
+  initial_interval: {{initial_interval}}
+  overlap: {{overlap}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+    - api_secret
+program: |-
+  {
+    "Accept": ["application/json"],
+    "Authorization": ["token " + state.api_key + ":" + state.api_secret],
+  }.as(header,
+    (
+      // The dates of the API have no offset: read the time zone of the site once per run.
+      state.?want_more.orValue(false) ?
+        {"time_zone": dyn(state.time_zone)}
+      :
+        request("GET", state.url.trim_right("/") + "/api/method/frappe.client.get_time_zone").with({"Header": header}).do_request().as(resp,
+          (resp.StatusCode == 200) ?
+            // Frappe uses Asia/Kolkata when no time zone is set.
+            {"time_zone": dyn(resp.Body.decode_json().?message.time_zone.orValue(null).as(tz, (
+              tz == null || tz == ""
+            ) ? "Asia/Kolkata" : string(tz)))}
+          :
+            {
+              "error": dyn(
+                {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /api/method/frappe.client.get_time_zone: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                }
+              ),
+            }
+        )
+    ).as(site,
+      has(site.error) ?
+        state.with({"events": {"error": site.error}, "want_more": false})
+      :
+        {
+          // The window start does not move while paging. Sites can be up to 12 hours behind UTC, hence the margin of the first run.
+          "start": state.?want_more.orValue(false) ?
+            state.start
+          : has(state.?cursor.since) ?
+            (state.cursor.since.parse_time("2006-01-02 15:04:05") - duration(state.overlap)).format("2006-01-02 15:04:05.000000")
+          :
+            (now - duration(state.initial_interval) - duration("12h")).format("2006-01-02 15:04:05.000000"),
+          "offset": state.?want_more.orValue(false) ? int(state.offset) : 0,
+        }.as(window,
+          request(
+            "GET",
+            state.url.trim_right("/") + "/api/resource/Activity%20Log?" + {
+              "fields": [["name", "owner", "creation", "modified_by", "subject", "content", "operation", "status", "user", "full_name", "ip_address", "communication_date", "reference_doctype", "reference_name", "reference_owner", "timeline_doctype", "timeline_name", "link_doctype", "link_name"].encode_json()],
+              "filters": [[["creation", ">=", window.start]].encode_json()],
+              "order_by": ["creation asc, name asc"],
+              "limit_start": [string(window.offset)],
+              "limit_page_length": [string(int(state.page_size))],
+            }.format_query()
+          ).with({"Header": header}).do_request().as(resp,
+            (resp.StatusCode == 200) ?
+              resp.Body.decode_json().data.as(rows,
+                state.with(
+                  {
+                    "events": rows.map(e, {"message": e.with({"time_zone": site.time_zone}).encode_json()}),
+                    // The API documents no maximum page size: read until an empty page.
+                    "want_more": size(rows) > 0,
+                    "time_zone": site.time_zone,
+                    "start": window.start,
+                    "offset": window.offset + size(rows),
+                    // Rows come oldest first, so the cursor is safe after each page.
+                    "cursor": {
+                      "since": (rows.map(e, string(e.creation)) + [state.?cursor.since.orValue(window.start)]).max(),
+                    },
+                  }
+                )
+              )
+            :
+              state.with(
+                {
+                  "events": {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "GET /api/resource/Activity%20Log: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                    },
+                  },
+                  "want_more": false,
+                }
+              )
+          )
+        )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

@@ -1,0 +1,87 @@
+format_version: 3.6.5
+name: erpnext
+title: ERPNext
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect sign-ins, document changes and data exports from ERPNext and Frappe sites with Elastic Agent.
+type: integration
+categories:
+- security
+- productivity
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/erpnext-logo.svg
+  title: ERPNext logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: erpnext
+  title: ERPNext
+  description: Collect sign-ins, document changes and data exports from ERPNext and Frappe sites with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect ERPNext data via API
+    description: Collecting the audit trail of ERPNext through the REST API of Frappe.
+    vars:
+    - name: url
+      type: text
+      title: Site URL
+      description: URL of the ERPNext or Frappe site, for example `https://erp.example.com`.
+      multi: false
+      required: true
+      show_user: true
+    - name: api_key
+      type: password
+      title: API Key
+      description: API key of the user that reads the logs.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: api_secret
+      type: password
+      title: API Secret
+      description: API secret of the same user.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: REPLACE_WITH_YOUR_GITHUB_HANDLE
+  type: community

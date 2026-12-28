@@ -1,0 +1,299 @@
+---
+description: Pipeline for processing ERPNext Document changes.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: erpnext.version
+    if: ctx.event?.original != null
+    tag: json_event_original_b6b6016b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_b6b6016b_fa9b6350
+- date:
+    field: erpnext.version.creation
+    target_field: '@timestamp'
+    timezone: '{{{erpnext.version.time_zone}}}'
+    formats:
+    - yyyy-MM-dd HH:mm:ss.SSSSSS
+    - yyyy-MM-dd HH:mm:ss
+    if: ctx.erpnext?.version?.creation != null
+    tag: date_erpnext_version_creation_087d0bc4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_erpnext_version_creation_087d0bc4_c146ffab
+- json:
+    field: erpnext.version.data
+    target_field: erpnext.version.diff
+    if: ctx.erpnext?.version?.data != null
+    tag: json_erpnext_version_data_18cf9c00
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_erpnext_version_data_18cf9c00_86174030
+- script:
+    tag: read_frappe_diff
+    lang: painless
+    description: Name the values of the change, which Frappe writes as positional lists.
+    source: |-
+      def version = ctx.erpnext.version;
+      def diff = version.remove('diff');
+      if (!(diff instanceof Map)) {
+        return;
+      }
+      List fields = new ArrayList();
+      List changes = new ArrayList();
+      List rows = new ArrayList();
+      if (diff.changed instanceof List) {
+        for (def item : diff.changed) {
+          if (item instanceof List && item.size() >= 3) {
+            changes.add(['field': item[0], 'old': item[1], 'new': item[2]]);
+            if (!fields.contains(item[0])) {
+              fields.add(item[0]);
+            }
+          }
+        }
+      }
+      for (String action : ['added', 'removed']) {
+        if (diff[action] instanceof List) {
+          for (def item : diff[action]) {
+            if (item instanceof List && item.size() >= 2) {
+              rows.add(['action': action, 'table': item[0], 'values': item[1]]);
+              if (!fields.contains(item[0])) {
+                fields.add(item[0]);
+              }
+            }
+          }
+        }
+      }
+      if (diff.row_changed instanceof List) {
+        for (def item : diff.row_changed) {
+          if (item instanceof List && item.size() >= 4 && item[3] instanceof List) {
+            for (def cell : item[3]) {
+              if (cell instanceof List && cell.size() >= 3) {
+                rows.add(['action': 'changed', 'table': item[0], 'row': item[2], 'field': cell[0], 'old': cell[1], 'new': cell[2]]);
+              }
+            }
+            if (!fields.contains(item[0])) {
+              fields.add(item[0]);
+            }
+          }
+        }
+      }
+      version.changed_fields = fields;
+      version.changes = changes;
+      version.row_changes = rows;
+      version.impersonated_by = diff.impersonated_by;
+      version.created_by = diff.created_by;
+    if: ctx.erpnext?.version?.diff != null
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- set:
+    field: event.id
+    copy_from: erpnext.version.name
+    ignore_empty_value: true
+    if: ctx.erpnext?.version?.name != null
+    tag: set_event_id_839a67e9
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.name
+    copy_from: erpnext.version.owner
+    ignore_empty_value: true
+    if: ctx.erpnext?.version?.owner != null
+    tag: set_user_name_e9f55dd9
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: event.action
+    value: document-changed
+    if: ctx.erpnext?.version?.created_by == null
+    tag: set_event_action_d2041e96
+- set:
+    field: event.action
+    value: document-created
+    if: ctx.erpnext?.version?.created_by != null
+    tag: set_event_action_59631c91
+- append:
+    field: event.type
+    value: creation
+    if: ctx.erpnext?.version?.created_by != null
+    tag: append_event_type_54b642c3
+- append:
+    field: event.type
+    value: change
+    if: ctx.erpnext?.version?.created_by == null
+    tag: append_event_type_97e17e7f
+- append:
+    field: event.category
+    value: iam
+    if: ctx.erpnext?.version?.ref_doctype == 'User' || ctx.erpnext?.version?.ref_doctype == 'Role' || ctx.erpnext?.version?.ref_doctype == 'Role Profile' || ctx.erpnext?.version?.ref_doctype == 'User Permission' || ctx.erpnext?.version?.ref_doctype == 'User Group' || ctx.erpnext?.version?.ref_doctype == 'Custom DocPerm' || ctx.erpnext?.version?.ref_doctype == 'DocShare'
+    tag: append_event_category_91774301
+- append:
+    field: event.type
+    value: user
+    if: ctx.erpnext?.version?.ref_doctype == 'User'
+    tag: append_event_type_3fdf3240
+- set:
+    field: user.target.name
+    copy_from: erpnext.version.docname
+    ignore_empty_value: true
+    if: ctx.erpnext?.version?.ref_doctype == 'User'
+    tag: set_user_target_name_8b0a0b70
+- set:
+    field: user.email
+    copy_from: user.name
+    ignore_empty_value: true
+    if: ctx.user?.name != null && ctx.user.name.contains('@')
+    tag: set_user_email_9ea6b081
+- fingerprint:
+    fields:
+    - event.id
+    - '@timestamp'
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_timestamp_c8e01e15
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.target.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.target?.name != null
+    tag: append_related_user_38f7373a
+- append:
+    field: related.user
+    value: '{{{erpnext.version.impersonated_by}}}'
+    allow_duplicates: false
+    if: ctx.erpnext?.version?.impersonated_by != null
+    tag: append_related_user_fef8b414
+- remove:
+    field:
+    - erpnext.version.name
+    - erpnext.version.owner
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- remove:
+    field: erpnext.version.creation
+    ignore_missing: true
+    tag: remove_erpnext_version_creation_68ff077b
+- remove:
+    field: erpnext.version.modified_by
+    ignore_missing: true
+    tag: remove_erpnext_version_modified_by_6b8da6c4
+- remove:
+    field: erpnext.version.data
+    ignore_missing: true
+    tag: remove_erpnext_version_data_dfc4217e
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_version
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_version
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_version_4d3dfeb5
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_version_5cf40e8a
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_version_5afa346c
