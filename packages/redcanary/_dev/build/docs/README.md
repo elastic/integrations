@@ -86,7 +86,12 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 3. Set **URL** to your portal base URL (no `/openapi/v3` path), for example `https://example.my.redcanary.co`.
 4. Paste the API key.
 5. Keep **Interval** at `5m` unless you need a different poll rate.
-6. Save and apply to an agent policy.
+6. Optionally, enable **Collect endpoint sensor IDs** under advanced options. The API key must have permission to read endpoints.
+7. Save and apply to an agent policy.
+
+When enabled, each new detection with a valid affected endpoint ID adds a request to `GET /openapi/v3/endpoints/{id}`. These requests share the detection polling rate limit and can increase collection time during backfills. Use `redcanary.detection.sensor_id` to correlate the detection with endpoint telemetry from the sensor vendor.
+
+The field `redcanary.detection.sensor_lookup_status` records the result of each lookup. A successful match returns `found`. A missing endpoint or sensor returns `not_found`. If the request fails, the integration still publishes the detection with status `error`.
 
 Repeat with a second integration policy (different URL + API key) for additional tenants.
 

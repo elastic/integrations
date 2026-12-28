@@ -21,6 +21,7 @@ state:
   batch_size: {{batch_size}}
   initial_interval: {{escape_string initial_interval}}
   max_pages: {{max_pages}}
+  lookup_endpoint_sensor_id: {{#if lookup_endpoint_sensor_id}}true{{else}}false{{/if}}
 redact:
   fields:
     - api_key
@@ -67,6 +68,7 @@ program: |-
               )
             ).as(data,
               {
+                "data": data,
                 "confirmed_at": (["", saved.?last_confirmed_at.orValue("")] + data.map(e, e.confirmed_at)).max(),
                 "events": data.map(e,
                   (e.confirmed_at == "") ?
@@ -74,8 +76,16 @@ program: |-
                   :
                     e.confirmed_at != saved.?last_confirmed_at.orValue("") || !(e.id in saved.?last_confirmed_ids.orValue([])),
                   {
-                    "message": e.raw.encode_json(),
-                    "redcanary": {"detection": {"portal_host": state.url.parse_url().Host.to_lower()}},
+                    "raw": e.raw,
+                    "endpoint_id": e.raw.?relationships.affected_endpoint.data.id.orValue("").as(raw_endpoint_id,
+                      (
+                        // JSON numbers decode as doubles. Preserve integer IDs in the URL.
+                        type(raw_endpoint_id) == double && raw_endpoint_id >= 0.0 &&
+                        raw_endpoint_id <= 9.007199254740991e+15 && double(int(raw_endpoint_id)) == raw_endpoint_id
+                      ) ?
+                        string(int(raw_endpoint_id))
+                      : (type(raw_endpoint_id) == string || type(raw_endpoint_id) == int) ? string(raw_endpoint_id) : ""
+                    ),
                   }
                 ),
                 "unconfirmed_ids": saved.?unconfirmed_ids.orValue([]) + data.map(e,
@@ -89,48 +99,95 @@ program: |-
                 :
                   "",
                 "pages_fetched": int(saved.?pages_fetched.orValue(0)) + 1,
-              }.as(page,
-                {
-                  "events": (size(page.events) > 0) ?
-                    page.events
-                  :
-                    [{"retry": true}],
-                  "cursor": {
-                    ?"last_confirmed_at": (page.confirmed_at != "") ?
-                      optional.of(page.confirmed_at)
-                    :
-                      optional.none(),
-                    "last_confirmed_ids": (
-                      (page.confirmed_at == saved.?last_confirmed_at.orValue("")) ?
-                        saved.?last_confirmed_ids.orValue([])
-                      :
-                        []
-                    ) + data.map(e,
-                      page.confirmed_at != "" && e.confirmed_at == page.confirmed_at &&
-                      (
-                        page.confirmed_at != saved.?last_confirmed_at.orValue("") ||
-                        !(e.id in saved.?last_confirmed_ids.orValue([]))
-                      ),
-                      e.id
-                    ),
-                    // Bound the cache for records without a confirmation timestamp.
-                    // Confirmed records use their own boundary and can still publish.
-                    // Keep the last 1000 IDs: two-arg tail returns elements after the given index.
-                    "unconfirmed_ids": (size(page.unconfirmed_ids) <= 1000) ?
-                      page.unconfirmed_ids
-                    :
-                      tail(page.unconfirmed_ids, int(size(page.unconfirmed_ids) - 1000)),
-                    // Preserve the pending page if the per-interval cap is reached.
-                    ?"next": (page.next != "") ? optional.of(page.next) : optional.none(),
-                    ?"pages_fetched": (page.next != "" && page.pages_fetched < int(state.max_pages)) ?
-                      optional.of(page.pages_fetched)
-                    :
-                      optional.none(),
-                  },
-                  "want_more": page.next != "" && page.pages_fetched < int(state.max_pages),
-                }
-              )
+              }
             )
+          ).as(page,
+            {
+              "events": (size(page.events) > 0) ?
+                page.events.map(e,
+                  (
+                    (state.lookup_endpoint_sensor_id && e.endpoint_id.matches("^[0-9]+$")) ?
+                      try(
+                        request("GET", state.url.trim_right("/") + "/openapi/v3/endpoints/" + e.endpoint_id).with(
+                          {
+                            "Header": {
+                              "X-Api-Key": [state.api_key],
+                              "Accept": ["application/json"],
+                            },
+                          }
+                        ).do_request().as(endpoint_resp,
+                          (endpoint_resp.StatusCode == 200) ?
+                            // A filtered response may omit the endpoint ID. Reject explicit mismatches.
+                            endpoint_resp.Body.decode_json().?data.orValue([]).as(endpoints,
+                              (
+                                type(endpoints) == list && size(endpoints) == 1 &&
+                                (
+                                  endpoints[0].?id.orValue(e.endpoint_id) == e.endpoint_id ||
+                                  type(endpoints[0].?id.orValue(null)) == double &&
+                                  endpoints[0].id <= 9.007199254740991e+15 && endpoints[0].id == double(e.endpoint_id)
+                                )
+                              ) ?
+                                endpoints[0].?attributes.sensor.id.orValue(null)
+                              :
+                                null
+                            ).as(sensor_id,
+                              (type(sensor_id) == string && sensor_id.trim_space() != "") ?
+                                {"sensor_id": sensor_id.trim_space(), "sensor_lookup_status": "found"}
+                              :
+                                {"sensor_lookup_status": "not_found"}
+                            )
+                          :
+                            {"sensor_lookup_status": (endpoint_resp.StatusCode == 404) ? "not_found" : "error"}
+                        ),
+                        "lookup_error"
+                      ).as(result,
+                        has(result.lookup_error) ? {"sensor_lookup_status": "error"} : result
+                      )
+                    :
+                      {}
+                  ).as(endpoint,
+                    {
+                      "message": e.raw.encode_json(),
+                      "redcanary": {"detection": endpoint.with({"portal_host": state.url.parse_url().Host.to_lower()})},
+                    }
+                  )
+                )
+              :
+                [{"retry": true}],
+              "cursor": {
+                ?"last_confirmed_at": (page.confirmed_at != "") ?
+                  optional.of(page.confirmed_at)
+                :
+                  optional.none(),
+                "last_confirmed_ids": (
+                  (page.confirmed_at == saved.?last_confirmed_at.orValue("")) ?
+                    saved.?last_confirmed_ids.orValue([])
+                  :
+                    []
+                ) + page.data.map(e,
+                  page.confirmed_at != "" && e.confirmed_at == page.confirmed_at &&
+                  (
+                    page.confirmed_at != saved.?last_confirmed_at.orValue("") ||
+                    !(e.id in saved.?last_confirmed_ids.orValue([]))
+                  ),
+                  e.id
+                ),
+                // Bound the cache for records without a confirmation timestamp.
+                // Confirmed records use their own boundary and can still publish.
+                // Keep the last 1000 IDs: two-arg tail returns elements after the given index.
+                "unconfirmed_ids": (size(page.unconfirmed_ids) <= 1000) ?
+                  page.unconfirmed_ids
+                :
+                  tail(page.unconfirmed_ids, int(size(page.unconfirmed_ids) - 1000)),
+                // Preserve the pending page if the per-interval cap is reached.
+                ?"next": (page.next != "") ? optional.of(page.next) : optional.none(),
+                ?"pages_fetched": (page.next != "" && page.pages_fetched < int(state.max_pages)) ?
+                  optional.of(page.pages_fetched)
+                :
+                  optional.none(),
+              },
+              "want_more": page.next != "" && page.pages_fetched < int(state.max_pages),
+            }
           )
         :
           {

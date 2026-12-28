@@ -86,7 +86,12 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 3. Set **URL** to your portal base URL (no `/openapi/v3` path), for example `https://example.my.redcanary.co`.
 4. Paste the API key.
 5. Keep **Interval** at `5m` unless you need a different poll rate.
-6. Save and apply to an agent policy.
+6. Optionally, enable **Collect endpoint sensor IDs** under advanced options. The API key must have permission to read endpoints.
+7. Save and apply to an agent policy.
+
+When enabled, each new detection with a valid affected endpoint ID adds a request to `GET /openapi/v3/endpoints/{id}`. These requests share the detection polling rate limit and can increase collection time during backfills. Use `redcanary.detection.sensor_id` to correlate the detection with endpoint telemetry from the sensor vendor.
+
+The field `redcanary.detection.sensor_lookup_status` records the result of each lookup. A successful match returns `found`. A missing endpoint or sensor returns `not_found`. If the request fails, the integration still publishes the detection with status `error`.
 
 Repeat with a second integration policy (different URL + API key) for additional tenants.
 
@@ -286,6 +291,8 @@ Repeat with a second integration policy (different URL + API key) for additional
 | redcanary.detection.relationships.affected_endpoint.data.id | Red Canary identifier of the affected endpoint. | keyword |
 | redcanary.detection.relationships.affected_endpoint.data.type | Resource type of the affected endpoint. | keyword |
 | redcanary.detection.relationships.affected_endpoint.links.related | API URL of the affected endpoint. | keyword |
+| redcanary.detection.sensor_id | Sensor identifier returned by Red Canary for the affected endpoint. The endpoint security vendor assigns this identifier. | keyword |
+| redcanary.detection.sensor_lookup_status | Result of the endpoint sensor lookup (found, not_found, or error). | keyword |
 | redcanary.detection.severity | Severity of the detection as reported by Red Canary (`critical`, `high`, `medium`, `low`). | keyword |
 | redcanary.detection.type | JSON:API resource type of the object, for example `Detection`. | keyword |
 | related.hosts | All hostnames or other host identifiers seen on your event. Example identifiers include FQDNs, domain names, workstation names, or aliases. | keyword |

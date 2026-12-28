@@ -1,6 +1,44 @@
 # GET /openapi/v3/detections. Match exact inclusive bookmarks before the
 # dynamic initial lookback. Each interval can fetch at most two pages.
 rules:
+  # Sensor lookups: 1001 found, 1002 not_found, 1003/1004 non-retryable error.
+  - path: /openapi/v3/endpoints/501
+    methods: ['GET']
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: ['application/json']
+        body: '{"data":[{"id":501,"attributes":{"sensor":{"id":"sensor-501"}}}]}'
+  - path: /openapi/v3/endpoints/502
+    methods: ['GET']
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 404
+        body: '{"error":"Endpoint not found"}'
+  - path: /openapi/v3/endpoints/503
+    methods: ['GET']
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 403
+        body: '{"error":"Forbidden"}'
+  # 1005 and 1006: a filtered response omits the endpoint ID.
+  - path: /openapi/v3/endpoints/504
+    methods: ['GET']
+    request_headers:
+      Accept: ['application/json']
+      X-Api-Key: ['test-api-key']
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: ['application/json']
+        body: '{"data":[{"attributes":{"sensor":{"id":"sensor-504"}}}]}'
   # Interval 4+: no new detections. Keep the 15:00 bookmark.
   - path: /openapi/v3/detections
     methods: ['GET']
