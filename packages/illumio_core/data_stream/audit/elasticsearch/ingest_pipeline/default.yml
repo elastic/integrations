@@ -309,14 +309,49 @@ processors:
     if: ctx.observer?.hostname != null
     tag: append_related_hosts_e44960f3
 - remove:
-    field: event.original
-    ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
-- remove:
     field: _tmp
     ignore_missing: true
     tag: remove_tmp_adb80c53
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - illumio_core.audit.action.api_endpoint
+    - illumio_core.audit.action.api_method
+    - illumio_core.audit.action.http_status_code
+    - illumio_core.audit.action.src_ip
+    - illumio_core.audit.created_by.agent.hostname
+    - illumio_core.audit.created_by.user.username
+    - illumio_core.audit.event_type
+    - illumio_core.audit.href
+    - illumio_core.audit.pce_fqdn
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -335,10 +370,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_audit_b72873da
 - set:
     field: event.kind
