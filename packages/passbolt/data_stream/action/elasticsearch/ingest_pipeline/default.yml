@@ -1,0 +1,293 @@
+---
+description: Pipeline for processing Passbolt Action logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    patterns:
+    - '^%{DATA:passbolt.action.log_time} %{WORD:log.level}: %{GREEDYDATA:passbolt.action.json}$'
+    if: ctx.event?.original != null && !ctx.event.original.startsWith('{')
+    tag: grok_event_original_b8c0854f
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_b8c0854f_23a7e8eb
+- json:
+    field: event.original
+    target_field: passbolt.action.envelope
+    if: ctx.event?.original != null && ctx.event.original.startsWith('{')
+    tag: json_event_original_6179828a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_6179828a_740161d1
+- rename:
+    field: passbolt.action.envelope.message
+    target_field: passbolt.action.json
+    ignore_missing: true
+    tag: rename_passbolt_action_envelope_message_af32264b
+- rename:
+    field: passbolt.action.envelope.level
+    target_field: log.level
+    ignore_missing: true
+    tag: rename_passbolt_action_envelope_level_7e3b57a7
+- json:
+    field: passbolt.action.json
+    target_field: passbolt.action.entry
+    if: ctx.passbolt?.action?.json != null
+    tag: json_passbolt_action_json_b9f890f2
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_passbolt_action_json_b9f890f2_30dfbef7
+- date:
+    field: passbolt.action.entry.created
+    formats:
+    - ISO8601
+    if: ctx.passbolt?.action?.entry?.created != null
+    tag: date_passbolt_action_entry_created_80c70023
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_passbolt_action_entry_created_80c70023_13bbfd93
+- date:
+    field: passbolt.action.entry.timestamp
+    formats:
+    - yyyy-MM-dd HH:mm:ss
+    timezone: '{{{_conf.tz_offset}}}'
+    if: ctx.passbolt?.action?.entry?.timestamp != null && ctx._conf?.tz_offset != null
+    tag: date_passbolt_action_entry_timestamp_e4e5b786
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_passbolt_action_entry_timestamp_e4e5b786_c1b11cfa
+- date:
+    field: passbolt.action.entry.timestamp
+    formats:
+    - yyyy-MM-dd HH:mm:ss
+    if: ctx.passbolt?.action?.entry?.timestamp != null && ctx._conf?.tz_offset == null
+    tag: date_passbolt_action_entry_timestamp_71994a1c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_passbolt_action_entry_timestamp_71994a1c_1d8b1217
+- rename:
+    field: passbolt.action.entry.action_id
+    target_field: passbolt.action.action_id
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_action_id_aa2cde3b
+- rename:
+    field: passbolt.action.entry.status
+    target_field: passbolt.action.status
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_status_6ab629c8
+- rename:
+    field: passbolt.action.entry.resource_id
+    target_field: passbolt.action.resource_id
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_resource_id_8bab8ac2
+- rename:
+    field: passbolt.action.entry.resource_name
+    target_field: passbolt.action.resource_name
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_resource_name_f8e4f911
+- rename:
+    field: passbolt.action.entry.resource_username
+    target_field: passbolt.action.resource_username
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_resource_username_f8c44a02
+- rename:
+    field: passbolt.action.entry.resource_uri
+    target_field: passbolt.action.resource_uri
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_resource_uri_9713cf68
+- rename:
+    field: passbolt.action.entry.id
+    target_field: event.id
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_id_0d5c93bc
+- rename:
+    field: passbolt.action.entry.user_id
+    target_field: user.id
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_user_id_7b6d340b
+- rename:
+    field: passbolt.action.entry.user
+    target_field: user.email
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_user_1ee3e6c2
+- rename:
+    field: passbolt.action.entry.action
+    target_field: event.action
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_action_c6a8cdfd
+- rename:
+    field: passbolt.action.entry.context
+    target_field: message
+    ignore_missing: true
+    tag: rename_passbolt_action_entry_context_5f2cbbf0
+- grok:
+    field: message
+    patterns:
+    - ^%{WORD:http.request.method} %{NOTSPACE:url.path}$
+    ignore_missing: true
+    ignore_failure: true
+    if: ctx.event?.id != null
+    tag: grok_message_a15207e2
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.passbolt?.action?.status == 1
+    tag: set_event_outcome_5fd72a72
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.passbolt?.action?.status != null && ctx.passbolt?.action.status != 1
+    tag: set_event_outcome_274be8b1
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.action == 'user_login' || ctx.event?.action == 'user_logout'
+    tag: append_event_category_0487ff06
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'user_login'
+    tag: append_event_type_cb8a17dc
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.action == 'user_logout'
+    tag: append_event_type_5ccc40c0
+- append:
+    field: event.type
+    value: access
+    if: ctx.event?.action == 'password_access'
+    tag: append_event_type_12225289
+- append:
+    field: event.type
+    value: creation
+    if: ctx.event?.action == 'password_add'
+    tag: append_event_type_f6505a0d
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.event?.action == 'password_delete'
+    tag: append_event_type_87e04612
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.action == 'password_update' || ctx.event?.action == 'share'
+    tag: append_event_type_25f995f0
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    if: ctx.event?.id != null
+    tag: fingerprint_event_id_2f9429df
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- remove:
+    field: passbolt.action.entry
+    ignore_missing: true
+    tag: remove_passbolt_action_entry_8b32a460
+- remove:
+    field: passbolt.action.json
+    ignore_missing: true
+    tag: remove_passbolt_action_json_4d0d2e96
+- remove:
+    field: passbolt.action.envelope
+    ignore_missing: true
+    tag: remove_passbolt_action_envelope_e3bb601b
+- remove:
+    field: passbolt.action.log_time
+    ignore_missing: true
+    tag: remove_passbolt_action_log_time_1745fc25
+- remove:
+    field: _conf
+    ignore_missing: true
+    tag: remove_conf_d6fe7130
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_action
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_action
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_action_06b92db6
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_action_e3e70407
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_action_dbb91a2c
