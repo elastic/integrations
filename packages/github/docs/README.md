@@ -2205,7 +2205,6 @@ The synchronous endpoint `GET /repos/{owner}/{repo}/dependency-graph/sbom` is de
 | http.response.status_code | HTTP response status code. | long |
 | input.type | Type of filebeat input. | keyword |
 | labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
-| log.offset | Log offset. | long |
 | organization.id | Unique identifier for the organization. | keyword |
 | organization.name | Organization name. | keyword |
 | organization.name.text | Multi-field of `organization.name`. | match_only_text |
