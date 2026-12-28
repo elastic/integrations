@@ -71,7 +71,7 @@ An example event for `audit` looks as following:
         "version": "9.4.0"
     },
     "event": {
-        "action": "api_key.created",
+        "action": "user.create",
         "category": [
             "configuration",
             "iam"
@@ -93,9 +93,9 @@ An example event for `audit` looks as following:
             "actor_type": "HUMAN",
             "created_at": "2026-12-01T10:00:00Z",
             "target_metadata": {
-                "name": "ci"
+                "email": "new@example.com"
             },
-            "target_type": "API_KEY",
+            "target_type": "USER",
             "workspace_uuid": "7f1d2c1e-7c0b-4f0e-9a51-0d5a3a2b7c12"
         }
     },
