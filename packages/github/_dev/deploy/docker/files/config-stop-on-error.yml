@@ -1,0 +1,204 @@
+# The run stops with an error and the next run resumes it.
+# repo-a is collected in the first run. A repeated collection of repo-a would give an SBOM with
+# another documentNamespace (the second answer of its report check), so it would be a second document.
+# repo-b answers 401 the first time (the run stops with an error document), then 200.
+rules:
+  - path: /repos/example-org/repo-a
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"id":1011,"node_id":"R_kgDOEXAMPLE1011","name":"repo-a","full_name":"example-org/repo-a","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-a","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}
+  - path: /repos/example-org/repo-a/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-a/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001011"}
+  - path: /repos/example-org/repo-a/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001011
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-a.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-a-again.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /repos/example-org/repo-b
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Github-Request-Id:
+            - 'EXAMPLE:0000:0000002:0000002:00000002'
+        body: |-
+          {"message":"Bad credentials","documentation_url":"https://docs.github.com/rest","status":"401"}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"id":1012,"node_id":"R_kgDOEXAMPLE1012","name":"repo-b","full_name":"example-org/repo-b","private":true,"owner":{"login":"example-org","id":9001,"type":"Organization"},"html_url":"https://github.example.com/example-org/repo-b","fork":false,"archived":false,"disabled":false,"visibility":"private","default_branch":"main","pushed_at":"2026-12-01T10:00:00Z"}
+  - path: /repos/example-org/repo-b/dependency-graph/sbom/generate-report
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 201
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {"sbom_url":"https://api.github.com/repos/example-org/repo-b/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001012"}
+  - path: /repos/example-org/repo-b/dependency-graph/sbom/fetch-report/11111111-2222-4333-8444-000000001012
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 302
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Location:
+            - 'http://{{ slice .request.host 0 (sum (len .request.host) -5) }}.:8090/blob/repo-b.json'
+          X-Ratelimit-Limit:
+            - '5000'
+          X-Ratelimit-Remaining:
+            - '4990'
+          X-Ratelimit-Resource:
+            - 'core'
+          X-Ratelimit-Reset:
+            - '{{ (now "1h").Unix }}'
+        body: |-
+          {}
+  - path: /blob/repo-a.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-a.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-a","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-0000000000a1","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:05Z"},"packages":[{"name":"com.github.example-org/repo-a","SPDXID":"SPDXRef-github-example-org-repo-a-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-a","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-a@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-a-main-a1b2c3","relationshipType":"DESCRIBES"}]}
+  - path: /blob/repo-a-again.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-a-again.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-a","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-0000000000a2","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:05Z"},"packages":[{"name":"com.github.example-org/repo-a","SPDXID":"SPDXRef-github-example-org-repo-a-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-a","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-a@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-a-main-a1b2c3","relationshipType":"DESCRIBES"}]}
+  - path: /blob/repo-b.json
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - '.+'
+    responses:
+      - status_code: 401
+        body: '{"error":"The download request must not have an Authorization header"}'
+  - path: /blob/repo-b.json
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'text/plain; charset=utf-8'
+        body: |-
+          {"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT","name":"com.github.example-org/repo-b","documentNamespace":"https://spdx.org/spdxdocs/protobom/00000000-0000-4000-8000-0000000000b1","creationInfo":{"creators":["Tool: protobom-v0.0.0-example","Tool: GitHub.com-Dependency-Graph","Tool: dependabot"],"created":"2026-12-09T09:00:05Z"},"packages":[{"name":"com.github.example-org/repo-b","SPDXID":"SPDXRef-github-example-org-repo-b-main-a1b2c3","versionInfo":"main","downloadLocation":"git+https://github.example.com/example-org/repo-b","filesAnalyzed":false,"licenseDeclared":"Apache-2.0","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example-org/repo-b@main"}]}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relatedSpdxElement":"SPDXRef-github-example-org-repo-b-main-a1b2c3","relationshipType":"DESCRIBES"}]}
