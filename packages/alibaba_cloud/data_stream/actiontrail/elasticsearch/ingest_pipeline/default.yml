@@ -368,11 +368,48 @@ processors:
     allow_duplicates: false
     if: ctx.source?.ip != null
     tag: append_related_ip_3385ed15
-- remove:
-    field: event.original
+- geoip:
+    field: source.ip
+    target_field: source.geo
     ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - alibaba_cloud.actiontrail.acs_region
+    - alibaba_cloud.actiontrail.error_code
+    - alibaba_cloud.actiontrail.error_message
+    - alibaba_cloud.actiontrail.event_id
+    - alibaba_cloud.actiontrail.event_name
+    - alibaba_cloud.actiontrail.event_source
+    - alibaba_cloud.actiontrail.source_ip_address
+    - alibaba_cloud.actiontrail.user_agent
+    - alibaba_cloud.actiontrail.user_identity.account_id
+    - alibaba_cloud.actiontrail.user_identity.principal_id
+    - alibaba_cloud.actiontrail.user_identity.user_name
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -391,10 +428,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_actiontrail
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_actiontrail
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_actiontrail_c68bf0c6
 - set:
     field: event.kind
