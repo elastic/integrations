@@ -24,10 +24,11 @@ Starting from Qualys VMDR integration version 6.0, the `Asset Host Detection` da
 
 ## Requirements
 
-### Agentless-enabled integration
+### Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ### Agent-based installation
 
@@ -101,6 +102,8 @@ Alternatively, to get the API URL log in to your Qualys account and go to **Help
 
 This is the `Asset Host Detection` dataset.
 
+The Asset Host Detection dashboard reads the `security_solution-qualys_vmdr.vulnerability_latest` alias, which keeps the latest state of the last 26 hours. The full history stays in the `logs-qualys_vmdr.asset_host_detection-*` data stream.
+
 #### Example
 
 {{event "asset_host_detection"}}
@@ -110,6 +113,12 @@ This is the `Asset Host Detection` dataset.
 ### Knowledge base
 
 This is the `Knowledge Base` dataset.
+
+For the latest version of each QID in a data-stream namespace, use the
+`logs-qualys_vmdr_latest.knowledge_base` lookup index. The latest
+document is selected by `@timestamp`, which is populated from the Qualys service modification time.
+The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search read the latest lookup index `logs-qualys_vmdr_latest.knowledge_base`. The full history stays in the `logs-qualys_vmdr.knowledge_base-*` data stream.
+An ES|QL `LOOKUP JOIN` on `event.id` returns one row per `data_stream.namespace`, so filter by namespace when several exist.
 
 #### Example
 

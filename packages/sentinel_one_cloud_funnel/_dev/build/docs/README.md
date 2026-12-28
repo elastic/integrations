@@ -14,10 +14,11 @@ This module has been tested against the latest SentinelOne Cloud Funnel version 
 
 ## Data streams
 
-The SentinelOne Cloud Funnel integration collects logs for the following thirteen events:
+The SentinelOne Cloud Funnel integration collects logs for the following fourteen events:
 
 | Event Type                    |
 |-------------------------------|
+| Alert                         |
 | Command Script                |
 | Cross Process                 |
 | DNS                           |
@@ -33,6 +34,16 @@ The SentinelOne Cloud Funnel integration collects logs for the following thirtee
 | URL                           |
 
 **NOTE**: The SentinelOne Cloud Funnel integration collects logs for the above mentioned events, but we have combined all of those in one data stream named `event`.
+
+### Alert events
+
+SentinelOne alerts are exported as OCSF records of the "S1 Security Alert" class (`class_uid` 99602001), from products such as STAR, EDR, CWS and Identity, and from third-party products. A Cloud Funnel rule exports alerts only if its query filter includes them. For example, a filter on `endpoint.name` leaves them out. To export alerts as well as telemetry, include `dataSource.name = 'alert'` in the filter, or leave the filter empty.
+
+Each alert can produce several records, such as a Create record and Update records. Records for the same alert share `event.id` (`sentinel_one_cloud_funnel.alert.finding_info.uid`).
+
+Alert fields are mapped under `sentinel_one_cloud_funnel.alert`, with the main details also mapped to ECS fields such as `event.*`, `rule.*`, `threat.*`, `host.*`, `process.*`, `file.*` and `related.*`. Lists of objects such as `evidences`, `resources` and `observables` are kept in `flattened` fields. Fields that the integration does not map are kept in the `flattened` field `sentinel_one_cloud_funnel.alert.additional_fields`, so alerts from third-party products cannot add new fields to the index mapping. SentinelOne IDs are stored as strings so that large values stay exact.
+
+By default alerts are stored in the `event` data stream. Enable the **Reroute Alert events** option to store them in the `sentinel_one_cloud_funnel.alert` data stream instead.
 
 ## Requirements
 
@@ -96,6 +107,19 @@ A sample JSON Credentials file looks as follows:
    - While creating an access policy, use the bucket name configured to create a connection for AWS S3 in SentinelOne Cloud Funnel.
 3. To configure event notifications for an S3 bucket, check [this guide](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-event-notifications.html).
    - While creating `event notification` select the event type as `s3:ObjectCreated:*`, destination type `SQS Queue`, and select the queue name created in Step 2.
+
+### Collect data from an S3-compatible service (MinIO, Ceph, ...)
+
+1. Enable the **Collect logs via S3 Bucket** toggle. The S3-compatible options below only
+   take effect in bucket-polling mode; with the toggle off the agent runs in SQS mode and
+   ignores the Non-AWS Bucket Name.
+2. Under **Advanced options**, instead of a Bucket ARN or Access Point ARN, set:
+   - **[S3] Non-AWS Bucket Name** — the bucket name on the S3-compatible service.
+   - **Endpoint** — the full service URI, including the scheme, for example `https://s3.example.com:9000`.
+   - **Region** — required whenever a Non-AWS Bucket Name is set.
+   - **Path Style** — enable this; S3-compatible services generally require path-style access.
+
+Authentication must use **Access Key ID** and **Secret Access Key**; IAM roles and shared credential profiles are AWS-only.
 
 ### Collect data from an Azure Blob Storage
 

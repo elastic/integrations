@@ -893,6 +893,8 @@ An example event for `enrich` looks as following:
 
 ### Index
 
+The `index` metricset is collected by Metricbeat. From package version 1.24.0, the `elasticsearch.index.mode` and `elasticsearch.index.codec` fields are populated when the collecting Metricbeat version includes [beats#49237](https://github.com/elastic/beats/pull/49237) (Metricbeat **8.19** and later). These fields are written to the source indices consumed by the `index_pivot` transform.
+
 An example event for `index` looks as following:
 
 ```json
@@ -1061,10 +1063,10 @@ An example event for `index` looks as following:
 | elasticsearch.cluster.id | Elasticsearch cluster id. | keyword |  |
 | elasticsearch.cluster.name | Elasticsearch cluster name. | keyword |  |
 | elasticsearch.cluster.state.id | Elasticsearch state id. | keyword |  |
-| elasticsearch.index.codec |  | keyword |  |
+| elasticsearch.index.codec | Index codec (for example, `default` or `best_compression`). Collected from index settings by Metricbeat 8.19+ ([beats#49237](https://github.com/elastic/beats/pull/49237)). | keyword |  |
 | elasticsearch.index.creation_date |  | date |  |
 | elasticsearch.index.hidden |  | boolean |  |
-| elasticsearch.index.mode |  | keyword |  |
+| elasticsearch.index.mode | Index mode (for example, `standard`, `logsdb`, or `time_series`). Collected from index settings by Metricbeat 8.19+ ([beats#49237](https://github.com/elastic/beats/pull/49237)). | keyword |  |
 | elasticsearch.index.name | Index name. | keyword |  |
 | elasticsearch.index.primaries.docs.count |  | long | gauge |
 | elasticsearch.index.primaries.docs.deleted |  | long | gauge |
@@ -2595,6 +2597,163 @@ An example event for `pending_tasks` looks as following:
 | timestamp |  | alias |
 
 
+### Security stats
+
+`security_stats` interrogates the [Security Stats API](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-security-get-stats) endpoint to fetch per-node security statistics. Currently this surfaces the Document Level Security (DLS) bitset cache metrics for each node, which are useful for understanding the memory footprint and cache efficiency of DLS enforcement.
+
+This data stream requires Elasticsearch 9.2.0 or later. On earlier versions the Security Stats API is not available and no metrics will be collected.
+
+An example event for `security_stats` looks as following:
+
+```json
+{
+    "@timestamp": "2026-04-27T20:00:00.000Z",
+    "agent": {
+        "hostname": "docker-fleet-agent",
+        "name": "docker-fleet-agent",
+        "id": "60e15e27-7080-4c28-9900-5a087c2ff74c",
+        "type": "metricbeat",
+        "ephemeral_id": "2b6da727-313f-41fc-84af-3cd928f265c1",
+        "version": "9.2.0"
+    },
+    "elastic_agent": {
+        "id": "60e15e27-7080-4c28-9900-5a087c2ff74c",
+        "version": "9.2.0",
+        "snapshot": true
+    },
+    "elasticsearch": {
+        "cluster": {
+            "name": "docker-cluster",
+            "id": "WocBBA0QRma0sGpdQ7vLfQ"
+        },
+        "node": {
+            "id": "f5i3v9hMT_q__q6B9WOo5A",
+            "name": "instance-0000000019",
+            "roles": [
+                "data_hot",
+                "ingest"
+            ],
+            "version": "9.2.0"
+        },
+        "security": {
+            "stats": {
+                "dls": {
+                    "cache": {
+                        "entries": {
+                            "count": 12
+                        },
+                        "memory": {
+                            "bytes": 4096
+                        },
+                        "hits": {
+                            "count": 8421,
+                            "time": {
+                                "ms": 51
+                            }
+                        },
+                        "misses": {
+                            "count": 137,
+                            "time": {
+                                "ms": 219
+                            }
+                        },
+                        "evictions": {
+                            "count": 4
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "ecs": {
+        "version": "8.11.0"
+    },
+    "service": {
+        "address": "http://elasticsearch:9200",
+        "name": "elasticsearch",
+        "type": "elasticsearch"
+    },
+    "data_stream": {
+        "namespace": "default",
+        "type": "metrics",
+        "dataset": "elasticsearch.stack_monitoring.security_stats"
+    },
+    "host": {
+        "hostname": "docker-fleet-agent",
+        "os": {
+            "kernel": "5.11.10-arch1-1",
+            "codename": "Core",
+            "name": "CentOS Linux",
+            "type": "linux",
+            "family": "redhat",
+            "version": "7 (Core)",
+            "platform": "centos"
+        },
+        "containerized": true,
+        "ip": [
+            "172.18.0.7"
+        ],
+        "name": "docker-fleet-agent",
+        "id": "8979eb4aa312c3dccea3823dd92f92f5",
+        "mac": [
+            "02:42:ac:12:00:07"
+        ],
+        "architecture": "x86_64"
+    },
+    "metricset": {
+        "period": 10000,
+        "name": "security_stats"
+    },
+    "event": {
+        "duration": 115000,
+        "agent_id_status": "verified",
+        "ingested": "2026-04-27T20:00:01.000Z",
+        "module": "elasticsearch",
+        "dataset": "elasticsearch.stack_monitoring.security_stats"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type | Metric Type |
+|---|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |  |
+| agent.id | Unique identifier of this agent (if one exists). Example: For Beats this would be beat.id. | keyword |  |
+| cluster_uuid |  | alias |  |
+| data_stream.dataset | Data stream dataset. | constant_keyword |  |
+| data_stream.namespace | Data stream namespace. | constant_keyword |  |
+| data_stream.type | Data stream type. | constant_keyword |  |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |  |
+| elasticsearch.cluster.id | Elasticsearch cluster id. | keyword |  |
+| elasticsearch.cluster.name | Elasticsearch cluster name. | keyword |  |
+| elasticsearch.cluster.state.id | Elasticsearch state id. | keyword |  |
+| elasticsearch.node.id | Node ID | keyword |  |
+| elasticsearch.node.master | Is the node the master node? | boolean |  |
+| elasticsearch.node.mlockall | Is mlockall enabled on the node? | boolean |  |
+| elasticsearch.node.name | Node name. | keyword |  |
+| elasticsearch.node.roles | Node roles. | keyword |  |
+| elasticsearch.node.version | Elasticsearch version reported by the node (for example, `9.2.0`). | keyword |  |
+| elasticsearch.security.stats.dls.cache.entries.count | Current number of cached entries on this node. | long | gauge |
+| elasticsearch.security.stats.dls.cache.evictions.count | Number of entries evicted (due to size limit or expiration) since node startup. | long | counter |
+| elasticsearch.security.stats.dls.cache.hits.count | Number of cache lookups served from the cache since node startup. | long | counter |
+| elasticsearch.security.stats.dls.cache.hits.time.ms | Cumulative time spent serving cache hits since node startup, in milliseconds. | long | counter |
+| elasticsearch.security.stats.dls.cache.memory.bytes | Current memory consumed by the DLS cache on this node, in bytes. | long | gauge |
+| elasticsearch.security.stats.dls.cache.misses.count | Number of cache lookups that had to materialize an entry since node startup. | long | counter |
+| elasticsearch.security.stats.dls.cache.misses.time.ms | Cumulative time spent materializing entries on cache misses since node startup, in milliseconds. | long | counter |
+| error.message | Error message. | match_only_text |  |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | keyword |  |
+| event.duration | Duration of the event in nanoseconds. If event.start and event.end are known this value should be the difference between the end and start time. | long |  |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | keyword |  |
+| host.name | Name of the host. It can contain what `hostname` returns on Unix systems, the fully qualified domain name, or a name specified by the user. The sender decides which value to use. | keyword |  |
+| service.address | Service address | keyword |  |
+| service.name | Name of the service data is collected from. The name of the service is normally user given. This allows for distributed services that run on multiple hosts to correlate the related instances based on the name. In the case of Elasticsearch the `service.name` could contain the cluster name. For Beats the `service.name` is by default a copy of the `service.type` field if no name is specified. | keyword |  |
+| service.type | The type of the service data is collected from. The type can be used to group and correlate logs and metrics from one service type. Example: If logs or metrics are collected from Elasticsearch, `service.type` would be `elasticsearch`. | keyword |  |
+| source_node.name |  | alias |  |
+| source_node.uuid |  | alias |  |
+| timestamp |  | alias |  |
+
+
 ### Shard
 
 `shard` interrogates the
@@ -2755,10 +2914,11 @@ You can then visualize the resulting data in the `[Elasticsearch] Indices & data
 
 ![Indices & data streams usage](../img/indices_datastream_view.png)
 
-Apart from some high-level statistics, such as total query count, total query time and total addressable data, the dashboard surfaces usage information centered on two dimensions:
+Apart from some high-level statistics, such as total query count, total query time and total addressable data, the dashboard surfaces usage information centered on three dimensions:
 
-* The [data tier](https://www.elastic.co/guide/en/elasticsearch/reference/current/data-tiers.html).
-* The data stream (see note below for details about how this is computed).
+* The [data tier](https://www.elastic.co/docs/manage-data/lifecycle/data-tiers).
+* The data stream (see the note later in this section for details about how this is computed).
+* Index mode and codec (for example, LogsDB versus standard, and `best_compression` versus `default`).
 
 #### Tier usage
 
@@ -2770,9 +2930,16 @@ Other visualizations in the dashboard allow you to compare the relative footprin
 
 Both approaches can be used in conjunction, allowing you to fine-tune ILM on a data stream basis (if required) to closely match usage patterns.
 
+#### Index mode and codec
+
+From package version 1.24.0, the Consumption dashboard and Index & Shard View also surface index mode and codec. These values come from `elasticsearch.index.mode` and `elasticsearch.index.codec` in the Metricbeat `index` metricset events that the transform reads from (`metrics-elasticsearch.stack_monitoring.index*`, `.monitoring-es-*`, or `metricbeat-*`). Collecting agents must run Metricbeat **8.19** or later, which includes [beats#49237](https://github.com/elastic/beats/pull/49237). Missing values are left empty so pre-8.19 data is not counted as adoption.
+
+Use these panels to review LogsDB adoption, time series (TSDS) usage, and whether indices use `best_compression`.
+
 ⚠️ Important notes:
 
-* The transform job will process all compatible historical data, which has two implications: 1. if you have pre-8.17.1 data, this will not get picked up by the job and 2. it might take time for "live" data to be available, as the transform job works its way through all documents. You can modify the transform job as you please if need be.
+* The transform job will process all compatible historical data that is still on the hot or warm tier, which has two implications: 1. if you have pre-8.17.1 data, this will not get picked up by the job and 2. it might take time for "live" data to be available, as the transform job works its way through all documents.
 * The target index `monitoring-indices` is not controlled by ILM. In case you work on a setup with a high count of indices or with a high retention, you may need to tune the transform job, or [activate ILM on the target index](https://www.elastic.co/guide/en/elasticsearch/reference/current/getting-started-index-lifecycle-management.html#manage-time-series-data-without-data-streams). Per our testing on a cluster with 5000 indices, we generated around 1GB of primary data for each week (your mileage may vary).
+* The transform reads the monitoring data from the backing indices of the `metrics-elasticsearch.stack_monitoring.index` data stream, and not from the data stream itself. If your ILM policy downsamples that data, the downsampled indices are skipped, as the transform cannot aggregate downsampled data. The same applies to indices renamed by a shrink action or mounted as searchable snapshots.
 * The identification of the data stream is based on the following grok pattern: `^(?:partial-)?(?:restored-)?(?:shrink-.{4}-)?(?:\\.ds-)?(?<elasticsearch.index.datastream>[a-z_0-9\\-\\.]+?)(-(?:\\d{4}\\.\\d{2}(\\.\\d{2})?))?(?:-\\d+)?$`. This should cover all "out of the box" names, but you can modify this to your liking in the `{VERSION}-monitoring_indices` ingest pipeline (though a copy is advised), if you are using non-standard names or would like to aggregate data differently.
 

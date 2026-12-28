@@ -2,9 +2,13 @@
 description: Pipeline for PanOS System Logs.
 # API Docs: https://docs.paloaltonetworks.com/pan-os/10-2/pan-os-admin/monitoring/use-syslog-for-monitoring/syslog-field-descriptions/system-log-fields
 processors:
+  # PAN-OS sometimes emits a whitespace-only column. Without trim, the CSV parser
+  # drops that column and glues the following comma onto the next value, so later
+  # fields such as the high-resolution timestamp are read from the wrong column.
   - csv:
       tag: csv_message_d6b3c0ff
       field: message
+      trim: true
       ignore_failure: true
       target_fields:
         - panw.panos.virtual_sys
@@ -37,6 +41,30 @@ processors:
       field: event.category
       value:
         - configuration
+      if: ctx.panw?.panos?.sub_type != 'auth'
+  # Management-plane logins (auth-fail, auth-success, ...) are authentication events.
+  - append:
+      tag: append_event_category_auth_5d1f0a7e
+      field: event.category
+      value:
+        - authentication
+      if: ctx.panw?.panos?.sub_type == 'auth'
+  - append:
+      tag: append_event_type_auth_9a3c2b64
+      field: event.type
+      value:
+        - start
+      if: ctx.panw?.panos?.sub_type == 'auth'
+  - set:
+      tag: set_event_outcome_failure_2e7b6c10
+      field: event.outcome
+      value: failure
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.panw?.panos?.event?.id instanceof String && ctx.panw.panos.event.id.contains('fail')
+  - set:
+      tag: set_event_outcome_success_c41d8f93
+      field: event.outcome
+      value: success
+      if: ctx.panw?.panos?.sub_type == 'auth' && ctx.panw?.panos?.event?.id instanceof String && ctx.panw.panos.event.id.contains('success')
 
   # Set custom fields to ECS fields
   - set:

@@ -24,10 +24,11 @@ Starting from Qualys VMDR integration version 6.0, the `Asset Host Detection` da
 
 ## Requirements
 
-### Agentless-enabled integration
+### Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
+
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ### Agent-based installation
 
@@ -101,35 +102,37 @@ Alternatively, to get the API URL log in to your Qualys account and go to **Help
 
 This is the `Asset Host Detection` dataset.
 
+The Asset Host Detection dashboard reads the `security_solution-qualys_vmdr.vulnerability_latest` alias, which keeps the latest state of the last 26 hours. The full history stays in the `logs-qualys_vmdr.asset_host_detection-*` data stream.
+
 #### Example
 
 An example event for `asset_host_detection` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-02-25T04:30:09.394Z",
+    "@timestamp": "2026-08-05T21:44:21.686Z",
     "agent": {
-        "ephemeral_id": "876d581a-5b34-4d79-bd37-4fdd4c4ffcba",
-        "id": "812e3edc-6eb5-4ba5-b042-6e2532a9e6ed",
-        "name": "elastic-agent-86903",
+        "ephemeral_id": "b0db066d-696a-4c82-a2a9-9a7436e32f00",
+        "id": "960204fc-0824-4557-a45e-858a5f6c6c99",
+        "name": "elastic-agent-90390",
         "type": "filebeat",
         "version": "8.19.11"
     },
     "cloud": {
         "instance": {
-            "name": "adfssrvr"
+            "name": "noscore"
         }
     },
     "data_stream": {
         "dataset": "qualys_vmdr.asset_host_detection",
-        "namespace": "84372",
+        "namespace": "94127",
         "type": "logs"
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "812e3edc-6eb5-4ba5-b042-6e2532a9e6ed",
+        "id": "960204fc-0824-4557-a45e-858a5f6c6c99",
         "snapshot": false,
         "version": "8.19.11"
     },
@@ -139,22 +142,22 @@ An example event for `asset_host_detection` looks as following:
             "vulnerability"
         ],
         "dataset": "qualys_vmdr.asset_host_detection",
-        "id": "11111111",
-        "ingested": "2026-02-25T04:30:12Z",
+        "id": "99999991",
+        "ingested": "2026-08-05T21:44:24Z",
         "kind": "alert",
-        "original": "{\"DETECTION_LIST\":{\"AFFECT_RUNNING_KERNEL\":\"0\",\"CVE\":\"CVE-2023-48161,CVE-2024-21208,CVE-2024-21210,CVE-2024-21217,CVE-2024-21235\",\"FIRST_FOUND_DATETIME\":\"2021-02-05T04:50:45Z\",\"IS_DISABLED\":\"0\",\"IS_IGNORED\":\"0\",\"LAST_FIXED_DATETIME\":\"2022-12-14T06:52:57Z\",\"LAST_FOUND_DATETIME\":\"2024-03-08T20:15:41Z\",\"LAST_PROCESSED_DATETIME\":\"2024-03-08T20:15:41Z\",\"LAST_TEST_DATETIME\":\"2024-03-08T20:15:41Z\",\"LAST_UPDATE_DATETIME\":\"2024-03-08T20:15:41Z\",\"LATEST_VULNERABILITY_DETECTION_SOURCE\":\"Cloud Agent\",\"MITRE_TACTIC_ID\":\"TA0008, TA0004\",\"MITRE_TACTIC_NAME\":\"lateral-movement, privilege-escalation\",\"MITRE_TECHNIQUE_ID\":\"T1210, T1068\",\"MITRE_TECHNIQUE_NAME\":\"Exploitation of Remote Services, Exploitation for Privilege Escalation\",\"QDS\":{\"#text\":\"35\",\"severity\":\"LOW\"},\"QDS_FACTORS\":{\"QDS_FACTOR\":[{\"#text\":\"7.7\",\"name\":\"CVSS\"},{\"#text\":\"v3.x\",\"name\":\"CVSS_version\"},{\"#text\":\"0.00232\",\"name\":\"epss\"},{\"#text\":\"AV:N/AC:L/PR:L/UI:N/S:C/C:N/I:N/A:H\",\"name\":\"CVSS_vector\"}]},\"QID\":\"101\",\"RESULTS\":\"Package\\tInstalled Version\\tRequired Version\\nlinux-cloud-tools-4.4.0\\t1074-aws_4.4.0-1074.84\\t1092\\nlinux-aws-tools-4.4.0\\t1074_4.4.0-1074.84\\t1092\\nlinux-aws-headers-4.4.0\\t1074_4.15.0-1126.135\\t1092\\nlinux-tools-4.4.0\\t1074-aws_4.4.0-1074.84\\t1092\\nlinux-aws-cloud-tools-4.4.0\\t1074_4.4.0-1074.84\\t1092\",\"SEVERITY\":\"3\",\"SSL\":\"0\",\"STATUS\":\"Active\",\"TIMES_FOUND\":\"5393\",\"TRURISK_ELIMINATION_STATUS\":\"FIXED\",\"TYPE\":\"Confirmed\",\"UNIQUE_VULN_ID\":\"11111111\",\"VULNERABILITY_DETECTION_SOURCES\":\"Cloud Agent,Internal Scanner\"},\"DNS\":\"adfssrvr.adfs.local\",\"DNS_DATA\":{\"DOMAIN\":\"adfs.local\",\"FQDN\":\"adfssrvr.adfs.local\",\"HOSTNAME\":\"adfssrvr\"},\"ID\":\"1\",\"IP\":\"10.50.2.111\",\"KNOWLEDGE_BASE\":{\"CATEGORY\":\"CGI\",\"CONSEQUENCE\":\"Depending on the vulnerability being exploited, an unauthenticated remote attacker could conduct cross-site scripting, clickjacking or MIME-type sniffing attacks.\",\"CVE_LIST\":[\"CVE-2022-31629\",\"CVE-2022-31628\"],\"CVSS\":{\"BASE\":{\"#text\":\"7.7\",\"source\":\"service\"},\"TEMPORAL\":\"4.0\",\"VECTOR_STRING\":\"CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:N/I:N/A:H\"},\"DIAGNOSIS\":\"This QID reports the absence of the following\",\"DISCOVERY\":{\"REMOTE\":\"1\"},\"LAST_SERVICE_MODIFICATION_DATETIME\":\"2023-06-29T12:20:46Z\",\"PATCHABLE\":\"0\",\"PCI_FLAG\":\"1\",\"PUBLISHED_DATETIME\":\"2017-06-05T21:34:49Z\",\"QID\":\"101\",\"SEVERITY_LEVEL\":\"2\",\"SOFTWARE_LIST\":{\"SOFTWARE\":[{\"PRODUCT\":\"None\",\"VENDOR\":\"multi-vendor\"}]},\"SOLUTION\":\"\\u003cB\\u003eNote:\\u003c/B\\u003e To better debug the results of this QID\",\"THREAT_INTELLIGENCE\":{\"THREAT_INTEL\":[{\"id\":\"8\"}]},\"TITLE\":\"HTTP Security Header Not Detected\",\"VULN_TYPE\":\"Vulnerability\"},\"LAST_PC_SCANNED_DATE\":\"2023-06-28T09:58:12Z\",\"LAST_SCAN_DATETIME\":\"2023-07-03T06:25:17Z\",\"LAST_VM_SCANNED_DATE\":\"2023-07-03T06:23:47Z\",\"LAST_VM_SCANNED_DURATION\":\"1113\",\"NETBIOS\":\"ADFSSRVR\",\"OS\":\"Windows 2016/2019/10\",\"TRACKING_METHOD\":\"IP\",\"interval_id\":\"f0c42c15-7b9c-46ad-9502-ad09e4c8f03d\",\"interval_start\":\"2026-02-25T04:30:09.390803215Z\"}",
+        "original": "{\"DETECTION_LIST\":{\"AFFECT_RUNNING_KERNEL\":\"0\",\"FIRST_FOUND_DATETIME\":\"2021-02-05T04:50:45Z\",\"IS_DISABLED\":\"0\",\"IS_IGNORED\":\"0\",\"LAST_FOUND_DATETIME\":\"2024-03-08T20:15:41Z\",\"LAST_PROCESSED_DATETIME\":\"2024-03-08T20:15:41Z\",\"LAST_TEST_DATETIME\":\"2024-03-08T20:15:41Z\",\"LAST_UPDATE_DATETIME\":\"2024-03-08T20:15:41Z\",\"QID\":\"102\",\"SEVERITY\":\"5\",\"SSL\":\"0\",\"STATUS\":\"Active\",\"TIMES_FOUND\":\"5393\",\"TYPE\":\"Confirmed\",\"UNIQUE_VULN_ID\":\"99999991\"},\"DNS\":\"noscore.adfs.local\",\"DNS_DATA\":{\"DOMAIN\":\"adfs.local\",\"FQDN\":\"noscore.adfs.local\",\"HOSTNAME\":\"noscore\"},\"ID\":\"9\",\"IP\":\"10.50.2.119\",\"KNOWLEDGE_BASE\":{\"CATEGORY\":\"Security Policy\",\"CODE_MODIFIED_DATETIME\":\"2024-07-29T12:47:11Z\",\"CONSEQUENCE\":\"Apache no longer provides security updates for 1.x versions. Obsolete software is more vulnerable to viruses and other attacks.\\u003cP\\u003e\",\"CVE_LIST\":[\"CVE-2019-14835\"],\"CVSS\":{\"BASE\":{\"#text\":\"10.0\",\"source\":\"service\"},\"TEMPORAL\":\"8.5\",\"VECTOR_STRING\":\"CVSS:2.0/AV:N/AC:L/Au:N/C:C/I:C/A:C/E:U/RL:U/RC:C\"},\"CVSS_V3\":{\"BASE\":\"10.0\",\"CVSS3_VERSION\":\"3.1\",\"TEMPORAL\":\"9.1\",\"VECTOR_STRING\":\"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:U/RL:U/RC:C\"},\"DIAGNOSIS\":\"On August 5, 2015, the Apache Logging Services Project Management Committee (PMC) has announced that the Log4j 1.x logging framework has reached its end of life (EOL) and is no longer officially supported.\\u003cBR\\u003e\\n\\n    \\u003cP\\u003eQID Detection: (Authenticated) - Linux\\u003cBR\\u003e\\n    This QID uses the OS package manager, locate command and ls proc command to check vulnerable versions of log4j\\u003cP\\u003e\\n\\n    \\u003cP\\u003eQID Detection: (Authenticated) - MacOS\\u003cBR\\u003e\\n    This QID uses the locate command and mdfind command to check vulnerable versions of log4j\\u003cBR\\u003e\\n\\n    QID Detection: (Authenticated) - Windows\\u003cBR\\u003e\\n    On Windows system, the QID identifies vulnerable instance of log4j via WMI query to check log4j included in the running processes via command-line.\\n    \\u003cP\\u003e\",\"DISCOVERY\":{\"AUTH_TYPE_LIST\":{\"AUTH_TYPE\":[\"Unix\",\"Windows\"]},\"REMOTE\":\"0\"},\"LAST_SERVICE_MODIFICATION_DATETIME\":\"2024-07-29T12:47:11Z\",\"PATCHABLE\":\"0\",\"PCI_FLAG\":\"1\",\"PUBLISHED_DATETIME\":\"2022-01-12T13:25:56Z\",\"QID\":\"102\",\"SEVERITY_LEVEL\":\"5\",\"SOFTWARE_LIST\":{\"SOFTWARE\":[{\"PRODUCT\":\"log4j\",\"VENDOR\":\"apache\"}]},\"SOLUTION\":\"Customers are advised to upgrade to Apache Log4j 2.X, for more information please refer to \\u003cA HREF=\\\"https://blogs.apache.org/foundation/entry/apache_logging_services_project_announces\\\" TARGET=\\\"_blank\\\"\\u003e Apache Blog\\u003c/A\\u003e.\\u003cBR\\u003e\",\"THREAT_INTELLIGENCE\":{\"THREAT_INTEL\":[{\"#text\":\"High_Lateral_Movement\",\"id\":\"4\"},{\"#text\":\"Easy_Exploit\",\"id\":\"5\"},{\"#text\":\"High_Data_Loss\",\"id\":\"6\"},{\"#text\":\"Denial_of_Service\",\"id\":\"7\"},{\"#text\":\"No_Patch\",\"id\":\"8\"},{\"#text\":\"Privilege_Escalation\",\"id\":\"13\"},{\"#text\":\"Remote_Code_Execution\",\"id\":\"15\"}]},\"TITLE\":\"EOL/Obsolete Software: Apache Log4j 1.X Detected\",\"VENDOR_REFERENCE_LIST\":{\"VENDOR_REFERENCE\":[{\"ID\":\"Apache Log4j Security Advisory\",\"URL\":\"https://blogs.apache.org/foundation/entry/apache_logging_services_project_announces\"}]},\"VULN_TYPE\":\"Vulnerability\"},\"LAST_PC_SCANNED_DATE\":\"2023-06-28T09:58:12Z\",\"LAST_SCAN_DATETIME\":\"2023-07-03T06:25:17Z\",\"LAST_VM_SCANNED_DATE\":\"2023-07-03T06:23:47Z\",\"LAST_VM_SCANNED_DURATION\":\"1113\",\"NETBIOS\":\"NOSCORE\",\"OS\":\"Windows 2016/2019/10\",\"TRACKING_METHOD\":\"IP\"}",
         "type": [
             "info"
         ]
     },
     "host": {
-        "domain": "ADFSSRVR",
-        "hostname": "adfssrvr",
-        "id": "1",
+        "domain": "NOSCORE",
+        "hostname": "noscore",
+        "id": "9",
         "ip": [
-            "10.50.2.111"
+            "10.50.2.119"
         ],
-        "name": "adfssrvr.adfs.local",
+        "name": "noscore.adfs.local",
         "os": {
             "full": "Windows 2016/2019/10",
             "platform": "windows",
@@ -167,211 +170,151 @@ An example event for `asset_host_detection` looks as following:
     "observer": {
         "vendor": "Qualys VMDR"
     },
-    "package": {
-        "fixed_version": [
-            "1092",
-            "1092",
-            "1092",
-            "1092",
-            "1092"
-        ],
-        "name": [
-            "linux-cloud-tools-4.4.0",
-            "linux-aws-tools-4.4.0",
-            "linux-aws-headers-4.4.0",
-            "linux-tools-4.4.0",
-            "linux-aws-cloud-tools-4.4.0"
-        ],
-        "version": [
-            "1074-aws_4.4.0-1074.84",
-            "1074_4.4.0-1074.84",
-            "1074_4.15.0-1126.135",
-            "1074-aws_4.4.0-1074.84",
-            "1074_4.4.0-1074.84"
-        ]
-    },
     "qualys_vmdr": {
         "asset_host_detection": {
-            "dns": "adfssrvr.adfs.local",
+            "dns": "noscore.adfs.local",
             "dns_data": {
                 "domain": "adfs.local",
-                "fqdn": "adfssrvr.adfs.local",
-                "hostname": "adfssrvr"
+                "fqdn": "noscore.adfs.local",
+                "hostname": "noscore"
             },
-            "id": "1",
-            "interval_id": "f0c42c15-7b9c-46ad-9502-ad09e4c8f03d",
-            "interval_start": "2026-02-25T04:30:09.390Z",
-            "ip": "10.50.2.111",
+            "id": "9",
+            "interval_id": "2069808d-baa0-4408-8333-f15c65f6390a",
+            "interval_start": "2026-08-05T21:44:21.683Z",
+            "ip": "10.50.2.119",
             "knowledge_base": {
-                "category": "CGI",
+                "category": "Security Policy",
                 "consequence": {
-                    "value": "Depending on the vulnerability being exploited, an unauthenticated remote attacker could conduct cross-site scripting, clickjacking or MIME-type sniffing attacks."
+                    "value": "Apache no longer provides security updates for 1.x versions. Obsolete software is more vulnerable to viruses and other attacks.<P>"
                 },
                 "cve_list": [
-                    "CVE-2022-31629",
-                    "CVE-2022-31628"
+                    "CVE-2019-14835"
                 ],
                 "cvss": {
                     "base_obj": {
-                        "#text": "7.7",
+                        "#text": "10.0",
                         "source": "service"
                     },
-                    "temporal": "4.0",
-                    "vector_string": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:N/I:N/A:H"
+                    "temporal": "8.5",
+                    "vector_string": "CVSS:2.0/AV:N/AC:L/Au:N/C:C/I:C/A:C/E:U/RL:U/RC:C"
+                },
+                "cvss_v3": {
+                    "base": "10.0",
+                    "temporal": "9.1",
+                    "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:U/RL:U/RC:C",
+                    "version": "3.1"
                 },
                 "diagnosis": {
-                    "value": "This QID reports the absence of the following"
+                    "value": "On August 5, 2015, the Apache Logging Services Project Management Committee (PMC) has announced that the Log4j 1.x logging framework has reached its end of life (EOL) and is no longer officially supported.<BR>\n\n    <P>QID Detection: (Authenticated) - Linux<BR>\n    This QID uses the OS package manager, locate command and ls proc command to check vulnerable versions of log4j<P>\n\n    <P>QID Detection: (Authenticated) - MacOS<BR>\n    This QID uses the locate command and mdfind command to check vulnerable versions of log4j<BR>\n\n    QID Detection: (Authenticated) - Windows<BR>\n    On Windows system, the QID identifies vulnerable instance of log4j via WMI query to check log4j included in the running processes via command-line.\n    <P>"
                 },
                 "discovery": {
-                    "remote": 1
+                    "auth_type_list": {
+                        "value": [
+                            "Unix",
+                            "Windows"
+                        ]
+                    },
+                    "remote": 0
                 },
                 "last": {
-                    "service_modification_datetime": "2023-06-29T12:20:46.000Z"
+                    "service_modification_datetime": "2024-07-29T12:47:11.000Z"
                 },
                 "patchable": false,
                 "pci_flag": true,
-                "published_datetime": "2017-06-05T21:34:49.000Z",
-                "qid": "101",
-                "severity_level": "Medium",
+                "published_datetime": "2022-01-12T13:25:56.000Z",
+                "qid": "102",
+                "severity_level": "Urgent",
                 "software_list": [
                     {
-                        "product": "None",
-                        "vendor": "multi-vendor"
+                        "product": "log4j",
+                        "vendor": "apache"
                     }
                 ],
                 "solution": {
-                    "value": "<B>Note:</B> To better debug the results of this QID"
+                    "value": "Customers are advised to upgrade to Apache Log4j 2.X, for more information please refer to <A HREF=\"https://blogs.apache.org/foundation/entry/apache_logging_services_project_announces\" TARGET=\"_blank\"> Apache Blog</A>.<BR>"
                 },
+                "status": "found",
                 "threat_intelligence": {
                     "intel": [
                         {
-                            "id": "8"
+                            "id": "4",
+                            "text": "High_Lateral_Movement"
+                        },
+                        {
+                            "id": "5",
+                            "text": "Easy_Exploit"
+                        },
+                        {
+                            "id": "6",
+                            "text": "High_Data_Loss"
+                        },
+                        {
+                            "id": "7",
+                            "text": "Denial_of_Service"
+                        },
+                        {
+                            "id": "8",
+                            "text": "No_Patch"
+                        },
+                        {
+                            "id": "13",
+                            "text": "Privilege_Escalation"
+                        },
+                        {
+                            "id": "15",
+                            "text": "Remote_Code_Execution"
                         }
                     ]
                 },
-                "title": "HTTP Security Header Not Detected",
+                "title": "EOL/Obsolete Software: Apache Log4j 1.X Detected",
+                "vendor_reference_list": [
+                    {
+                        "id": "Apache Log4j Security Advisory",
+                        "url": "https://blogs.apache.org/foundation/entry/apache_logging_services_project_announces"
+                    }
+                ],
                 "vuln_type": "Vulnerability"
             },
             "last_pc_scanned_date": "2023-06-28T09:58:12.000Z",
             "last_scan_datetime": "2023-07-03T06:25:17.000Z",
             "last_vm_scanned_date": "2023-07-03T06:23:47.000Z",
             "last_vm_scanned_duration": 1113,
-            "netbios": "ADFSSRVR",
+            "netbios": "NOSCORE",
             "os": "Windows 2016/2019/10",
-            "package_nested": [
-                {
-                    "fixed_version": "1092",
-                    "name": "linux-cloud-tools-4.4.0",
-                    "version": "1074-aws_4.4.0-1074.84"
-                },
-                {
-                    "fixed_version": "1092",
-                    "name": "linux-aws-tools-4.4.0",
-                    "version": "1074_4.4.0-1074.84"
-                },
-                {
-                    "fixed_version": "1092",
-                    "name": "linux-aws-headers-4.4.0",
-                    "version": "1074_4.15.0-1126.135"
-                },
-                {
-                    "fixed_version": "1092",
-                    "name": "linux-tools-4.4.0",
-                    "version": "1074-aws_4.4.0-1074.84"
-                },
-                {
-                    "fixed_version": "1092",
-                    "name": "linux-aws-cloud-tools-4.4.0",
-                    "version": "1074_4.4.0-1074.84"
-                }
-            ],
             "tracking_method": "IP",
             "vulnerability": {
                 "affect_running_kernel": "0",
-                "cve": [
-                    "CVE-2023-48161",
-                    "CVE-2024-21208",
-                    "CVE-2024-21210",
-                    "CVE-2024-21217",
-                    "CVE-2024-21235"
-                ],
                 "first_found_datetime": "2021-02-05T04:50:45.000Z",
                 "is_disabled": false,
                 "is_ignored": false,
-                "last_fixed_datetime": "2022-12-14T06:52:57.000Z",
                 "last_found_datetime": "2024-03-08T20:15:41.000Z",
                 "last_processed_datetime": "2024-03-08T20:15:41.000Z",
                 "last_test_datetime": "2024-03-08T20:15:41.000Z",
                 "last_update_datetime": "2024-03-08T20:15:41.000Z",
-                "latest_vulnerability_detection_source": "Cloud Agent",
-                "mitre_tactic_id": [
-                    "TA0008",
-                    "TA0004"
-                ],
-                "mitre_tactic_name": [
-                    "lateral-movement",
-                    "privilege-escalation"
-                ],
-                "mitre_technique_id": [
-                    "T1210",
-                    "T1068"
-                ],
-                "mitre_technique_name": [
-                    "Exploitation of Remote Services",
-                    "Exploitation for Privilege Escalation"
-                ],
-                "qds": {
-                    "score": 35,
-                    "severity": "LOW"
-                },
-                "qds_factors": [
-                    {
-                        "name": "CVSS",
-                        "text": "7.7"
-                    },
-                    {
-                        "name": "CVSS_version",
-                        "text": "v3.x"
-                    },
-                    {
-                        "name": "epss",
-                        "text": "0.00232"
-                    },
-                    {
-                        "name": "CVSS_vector",
-                        "text": "AV:N/AC:L/PR:L/UI:N/S:C/C:N/I:N/A:H"
-                    }
-                ],
-                "qid": 101,
-                "results": "Package||Installed Version||Required Version;;linux-cloud-tools-4.4.0||1074-aws_4.4.0-1074.84||1092;;linux-aws-tools-4.4.0||1074_4.4.0-1074.84||1092;;linux-aws-headers-4.4.0||1074_4.15.0-1126.135||1092;;linux-tools-4.4.0||1074-aws_4.4.0-1074.84||1092;;linux-aws-cloud-tools-4.4.0||1074_4.4.0-1074.84||1092",
-                "severity": 3,
+                "qid": 102,
+                "severity": 5,
                 "ssl": "0",
                 "status": "Active",
                 "times_found": 5393,
-                "trurisk_elimination_status": "FIXED",
                 "type": "Confirmed",
-                "unique_vuln_id": "11111111",
-                "vulnerability_detection_sources": [
-                    "Cloud Agent",
-                    "Internal Scanner"
-                ]
+                "unique_vuln_id": "99999991"
             }
         }
     },
     "related": {
         "hosts": [
-            "adfssrvr",
-            "adfssrvr.adfs.local",
-            "1",
-            "ADFSSRVR"
+            "noscore",
+            "noscore.adfs.local",
+            "9",
+            "NOSCORE"
         ],
         "ip": [
-            "10.50.2.111"
+            "10.50.2.119"
         ]
     },
     "resource": {
-        "id": "1",
-        "name": "adfssrvr.adfs.local"
+        "id": "9",
+        "name": "noscore.adfs.local"
     },
     "tags": [
         "preserve_original_event",
@@ -382,51 +325,26 @@ An example event for `asset_host_detection` looks as following:
     ],
     "vulnerability": {
         "category": [
-            "CGI"
+            "Security Policy"
         ],
         "classification": "CVSS",
-        "description": "This QID reports the absence of the following",
+        "description": "On August 5, 2015, the Apache Logging Services Project Management Committee (PMC) has announced that the Log4j 1.x logging framework has reached its end of life (EOL) and is no longer officially supported.<BR>\n\n    <P>QID Detection: (Authenticated) - Linux<BR>\n    This QID uses the OS package manager, locate command and ls proc command to check vulnerable versions of log4j<P>\n\n    <P>QID Detection: (Authenticated) - MacOS<BR>\n    This QID uses the locate command and mdfind command to check vulnerable versions of log4j<BR>\n\n    QID Detection: (Authenticated) - Windows<BR>\n    On Windows system, the QID identifies vulnerable instance of log4j via WMI query to check log4j included in the running processes via command-line.\n    <P>",
         "enumeration": "CVE",
         "id": [
-            "CVE-2022-31629",
-            "CVE-2022-31628"
+            "CVE-2019-14835"
         ],
-        "package": {
-            "fixed_version": [
-                "1092",
-                "1092",
-                "1092",
-                "1092",
-                "1092"
-            ],
-            "name": [
-                "linux-cloud-tools-4.4.0",
-                "linux-aws-tools-4.4.0",
-                "linux-aws-headers-4.4.0",
-                "linux-tools-4.4.0",
-                "linux-aws-cloud-tools-4.4.0"
-            ],
-            "version": [
-                "1074-aws_4.4.0-1074.84",
-                "1074_4.4.0-1074.84",
-                "1074_4.15.0-1126.135",
-                "1074-aws_4.4.0-1074.84",
-                "1074_4.4.0-1074.84"
-            ]
-        },
         "reference": [
-            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2022-31629",
-            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2022-31628"
+            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-14835"
         ],
         "scanner": {
             "vendor": "Qualys"
         },
         "score": {
-            "base": 7.7,
+            "base": 10,
             "version": "3.1"
         },
-        "severity": "High",
-        "title": "HTTP Security Header Not Detected"
+        "severity": "Critical",
+        "title": "EOL/Obsolete Software: Apache Log4j 1.X Detected"
     }
 }
 ```
@@ -642,6 +560,12 @@ An example event for `asset_host_detection` looks as following:
 
 This is the `Knowledge Base` dataset.
 
+For the latest version of each QID in a data-stream namespace, use the
+`logs-qualys_vmdr_latest.knowledge_base` lookup index. The latest
+document is selected by `@timestamp`, which is populated from the Qualys service modification time.
+The lookup index is kept up to date by a continuous transform. The Knowledge Base dashboard and saved search read the latest lookup index `logs-qualys_vmdr_latest.knowledge_base`. The full history stays in the `logs-qualys_vmdr.knowledge_base-*` data stream.
+An ES|QL `LOOKUP JOIN` on `event.id` returns one row per `data_stream.namespace`, so filter by namespace when several exist.
+
 #### Example
 
 An example event for `knowledge_base` looks as following:
@@ -650,24 +574,24 @@ An example event for `knowledge_base` looks as following:
 {
     "@timestamp": "2023-06-29T12:20:46.000Z",
     "agent": {
-        "ephemeral_id": "da0816f0-0acb-432d-aabc-40ff74ab0b83",
-        "id": "af521d3d-fb8f-4a9e-b30a-9c41a680f7d2",
-        "name": "elastic-agent-33894",
+        "ephemeral_id": "a51a930b-4cdb-4afe-8f34-d1fe61a06a15",
+        "id": "57af62f8-beef-4db2-bbc7-027d08b1ada8",
+        "name": "elastic-agent-62802",
         "type": "filebeat",
-        "version": "8.19.11"
+        "version": "9.5.5"
     },
     "data_stream": {
         "dataset": "qualys_vmdr.knowledge_base",
-        "namespace": "64767",
+        "namespace": "99033",
         "type": "logs"
     },
     "ecs": {
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "af521d3d-fb8f-4a9e-b30a-9c41a680f7d2",
+        "id": "57af62f8-beef-4db2-bbc7-027d08b1ada8",
         "snapshot": false,
-        "version": "8.19.11"
+        "version": "9.5.5"
     },
     "event": {
         "agent_id_status": "verified",
@@ -676,8 +600,9 @@ An example event for `knowledge_base` looks as following:
         ],
         "dataset": "qualys_vmdr.knowledge_base",
         "id": "11830",
-        "ingested": "2026-02-25T04:32:39Z",
+        "ingested": "2026-12-11T12:40:00Z",
         "kind": "alert",
+        "module": "qualys_vmdr",
         "original": "{\"CATEGORY\":\"CGI\",\"CONSEQUENCE\":\"\",\"CVE_LIST\":[\"CVE-2022-31629\",\"CVE-2022-31628\"],\"DIAGNOSIS\":\"\",\"DISCOVERY\":{\"REMOTE\":\"1\"},\"LAST_SERVICE_MODIFICATION_DATETIME\":\"2023-06-29T12:20:46Z\",\"PATCHABLE\":\"0\",\"PCI_FLAG\":\"1\",\"PUBLISHED_DATETIME\":\"2017-06-05T21:34:49Z\",\"QID\":\"11830\",\"SEVERITY_LEVEL\":\"2\",\"SOFTWARE_LIST\":{\"SOFTWARE\":[{\"PRODUCT\":\"\",\"VENDOR\":\"\"}]},\"SOLUTION\":\"\",\"THREAT_INTELLIGENCE\":{\"THREAT_INTEL\":[{\"id\":\"8\"}]},\"TITLE\":\"\",\"VULN_TYPE\":\"Vulnerability\"}",
         "type": [
             "info"
@@ -685,6 +610,9 @@ An example event for `knowledge_base` looks as following:
     },
     "input": {
         "type": "cel"
+    },
+    "labels": {
+        "is_transform_source": "true"
     },
     "qualys_vmdr": {
         "knowledge_base": {
@@ -705,11 +633,9 @@ An example event for `knowledge_base` looks as following:
             "qid": "11830",
             "severity_level": "2",
             "threat_intelligence": {
-                "intel": [
-                    {
-                        "id": "8"
-                    }
-                ]
+                "intel": {
+                    "id": "8"
+                }
             },
             "vuln_type": "Vulnerability"
         }
@@ -737,13 +663,21 @@ An example event for `knowledge_base` looks as following:
 
 | Field | Description | Type |
 |---|---|---|
-| @timestamp | Event timestamp. | date |
-| data_stream.dataset | Data stream dataset. | constant_keyword |
-| data_stream.namespace | Data stream namespace. | constant_keyword |
-| data_stream.type | Data stream type. | constant_keyword |
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| ecs.version | ECS version this event conforms to. `ecs.version` is a required field and must exist in all events. When querying across multiple indices -- which may conform to slightly different ECS versions -- this field lets integrations adjust to the schema version of the events. | keyword |
+| event.category | This is one of four ECS Categorization Fields, and indicates the second level in the ECS category hierarchy. `event.category` represents the "big buckets" of ECS categories. For example, filtering on `event.category:process` yields all events relating to process activity. This field is closely related to `event.type`, which is used as a subcategory. This field is an array. This will allow proper categorization of some events that fall in multiple categories. | keyword |
 | event.dataset | Event dataset. | constant_keyword |
-| event.module | Event module. | constant_keyword |
+| event.id | Unique ID to describe the event. | keyword |
+| event.ingested | Timestamp when an event arrived in the central data store. This is different from `@timestamp`, which is when the event originally occurred.  It's also different from `event.created`, which is meant to capture the first time an agent saw the event. In normal conditions, assuming no tampering, the timestamps should chronologically look like this: `@timestamp` \< `event.created` \< `event.ingested`. | date |
+| event.kind | This is one of four ECS Categorization Fields, and indicates the highest level in the ECS category hierarchy. `event.kind` gives high-level information about what type of information the event contains, without being specific to the contents of the event. For example, values of this field distinguish alert events from metric events. The value of this field can be used to inform how these kinds of events should be handled. They may warrant different retention, different access control, it may also help understand whether the data is coming in at a regular interval or not. | keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| event.original | Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before splitting it up in multiple parts) may be required, e.g. for reindex. This field is not indexed and doc_values are disabled. It cannot be searched, but it can be retrieved from `_source`. If users wish to override this and index this field, please see `Field data types` in the `Elasticsearch Reference`. | keyword |
+| event.type | This is one of four ECS Categorization Fields, and indicates the third level in the ECS category hierarchy. `event.type` represents a categorization "sub-bucket" that, when used along with the `event.category` field values, enables filtering events down to a level appropriate for single visualization. This field is an array. This will allow proper categorization of some events that fall in multiple event types. | keyword |
 | input.type | Type of filebeat input. | keyword |
+| labels.is_transform_source | Distinguishes between documents that are a source for a transform and documents that are an output of a transform, to facilitate easier filtering. | constant_keyword |
 | log.offset | Log offset. | long |
 | qualys_vmdr.knowledge_base.automatic_pci_fail |  | keyword |
 | qualys_vmdr.knowledge_base.bugtraq_list.id |  | keyword |
@@ -827,6 +761,12 @@ An example event for `knowledge_base` looks as following:
 | qualys_vmdr.knowledge_base.vendor_reference_list.id |  | keyword |
 | qualys_vmdr.knowledge_base.vendor_reference_list.url |  | keyword |
 | qualys_vmdr.knowledge_base.vuln_type |  | keyword |
+| vulnerability.category | The type of system or architecture that the vulnerability affects. These may be platform-specific (for example, Debian or SUSE) or general (for example, Database or Firewall). For example (https://qualysguard.qualys.com/qwebhelp/fo_portal/knowledgebase/vulnerability_categories.htm[Qualys vulnerability categories]) This field must be an array. | keyword |
+| vulnerability.description | The description of the vulnerability that provides additional context of the vulnerability. For example (https://cve.mitre.org/about/faqs.html#cve_entry_descriptions_created[Common Vulnerabilities and Exposure CVE description]) | keyword |
+| vulnerability.description.text | Multi-field of `vulnerability.description`. | match_only_text |
+| vulnerability.id | The identification (ID) is the number portion of a vulnerability entry. It includes a unique identification number for the vulnerability. For example (https://cve.mitre.org/about/faqs.html#what_is_cve_id)[Common Vulnerabilities and Exposure CVE ID] | keyword |
+| vulnerability.reference | A resource that provides additional information, context, and mitigations for the identified vulnerability. | keyword |
+| vulnerability.severity | The severity of the vulnerability can help with metrics and internal prioritization regarding remediation. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
 
 
 ### User activity

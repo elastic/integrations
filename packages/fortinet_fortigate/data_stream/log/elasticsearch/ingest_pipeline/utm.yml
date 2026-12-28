@@ -278,6 +278,29 @@ processors:
       field: dns.resolved_ip
       separator: ", "
       ignore_missing: true
+  # FortiGate truncates long answer lists with a trailing "+N more not shown" element.
+  - foreach:
+      tag: foreach_dns_resolved_ip_d3042775
+      field: dns.resolved_ip
+      if: ctx.dns?.resolved_ip instanceof List
+      processor:
+        convert:
+          tag: convert_dns_resolved_ip_to_ip_1aa508c9
+          field: _ingest._value
+          type: ip
+          on_failure:
+            - remove:
+                tag: remove_dns_resolved_ip_invalid_value_114a828d
+                field: _ingest._value
+  - script:
+      tag: script_remove_invalid_dns_resolved_ip_cfa2510c
+      lang: painless
+      if: ctx.dns?.resolved_ip instanceof List
+      source: |
+        ctx.dns.resolved_ip.removeIf(ip -> ip == null);
+        if (ctx.dns.resolved_ip.isEmpty()) {
+          ctx.dns.remove('resolved_ip');
+        }
   - rename:
       tag: rename_fortinet_firewall_level_to_log_level_0e7843bb
       field: fortinet.firewall.level

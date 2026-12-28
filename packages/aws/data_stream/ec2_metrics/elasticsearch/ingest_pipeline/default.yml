@@ -12,6 +12,13 @@ processors:
       copy_from: cloud.account.id
       override: false
       ignore_empty_value: true
+  - set:
+      tag: set_cloud_instance_id_from_dimensions
+      description: Populate cloud.instance.id from the InstanceId dimension. Aggregate datapoints without InstanceId are left untouched. Useful for Firehose bound metrics.
+      field: cloud.instance.id
+      copy_from: aws.dimensions.InstanceId
+      override: false
+      ignore_empty_value: true
   - script:
       tag: script_682928e2
       lang: painless
@@ -64,11 +71,18 @@ processors:
       ignore_failure: true
 on_failure:
   - set:
+      tag: set_event_kind_72b1902f
       field: event.kind
       value: pipeline_error
   - append:
+      tag: append_error_message_14080786
       field: error.message
       value: >-
         Processor '{{{ _ingest.on_failure_processor_type }}}'
         {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
         {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+  - append:
+      tag: append_tags_279d5a5c
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

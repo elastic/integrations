@@ -9,7 +9,6 @@ inputs:
         - config_version: 2
           data_stream:
             dataset: ti_abusech.sslblacklist
-            type: logs
           fields:
             _conf:
                 interval: 30m
@@ -29,7 +28,19 @@ inputs:
           program: |-
             state.with(
               get(state.url).as(resp,
-                (resp.StatusCode == 200) ?
+                is_error(resp) ?
+                  dyn(
+                    {
+                      "events": {
+                        "error": {
+                          "code": "connection_error",
+                          "id": "transport_error",
+                          "message": "GET " + state.url + ": " + try(resp),
+                        },
+                      },
+                    }
+                  )
+                : (resp.StatusCode == 200) ?
                   dyn(
                     {
                       "events": string(resp.Body).split("\n").map(l,

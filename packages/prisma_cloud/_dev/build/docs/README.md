@@ -42,11 +42,11 @@ Alert, Audit, Misconfiguration, and Vulnerability data-streams are part of [CSPM
 
 Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](docs-content://reference/fleet/install-elastic-agents.md). You can install only one Elastic Agent per host.
 
-### Agentless-enabled integration
+### Elastic Managed enabled integration
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it.
 
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments.  This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ## Setup
 
@@ -112,6 +112,8 @@ Agentless deployments are only supported in Elastic Serverless and Elastic Cloud
 ### Alert
 
 This is the `Alert` dataset.
+
+Each alert includes the compliance metadata (standards, requirements and sections) of its policy, in the source fields `policy.complianceMetadata` and `riskDetail.policyScores[].complianceMetadata`. The same compliance metadata is repeated on every alert for a policy, and for policies that map to many compliance standards it can make up most of an alert's size. If you don't use it, disable the **Include Compliance Metadata** advanced setting. The agent then removes it before sending events, which keeps it out of the `prisma_cloud.alert.policy.compliance_metadata` and `prisma_cloud.alert.risk_detail.policy_scores.compliance_metadata` fields and reduces the size of events sent to the output (for example, Logstash).
 
 #### Example
 
