@@ -6,9 +6,8 @@ processors:
       tag: set_ecs_version
       value: '9.5.0'
 
-  # The agent decodes each CSV row with the aws-s3 CSV codec and JSON-encodes
-  # the column map in `message`. Parse before renaming so a preset
-  # `event.original` (for example a raw CSV copy) does not block parsing.
+  # Each S3 object line arrives in `message`. Parse that copy from
+  # `event.original` and do not modify `event.original` afterward.
   - rename:
       field: message
       tag: rename_message_to_event_original
@@ -22,16 +21,58 @@ processors:
       ignore_missing: true
       description: The `message` field is no longer required if the document has an `event.original` field.
       if: ctx.event?.original != null
-  - json:
+  # Cisco's optional header uses title-case names ("Timestamp","Identities",...).
+  # Drop it before positional parsing. Column order is the intrusion schema.
+  - drop:
+      tag: drop_csv_header
+      description: Drops Cisco's optional intrusion CSV header row.
+      if: >-
+        ctx.event?.original != null && ctx.event.original.replace('"', '').toLowerCase().startsWith('timestamp,')
+  - csv:
       field: event.original
-      target_field: json
-      tag: parse_json
+      tag: csv_event_original
+      description: Parses a Cisco Secure Access intrusion CSV row.
+      target_fields:
+        - json.timestamp
+        - json.identities
+        - json.identity_types
+        - json.generator_id
+        - json.signature_id
+        - json.signature_message
+        - json.signature_list_id
+        - json.severity
+        - json.attack_classification
+        - json.cves
+        - json.ip_protocol
+        - json.session_id
+        - json.source_ip
+        - json.source_port
+        - json.destination_ip
+        - json.destination_port
+        - json.action
+        - json.operation_mode
+        - json.policy_resource_id
+        - json.direction
+        - json.firewall_rule_id
+        - json.ips_config_type
+        - json.aws_region
+        - json.application_id
+        - json.casi_category_ids
+        - json.data_center
+        - json.organization_id
+        - json.egress_ip
+        - json.egress
+        - json.enforced_by
+        - json.ftd_enforcement_id
+        - json.ftd_enforcement_name
+        - json.event_correlation_id
+      ignore_missing: true
       if: ctx.event?.original != null
       on_failure:
         - append:
             field: error.message
-            tag: append_error_parse_json
-            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+            tag: append_error_csv_event_original
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
 
   - date:
       field: json.timestamp
@@ -138,11 +179,12 @@ processors:
       tag: set_cloud_provider
       value: aws
       if: ctx.json?.aws_region != null && ctx.json.aws_region != ''
-  - rename:
-      field: json.aws_region
-      tag: rename_aws_region
-      target_field: cloud.region
-      ignore_missing: true
+  - set:
+      field: cloud.region
+      tag: set_cloud_region
+      copy_from: json.aws_region
+      override: true
+      ignore_empty_value: true
       if: ctx.json?.aws_region != null && ctx.json.aws_region != ''
   - rename:
       field: json.application_id
@@ -524,13 +566,13 @@ processors:
       tag: append_event_type_denied
       value: denied
       allow_duplicates: false
-      if: ctx.event?.action == 'block' || ctx.event?.action == 'would_block'
+      if: ctx.event?.action == 'block'
   - append:
       field: event.type
       tag: append_event_type_allowed
       value: allowed
       allow_duplicates: false
-      if: ctx.event?.action == 'warn'
+      if: ctx.event?.action == 'warn' || ctx.event?.action == 'would_block'
   - set:
       field: event.outcome
       tag: set_event_outcome_success
