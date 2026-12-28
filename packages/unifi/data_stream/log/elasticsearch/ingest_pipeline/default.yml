@@ -408,11 +408,6 @@ processors:
     if: ctx.observer?.name != null
     tag: append_related_hosts_88e60c1a
 - remove:
-    field: event.original
-    ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
-- remove:
     field: unifi.log.extension_raw
     ignore_missing: true
     tag: remove_unifi_log_extension_raw_4aa7635d
@@ -420,6 +415,52 @@ processors:
     field: unifi.log.syslog_header
     ignore_missing: true
     tag: remove_unifi_log_syslog_header_d4d2034a
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - unifi.log.extensions.UNIFIadmin
+    - unifi.log.extensions.UNIFIclientIp
+    - unifi.log.extensions.UNIFIclientMac
+    - unifi.log.extensions.UNIFIhost
+    - unifi.log.extensions.UNIFIipsSignature
+    - unifi.log.extensions.UNIFIipsSignatureId
+    - unifi.log.extensions.act
+    - unifi.log.extensions.dpt
+    - unifi.log.extensions.dst
+    - unifi.log.extensions.msg
+    - unifi.log.extensions.proto
+    - unifi.log.extensions.spt
+    - unifi.log.extensions.src
+    - unifi.log.firewall.rule
+    - unifi.log.severity
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -438,10 +479,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_log
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_log
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_log_29941634
 - set:
     field: event.kind
