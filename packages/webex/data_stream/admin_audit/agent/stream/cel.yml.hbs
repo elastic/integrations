@@ -30,127 +30,127 @@ redact:
     - cursor.refresh_token
 program: |-
   state.?cursor.orValue({}).as(cur,
-  	{
-  		"since": cur.?since.orValue((now - duration(state.initial_interval)).format(time_layout.RFC3339)),
-  		"until": cur.?until.orValue(now.format(time_layout.RFC3339)),
-  		"refresh": cur.?refresh_token.orValue(state.refresh_token),
-  	}.as(run,
-  		(
-  			(state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
-  				state.token
-  			:
-  				post_request(
-  					state.url.trim_right("/") + "/v1/access_token",
-  					"application/x-www-form-urlencoded",
-  					{
-  						"grant_type": ["refresh_token"],
-  						"client_id": [state.client_id],
-  						"client_secret": [state.client_secret],
-  						"refresh_token": [run.refresh],
-  					}.format_query()
-  				).do_request().as(resp,
-  					(resp.StatusCode >= 200 && resp.StatusCode < 300) ?
-  						resp.Body.decode_json().as(body,
-  							{
-  								"value": body.access_token,
-  								"expires": string(now + duration(string(int(body.?expires_in.orValue(3000))) + "s")),
-  								"refresh": body.?refresh_token.orValue(run.refresh),
-  							}
-  						)
-  					:
-  						{
-  							"error": "POST /v1/access_token: " + string(resp.StatusCode) + " " + string(resp.Body),
-  							"status": resp.StatusCode,
-  						}
-  				)
-  		).as(token,
-  			has(token.error) ?
-  				state.with(
-  					{
-  						// A single event object marks the input as degraded, but the input then ignores the cursor.
-  						// An array is only needed to drop a saved refresh token that Webex rejects.
-  						"events": ((token.status == 400 || token.status == 401) && has(cur.refresh_token)) ?
-  							dyn([{"error": {"message": token.error}}])
-  						:
-  							dyn({"error": {"message": token.error}}),
-  						"want_more": false,
-  						"token": {},
-  						"cursor": cur.drop("refresh_token"),
-  					}
-  				)
-  			:
-  				request(
-  					"GET",
-  					state.url.trim_right("/") + "/v1/adminAudit/events?" + (
-  						has(cur.next_page) ?
-  							string(cur.next_page)
-  						:
-  							{
-  								"orgId": [state.org_id],
-  								"from": [run.since],
-  								"to": [run.until],
-  								"max": [string(state.page_size)],
-  							}.format_query()
-  					)
-  				).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request().as(resp,
-  					(resp.StatusCode == 200) ?
-  						resp.Body.decode_json().as(body,
-  							{
-  								"items": body.?items.orValue([]),
-  								// Newest event seen since the window was opened, including the previous pages.
-  								"newest": string((body.?items.orValue([]).map(e, timestamp(e.created)) + [timestamp(cur.?pending_since.orValue(run.since))]).max()),
-  								"next": (("Link" in resp.Header) ? resp.Header.Link.join(",").split(",") : []).filter(l, l.contains("rel=\"next\"")),
-  							}.as(page,
-  								state.with(
-  									{
-  										"token": token,
-  										// An empty response still needs one event, so that the cursor and its rotated refresh token are saved.
-  										"events": (size(page.items) > 0) ?
-  											page.items.map(e, {"message": e.encode_json()})
-  										:
-  											[{"message": "retry"}],
-  										"want_more": size(page.next) > 0,
-  										"cursor": (size(page.next) > 0) ?
-  											{
-  												"since": run.since,
-  												"until": run.until,
-  												"pending_since": page.newest,
-  												"next_page": page.next[0].split(";")[0].trim_space().trim_prefix("<").trim_suffix(">").split("?")[1],
-  												"refresh_token": token.refresh,
-  											}
-  										:
-  											{
-  												"since": page.newest,
-  												"refresh_token": token.refresh,
-  											},
-  									}
-  								)
-  							)
-  						)
-  					:
-  						state.with(
-  							{
-  								// Same rule: use an array only when there is a new refresh token to save.
-  								"events": {
-  									"error": {
-  										"code": string(resp.StatusCode),
-  										"id": string(resp.Status),
-  										"message": "GET /v1/adminAudit/events: " + (
-  											(size(resp.Body) != 0) ?
-  												string(resp.Body)
-  											:
-  												string(resp.Status) + " (" + string(resp.StatusCode) + ")"
-  										),
-  									},
-  								}.as(event, (token.refresh != run.refresh) ? dyn([event]) : dyn(event)),
-  								"token": (resp.StatusCode == 401) ? {} : token,
-  								"want_more": false,
-  								"cursor": cur.with({"since": run.since, "until": run.until, "refresh_token": token.refresh}),
-  							}
-  						)
-  				)
-  		)
-  	)
+    {
+      "since": cur.?since.orValue((now - duration(state.initial_interval)).format(time_layout.RFC3339)),
+      "until": cur.?until.orValue(now.format(time_layout.RFC3339)),
+      "refresh": cur.?refresh_token.orValue(state.refresh_token),
+    }.as(run,
+      (
+        (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+          state.token
+        :
+          post_request(
+            state.url.trim_right("/") + "/v1/access_token",
+            "application/x-www-form-urlencoded",
+            {
+              "grant_type": ["refresh_token"],
+              "client_id": [state.client_id],
+              "client_secret": [state.client_secret],
+              "refresh_token": [run.refresh],
+            }.format_query()
+          ).do_request().as(resp,
+            (resp.StatusCode >= 200 && resp.StatusCode < 300) ?
+              resp.Body.decode_json().as(body,
+                {
+                  "value": body.access_token,
+                  "expires": string(now + duration(string(int(body.?expires_in.orValue(3000))) + "s")),
+                  "refresh": body.?refresh_token.orValue(run.refresh),
+                }
+              )
+            :
+              {
+                "error": "POST /v1/access_token: " + string(resp.StatusCode) + " " + string(resp.Body),
+                "status": resp.StatusCode,
+              }
+          )
+      ).as(token,
+        has(token.error) ?
+          state.with(
+            {
+              // A single event object marks the input as degraded, but the input then ignores the cursor.
+              // An array is only needed to drop a saved refresh token that Webex rejects.
+              "events": ((token.status == 400 || token.status == 401) && has(cur.refresh_token)) ?
+                dyn([{"error": {"message": token.error}}])
+              :
+                dyn({"error": {"message": token.error}}),
+              "want_more": false,
+              "token": {},
+              "cursor": cur.drop("refresh_token"),
+            }
+          )
+        :
+          request(
+            "GET",
+            state.url.trim_right("/") + "/v1/adminAudit/events?" + (
+              has(cur.next_page) ?
+                string(cur.next_page)
+              :
+                {
+                  "orgId": [state.org_id],
+                  "from": [run.since],
+                  "to": [run.until],
+                  "max": [string(state.page_size)],
+                }.format_query()
+            )
+          ).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request().as(resp,
+            (resp.StatusCode == 200) ?
+              resp.Body.decode_json().as(body,
+                {
+                  "items": body.?items.orValue([]),
+                  // Newest event seen since the window was opened, including the previous pages.
+                  "newest": string((body.?items.orValue([]).map(e, timestamp(e.created)) + [timestamp(cur.?pending_since.orValue(run.since))]).max()),
+                  "next": (("Link" in resp.Header) ? resp.Header.Link.join(",").split(",") : []).filter(l, l.contains("rel=\"next\"")),
+                }.as(page,
+                  state.with(
+                    {
+                      "token": token,
+                      // An empty response still needs one event, so that the cursor and its rotated refresh token are saved.
+                      "events": (size(page.items) > 0) ?
+                        page.items.map(e, {"message": e.encode_json()})
+                      :
+                        [{"message": "retry"}],
+                      "want_more": size(page.next) > 0,
+                      "cursor": (size(page.next) > 0) ?
+                        {
+                          "since": run.since,
+                          "until": run.until,
+                          "pending_since": page.newest,
+                          "next_page": page.next[0].split(";")[0].trim_space().trim_prefix("<").trim_suffix(">").split("?")[1],
+                          "refresh_token": token.refresh,
+                        }
+                      :
+                        {
+                          "since": page.newest,
+                          "refresh_token": token.refresh,
+                        },
+                    }
+                  )
+                )
+              )
+            :
+              state.with(
+                {
+                  // Same rule: use an array only when there is a new refresh token to save.
+                  "events": {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "GET /v1/adminAudit/events: " + (
+                        (size(resp.Body) != 0) ?
+                          string(resp.Body)
+                        :
+                          string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                      ),
+                    },
+                  }.as(event, (token.refresh != run.refresh) ? dyn([event]) : dyn(event)),
+                  "token": (resp.StatusCode == 401) ? {} : token,
+                  "want_more": false,
+                  "cursor": cur.with({"since": run.since, "until": run.until, "refresh_token": token.refresh}),
+                }
+              )
+          )
+      )
+    )
   )
 tags:
 {{#if preserve_original_event}}
