@@ -192,11 +192,11 @@ processors:
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
         tag: append_error_convert_error_code_18de6d53_ec3ee875
 - set:
-    field: error.message
+    field: event.reason
     copy_from: dell_ppdm.activity.result.error.reason
     ignore_empty_value: true
     if: ctx.dell_ppdm?.activity?.result?.error?.reason != null
-    tag: set_error_message_948239ad
+    tag: set_event_reason_948239ad
 - fingerprint:
     fields:
     - dell_ppdm.activity.id
@@ -214,11 +214,6 @@ processors:
     value: failure
     if: ctx.dell_ppdm?.activity?.result?.status == 'FAILED'
     tag: set_event_outcome_0ab4e870
-- rename:
-    field: error.message
-    target_field: dell_ppdm.activity.error_reason
-    ignore_missing: true
-    tag: rename_error_message_fec2340a
 - append:
     field: related.hosts
     value: '{{{host.name}}}'

@@ -158,7 +158,6 @@ An example event for `activity` looks as following:
 | dell_ppdm.activity.create_time | Create time as reported by Dell PowerProtect Data Manager. | date |
 | dell_ppdm.activity.duration | Duration as reported by Dell PowerProtect Data Manager. | long |
 | dell_ppdm.activity.end_time | End time as reported by Dell PowerProtect Data Manager. | date |
-| dell_ppdm.activity.error_reason | Error reason as reported by Dell PowerProtect Data Manager. | keyword |
 | dell_ppdm.activity.host.id | Id as reported by Dell PowerProtect Data Manager. | keyword |
 | dell_ppdm.activity.host.name | Name as reported by Dell PowerProtect Data Manager. | keyword |
 | dell_ppdm.activity.host.type | Type as reported by Dell PowerProtect Data Manager. | keyword |
