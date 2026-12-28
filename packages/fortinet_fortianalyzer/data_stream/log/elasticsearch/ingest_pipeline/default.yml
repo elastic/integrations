@@ -683,7 +683,7 @@ processors:
 - append:
     field: event.category
     value: network
-    if: "(ctx.event?.action == 'blocked' || ctx.event?.action == 'deny' || ctx.event?.action == 'block' || ctx.event?.action == 'dropped' || ctx.event?.action == 'accept' || ctx.event?.action == 'passthrough' || ctx.event?.action == 'pass' || ctx.event?.action == 'allowed') && (ctx.event?.category == null || !(ctx.event.category.contains('network') || ctx.event.category.contains('intrusion_detection')))"
+    if: (ctx.event?.action == 'blocked' || ctx.event?.action == 'deny' || ctx.event?.action == 'block' || ctx.event?.action == 'dropped' || ctx.event?.action == 'accept' || ctx.event?.action == 'passthrough' || ctx.event?.action == 'pass' || ctx.event?.action == 'allowed') && (ctx.event?.category == null || !(ctx.event.category.contains('network') || ctx.event.category.contains('intrusion_detection')))
     tag: append_event_category_network_for_verdict
 - append:
     field: event.type
@@ -741,14 +741,63 @@ processors:
     if: ctx.observer?.name != null
     tag: append_related_hosts_88e60c1a
 - remove:
-    field: event.original
-    ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
-- remove:
     field: fortinet_fortianalyzer.log.syslog_timestamp
     ignore_missing: true
     tag: remove_fortinet_fortianalyzer_log_syslog_timestamp_74c1b056
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - fortinet_fortianalyzer.log.devid
+    - fortinet_fortianalyzer.log.devname
+    - fortinet_fortianalyzer.log.dstintf
+    - fortinet_fortianalyzer.log.dstip
+    - fortinet_fortianalyzer.log.dstport
+    - fortinet_fortianalyzer.log.filename
+    - fortinet_fortianalyzer.log.hostname
+    - fortinet_fortianalyzer.log.http_method
+    - fortinet_fortianalyzer.log.http_url
+    - fortinet_fortianalyzer.log.logid
+    - fortinet_fortianalyzer.log.msg
+    - fortinet_fortianalyzer.log.policyid
+    - fortinet_fortianalyzer.log.policyname
+    - fortinet_fortianalyzer.log.rcvdbyte
+    - fortinet_fortianalyzer.log.reason
+    - fortinet_fortianalyzer.log.ref
+    - fortinet_fortianalyzer.log.sentbyte
+    - fortinet_fortianalyzer.log.service
+    - fortinet_fortianalyzer.log.srcintf
+    - fortinet_fortianalyzer.log.srcip
+    - fortinet_fortianalyzer.log.srcport
+    - fortinet_fortianalyzer.log.url
+    - fortinet_fortianalyzer.log.user
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -767,10 +816,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_log
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_log
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_log_29941634
 - set:
     field: event.kind
