@@ -210,7 +210,7 @@
           description: Size of the response in bytes.
         - name: risk_level
           type: keyword
-          description: Risk level assessment.
+          description: Cato risk level label (Low, Medium, High, Critical). Mapped to numeric ECS `event.severity`; not mapped to `host.risk.*` (entity risk scoring).
         - name: rule_id
           type: keyword
           description: Unique identifier for the rule.
@@ -261,13 +261,13 @@
           description: Indicates whether TCP acceleration is enabled.
         - name: threat_name
           type: keyword
-          description: Name of the threat.
+          description: Cato detection or signature display name. Kept under the vendor namespace because it is not an indicator identity (`threat.indicator.name`).
         - name: threat_reference
           type: keyword
-          description: Reference identifier for the threat.
+          description: Reference URL or identifier for the threat. Copied to ECS `event.reference`.
         - name: threat_type
           type: keyword
-          description: Type of threat.
+          description: Cato threat classification (for example Reputation). Kept under the vendor namespace; not the same as ECS `threat.indicator.type`.
         - name: time
           type: date
           description: Timestamp of the event.
@@ -282,10 +282,10 @@
           description: Direction of the traffic.
         - name: transaction_size
           type: long
-          description: Size of the transaction in bytes.
+          description: Cato-reported transaction size in bytes. Kept under the vendor namespace; request and response sizes map to `http.request.bytes` and `http.response.bytes`.
         - name: url
           type: wildcard
-          description: URL accessed.
+          description: URL accessed. Copied to ECS `url.original`.
         - name: user_agent
           type: keyword
           description: User agent string.
