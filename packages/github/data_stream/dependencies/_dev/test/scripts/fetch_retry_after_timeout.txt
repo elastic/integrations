@@ -1,5 +1,5 @@
 # The tries of a report check are spaced by the report check interval also after the report timeout.
-# The report check always fails (500). With a check interval of 2s, a timeout of 3s and 3 tries the
+# The report check always fails (422, which the HTTP client does not retry). With a check interval of 2s, a timeout of 3s and 3 tries the
 # checks are made at about 2s, 4s and 8s after the sweep start, so the error document comes about 8s after
 # the start. Without the pause (a report past its deadline is checked at once) it comes about 4s after.
 
@@ -17,7 +17,7 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 15s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 exec jq -r '.hits.hits[]._source | [.github.dependencies.repository.full_name, .event.kind, .error.type, (.http.response.status_code|tostring)] | join(",")' got_docs.json
-stdout '^example-org/repo-root-only,event,fetch_report,500$'
+stdout '^example-org/repo-root-only,event,fetch_report,422$'
 exec jq -r '.hits.hits[]._source | ((.event.created[0:19] + "Z" | fromdateiso8601) - (.github.dependencies.sweep_started_at[0:19] + "Z" | fromdateiso8601)) >= 7' got_docs.json
 stdout '^true$'
 
