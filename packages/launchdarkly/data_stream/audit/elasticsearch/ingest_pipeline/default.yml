@@ -1,0 +1,244 @@
+---
+description: Pipeline for processing LaunchDarkly Audit log.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: launchdarkly.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_ab71336c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_ab71336c_edf779e5
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: launchdarkly
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: launchdarkly.audit.date
+    target_field: '@timestamp'
+    formats:
+    - UNIX_MS
+    if: ctx.launchdarkly?.audit?.date != null
+    tag: date_launchdarkly_audit_date_ed179671
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_launchdarkly_audit_date_ed179671_be819c90
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    tag: append_event_type_55a3a656
+- set:
+    field: event.id
+    copy_from: launchdarkly.audit.id
+    ignore_empty_value: true
+    if: ctx.launchdarkly?.audit?.id != null
+    tag: set_event_id_41419ded
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.reason
+    copy_from: launchdarkly.audit.comment
+    ignore_empty_value: true
+    if: ctx.launchdarkly?.audit?.comment != null
+    tag: set_event_reason_b45eed29
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: message
+    copy_from: launchdarkly.audit.title
+    ignore_empty_value: true
+    if: ctx.launchdarkly?.audit?.title != null
+    tag: set_message_5907cdec
+- set:
+    field: user.id
+    copy_from: launchdarkly.audit.member.id
+    ignore_empty_value: true
+    if: ctx.launchdarkly?.audit?.member?.id != null
+    tag: set_user_id_6d2894db
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.email
+    copy_from: launchdarkly.audit.member.email
+    ignore_empty_value: true
+    if: ctx.launchdarkly?.audit?.member?.email != null
+    tag: set_user_email_bd87c71b
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: event.action
+    copy_from: launchdarkly.audit.title_verb
+    ignore_empty_value: true
+    tag: set_event_action_24227a28
+- append:
+    field: event.category
+    value: iam
+    if: ctx.launchdarkly?.audit?.kind == 'token' || ctx.launchdarkly?.audit?.kind == 'member' || ctx.launchdarkly?.audit?.kind == 'role' || ctx.launchdarkly?.audit?.kind == 'team'
+    tag: append_event_category_d044c613
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.launchdarkly?.audit?.title_verb != null && (ctx.launchdarkly?.audit?.title_verb.contains('delet') || ctx.launchdarkly?.audit?.title_verb.contains('Delet') || ctx.launchdarkly?.audit?.title_verb.contains('remov') || ctx.launchdarkly?.audit?.title_verb.contains('Remov') || ctx.launchdarkly?.audit?.title_verb.contains('revok') || ctx.launchdarkly?.audit?.title_verb.contains('Revok'))
+    tag: append_event_type_df650de2
+- append:
+    field: event.type
+    value: creation
+    if: ctx.launchdarkly?.audit?.title_verb != null && (ctx.launchdarkly?.audit?.title_verb.contains('creat') || ctx.launchdarkly?.audit?.title_verb.contains('Creat') || ctx.launchdarkly?.audit?.title_verb.contains('add') || ctx.launchdarkly?.audit?.title_verb.contains('Add') || ctx.launchdarkly?.audit?.title_verb.contains('invit') || ctx.launchdarkly?.audit?.title_verb.contains('Invit') || ctx.launchdarkly?.audit?.title_verb.contains('push') || ctx.launchdarkly?.audit?.title_verb.contains('Push'))
+    tag: append_event_type_dba13caa
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_e6a0717e
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: '{{{_ingest.on_failure_message}}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
