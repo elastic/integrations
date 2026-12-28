@@ -229,9 +229,12 @@ processors:
         aws_bedrock.invocation.input.body_text and aws_bedrock.invocation.output.body_text,
         serialized as JSON with sorted keys (Json.dump of the key-sorted body), so that the
         text is valid JSON. Runs before the keys are renamed. The text is not truncated: it is
-        mapped as text, which has no length limit. An S3 data-prefix body object whose body is
-        the record itself (record type E, no input.inputBodyJson or output.outputBodyJson) has
-        its text kept in _temp.root_body_text, for the genai pipeline.
+        mapped as text, which has no length limit. The key-sorted bodies, with their keys as
+        sent, are also kept in _temp.input_body and _temp.output_body. An S3 data-prefix body
+        object whose body is the record itself (record type E, no input.inputBodyJson or
+        output.outputBodyJson) has its body kept in _temp.root_body and its text in
+        _temp.root_body_text. The genai pipeline builds the message fields from these bodies,
+        so that tool arguments and results keep the keys the caller sent, and removes _temp.
       tag: remarshal_bodies_d3252fa8
       lang: painless
       source: |
@@ -252,33 +255,36 @@ processors:
           }
           return val;
         }
-        String json(def val) {
-          if (val == null) {
-            return null;
-          }
-          return Json.dump(sortKeys(val));
-        }
         if (ctx.aws_bedrock == null || !(ctx.aws_bedrock.invocation instanceof Map)) {
           return;
         }
         Map inv = ctx.aws_bedrock.invocation;
+        Map tmp = ctx._temp instanceof Map ? ctx._temp : new HashMap();
         boolean hasIn = inv.input instanceof Map && inv.input.inputBodyJson != null;
         boolean hasOut = inv.output instanceof Map && inv.output.outputBodyJson != null;
+        // sortKeys makes a new copy, so the rename of the next processor does not change it.
         if (hasIn) {
-          inv.input.body_text = json(inv.input.inputBodyJson);
+          def b = sortKeys(inv.input.inputBodyJson);
+          inv.input.body_text = Json.dump(b);
+          tmp.input_body = b;
         }
         if (hasOut) {
-          inv.output.body_text = json(inv.output.outputBodyJson);
+          def b = sortKeys(inv.output.outputBodyJson);
+          inv.output.body_text = Json.dump(b);
+          tmp.output_body = b;
         }
         // An S3 data-prefix body object without an invocation log record (record type E)
-        // whose body is the record itself: keep its text in _temp.root_body_text. The genai
-        // pipeline writes it to input.body_text or output.body_text when it is a chat body.
+        // whose body is the record itself: keep it in _temp.root_body and its text in
+        // _temp.root_body_text. The genai pipeline writes the text to input.body_text or
+        // output.body_text when it is a chat body.
         boolean isE = inv.schemaType == null && (ctx.event == null || ctx.event.action == null);
         if (isE && !hasIn && !hasOut) {
-          if (!(ctx._temp instanceof Map)) {
-            ctx._temp = new HashMap();
-          }
-          ctx._temp.root_body_text = json(inv);
+          def b = sortKeys(inv);
+          tmp.root_body = b;
+          tmp.root_body_text = Json.dump(b);
+        }
+        if (!tmp.isEmpty()) {
+          ctx._temp = tmp;
         }
 
   # This must come after the JSON remarshal to ensure that the text there is recorded
@@ -377,16 +383,6 @@ processors:
 
         ctx.aws_bedrock = renameKeys(ctx.aws_bedrock, params)
 
-  - set:
-      tag: set_temp_root_messages_04373897
-      description: >-
-        Keep a copy of the root messages of an S3 data-prefix request body object (record type
-        E), taken before the next two scripts rewrite aws_bedrock.invocation.messages into
-        {type, text} blocks. The genai pipeline builds gen_ai.input.messages from it and removes
-        _temp. copy_from makes a deep copy.
-      field: _temp.root_messages
-      copy_from: aws_bedrock.invocation.messages
-      if: ctx.aws_bedrock?.invocation?.messages != null
   - script:
       tag: script_promote_system_to_object_70e74401
       if: ctx.aws_bedrock?.invocation?.system instanceof String

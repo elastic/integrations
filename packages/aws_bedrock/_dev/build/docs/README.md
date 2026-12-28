@@ -83,7 +83,7 @@ The `invocation` data stream maps each model call to the ECS `gen_ai.*` fields, 
 
 - `gen_ai.request.model` is the model ID as Bedrock logs it (`modelId`). When the caller used an ARN, for example of an inference profile, an application inference profile, a prompt router or a provisioned model, it's the full ARN. `aws_bedrock.invocation.model_id` holds the same value. `gen_ai.response.model` is the model that served the request, when the response names it.
 - `gen_ai.usage.input_tokens` includes cached input tokens.
-- `gen_ai.response.finish_reasons` holds the reasons as the model returned them, such as `end_turn`, `tool_use` or `stop`. Each message in `gen_ai.output.messages` also has a `finish_reason` with the OpenTelemetry value: `stop`, `length`, `tool_call`, `content_filter` or `error`. A reason with no OpenTelemetry equivalent, such as `pause_turn`, is kept as the model returned it.
+- `gen_ai.response.finish_reasons` holds the reasons as the model returned them, such as `end_turn`, `tool_use` or `stop`. Each message in `gen_ai.output.messages` also has a `finish_reason` with the OpenTelemetry value: `stop`, `length`, `tool_call`, `content_filter` or `error`. A reason with no OpenTelemetry equivalent, such as `pause_turn`, is kept as the model returned it. A message with a tool call gets `tool_call` even when the model reports a normal stop, as the OpenAI Responses API (`completed`) and Cohere Command R (`COMPLETE`) do.
 - `user.id` is the caller ARN (`identity.arn`). `user.name` is the role name for an assumed role, the user name without its path for an IAM user, and the user name for a federated user. It's not set for the root user. The session name of an assumed role goes to `related.user`, and to `user.email` when it's an email address.
 - `event.outcome` describes the model invocation: `failure` when Bedrock returned an error, or when a guardrail intervened and the response includes the guardrail trace. Otherwise it's `success`. It doesn't describe the tools the model asked for.
 
@@ -92,7 +92,7 @@ The `invocation` data stream maps each model call to the ECS `gen_ai.*` fields, 
 - `text` and `reasoning`, with the text in `content`.
 - `tool_call`, with `id`, `name` and `arguments`: a tool call that the model asked for.
 - `tool_call_response`, with `id` and `response`: a tool result sent back to the model. `response` is a list of parts, like a message's. The tool's own status, Converse `status` or Anthropic `is_error`, stays on the part.
-- `blob` and `uri` for images, documents and video, with their `modality`. Binary data is not copied.
+- `blob` and `uri` for images, documents and video, with their `modality`. Binary data is not copied, so `blob` parts have no `content`, although the OpenTelemetry schema requires it.
 - `json`, with the object in `content`: a structured tool result, such as a Converse `json` block.
 - `refusal`, with the refusal text in `content`, and `redacted_reasoning`, which has no content.
 
@@ -100,11 +100,11 @@ Any other block keeps its own type, with no content.
 
 Tool results are always in `tool` messages, also for Converse and Anthropic requests, which send them inside a user turn. A request with a single prompt string (Llama, Mistral, DeepSeek, Titan Text, Claude 2) becomes one `user` message with the prompt as sent. The system prompt is in `gen_ai.system_instructions` and the tool definitions are in `gen_ai.tool.definitions`.
 
-Values longer than 8191 characters in these fields stay in `_source` but aren't searchable. To search the whole request or response, including the system prompt and the tool definitions, use `aws_bedrock.invocation.input.body_text` and `aws_bedrock.invocation.output.body_text`. They hold the bodies as JSON text and are never cut. Bedrock writes bodies over 100 KB to separate objects under the `data/` prefix of the bucket. When those objects are ingested, the document of a chat request or response object has the `body_text` field. Image and embedding objects don't.
+Values longer than 8191 characters in these fields stay in `_source` but aren't searchable. To search the whole request or response, including the system prompt and the tool definitions, use `aws_bedrock.invocation.input.body_text` and `aws_bedrock.invocation.output.body_text`. They hold the bodies as JSON text and are never cut. Versions before 3.0.0 removed values over 32766 characters, so expect larger documents and indices when requests are large, such as RAG prompts with many retrieved documents. Bedrock writes bodies over 100 KB to separate objects under the `data/` prefix of the bucket. When those objects are ingested, the document of a chat request or response object has the `body_text` field. Image and embedding objects don't.
 
 **Tool calls.** `gen_ai.tool.name`, `gen_ai.tool.type` and `gen_ai.tool.call.id` list the tool calls in the model's response, in the order the model made them. Calls from earlier turns in the request aren't included. In `_source`, position `i` of each list is the same call. Aggregations, ES|QL and ML datafeeds read sorted, deduplicated values, so the pairing of names and IDs only exists in `_source`. Call IDs are unique, so `MV_COUNT(gen_ai.tool.call.id)` counts the calls.
 
-Tool calls in `InvokeModelWithResponseStream` responses of Amazon Nova and OpenAI-compatible models aren't added to `gen_ai.output.messages`, which holds only their text. For Amazon Nova they aren't in `gen_ai.tool.*` either. Use Converse or ConverseStream when you need tool calls from these models. Bedrock logs those responses as one complete message.
+Tool calls in `InvokeModelWithResponseStream` responses of Amazon Nova and OpenAI-compatible models aren't added to `gen_ai.output.messages`, which holds only their text. For Amazon Nova they aren't in `gen_ai.tool.*` either. Use Converse or ConverseStream when you need tool calls from these models. Bedrock logs those responses as one complete message. A stream from an OpenAI-compatible model that returns more than one choice (`n` greater than 1) also becomes a single output message, with the text of all choices and the finish reason of the last one.
 
 ### Fields removed in 3.0.0
 
@@ -140,6 +140,7 @@ Version 3.0.0 removes the `gen_ai.*` fields that are not part of ECS. Versions 2
 | `gen_ai.compliance.request_triggered`, `.response_triggered` | none |
 | `gen_ai.analysis.*`, `gen_ai.owasp.*`, `gen_ai.security.*`, `gen_ai.sentiment.*`, `gen_ai.text.*`, `gen_ai.threat.*` | none. These fields were defined but never written |
 | `aws_bedrock.invocation.input.input_body_json_massive_hash`, `aws_bedrock.invocation.output.output_body_json_massive_hash`, `aws_bedrock.invocation.input.input_body_json_massive_length` | none. Bodies are no longer removed because of their size |
+| Tags `gen_ai_prompt_removed` and `gen_ai_completion_removed` | none. 2.4.0 set them when it removed a large prompt or completion. Nothing is removed in 3.0.0, so they are no longer set. `completion_text_truncated` is still set |
 
 In 2.x, `gen_ai.request.model` is an object, and in 3.0.0 it's a keyword. A data view that covers backing indices of both versions sees two types for that name, and documents from before the upgrade have no `gen_ai.request.model` value. Until the 2.x indices are deleted, use `aws_bedrock.invocation.model_id` for queries over both periods. It holds the same value in every version.
 

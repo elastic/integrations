@@ -4,9 +4,9 @@ description: >-
   vendor fields that have no ECS equivalent. Called by the default pipeline after the keys of
   the bodies are renamed and the guardrail assessments are collected. It reads the request and
   response bodies whatever their size. It only adds fields: a value that the default pipeline
-  already set is never overwritten. Scratch values live under _temp (_temp.genai, and
-  _temp.root_messages and _temp.root_body_text set by the default pipeline) and are removed
-  at the end.
+  already set is never overwritten. Scratch values live under _temp (_temp.genai, and the
+  bodies with their keys as sent, _temp.input_body, _temp.output_body, _temp.root_body and
+  _temp.root_body_text, set by the default pipeline) and are removed at the end.
 processors:
   - set:
       tag: set_gen_ai_provider_name_2df7ec77
@@ -51,7 +51,9 @@ processors:
         from the requested output format, or is image for image models. _temp.genai.messages
         says whether the message fields are built: for chat and text completion records, and
         for records of an unknown operation whose bodies are chat bodies. _temp.genai.root is
-        input or output for an E body that is the record itself.
+        input or output for an E body that is the record itself. _temp.genai.sent_req and
+        sent_resp are the same bodies with their keys as sent (before the default pipeline
+        renamed them), for the message fields.
       lang: painless
       params:
         chat_operations:
@@ -327,10 +329,13 @@ processors:
           outputType = 'image';
         }
 
+        Map tmp = ctx._temp instanceof Map ? ctx._temp : new HashMap();
         Map t = new HashMap();
         t.e = isE;
         t.req = req;
         t.resp = resp;
+        t.sent_req = root == 'input' ? tmp.root_body : (req == null ? null : tmp.input_body);
+        t.sent_resp = root == 'output' ? tmp.root_body : (resp == null ? null : tmp.output_body);
         t.kind = kind;
         t.root = root;
         // The message fields are built for chat and text completion records, and for records
@@ -784,29 +789,33 @@ processors:
       description: >-
         Build gen_ai.input.messages and gen_ai.output.messages in the OTel GenAI message shape
         ({role, parts}, every part with a type) from the request and response bodies of the
-        records that _temp.genai.messages selects. Request formats: a messages list (Converse
-        and Nova blocks keyed by name; Anthropic, OpenAI Chat Completions and AI21 Jamba typed
-        blocks; OpenAI assistant tool_calls and role tool messages); OpenAI Responses input (a
-        string, or message, function_call, reasoning and function_call_output items); Cohere
-        Command R chat_history, tool_results and message; a single prompt or inputText string
-        (Llama, Mistral, DeepSeek, Titan Text, Claude v2), kept verbatim in one user message.
+        records that _temp.genai.messages selects, with their keys as sent
+        (_temp.genai.sent_req and sent_resp), so that tool arguments and results keep the keys
+        the caller sent and still match their tool definitions. Request formats: a messages
+        list (Converse and Nova blocks keyed by name; Anthropic, OpenAI Chat Completions and
+        AI21 Jamba typed blocks; OpenAI assistant tool_calls and role tool messages); OpenAI
+        Responses input (a string, or message, function_call, reasoning and
+        function_call_output items); Cohere Command R chat_history, tool_results and message; a
+        single prompt or inputText string (Llama, Mistral, DeepSeek, Titan Text, Claude v2),
+        kept verbatim in one user message.
         Tool results sent in a user turn (Converse toolResult, Anthropic tool_result) move to a
         role tool message, in source order. Converse and Anthropic system prompts are in
-        gen_ai.system_instructions, not in the messages. On S3 data-prefix request objects
-        (record type E) the messages come from _temp.root_messages, the copy taken before the
-        default pipeline rewrote them. Response formats, one output message per choice or
-        result: Converse and Nova output.message; Anthropic content, and Anthropic stream chunk
-        lists assembled by block index; other stream chunk lists (Titan, Llama, Mistral,
-        DeepSeek, OpenAI, Amazon Nova, Cohere Command R and Claude v2 chunks) concatenated into
-        one message, without tool calls; OpenAI Chat Completions, AI21 Jamba and DeepSeek
-        choices; OpenAI Responses output (one message); Cohere text and tool_calls; Llama
-        generation; Mistral outputs; Titan results; Claude v2 completion. Each output message's
-        finish_reason is the OTel value from the finish_reasons lookup, or the provider value
-        when the lookup has none; gen_ai.response.finish_reasons keeps the provider values.
-        Parts: text, reasoning, redacted_reasoning, tool_call (JSON string arguments decoded),
-        tool_call_response (the response is always a list of parts; JSON strings are not
-        decoded), uri and blob for images, documents and videos (binary data is never copied),
-        json, refusal, and the native type for any other block.
+        gen_ai.system_instructions, not in the messages. Response formats, one output message
+        per choice or result: Converse and Nova output.message; Anthropic content, and Anthropic
+        stream chunk lists assembled by block index; other stream chunk lists (Titan, Llama,
+        Mistral, DeepSeek, OpenAI, Amazon Nova, Cohere Command R and Claude v2 chunks)
+        concatenated into one message, whatever the choice index, without tool calls; OpenAI
+        Chat Completions (with message.refusal), AI21 Jamba and DeepSeek choices; OpenAI
+        Responses output (one message); Cohere text and tool_calls; Llama generation; Mistral
+        outputs; Titan results; Claude v2 completion. Each output message's finish_reason is
+        the OTel value from the finish_reasons lookup, or the provider value when the lookup
+        has none. A stop on a message with a tool_call part is tool_call, because OpenAI
+        Responses (completed) and Cohere Command R (COMPLETE) report a tool call that way.
+        gen_ai.response.finish_reasons keeps the provider values. Parts: text, reasoning,
+        redacted_reasoning, tool_call (JSON string arguments decoded), tool_call_response (the
+        response is always a list of parts; JSON strings are not decoded), uri and blob for
+        images, documents and videos (binary data is never copied), json, refusal, and the
+        native type for any other block.
       lang: painless
       if: ctx._temp?.genai?.messages == true
       params:
@@ -858,6 +867,7 @@ processors:
           input_json_delta: tool_use
         chunk_reason_keys:
           - stop_reason
+          - stopReason
           - finish_reason
           - completionReason
       source: |
@@ -870,7 +880,7 @@ processors:
           return v != null && !(v instanceof String && ((String) v).isEmpty());
         }
         // A copy of an object taken from a body (tool arguments and results), so that the
-        // empty-value cleanup of the raw bodies does not change the message parts.
+        // message parts share no object with the bodies.
         def deepCopy(def v) {
           if (v instanceof Map) {
             Map out = new HashMap();
@@ -897,6 +907,12 @@ processors:
         Map reasoningPart(def s) {
           Map p = new HashMap();
           p.put('type', 'reasoning');
+          p.put('content', s);
+          return p;
+        }
+        Map refusalPart(def s) {
+          Map p = new HashMap();
+          p.put('type', 'refusal');
           p.put('content', s);
           return p;
         }
@@ -1117,10 +1133,7 @@ processors:
             }
             out.add(p);
           } else if (t == 'refusal' && hasText(b.refusal)) {
-            Map p = new HashMap();
-            p.put('type', 'refusal');
-            p.put('content', b.refusal);
-            out.add(p);
+            out.add(refusalPart(b.refusal));
           } else if (t == 'image' || t == 'document') {
             if (!addSourceMedia(out, t, b.source)) {
               out.add(typePart(t));
@@ -1233,7 +1246,13 @@ processors:
           }
           Map m = message(present(role) ? role : 'assistant', parts);
           if (hasReason) {
-            m.put('finish_reason', fr.getOrDefault(reason, reason));
+            def r = fr.getOrDefault(reason, reason);
+            // OpenAI Responses (completed) and Cohere Command R (COMPLETE) report a tool call
+            // with a stop reason.
+            if (r == 'stop' && parts.stream().anyMatch(p -> p.type == 'tool_call')) {
+              r = 'tool_call';
+            }
+            m.put('finish_reason', r);
           }
           out.add(m);
         }
@@ -1246,17 +1265,14 @@ processors:
         }
 
         Map t = ctx._temp.genai;
-        def req = t.req;
-        def resp = t.resp;
+        def req = t.sent_req;
+        def resp = t.sent_resp;
         Map mime = params.mime_prefixes;
         Map fr = params.finish_reasons;
 
         List input = new ArrayList();
         if (req instanceof Map) {
           def msgs = req.messages;
-          if (t.e == true && ctx._temp.root_messages != null) {
-            msgs = ctx._temp.root_messages;
-          }
           if (msgs instanceof Map) {
             msgs = [msgs];
           }
@@ -1478,15 +1494,15 @@ processors:
                 sb.append(c.generation);
               }
               // Amazon Nova: messageStart role, contentBlockDelta text, and the messageStop
-              // reason (stopReason, which the default pipeline renamed to stop_reason).
+              // reason.
               if (c.messageStart instanceof Map && present(c.messageStart.role)) {
                 role = c.messageStart.role;
               }
               if (c.contentBlockDelta instanceof Map && c.contentBlockDelta.delta instanceof Map && c.contentBlockDelta.delta.text instanceof String) {
                 sb.append(c.contentBlockDelta.delta.text);
               }
-              if (c.messageStop instanceof Map && hasText(c.messageStop.stop_reason)) {
-                reason = c.messageStop.stop_reason;
+              if (c.messageStop instanceof Map && hasText(c.messageStop.stopReason)) {
+                reason = c.messageStop.stopReason;
               }
               // Cohere Command R: the text of the text-generation events. The finish_reason
               // of the stream-end event is read with the other reason keys below.
@@ -1542,7 +1558,7 @@ processors:
           if (resp.output instanceof Map && resp.output.message instanceof Map) {
             // Converse and Nova.
             def msg = resp.output.message;
-            addOutput(output, msg.role, toParts(msg.content, mime), resp.stop_reason, fr);
+            addOutput(output, msg.role, toParts(msg.content, mime), resp.stopReason, fr);
           } else if (resp.output instanceof List) {
             // OpenAI Responses: one message from every output item.
             List parts = new ArrayList();
@@ -1591,6 +1607,9 @@ processors:
                   parts.add(reasoningPart(rc));
                 }
                 parts.addAll(toParts(msg.content, mime));
+                if (hasText(msg.refusal)) {
+                  parts.add(refusalPart(msg.refusal));
+                }
                 if (msg.tool_calls instanceof List) {
                   for (def tc : msg.tool_calls) {
                     if (tc instanceof Map) {

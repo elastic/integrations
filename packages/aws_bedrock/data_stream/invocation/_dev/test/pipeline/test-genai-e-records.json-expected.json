@@ -513,7 +513,7 @@
                 "output": {
                     "messages": [
                         {
-                            "finish_reason": "stop",
+                            "finish_reason": "tool_call",
                             "parts": [
                                 {
                                     "arguments": {
@@ -666,6 +666,121 @@
                                 }
                             ],
                             "role": "user"
+                        }
+                    ]
+                },
+                "provider": {
+                    "name": "aws.bedrock"
+                },
+                "request": {
+                    "max_tokens": 512
+                }
+            },
+            "tags": [
+                "preserve_original_event",
+                "preserve_duplicate_custom_fields"
+            ]
+        },
+        {
+            "aws": {
+                "s3": {
+                    "bucket": {
+                        "arn": "arn:aws:s3:::example-bedrock-logs",
+                        "name": "example-bedrock-logs"
+                    },
+                    "object": {
+                        "key": "AWSLogs/111122223333/BedrockModelInvocationLogs/us-east-1/2026/10/01/13/data/5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b_input.json.gz"
+                    }
+                }
+            },
+            "aws_bedrock": {
+                "invocation": {
+                    "input": {
+                        "body_text": "{\"max_tokens\":512,\"messages\":[{\"content\":\"Why did request 4c1d fail?\",\"role\":\"user\"},{\"content\":[{\"id\":\"toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D\",\"input\":{\"modelId\":\"anthropic.claude-3-haiku\",\"requestId\":\"4c1d\"},\"name\":\"get_invocation\",\"type\":\"tool_use\"}],\"role\":\"assistant\"},{\"content\":[{\"content\":\"ThrottlingException\",\"tool_use_id\":\"toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D\",\"type\":\"tool_result\"}],\"role\":\"user\"}]}"
+                    },
+                    "max_tokens": 512,
+                    "messages": [
+                        {
+                            "content": {
+                                "text": "Why did request 4c1d fail?",
+                                "type": "text"
+                            },
+                            "role": "user"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "{\"input\":{\"model_id\":\"anthropic.claude-3-haiku\",\"request_id\":\"4c1d\"},\"name\":\"get_invocation\",\"id\":\"toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D\"}",
+                                    "type": "tool_use"
+                                }
+                            ],
+                            "role": "assistant"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "ThrottlingException",
+                                    "type": "tool_result"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ],
+                    "request_id": "5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b"
+                }
+            },
+            "cloud": {
+                "service": {
+                    "name": "bedrock"
+                }
+            },
+            "ecs": {
+                "version": "9.5.0"
+            },
+            "event": {
+                "original": "{\"max_tokens\":512,\"messages\":[{\"role\":\"user\",\"content\":\"Why did request 4c1d fail?\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D\",\"name\":\"get_invocation\",\"input\":{\"requestId\":\"4c1d\",\"modelId\":\"anthropic.claude-3-haiku\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D\",\"content\":\"ThrottlingException\"}]}]}",
+                "outcome": "success"
+            },
+            "gen_ai": {
+                "input": {
+                    "messages": [
+                        {
+                            "parts": [
+                                {
+                                    "content": "Why did request 4c1d fail?",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "user"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "arguments": {
+                                        "modelId": "anthropic.claude-3-haiku",
+                                        "requestId": "4c1d"
+                                    },
+                                    "id": "toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D",
+                                    "name": "get_invocation",
+                                    "type": "tool_call"
+                                }
+                            ],
+                            "role": "assistant"
+                        },
+                        {
+                            "parts": [
+                                {
+                                    "id": "toolu_bdrk_01Pq2Rs3Tu4Vw5Xy6Za7Bc8D",
+                                    "response": [
+                                        {
+                                            "content": "ThrottlingException",
+                                            "type": "text"
+                                        }
+                                    ],
+                                    "type": "tool_call_response"
+                                }
+                            ],
+                            "role": "tool"
                         }
                     ]
                 },
