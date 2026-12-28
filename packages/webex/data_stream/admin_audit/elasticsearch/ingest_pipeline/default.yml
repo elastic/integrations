@@ -1,6 +1,10 @@
 ---
 description: Pipeline for processing Cisco Webex Control Hub Admin audit events.
 processors:
+- drop:
+    if: ctx.message == 'retry'
+    tag: drop_retry_event
+    description: Placeholder sent by the input to save its cursor when the API returns no events.
 - set:
     field: ecs.version
     value: 8.17.0

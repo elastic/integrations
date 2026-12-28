@@ -105,7 +105,11 @@ program: |-
                             state.with(
                               {
                                 "token": token,
-                                "events": data.map(e, {"message": e.encode_json()}),
+                                // An empty response still needs one event, so that the cursor and its rotated refresh token are saved.
+                                "events": (size(data) > 0) ?
+                                  data.map(e, {"message": e.encode_json()})
+                                :
+                                  [{"message": "retry"}],
                                 "want_more": link.contains("rel=\"next\""),
                                 "cursor": link.contains("rel=\"next\"") ?
                                   {
