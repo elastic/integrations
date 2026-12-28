@@ -1,0 +1,172 @@
+- name: community_ids
+  type: keyword
+- name: conn.cache_add_rx_ev
+  type: keyword
+- name: conn.cache_add_rx_mpg
+  type: keyword
+- name: conn.cache_add_rx_new
+  type: keyword
+- name: conn.cache_add_tx_ev
+  type: keyword
+- name: conn.cache_add_tx_mpg
+  type: keyword
+- name: conn.cache_del_mpg
+  type: keyword
+- name: conn.cache_entries
+  type: long
+- name: conn.corelight_shunted
+  type: boolean
+  description: The corelight_shunted information.
+- name: conn.id.orig_h_name.src
+  type: keyword
+- name: conn.id.orig_h_name.vals
+  type: keyword
+- name: conn.id.resp_h_name.src
+  type: keyword
+- name: conn.id.resp_h_name.vals
+  type: keyword
+- name: conn.local_orig
+  type: boolean
+  description: If the connection is originated locally, this value will be T. If it was originated remotely it will be F. In the case that the `Site::local_nets` variable is undefined, this field will be left empty at all times.
+- name: conn.local_resp
+  type: boolean
+  description: If the connection is responded to locally, this value will be T. If it was responded to remotely it will be F. In the case that the `Site::local_nets` variable is undefined, this field will be left empty at all times.
+- name: conn.orig_inst.az
+  type: keyword
+- name: conn.orig_inst.id
+  type: keyword
+- name: conn.orig_inst.name
+  type: keyword
+- name: conn.orig_inst.orig_id
+  type: keyword
+- name: conn.orig_inst.vpc_id
+  type: keyword
+- name: conn.orig_shunted_bytes
+  type: keyword
+  description: The orig_shunted_bytes information.
+- name: conn.orig_shunted_pkts
+  type: keyword
+  description: The orig_shunted_pkts information.
+- name: conn.resp_inst.az
+  type: keyword
+- name: conn.resp_inst.id
+  type: keyword
+- name: conn.resp_inst.name
+  type: keyword
+- name: conn.resp_inst.orig_id
+  type: keyword
+- name: conn.resp_inst.vpc_id
+  type: keyword
+- name: conn.resp_shunted_bytes
+  type: keyword
+  description: The resp_shunted_bytes information.
+- name: conn.resp_shunted_pkts
+  type: keyword
+  description: The resp_shunted_pkts information.
+- name: conn.spcap_rule
+  type: keyword
+- name: conn.spcap_trigger
+  type: keyword
+- name: conn.spcap_url
+  type: keyword
+- name: conn_state
+  type: keyword
+  description: "Possible *conn_state* values: * S0: Connection attempt seen, no reply. * S1: Connection established, not terminated. * SF: Normal establishment and termination. Note that this is the same symbol as for state S1. You can tell the two apart because for S1 there will not be any byte counts in the summary, while for SF there will be. * REJ: Connection attempt rejected. * S2: Connection established and close attempt by originator seen (but no reply from responder). * S3: Connection established and close attempt by responder seen (but no reply from originator). * RSTO: Connection established, originator aborted (sent a RST). * RSTR: Responder sent a RST. * RSTOS0: Originator sent a SYN followed by a RST, we never saw a SYN-ACK from the responder. * RSTRH: Responder sent a SYN ACK followed by a RST, we never saw a SYN from the (purported) originator. * SH: Originator sent a SYN followed by a FIN, we never saw a SYN ACK from the responder (hence the connection was \"half\" open). * SHR: Responder sent a SYN ACK followed by a FIN, we never saw a SYN from the originator. * OTH: No SYN seen, just midstream traffic (one example of this is a \"partial connection\" that was not later closed)."
+- name: corelight.cloud.capture_metadata_vpc_vpc_id
+  type: keyword
+- name: corelight.cloud.capture_source
+  type: keyword
+- name: corelight.cloud.orig_inst_az
+  type: keyword
+- name: corelight.cloud.orig_inst_id
+  type: keyword
+- name: corelight.cloud.orig_inst_name
+  type: keyword
+- name: corelight.cloud.orig_inst_org_id
+  type: keyword
+- name: corelight.cloud.orig_inst_profile
+  type: keyword
+- name: corelight.cloud.orig_inst_sg_ids
+  type: keyword
+- name: corelight.cloud.orig_inst_subnet_id
+  type: keyword
+- name: corelight.ts_last
+  type: date
+- name: count
+  type: long
+- name: destination.bytes
+  type: long
+  description: The bytes information.
+- name: destination.ip_bytes
+  type: long
+- name: destination.mac
+  type: keyword
+- name: destination.orig_ep_cid
+  type: keyword
+  description: The originator's endpoint Customer ID.
+- name: destination.orig_ep_source
+  type: keyword
+  description: The originator's endpoint information source.
+- name: destination.orig_ep_status
+  type: keyword
+  description: The status of the originator's endpoint agent.
+- name: destination.orig_ep_uid
+  type: keyword
+  description: The originator's endpoint unique ID.
+- name: destination.packets
+  type: long
+- name: labels.corelight.event_category
+  type: keyword
+- name: log.id.suri_ids
+  type: keyword
+  description: The suri_ids information.
+- name: log.id.tunnel_parents
+  type: keyword
+  description: If this connection was over a tunnel, indicate the *uid* values for any encapsulating parent connections used over the lifetime of this inner connection.
+- name: network.application
+  type: keyword
+- name: network.bytes
+  type: long
+  description: The bytes information.
+- name: network.connection.history
+  type: keyword
+  description: "Records the state history of connections as a string of letters. The meaning of those letters is: * s: a SYN w/o the ACK bit set * h: a SYN+ACK (\"handshake\") * a: a pure ACK * d: packet with payload (\"data\") * f: packet with FIN bit set * r: packet with RST bit set * c: packet with a bad checksum (applies to UDP too) * g: a content gap * t: packet with retransmitted payload * w: packet with a zero window advertisement * i: inconsistent packet (e.g. FIN+RST bits set) * q: multi-flag packet (SYN+FIN or SYN+RST bits set) * ^: connection direction was flipped by Zeek's heuristic If the event comes from the originator, the letter is in upper-case; if it comes from the responder, it's in lower-case. The 'a', 'd', 'i' and 'q' flags are recorded a maximum of one time in either direction regardless of how many are actually seen. 'f', 'h', 'r' and 's' can be recorded multiple times for either direction if the associated sequence number differs from the last-seen packet of the same flag type. 'c', 'g', 't' and 'w' are recorded in a logarithmic fashion: the second instance represents that the event was seen (at least) 10 times; the third instance, 100 times; etc."
+- name: network.direction
+  type: keyword
+- name: network.icmp_type
+  type: long
+  description: The icmp type if this was ICMP.
+- name: network.ip_bytes
+  type: long
+- name: network.missed_bytes
+  type: long
+  description: Indicates the number of bytes missed in content gaps, which is representative of packet loss. A value other than zero will normally cause protocol analysis to fail but some analysis may have been completed prior to the packet loss.
+- name: network.packets
+  type: long
+- name: network.protocol
+  type: keyword
+- name: network_bytes
+  type: long
+- name: network_ip_bytes
+  type: long
+- name: source.bytes
+  type: long
+  description: The bytes information.
+- name: source.ip_bytes
+  type: long
+- name: source.mac
+  type: keyword
+- name: source.orig_ep_cid
+  type: keyword
+  description: The originator's endpoint Customer ID.
+- name: source.orig_ep_source
+  type: keyword
+  description: The originator's endpoint information source.
+- name: source.orig_ep_status
+  type: keyword
+  description: The status of the originator's endpoint agent.
+- name: source.orig_ep_uid
+  type: keyword
+  description: The originator's endpoint unique ID.
+- name: source.packets
+  type: long
