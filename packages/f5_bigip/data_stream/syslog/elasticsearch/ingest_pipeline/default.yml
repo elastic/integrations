@@ -114,9 +114,13 @@ processors:
           (ctx.event?.code != null && ['23003137','23003138','23003142','23003161'].contains(ctx.event.code.toString())) ||
           (ctx._temp?.message != null && (
             ctx._temp.message.contains('CEF:0|F5|Advanced Firewall Module|') ||
-            ctx._temp.message.contains('acl_policy_name=') ||
             ctx._temp.message.contains('device_product="Advanced Firewall Module"') ||
-            ctx._temp.message.contains('acl_rule_name=') ||
+            ctx._temp.message.startsWith('acl_policy_name=') ||
+            ctx._temp.message.contains(',acl_policy_name=') ||
+            ctx._temp.message.contains(' acl_policy_name=') ||
+            ctx._temp.message.startsWith('acl_rule_name=') ||
+            ctx._temp.message.contains(',acl_rule_name=') ||
+            ctx._temp.message.contains(' acl_rule_name=') ||
             /(^|[\s:])(23003137|23003138|23003142|23003161)([:\s,"]|$)/.matcher(ctx._temp.message).find()
           ))
         )

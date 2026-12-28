@@ -567,19 +567,27 @@ processors:
       source: |-
         def v = ctx.tls.version;
         def lower = v.toLowerCase();
+        def protocol = null;
         if (lower.startsWith('tlsv')) {
+          protocol = 'tls';
           v = v.substring(4);
         } else if (lower.startsWith('tls')) {
+          protocol = 'tls';
           v = v.substring(3);
         } else if (lower.startsWith('sslv')) {
+          protocol = 'ssl';
           v = v.substring(4);
         } else if (lower.startsWith('ssl')) {
+          protocol = 'ssl';
           v = v.substring(3);
         }
         if (v.startsWith('v') || v.startsWith('V')) {
           v = v.substring(1);
         }
         ctx.tls.version = v;
+        if (protocol != null) {
+          ctx.tls.version_protocol = protocol;
+        }
   - date:
       field: _temp.kv.timestamp
       tag: date_json_irule_timestamp
