@@ -30,6 +30,13 @@ processors:
     if: ctx.event?.original != null
     description: The `message` field is no longer required if the document has an `event.original` field.
     tag: remove_message_16ff5496
+- fingerprint:
+    description: The API reads the newest event again at each interval and gives no unique ID per event.
+    fields:
+    - event.original
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_original
 - json:
     field: event.original
     target_field: teamviewer.audit
