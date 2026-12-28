@@ -1,0 +1,38 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: swimlane
+      name: test-exclude-files-swimlane
+      streams:
+        - data_stream:
+            dataset: swimlane.api
+          ingest_pipeline: default
+          parsers:
+            - container:
+                format: auto
+                stream: stdout
+          paths:
+            - /var/log/containers/*.log
+          prospector.scanner.exclude_files:
+            - \.gz$
+            - it's-\d+\.log$
+          prospector.scanner.symlinks: true
+      type: filestream
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-swimlane.api-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
