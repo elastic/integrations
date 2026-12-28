@@ -88,7 +88,7 @@ Good to know:
 - For the first read, set **Initial Interval** to cover the whole table, for example `87600h`. Collection is incremental, and entity rows rarely change.
 - Deleted rows are never collected, so the Entity Store keeps deleted users, roles, memberships, and relationships.
 - Reading `sys_user_has_role` needs the `itil` role. Without read access, a table returns empty pages, not errors.
-- When a parent table such as `cmdb_ci` and one of its class tables are both configured, each CI is collected twice. Configure only the class tables, or add `sys_class_name=<parent table>` to the parent table's **Sysparm Query**.
+- When a parent table such as `cmdb_ci` and one of its class tables are both configured, each CI is collected twice. Configure only the class tables, or add `sys_class_name=<parent table>` to the parent table's **Sysparm Query**. Either way, the parent no longer returns CIs of other classes, so configure the table of every class you want to keep.
 - `host.id` is the CMDB `sys_id`, so these hosts do not merge with the same machines reported by Elastic Agent. Service entities are keyed by name.
 - `entity.last_seen_timestamp` is `last_discovered` when it is set, otherwise `sys_updated_on`.
 - `user.entity.attributes.mfa_enabled: false` means that the user's own MFA setting is off. MFA can still be required by role or by policy.
