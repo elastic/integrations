@@ -1388,24 +1388,24 @@ An example event for `software` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-03T09:14:20.950Z",
+    "@timestamp": "2026-12-28T12:40:32.895Z",
     "agent": {
-        "ephemeral_id": "7f700dff-50f6-4582-a28f-b7490fb3b69b",
-        "id": "1f5b1132-56fe-49c9-a3f5-02d03e5c7463",
-        "name": "elastic-agent-37696",
+        "ephemeral_id": "d99d61f8-7316-443c-a07d-bc2f0b421461",
+        "id": "d496413f-fbc7-4289-9d37-6137276d10d4",
+        "name": "elastic-agent-93091",
         "type": "filebeat",
         "version": "8.19.3"
     },
     "data_stream": {
         "dataset": "microsoft_defender_endpoint.software",
-        "namespace": "82055",
+        "namespace": "36774",
         "type": "logs"
     },
     "ecs": {
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "1f5b1132-56fe-49c9-a3f5-02d03e5c7463",
+        "id": "d496413f-fbc7-4289-9d37-6137276d10d4",
         "snapshot": false,
         "version": "8.19.3"
     },
@@ -1415,7 +1415,7 @@ An example event for `software` looks as following:
             "package"
         ],
         "dataset": "microsoft_defender_endpoint.software",
-        "ingested": "2026-12-03T09:14:23Z",
+        "ingested": "2026-12-28T12:40:35Z",
         "kind": "asset",
         "original": "{\"deviceId\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"deviceName\":\"ws-example-01.example.com\",\"diskPaths\":[],\"endOfSupportDate\":\"2027-11-10T00:00:00+00:00\",\"endOfSupportStatus\":\"Upcoming EOS Version\",\"numberOfWeaknesses\":58,\"osPlatform\":\"Windows11\",\"rbacGroupName\":\"Example-Workstations\",\"registryPaths\":[],\"softwareFirstSeenTimestamp\":\"2026-09-14 11:07:15\",\"softwareName\":\"windows_11\",\"softwareVendor\":\"microsoft\",\"softwareVersion\":\"10.0.22631.4460\",\"sourceEndpoint\":\"SoftwareInventoryByMachine\"}",
         "type": [
@@ -1441,6 +1441,7 @@ An example event for `software` looks as following:
             "number_of_weaknesses": 58,
             "rbac_group_name": "Example-Workstations",
             "software_first_seen_timestamp": "2026-09-14T11:07:15.000Z",
+            "software_id": "microsoft-_-windows_11",
             "software_name": "windows_11",
             "software_vendor": "microsoft",
             "software_version": "10.0.22631.4460",
@@ -1490,6 +1491,7 @@ An example event for `software` looks as following:
 | microsoft_defender_endpoint.software.registry_path | Evidence that the product is installed on the device. On Windows it is a registry path; on Linux and macOS it can be the command that Microsoft Defender for Endpoint used to detect the package, for example a dpkg-query command. Only returned by the SoftwareInventoryNoProductCodeByMachine endpoint. | keyword |
 | microsoft_defender_endpoint.software.registry_paths | Registry evidence that the product is installed on the device. Only returned by the SoftwareInventoryByMachine endpoint. | keyword |
 | microsoft_defender_endpoint.software.software_first_seen_timestamp | The first time this software was seen on the device (not the install time). Microsoft returns it without a time zone; it is read as UTC. Only returned by the SoftwareInventoryByMachine endpoint. | date |
+| microsoft_defender_endpoint.software.software_id | Software product ID in the form \<vendor\>-_-\<name\>, the same as the ID of the product in the Microsoft Defender for Endpoint software APIs, for example microsoft-_-edge. Different vendors can publish products with the same name, so this field identifies the product. | keyword |
 | microsoft_defender_endpoint.software.software_last_seen_timestamp | The last time this software was seen on the device. Microsoft returns it without a time zone; it is read as UTC. Only returned by the SoftwareInventoryNoProductCodeByMachine endpoint. | date |
 | microsoft_defender_endpoint.software.software_name | Name of the software product. Also stored in package.name. | keyword |
 | microsoft_defender_endpoint.software.software_tags | Tags that Microsoft Defender for Endpoint assigns to the software. The API returns this field but does not document it. Only returned by the SoftwareInventoryByMachine endpoint. | keyword |

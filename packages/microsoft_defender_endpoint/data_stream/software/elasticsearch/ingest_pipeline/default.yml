@@ -182,6 +182,23 @@ processors:
       tag: rename_software_vendor
       target_field: microsoft_defender_endpoint.software.software_vendor
       ignore_missing: true
+  # A software product is identified by its vendor and name: different
+  # vendors can publish products with the same name. Microsoft uses
+  # <vendor>-_-<name> as the product ID in its software APIs, for example
+  # microsoft-_-edge, so the same form is used here.
+  - script:
+      tag: script_set_software_id
+      description: Sets the software product ID from the vendor and name.
+      lang: painless
+      if: >-
+        ctx.microsoft_defender_endpoint?.software?.software_vendor instanceof String &&
+        ctx.microsoft_defender_endpoint.software.software_vendor != '' &&
+        ctx.microsoft_defender_endpoint.software.software_name instanceof String &&
+        ctx.microsoft_defender_endpoint.software.software_name != ''
+      source: >-
+        ctx.microsoft_defender_endpoint.software.software_id =
+        ctx.microsoft_defender_endpoint.software.software_vendor + '-_-' +
+        ctx.microsoft_defender_endpoint.software.software_name;
   - rename:
       field: json.sourceEndpoint
       tag: rename_source_endpoint
