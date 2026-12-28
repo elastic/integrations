@@ -48,6 +48,65 @@ processors:
           ctx._temp.cef_name = fields[5];
           ctx._temp.cef_severity = fields[6];
         }
+  - script:
+      lang: painless
+      tag: map_cef_severity
+      description: Copy CEF header severity onto event.severity and log.level before _temp is dropped.
+      if: ctx._temp?.cef_severity != null && ctx._temp.cef_severity != ''
+      source: |-
+        def raw = ctx._temp.cef_severity;
+        ctx.event = ctx.event ?: [:];
+        ctx.log = ctx.log ?: [:];
+        def n = null;
+        def named = null;
+        if (raw instanceof Number) {
+          n = raw.longValue();
+        } else if (raw instanceof String) {
+          def s = raw.toLowerCase();
+          if (s == 'low') {
+            named = 'info';
+            n = 3;
+          } else if (s == 'medium') {
+            named = 'warning';
+            n = 6;
+          } else if (s == 'high') {
+            named = 'error';
+            n = 8;
+          } else if (s == 'very-high' || s == 'veryhigh') {
+            named = 'critical';
+            n = 10;
+          } else if (s == 'unknown') {
+            named = 'info';
+            n = 0;
+          } else {
+            try {
+              n = Long.parseLong(s);
+            } catch (Exception e) {
+              if (ctx.log.level == null && s != '') {
+                ctx.log.level = s;
+              }
+              return;
+            }
+          }
+        }
+        if (n != null && ctx.event.severity == null) {
+          ctx.event.severity = n;
+        }
+        if (ctx.log.level == null) {
+          if (named != null) {
+            ctx.log.level = named;
+          } else if (n != null) {
+            if (n <= 3) {
+              ctx.log.level = 'info';
+            } else if (n <= 6) {
+              ctx.log.level = 'warning';
+            } else if (n <= 8) {
+              ctx.log.level = 'error';
+            } else {
+              ctx.log.level = 'critical';
+            }
+          }
+        }
   - trim:
       field: _temp.cef_extensions
       tag: trim_cef_extensions

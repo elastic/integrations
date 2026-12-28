@@ -1,10 +1,6 @@
 ---
 description: Parse F5 BIG-IP Request Logging NCSA / Apache combined access lines.
 processors:
-  - set:
-      field: _temp.route
-      tag: set_route_ncsa
-      value: ncsa
   - grok:
       field: _temp.message
       tag: grok_ncsa
@@ -12,6 +8,11 @@ processors:
       patterns:
         - '^%{IPORHOST:source.ip} - %{DATA:_temp.ncsa_user} \[%{HTTPDATE:_temp.ncsa_time}\] "%{WORD:http.request.method} %{NOTSPACE:url.original}(?: HTTP/%{NUMBER:http.version})?" %{NUMBER:http.response.status_code:int} (?:%{NUMBER:destination.bytes:long}|-)(?: "%{DATA:http.request.referrer}" "%{DATA:user_agent.original}")?$'
       if: ctx._temp?.message != null
+  - set:
+      field: _temp.route
+      tag: set_route_ncsa
+      value: ncsa
+      if: ctx._temp?.ncsa_time != null
   - set:
       field: user.name
       tag: set_ncsa_user_name
@@ -50,6 +51,7 @@ processors:
       field: _temp.cat_key
       tag: set_ncsa_cat_key
       value: ncsa
+      if: ctx._temp?.route == 'ncsa'
 on_failure:
   - append:
       field: error.message

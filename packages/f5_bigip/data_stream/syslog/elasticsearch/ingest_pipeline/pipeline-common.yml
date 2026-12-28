@@ -255,6 +255,37 @@ processors:
       field: url.scheme
       tag: lowercase_url_scheme
       ignore_missing: true
+  - uri_parts:
+      field: url.original
+      tag: uri_parts_url_original
+      keep_original: true
+      ignore_failure: true
+      if: >-
+        ctx.url?.original instanceof String && ctx.url.original != '' &&
+        (ctx.url.original.contains('://') || ctx.url.original.startsWith('/'))
+  - uri_parts:
+      field: url.path
+      tag: uri_parts_url_path
+      ignore_failure: true
+      if: >-
+        (ctx.url?.original == null || ctx.url.original == '') &&
+        ctx.url?.path instanceof String &&
+        (ctx.url.path.contains('?') || ctx.url.path.contains('#'))
+  - lowercase:
+      field: url.scheme
+      tag: lowercase_url_scheme_after_uri_parts
+      ignore_missing: true
+  - convert:
+      field: url.port
+      tag: convert_url_port
+      type: long
+      ignore_missing: true
+      if: ctx.url?.port instanceof String && ctx.url.port != ''
+      on_failure:
+        - remove:
+            field: url.port
+            tag: remove_invalid_url_port
+            ignore_missing: true
   - set:
       field: source.address
       tag: set_source_address

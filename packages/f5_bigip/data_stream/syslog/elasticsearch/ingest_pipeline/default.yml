@@ -84,7 +84,7 @@ processors:
       if: >-
         ctx._temp?.route == null && (
           ctx._temp?.asm_envelope == 'ASM' ||
-          (ctx._temp?.message != null && ctx._temp.message.contains('|F5|ASM|'))
+          (ctx._temp?.message instanceof String && /CEF:\d+\|F5\|ASM\|/.matcher(ctx._temp.message).find())
         )
   - pipeline:
       name: '{{ IngestPipeline "pipeline-bot" }}'
@@ -128,10 +128,10 @@ processors:
       name: '{{ IngestPipeline "pipeline-cef" }}'
       tag: route_request_cef
       if: >-
-        ctx._temp?.route == null && ctx._temp?.message != null &&
-        ctx._temp.message.contains('CEF:0|F5|BIG-IP|') &&
-        !ctx._temp.message.contains('|F5|ASM|') &&
-        !ctx._temp.message.contains('Advanced Firewall Module')
+        ctx._temp?.route == null && ctx._temp?.message instanceof String &&
+        /CEF:\d+\|F5\|BIG-IP\|/.matcher(ctx._temp.message).find() &&
+        !/CEF:\d+\|F5\|ASM\|/.matcher(ctx._temp.message).find() &&
+        !/CEF:\d+\|F5\|Advanced Firewall Module\|/.matcher(ctx._temp.message).find()
   - pipeline:
       name: '{{ IngestPipeline "pipeline-irule" }}'
       tag: route_irule
@@ -161,6 +161,13 @@ processors:
       value: preserve_original_event
       allow_duplicates: false
       if: ctx.error?.message != null
+  - remove:
+      field: event.original
+      tag: remove_event_original
+      ignore_missing: true
+      if: >-
+        ctx.error?.message == null &&
+        (ctx.tags == null || !(ctx.tags.contains('preserve_original_event')))
 on_failure:
   - remove:
       field: _conf

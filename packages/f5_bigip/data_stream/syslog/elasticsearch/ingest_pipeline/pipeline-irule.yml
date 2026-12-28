@@ -186,8 +186,12 @@ processors:
       tag: convert_irule_url_port
       type: long
       ignore_missing: true
-      ignore_failure: true
       if: ctx.url?.port instanceof String && ctx.url.port != ''
+      on_failure:
+        - remove:
+            field: url.port
+            tag: remove_invalid_irule_url_port
+            ignore_missing: true
   - set:
       field: http.version
       tag: set_irule_http_version
