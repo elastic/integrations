@@ -225,7 +225,7 @@ When GitHub says that a rate limit is used up, the integration waits for the tim
 
 The `dependencies` data stream has two kinds of documents:
 
-* SBOM documents (`event.kind: asset`, `event.outcome: success`): one document per repository and sweep. The document holds the SBOM in `github.dependencies.sbom`, with values as received and field names converted to snake_case, for example `version_info` and `license_concluded` (the `relationships` are stored but not searchable), details of the repository in `github.dependencies.repository`, and details of the report in `github.dependencies.snapshot`. A repository without dependencies still produces a document that holds only the entry for the repository itself.
+* SBOM documents (`event.kind: asset`, without `event.outcome`): one document per repository and sweep. The document holds the SBOM in `github.dependencies.sbom`, with values as received and field names converted to snake_case, for example `version_info` and `license_concluded` (the `relationships` are stored but not searchable), details of the repository in `github.dependencies.repository`, and details of the report in `github.dependencies.snapshot`. A repository without dependencies still produces a document that holds only the entry for the repository itself.
 * Error documents (`event.kind: event`, `event.outcome: failure`): one document for each repository or report that could not be collected. `error.type` tells in which step the failure happened (`discover_repositories`, `get_repository`, `generate_report`, `fetch_report`, `report_timeout`, `sbom_too_large`, `repository_archived` or `configuration`). `error.message` explains the failure. `sbom_too_large` means that the SBOM has more objects in arrays than Elasticsearch accepts, see the Very large SBOMs section. `repository_archived` means that a repository in **Repositories** is archived and **Include archived repositories** is off, so it was skipped. A failure is never written as an empty SBOM.
 
 #### Supported use cases
@@ -454,7 +454,7 @@ The output does not help with the large document itself. It is still rejected, b
 
   ```
   FROM logs-github.dependencies-*
-  | STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name) BY event.outcome
+  | STATS repositories = COUNT_DISTINCT(github.dependencies.repository.full_name) BY event.kind
   ```
 
   The dashboard shows the same counts. To compare names, list the repositories that have a document and check your expected list against it:

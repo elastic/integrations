@@ -17,8 +17,8 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
-exec jq -r '[.hits.hits[]._source | [.github.dependencies.repository.full_name, .event.kind, .event.outcome, (.error.type // "none"), (.http.response.status_code|tostring)] | join(",")] | sort | join(" ")' got_docs.json
-stdout '^example-org/repo-flaky,event,failure,generate_report,422 example-org/repo-root-only,asset,success,none,null$'
+exec jq -r '[.hits.hits[]._source | [.github.dependencies.repository.full_name, .event.kind, (.event.outcome // "none"), (.error.type // "none"), (.http.response.status_code|tostring)] | join(",")] | sort | join(" ")' got_docs.json
+stdout '^example-org/repo-flaky,event,failure,generate_report,422 example-org/repo-root-only,asset,none,none,null$'
 
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
 uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m

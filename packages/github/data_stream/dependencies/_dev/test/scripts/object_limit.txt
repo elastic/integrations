@@ -33,8 +33,8 @@ exec jq -r '.hits.total.value' got_docs.json
 stdout '^6$'
 
 # One document for each repository, with the expected kind and type.
-exec jq -r '[.hits.hits[]._source | [.github.dependencies.repository.full_name, .event.kind, .event.outcome, (.error.type // "none")] | join(",")] | sort | join(" ")' got_docs.json
-stdout '^example-org/repo-at-limit,asset,success,none example-org/repo-extra-array-over-limit,event,failure,sbom_too_large example-org/repo-last,asset,success,none example-org/repo-over-limit,event,failure,sbom_too_large example-org/repo-relationships-over-limit,event,failure,sbom_too_large example-org/repo-small,asset,success,none$'
+exec jq -r '[.hits.hits[]._source | [.github.dependencies.repository.full_name, .event.kind, (.event.outcome // "none"), (.error.type // "none")] | join(",")] | sort | join(" ")' got_docs.json
+stdout '^example-org/repo-at-limit,asset,none,none example-org/repo-extra-array-over-limit,event,failure,sbom_too_large example-org/repo-last,asset,none,none example-org/repo-over-limit,event,failure,sbom_too_large example-org/repo-relationships-over-limit,event,failure,sbom_too_large example-org/repo-small,asset,none,none$'
 
 # The SBOM at the limit is stored as a normal SBOM document, with its object count.
 exec jq -r '.hits.hits[]._source | select(.github.dependencies.repository.full_name == "example-org/repo-at-limit") | [.github.dependencies.snapshot.array_object_count, .github.dependencies.snapshot.package_count, .github.dependencies.snapshot.relationship_count, (.github.dependencies.sbom.packages | length), (.github.dependencies.sbom.relationships | length)] | join(" ")' got_docs.json

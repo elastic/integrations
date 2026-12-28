@@ -134,7 +134,7 @@ eval "$(elastic-package stack shellinit --profile "${PROFILE}" 2>/dev/null)"
 curl -s ${ELASTIC_PACKAGE_CA_CERT:+--cacert "$ELASTIC_PACKAGE_CA_CERT"} \
   -u "${ELASTIC_PACKAGE_ELASTICSEARCH_USERNAME}:${ELASTIC_PACKAGE_ELASTICSEARCH_PASSWORD}" \
   -H 'Content-Type: application/json' \
-  "${ELASTIC_PACKAGE_ELASTICSEARCH_HOST}/_query" -d "{\"query\": \"FROM $1 | WHERE event.outcome == \\\"success\\\" AND MV_CONTAINS(github.dependencies.snapshot.package_name_versions, \\\"lodash@4.17.21\\\") | KEEP github.dependencies.repository.full_name\"}"
+  "${ELASTIC_PACKAGE_ELASTICSEARCH_HOST}/_query" -d "{\"query\": \"FROM $1 | WHERE event.kind == \\\"asset\\\" AND MV_CONTAINS(github.dependencies.snapshot.package_name_versions, \\\"lodash@4.17.21\\\") | KEEP github.dependencies.repository.full_name\"}"
 -- naive_query.json --
 {
   "size": 100,

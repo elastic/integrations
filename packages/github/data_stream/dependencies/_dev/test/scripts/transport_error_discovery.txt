@@ -14,7 +14,7 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 15s -timeout 8m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
-exec jq -r '[.hits.hits[]._source | [.event.kind, .event.outcome, .error.type, (.http.response.status_code|tostring), (.error.message | contains("GET /orgs/example-org/repos"))] | join(",")] | join(" ")' got_docs.json
+exec jq -r '[.hits.hits[]._source | [.event.kind, (.event.outcome // "none"), .error.type, (.http.response.status_code|tostring), (.error.message | contains("GET /orgs/example-org/repos"))] | join(",")] | join(" ")' got_docs.json
 stdout '^event,failure,discover_repositories,null,true event,failure,discover_repositories,null,true$'
 # The message keeps the cause and neither a URL nor a query string (Go quotes the whole URL in the error text).
 exec jq -r '[.hits.hits[]._source.error.message | test("https?://|[?]")] | join(" ")' got_docs.json

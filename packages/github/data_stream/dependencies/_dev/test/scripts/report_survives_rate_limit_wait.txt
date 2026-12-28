@@ -21,8 +21,8 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
-exec jq -r '.hits.hits[]._source | [.event.kind, .event.outcome, .github.dependencies.repository.full_name, (.error.type // "none")] | join(",")' got_docs.json
-stdout '^asset,success,example-org/repo-slow,none$'
+exec jq -r '.hits.hits[]._source | [.event.kind, (.event.outcome // "none"), .github.dependencies.repository.full_name, (.error.type // "none")] | join(",")' got_docs.json
+stdout '^asset,none,example-org/repo-slow,none$'
 exec jq -r '.hits.total.value' got_docs.json
 stdout '^1$'
 

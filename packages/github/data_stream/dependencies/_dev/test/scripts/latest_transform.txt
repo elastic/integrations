@@ -82,7 +82,7 @@ cp stdout dest_docs.json
 exec jq -r '[.hits.hits[]._source | [.github.dependencies.repository.id, .github.dependencies.sweep_started_at] | join(":")] | sort | join(" ")' dest_docs.json
 cmp stdout expected_newest.txt
 # No error document, and the archived repository (1009) is not in the destination.
-exec jq -r '[.hits.hits[]._source | select(.event.kind != "asset" or .event.outcome != "success" or (.error | has("message")?) or .github.dependencies.repository.id == 1009)] | length' dest_docs.json
+exec jq -r '[.hits.hits[]._source | select(.event.kind != "asset" or .event.outcome != null or (.error | has("message")?) or .github.dependencies.repository.id == 1009)] | length' dest_docs.json
 stdout '^0$'
 # The destination keeps the SBOM in the documents. labels.is_transform_source is a constant_keyword, so it is
 # not in _source: false in the destination (the transform output) and true in the source data stream.

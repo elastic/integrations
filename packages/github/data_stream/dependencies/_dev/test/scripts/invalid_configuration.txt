@@ -12,7 +12,7 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 15s -timeout 5m ${DATA_STREAM_NAME}
 cp stdout got_docs.json
 
-exec jq -r '.hits.hits[]._source | [.event.kind, .event.outcome, .error.type] | join(",")' got_docs.json
+exec jq -r '.hits.hits[]._source | [.event.kind, (.event.outcome // "none"), .error.type] | join(",")' got_docs.json
 stdout '^event,failure,configuration$'
 exec jq -r '.hits.hits[]._source.error.message' got_docs.json
 stdout 'not both and not neither'

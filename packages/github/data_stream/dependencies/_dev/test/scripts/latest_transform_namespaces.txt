@@ -86,7 +86,7 @@ cp stdout actual_keys.txt
 # The namespace of the test agent policy is a number, so it sorts before "second".
 exec sh -c 'a=$(cat namespace_a.txt); printf "%s:1001 %s:1008 second:1001 second:1008\n" "$a" "$a" > expected_keys.txt'
 cmp actual_keys.txt expected_keys.txt
-exec jq -r '[.hits.hits[]._source | select(.event.kind != "asset" or .event.outcome != "success" or .github.dependencies.repository.id == 1009)] | length' dest_docs.json
+exec jq -r '[.hits.hits[]._source | select(.event.kind != "asset" or .event.outcome != null or .github.dependencies.repository.id == 1009)] | length' dest_docs.json
 stdout '^0$'
 exec jq -r '[.hits.hits[]._source | (.github.dependencies.sbom.packages | length > 0)] | unique | join(" ")' dest_docs.json
 stdout '^true$'
