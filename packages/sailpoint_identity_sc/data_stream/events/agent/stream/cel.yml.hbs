@@ -41,10 +41,10 @@ program: |-
   // and only moves forward. Events read again in the overlap keep the same
   // document _id, the fingerprint of the SailPoint event id.
   (
-		state.?want_more.orValue(false) ?
-			state.?page.created.orValue("")
-		:
-			""
+  	state.?want_more.orValue(false) ?
+  		state.?page.created.orValue("")
+  	:
+  		""
   ).as(page_after,
   	(
   		page_after != "" ?
@@ -64,87 +64,87 @@ program: |-
   				"Header": {
   					"Content-Type": ["application/json"],
   				},
-				"Body": (page_after != "" ?
-					{
-						"indices": ["events"],
-						"searchAfter": [page_after, state.?page.id.orValue("")],
-						"queryType": "SAILPOINT",
-						"sort": ["created", "+id"],
-						"query": {"query": "*"},
-						"queryResultFilter": {},
-					}
-				:
-					{
-						"indices": ["events"],
-						"queryType": "SAILPOINT",
-						"sort": ["created", "+id"],
-						"query": {"query": "*"},
-						"queryResultFilter": {},
-						"filters": {
-							"created": {
-								"type": "RANGE",
-								"range": {
-									"lower": {
-										"value": search_after,
-										"inclusive": true,
-									},
-								},
-							},
-						},
-					}
-				).encode_json(),
+  				"Body": (page_after != "" ?
+  					{
+  						"indices": ["events"],
+  						"searchAfter": [page_after, state.?page.id.orValue("")],
+  						"queryType": "SAILPOINT",
+  						"sort": ["created", "+id"],
+  						"query": {"query": "*"},
+  						"queryResultFilter": {},
+  					}
+  				:
+  					{
+  						"indices": ["events"],
+  						"queryType": "SAILPOINT",
+  						"sort": ["created", "+id"],
+  						"query": {"query": "*"},
+  						"queryResultFilter": {},
+  						"filters": {
+  							"created": {
+  								"type": "RANGE",
+  								"range": {
+  									"lower": {
+  										"value": search_after,
+  										"inclusive": !has(state.?cursor.searchAfter) || duration(state.lookback) > duration("0s"),
+  									},
+  								},
+  							},
+  						},
+  					}
+  				).encode_json(),
   			}
   		).do_request().as(resp, resp.StatusCode == 200 ?
   			resp.Body.decode_json().as(body,
   				(size(body) > 0 ? body[int(size(body) - 1)] : {}).as(last,
-				(size(body) > 0 ? string(last.created) : "").as(last_created,
-				(size(body) > 0 ? string(last.?id.orValue("")) : "").as(last_id,
-  					state.with(
-  						{
-  							"events": body.map(e,
+  					(size(body) > 0 ? string(last.created) : "").as(last_created,
+  						(size(body) > 0 ? string(last.?id.orValue("")) : "").as(last_id,
+  							state.with(
   								{
-  									"message": e.encode_json(),
+  									"events": body.map(e,
+  										{
+  											"message": e.encode_json(),
+  										}
+  									),
+  									"want_more": size(body) == state.limit,
+  									"page": (size(body) == state.limit) ?
+  										{"created": last_created, "id": last_id}
+  									:
+  										{},
+  									// Compare instants. A whole-second cursor such as
+  									// 2024-12-13T19:42:26Z sorts after 2024-12-13T19:42:26.500Z
+  									// as text, even though the fractional time is later.
+  									"cursor": (last_created != "" && state.?cursor.searchAfter.optMap(prev, timestamp(last_created) > timestamp(prev)).orValue(true)) ?
+  										{"searchAfter": last_created}
+  									:
+  										state.?cursor.orValue({"searchAfter": search_after}),
   								}
-  							),
-  							"want_more": size(body) == state.limit,
-							"page": (size(body) == state.limit) ?
-								{"created": last_created, "id": last_id}
-							:
-								{},
-  							// Compare instants. A whole-second cursor such as
-  							// 2024-12-13T19:42:26Z sorts after 2024-12-13T19:42:26.500Z
-  							// as text, even though the fractional time is later.
-  							"cursor": (last_created != "" && state.?cursor.searchAfter.optMap(prev, timestamp(last_created) > timestamp(prev)).orValue(true)) ?
-  								{"searchAfter": last_created}
-  							:
-								state.?cursor.orValue({"searchAfter": search_after}),
-						}
-					)
-				)
-				)
-			)
-		:
-			state.with(
-				{
-					"events": {
-						"error": {
-						  "code": string(resp.StatusCode),
-						  "id": string(resp.Status),
-						  "message": "POST " + state.url.trim_right("/") + "/" + state.api_version + "/search: "+(
-						    size(resp.Body) != 0 ?
-						      string(resp.Body)
-						    :
-						      string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
-						  ),
-						},
-					},
-					"want_more": false,
-					"page": {},
-				}
-			)
+  							)
+  						)
+  					)
+  				)
+  			)
+  		:
+  			state.with(
+  				{
+  					"events": {
+  						"error": {
+  						  "code": string(resp.StatusCode),
+  						  "id": string(resp.Status),
+  						  "message": "POST " + state.url.trim_right("/") + "/" + state.api_version + "/search: "+(
+  						    size(resp.Body) != 0 ?
+  						      string(resp.Body)
+  						    :
+  						      string(resp.Status) + ' (' + string(resp.StatusCode) + ')'
+  						  ),
+  						},
+  					},
+  					"want_more": false,
+  					"page": {},
+  				}
+  			)
   		)
   	)
-  )
   )
 tags:
 {{#if preserve_original_event}}
