@@ -50,6 +50,26 @@ The integration includes two dashboards. Both are built with ES|QL and share das
 
 Current-state panels and tables show retained findings or assets independently of the dashboard time range. Trend panels follow the selected time range and count distinct findings or assets per time bucket on `@timestamp`, which ProjectDiscovery updates on every rescan. A finding or asset therefore appears in each bucket in which it was seen, not only when it was first discovered.
 
+### Vulnerability status
+
+The pipeline maps the ProjectDiscovery status to the ECS `vulnerability.status` field. The original value stays unchanged in `projectdiscovery.vulnerability.vuln_status`. Matching ignores case and surrounding whitespace.
+
+| `projectdiscovery.vulnerability.vuln_status` | `vulnerability.status` |
+|---|---|
+| `open` | `open` |
+| `fix_in_progress` | `open` |
+| `triaged` | `open` |
+| `accepted_risk` | `open` |
+| `fixed` | `fixed` |
+| `false_positive` | `fixed` |
+| `duplicate` | `unknown` |
+| Any other value | `unknown` |
+| Missing or empty | Not set |
+
+The integration never produces `reopened`. The ProjectDiscovery API does not return that status, and the integration does not derive it from other fields such as `is_regression`.
+
+The ECS `open` value is broader than the ProjectDiscovery `open` status, because it also covers `fix_in_progress`, `triaged` and `accepted_risk`. The dashboard and the ES|QL examples in this document therefore keep filtering on `projectdiscovery.vulnerability.vuln_status`.
+
 ### Root domain fields
 
 Both data streams split the host name (`host.name`, or `url.domain` when the host name is missing or is not a domain name) into `server.domain`, `server.registered_domain`, `server.subdomain` and `server.top_level_domain`. The split uses the public suffix list, so multi-part suffixes such as `co.uk` are handled correctly. IP addresses and names without a public suffix do not populate these fields.
@@ -181,7 +201,7 @@ The integration installs two transforms:
 
 | Transform | Destination alias | Unique key | Retention |
 |---|---|---|---|
-| `latest_cdr_vulnerabilities` | `security_solution-projectdiscovery.vulnerability_latest` | `event.id`, `data_stream.namespace` | 90 days on `@timestamp`. Findings of every status are kept. |
+| `latest_cdr_vulnerabilities` | `security_solution-projectdiscovery.vulnerability_latest` (alias of the `security_solution-projectdiscovery.vulnerability_latest-v3` index) | `event.id`, `data_stream.namespace` | 90 days on `@timestamp`. Findings of every status are kept. |
 | `latest_asset` | `logs-projectdiscovery_latest.asset` | `event.dataset`, `entity.id`, `data_stream.namespace` | 3 days on `entity.last_seen_timestamp` |
 
 Both destination indices use lookup mode, so you can join them in ES|QL. Findings reference their asset through `projectdiscovery.vulnerability.asset_metadata.id`, which matches `entity.id` in the asset index. Join on `data_stream.namespace` as well to match assets within the same namespace.
@@ -369,6 +389,7 @@ The `vulnerability` data stream provides Nuclei vulnerability findings from Proj
 | vulnerability.score.base | Scores can range from 0.0 to 10.0, with 10.0 being the most severe. Base scores cover an assessment for exploitability metrics (attack vector, complexity, privileges, and user interaction), impact metrics (confidentiality, integrity, and availability), and scope. For example (https://www.first.org/cvss/specification-document) | float |
 | vulnerability.score.version | The National Vulnerability Database (NVD) provides qualitative severity rankings of "Low", "Medium", and "High" for CVSS v2.0 base score ranges in addition to the severity ratings for CVSS v3.0 as they are defined in the CVSS v3.0 specification. CVSS is owned and managed by FIRST.Org, Inc. (FIRST), a US-based non-profit organization, whose mission is to help computer security incident response teams across the world. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
 | vulnerability.severity | The severity of the vulnerability can help with metrics and internal prioritization regarding remediation. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
+| vulnerability.status | The lifecycle state of a vulnerability finding on an asset. Use this field to distinguish between vulnerabilities that are currently present and those that have been remediated. Integrations that consume incremental or delta APIs should map their vendor-specific status values to one of the allowed values below. Integrations that consume full-snapshot APIs (where every record represents a currently open vulnerability) should set this field to `open`. Full-snapshot sources never produce `fixed` records — fixed vulnerabilities simply stop appearing in subsequent snapshots and are eventually evicted by the transform's retention policy. | keyword |
 | vulnerability.title | Human-readable title of the vulnerability (Nuclei template name). | keyword |
 
 
@@ -540,6 +561,7 @@ An example event for `vulnerability` looks as following:
             "vendor": "ProjectDiscovery"
         },
         "severity": "Medium",
+        "status": "open",
         "title": "Weak Cipher Suites Detection"
     }
 }
@@ -925,7 +947,7 @@ An example event for `asset` looks as following:
 #### latest_cdr_vulnerabilities
 * Description: Latest ProjectDiscovery vulnerability findings. As findings are rescanned or triaged, this transform keeps only the latest state of each finding in a lookup index.
 * Source Index: logs-projectdiscovery.vulnerability-\*
-* Destination Index: security_solution-projectdiscovery.vulnerability_latest-v2
+* Destination Index: security_solution-projectdiscovery.vulnerability_latest-v3
 
 **Exported fields**
 
@@ -1089,5 +1111,6 @@ An example event for `asset` looks as following:
 | vulnerability.score.base | Scores can range from 0.0 to 10.0, with 10.0 being the most severe. Base scores cover an assessment for exploitability metrics (attack vector, complexity, privileges, and user interaction), impact metrics (confidentiality, integrity, and availability), and scope. For example (https://www.first.org/cvss/specification-document) | float |
 | vulnerability.score.version | The National Vulnerability Database (NVD) provides qualitative severity rankings of "Low", "Medium", and "High" for CVSS v2.0 base score ranges in addition to the severity ratings for CVSS v3.0 as they are defined in the CVSS v3.0 specification. CVSS is owned and managed by FIRST.Org, Inc. (FIRST), a US-based non-profit organization, whose mission is to help computer security incident response teams across the world. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
 | vulnerability.severity | The severity of the vulnerability can help with metrics and internal prioritization regarding remediation. For example (https://nvd.nist.gov/vuln-metrics/cvss) | keyword |
+| vulnerability.status | The lifecycle state of a vulnerability finding on an asset. Use this field to distinguish between vulnerabilities that are currently present and those that have been remediated. Integrations that consume incremental or delta APIs should map their vendor-specific status values to one of the allowed values below. Integrations that consume full-snapshot APIs (where every record represents a currently open vulnerability) should set this field to `open`. Full-snapshot sources never produce `fixed` records — fixed vulnerabilities simply stop appearing in subsequent snapshots and are eventually evicted by the transform's retention policy. | keyword |
 | vulnerability.title | Human-readable title of the vulnerability (Nuclei template name). | keyword |
 

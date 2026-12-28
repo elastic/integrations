@@ -49,6 +49,26 @@ The integration includes two dashboards. Both are built with ES|QL and share das
 
 Current-state panels and tables show retained findings or assets independently of the dashboard time range. Trend panels follow the selected time range and count distinct findings or assets per time bucket on `@timestamp`, which ProjectDiscovery updates on every rescan. A finding or asset therefore appears in each bucket in which it was seen, not only when it was first discovered.
 
+### Vulnerability status
+
+The pipeline maps the ProjectDiscovery status to the ECS `vulnerability.status` field. The original value stays unchanged in `projectdiscovery.vulnerability.vuln_status`. Matching ignores case and surrounding whitespace.
+
+| `projectdiscovery.vulnerability.vuln_status` | `vulnerability.status` |
+|---|---|
+| `open` | `open` |
+| `fix_in_progress` | `open` |
+| `triaged` | `open` |
+| `accepted_risk` | `open` |
+| `fixed` | `fixed` |
+| `false_positive` | `fixed` |
+| `duplicate` | `unknown` |
+| Any other value | `unknown` |
+| Missing or empty | Not set |
+
+The integration never produces `reopened`. The ProjectDiscovery API does not return that status, and the integration does not derive it from other fields such as `is_regression`.
+
+The ECS `open` value is broader than the ProjectDiscovery `open` status, because it also covers `fix_in_progress`, `triaged` and `accepted_risk`. The dashboard and the ES|QL examples in this document therefore keep filtering on `projectdiscovery.vulnerability.vuln_status`.
+
 ### Root domain fields
 
 Both data streams split the host name (`host.name`, or `url.domain` when the host name is missing or is not a domain name) into `server.domain`, `server.registered_domain`, `server.subdomain` and `server.top_level_domain`. The split uses the public suffix list, so multi-part suffixes such as `co.uk` are handled correctly. IP addresses and names without a public suffix do not populate these fields.
@@ -155,7 +175,7 @@ The integration installs two transforms:
 
 | Transform | Destination alias | Unique key | Retention |
 |---|---|---|---|
-| `latest_cdr_vulnerabilities` | `security_solution-projectdiscovery.vulnerability_latest` | `event.id`, `data_stream.namespace` | 90 days on `@timestamp`. Findings of every status are kept. |
+| `latest_cdr_vulnerabilities` | `security_solution-projectdiscovery.vulnerability_latest` (alias of the `security_solution-projectdiscovery.vulnerability_latest-v3` index) | `event.id`, `data_stream.namespace` | 90 days on `@timestamp`. Findings of every status are kept. |
 | `latest_asset` | `logs-projectdiscovery_latest.asset` | `event.dataset`, `entity.id`, `data_stream.namespace` | 3 days on `entity.last_seen_timestamp` |
 
 Both destination indices use lookup mode, so you can join them in ES|QL. Findings reference their asset through `projectdiscovery.vulnerability.asset_metadata.id`, which matches `entity.id` in the asset index. Join on `data_stream.namespace` as well to match assets within the same namespace.
