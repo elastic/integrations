@@ -1,0 +1,16 @@
+# The first page of the organization listing points to another host in its Link header.
+rules:
+  - path: /orgs/example-org/repos
+    methods: [GET]
+    request_headers:
+      Authorization:
+        - "Bearer test-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=utf-8'
+          Link:
+            - '<http://other-host.example.com/orgs/example-org/repos?page=2>; rel="next"'
+        body: |-
+          [{"id":1008,"name":"repo-root-only","full_name":"example-org/repo-root-only","owner":{"login":"example-org","id":9001,"type":"Organization"},"archived":false}]
