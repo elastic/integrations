@@ -86,9 +86,9 @@ program: |-
       // Each stage below adds fields to ctx; the name ctx stays the same.
       {
         "queue": ctx.work.?queue.orValue([]),
-        "due_reports": ctx.pending.values().filter(report,
-          int(report.next_check_at) <= ctx.now || int(report.requested_at) + ctx.report_timeout_seconds <= ctx.now
-        ),
+        // A report is checked when its next_check_at has come, also after its deadline, so that the
+        // pause between tries is kept. The deadline itself is enforced when a check still answers 202.
+        "due_reports": ctx.pending.values().filter(report, int(report.next_check_at) <= ctx.now),
         "paused": (ctx.work.?resume_after.optMap(until, int(until) > ctx.now)).orValue(false),
         "sweep": {"started_at": ctx.sweep_started, "started_count": ctx.started_count},
       }.with(ctx)
@@ -574,7 +574,8 @@ program: |-
           )
       ).as(outcome,
         // A failure that stops the run: one error document that also reaches the agent log and
-        // the input status. The progress of the sweep is cleared, so the next run starts a new one.
+        // the input status. The input does not save the cursor of a single error object and keeps
+        // the last saved one, so the next run resumes the sweep and its pending reports.
         outcome.?fail.hasValue() ?
           {
             "events": {
@@ -582,7 +583,6 @@ program: |-
               "error": outcome.fail.?event_error.orValue({"code": "GitHubDependencies", "id": "collection_stopped"}).with({"message": outcome.fail.error.message}),
             },
             "work": {},
-            "cursor": {"pending": {}},
             "want_more": false,
           }
         :
