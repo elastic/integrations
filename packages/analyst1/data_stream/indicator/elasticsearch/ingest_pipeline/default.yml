@@ -5,6 +5,19 @@ processors:
     field: ecs.version
     value: 8.17.0
     tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
 - rename:
     field: message
     target_field: event.original
@@ -232,10 +245,15 @@ processors:
     if: ctx.threat?.indicator?.file?.hash?.sha256 != null
     tag: append_related_hash_5267563d
 - remove:
-    field: event.original
+    field:
+    - analyst1.indicator.file_hashes.md5
+    - analyst1.indicator.file_hashes.sha1
+    - analyst1.indicator.file_hashes.sha256
+    - analyst1.indicator.id
+    - analyst1.indicator.links.details.href
     ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -254,10 +272,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_indicator
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_indicator
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_indicator_6b4e5444
 - set:
     field: event.kind
