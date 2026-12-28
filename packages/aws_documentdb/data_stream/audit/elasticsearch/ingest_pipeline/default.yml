@@ -202,10 +202,12 @@ processors:
     if: ctx.source?.ip != null
     tag: append_related_ip_3385ed15
 - remove:
-    field: event.original
+    field:
+    - aws_documentdb.audit.atype
+    - aws_documentdb.audit.user
     ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -224,10 +226,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_audit_b72873da
 - set:
     field: event.kind
