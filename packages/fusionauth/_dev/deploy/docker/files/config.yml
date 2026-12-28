@@ -1,0 +1,55 @@
+rules:
+- path: /api/system/audit-log/search
+  methods:
+  - GET
+  query_params:
+    startRow: '2'
+    numberOfResults: '2'
+  request_headers: &id001
+    Authorization:
+    - test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditLogs\": [\n    {\n      \"id\": 13,\n      \"insertInstant\": 1796119320000,\n      \"insertUser\": \"sam@example.com\",\n      \"message\": \"Updated the tenant [Default]\",\n      \"reason\": \"FusionAuth User Interface\"\n    }\n  ],\n  \"total\": 3\n}"
+- path: /api/system/audit-log/search
+  methods:
+  - GET
+  query_params:
+    startRow: '0'
+    numberOfResults: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditLogs\": [\n    {\n      \"id\": 11,\n      \"insertInstant\": 1796119200000,\n      \"insertUser\": \"admin@example.com\",\n      \"message\": \"Created the API key with Id [9a1b]\",\n      \"reason\": \"FusionAuth User Interface\"\n    },\n    {\n      \"id\": 12,\n      \"insertInstant\": 1796119260000,\n      \"insertUser\": \"admin@example.com\",\n      \"message\": \"Deleted the application [Old shop]\",\n      \"reason\": \"API\",\n      \"data\": {\n        \"applicationId\": \"7f1c\"\n      }\n    }\n  ],\n  \"total\": 3\n}"
+- path: /api/system/login-record/search
+  methods:
+  - GET
+  query_params:
+    startRow: '2'
+    numberOfResults: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"logins\": []\n}"
+- path: /api/system/login-record/search
+  methods:
+  - GET
+  query_params:
+    startRow: '0'
+    numberOfResults: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"logins\": [\n    {\n      \"applicationId\": \"10000000-0000-0002-0000-000000000001\",\n      \"applicationName\": \"Shop\",\n      \"instant\": 1796119200000,\n      \"ipAddress\": \"203.0.113.10\",\n      \"location\": {\n        \"city\": \"Paris\",\n        \"country\": \"FR\",\n        \"latitude\": 48.85,\n        \"longitude\": 2.35,\n        \"region\": \"IDF\",\n        \"displayString\": \"Paris, IDF, FR\"\n      },\n      \"loginId\": \"jane@example.com\",\n      \"userId\": \"3c219e58-ed0e-4b18-ad48-f4f92793ae32\"\n    },\n    {\n      \"applicationId\": \"10000000-0000-0002-0000-000000000001\",\n      \"applicationName\": \"Shop\",\n      \"instant\": 1796119230000,\n      \"ipAddress\": \"198.51.100.20\",\n      \"loginId\": \"sam@example.com\",\n      \"userId\": \"5d219e58-ed0e-4b18-ad48-f4f92793ae33\"\n    }\n  ]\n}"
