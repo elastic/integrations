@@ -299,11 +299,45 @@ processors:
     allow_duplicates: false
     if: ctx.source?.domain != null
     tag: append_related_hosts_8e9a5402
-- remove:
-    field: event.original
+- geoip:
+    field: source.ip
+    target_field: source.geo
     ignore_missing: true
-    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
-    tag: remove_event_original_c1b656e6
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - azure_sql.audit.properties.action_id
+    - azure_sql.audit.properties.action_name
+    - azure_sql.audit.properties.application_name
+    - azure_sql.audit.properties.client_ip
+    - azure_sql.audit.properties.event_id
+    - azure_sql.audit.properties.host_name
+    - azure_sql.audit.properties.server_instance_name
+    - azure_sql.audit.properties.server_principal_name
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
 - script:
     tag: drop_empty_values
     lang: painless
@@ -322,10 +356,21 @@ processors:
         return false;
       }
       dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
 on_failure:
 - append:
     field: error.message
-    value: '{{{_ingest.on_failure_message}}}'
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
     tag: append_error_audit_b72873da
 - set:
     field: event.kind
