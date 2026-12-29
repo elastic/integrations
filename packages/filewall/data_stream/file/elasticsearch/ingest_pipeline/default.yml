@@ -1,0 +1,495 @@
+---
+description: Pipeline for processing Filewall for Microsoft 365 File logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: filewall.file
+    if: ctx.event?.original != null
+    tag: json_event_original_d79b82cb
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_d79b82cb_2a90a9aa
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: filewall
+      ds: file
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: filewall.file.timestamp
+    target_field: '@timestamp'
+    formats: &id001
+    - yyyy-MM-dd HH:mm:ss
+    - ISO8601
+    if: ctx.filewall?.file?.timestamp != null
+    tag: date_filewall_file_timestamp_d856918d
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_filewall_file_timestamp_d856918d_aa888c7e
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: file
+    allow_duplicates: false
+    tag: append_event_category_f0fcfaea
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.id
+    copy_from: filewall.file.event_id
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.event_id != null
+    tag: set_event_id_22e4924f
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: filewall.file.event_type
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.event_type != null
+    tag: set_event_action_ec03132a
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.reason
+    copy_from: filewall.file.summary
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.summary != null
+    tag: set_event_reason_df93997a
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: event.reference
+    copy_from: filewall.file.report_url
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.report_url != null
+    tag: set_event_reference_464eb99f
+- convert:
+    field: event.reference
+    type: string
+    ignore_missing: true
+    tag: convert_event_reference_45a9afc5
+    on_failure:
+    - remove:
+        field: event.reference
+        ignore_missing: true
+        tag: remove_bad_event_reference_93b943ff
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reference_45a9afc5_1ff29d37
+- set:
+    field: rule.id
+    copy_from: filewall.file.policy_id
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.policy_id != null
+    tag: set_rule_id_1173614b
+- convert:
+    field: rule.id
+    type: string
+    ignore_missing: true
+    tag: convert_rule_id_d8585dbf
+    on_failure:
+    - remove:
+        field: rule.id
+        ignore_missing: true
+        tag: remove_bad_rule_id_3647b9d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_id_d8585dbf_f787fe69
+- set:
+    field: rule.name
+    copy_from: filewall.file.policy_name
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.policy_name != null
+    tag: set_rule_name_ab2d9259
+- convert:
+    field: rule.name
+    type: string
+    ignore_missing: true
+    tag: convert_rule_name_967445cc
+    on_failure:
+    - remove:
+        field: rule.name
+        ignore_missing: true
+        tag: remove_bad_rule_name_ac8d5981
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_rule_name_967445cc_6aa94a79
+- set:
+    field: file.name
+    copy_from: filewall.file.name
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.name != null
+    tag: set_file_name_ae984023
+- convert:
+    field: file.name
+    type: string
+    ignore_missing: true
+    tag: convert_file_name_ec88bb2c
+    on_failure:
+    - remove:
+        field: file.name
+        ignore_missing: true
+        tag: remove_bad_file_name_49b35faa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_name_ec88bb2c_b4ea2f17
+- set:
+    field: file.path
+    copy_from: filewall.file.path
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.path != null
+    tag: set_file_path_88009621
+- convert:
+    field: file.path
+    type: string
+    ignore_missing: true
+    tag: convert_file_path_cc30618d
+    on_failure:
+    - remove:
+        field: file.path
+        ignore_missing: true
+        tag: remove_bad_file_path_b10fca90
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_path_cc30618d_192095a6
+- set:
+    field: file.extension
+    copy_from: filewall.file.type
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.type != null
+    tag: set_file_extension_666cd62d
+- convert:
+    field: file.extension
+    type: string
+    ignore_missing: true
+    tag: convert_file_extension_b820f411
+    on_failure:
+    - remove:
+        field: file.extension
+        ignore_missing: true
+        tag: remove_bad_file_extension_1e0fdb40
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_extension_b820f411_63c187d2
+- set:
+    field: file.size
+    copy_from: filewall.file.size
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.size != null
+    tag: set_file_size_9391a929
+- convert:
+    field: file.size
+    type: long
+    ignore_missing: true
+    tag: convert_file_size_ee523cf1
+    on_failure:
+    - remove:
+        field: file.size
+        ignore_missing: true
+        tag: remove_bad_file_size_dd445258
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_size_ee523cf1_abb55216
+- set:
+    field: file.owner
+    copy_from: filewall.file.owner
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.owner != null
+    tag: set_file_owner_98a082f8
+- convert:
+    field: file.owner
+    type: string
+    ignore_missing: true
+    tag: convert_file_owner_812dfe4c
+    on_failure:
+    - remove:
+        field: file.owner
+        ignore_missing: true
+        tag: remove_bad_file_owner_e03947ac
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_owner_812dfe4c_9cf72dea
+- set:
+    field: file.hash.sha256
+    copy_from: filewall.file.original_sha256
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.original_sha256 != null
+    tag: set_file_hash_sha256_e5f800b9
+- convert:
+    field: file.hash.sha256
+    type: string
+    ignore_missing: true
+    tag: convert_file_hash_sha256_60c3bfae
+    on_failure:
+    - remove:
+        field: file.hash.sha256
+        ignore_missing: true
+        tag: remove_bad_file_hash_sha256_deb70a0c
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_hash_sha256_60c3bfae_cbf5fe69
+- set:
+    field: file.hash.sha1
+    copy_from: filewall.file.original_sha1
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.original_sha1 != null
+    tag: set_file_hash_sha1_c52a0cfb
+- convert:
+    field: file.hash.sha1
+    type: string
+    ignore_missing: true
+    tag: convert_file_hash_sha1_33dd65ad
+    on_failure:
+    - remove:
+        field: file.hash.sha1
+        ignore_missing: true
+        tag: remove_bad_file_hash_sha1_2b2a042a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_hash_sha1_33dd65ad_829d2c7b
+- set:
+    field: user.email
+    copy_from: filewall.file.owner
+    ignore_empty_value: true
+    if: ctx.filewall?.file?.owner != null
+    tag: set_user_email_13f9b781
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- date:
+    field: filewall.file.release_timestamp
+    target_field: filewall.file.release_timestamp
+    formats: *id001
+    if: ctx.filewall?.file?.release_timestamp != null && ctx.filewall.file.release_timestamp != ''
+    on_failure:
+    - remove:
+        field: filewall.file.release_timestamp
+        ignore_missing: true
+        tag: remove_release_timestamp
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_release_timestamp
+    tag: date_filewall_file_release_timestamp_f432ddd7
+- set:
+    field: event.kind
+    value: alert
+    if: ctx.filewall?.file?.block_reason == 'antivirus' || ctx.filewall?.file?.block_reason == 'static_analysis' || ctx.filewall?.file?.block_reason == 'type_validation'
+    tag: set_event_kind_cb31f626
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.filewall?.file?.status == 'failed'
+    tag: set_event_outcome_6c51fdec
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.filewall?.file?.status != null && ctx.filewall.file.status != 'failed'
+    tag: set_event_outcome_4da5f3e6
+- fingerprint:
+    fields:
+    - filewall.file.event_id
+    - filewall.file.release_timestamp
+    - filewall.file.state
+    - filewall.file.status
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_filewall_file_event_id_filewall_file_release_tim_bb022bb5
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.hash
+    value: '{{{file.hash.sha256}}}'
+    allow_duplicates: false
+    if: ctx.file?.hash?.sha256 != null
+    tag: append_related_hash_b64bb1d1
+- append:
+    field: related.hash
+    value: '{{{filewall.file.new_sha256}}}'
+    allow_duplicates: false
+    if: ctx.filewall?.file?.new_sha256 != null
+    tag: append_related_hash_353c5402
+- remove:
+    field:
+    - filewall.file.event_id
+    - filewall.file.event_type
+    - filewall.file.name
+    - filewall.file.original_sha1
+    - filewall.file.original_sha256
+    - filewall.file.owner
+    - filewall.file.path
+    - filewall.file.policy_id
+    - filewall.file.policy_name
+    - filewall.file.report_url
+    - filewall.file.size
+    - filewall.file.summary
+    - filewall.file.type
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_file
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_file
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_file_4c8d9971
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_file_413198f0
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_file_204ef67f

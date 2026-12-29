@@ -1,0 +1,77 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  platforms: [sharepoint, onedrive, teams]
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+  int(state.?index.orValue(0)).as(index,
+  int(state.?page.orValue(1)).as(page,
+    request("GET", state.url.trim_right("/") + "?" + {
+      "platform": [string(state.platforms[index])],
+      "startTime": [(timestamp(since) - duration("10m")).format("2006-01-02 15:04:05")],
+      "endTime": [timestamp(until).format("2006-01-02 15:04:05")],
+      "page": [string(page)],
+      "pageSize": [string(int(state.page_size))],
+    }.format_query()).with({"Header": {"Accept": ["application/json"], "Authorization": ["token " + state.api_key]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(data,
+        (size(data) >= int(state.page_size)).as(full,
+          (full || index + 1 < size(state.platforms)).as(more, state.with({
+            "events": data.map(e, {"message": e.encode_json()}),
+            "want_more": more,
+            "page": full ? (page + 1) : 1,
+            "index": full ? index : (more ? (index + 1) : 0),
+            "until": more ? until : null,
+            "cursor": {"since": more ? since : until},
+          }))
+        )
+      )
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET Filewall logs: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "page": 1, "index": 0,
+        "until": null,
+      })
+    )
+  ))))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

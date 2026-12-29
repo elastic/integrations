@@ -1,0 +1,103 @@
+rules:
+- path: /api/v1/logs
+  methods:
+  - GET
+  query_params:
+    platform: exchange
+    page: '1'
+    pageSize: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: &id001
+    Authorization:
+    - token test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"application\": \"exchange\",\n    \"event_type\": \"email_log\",\n    \"event_id\": \"e-1\",\n    \"timestamp\": \"2026-12-01 10:00:00\",\n    \"state\": \"completed\",\n    \"status\": \"blocked\",\n    \"subject\": \"Overdue invoice\",\n    \"sender\": \"invoice@billing.example.net\",\n    \"recipient\": \"jane@example.com\",\n    \"mail_id\": \"AAMk-e-1\",\n    \"summary\": \"1 attachment processed\",\n    \"policy_name\": \"Default policy\",\n    \"policy_id\": \"p-1\",\n    \"attachments\": [\n      {\n        \"name\": \"invoice.docm\",\n        \"type\": \"docm\",\n        \"size\": \"18234\",\n        \"status\": \"blocked\",\n        \"block_reason\": \"antivirus\",\n        \"summary\": \"\",\n        \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n        \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\"\n      }\n    ],\n    \"direction\": \"incoming\",\n    \"source_folder\": \"Inbox\",\n    \"\
+      internet_message_id\": \"<e-1@billing.example.net>\",\n    \"report_url\": \"https://admin.example.com/reports/e-1\"\n  },\n  {\n    \"application\": \"exchange\",\n    \"event_type\": \"email_log\",\n    \"event_id\": \"e-2\",\n    \"timestamp\": \"2026-12-01 10:02:00\",\n    \"state\": \"completed\",\n    \"status\": \"succeed\",\n    \"subject\": \"Overdue invoice\",\n    \"sender\": \"invoice@billing.example.net\",\n    \"recipient\": \"jane@example.com\",\n    \"mail_id\": \"AAMk-e-2\",\n    \"summary\": \"1 attachment processed\",\n    \"policy_name\": \"Default policy\",\n    \"policy_id\": \"p-1\",\n    \"attachments\": [\n      {\n        \"name\": \"report.pdf\",\n        \"type\": \"pdf\",\n        \"size\": \"18234\",\n        \"status\": \"sanitized\",\n        \"block_reason\": \"\",\n        \"summary\": \"\",\n        \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n        \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\"\
+      ,\n        \"new_sha256\": \"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\n        \"new_sha1\": \"a94a8fe5ccb19ba61c4c0873d391e987982fbbd3\"\n      }\n    ],\n    \"direction\": \"outgoing\",\n    \"source_folder\": \"Inbox\",\n    \"internet_message_id\": \"<e-2@billing.example.net>\",\n    \"report_url\": \"https://admin.example.com/reports/e-2\"\n  }\n]"
+- path: /api/v1/logs
+  methods:
+  - GET
+  query_params:
+    platform: exchange
+    page: '2'
+    pageSize: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"application\": \"exchange\",\n    \"event_type\": \"email_log\",\n    \"event_id\": \"e-3\",\n    \"timestamp\": \"2026-12-01 10:04:00\",\n    \"state\": \"completed\",\n    \"status\": \"blocked\",\n    \"subject\": \"Overdue invoice\",\n    \"sender\": \"invoice@billing.example.net\",\n    \"recipient\": \"jane@example.com\",\n    \"mail_id\": \"AAMk-e-3\",\n    \"summary\": \"1 attachment processed\",\n    \"policy_name\": \"Default policy\",\n    \"policy_id\": \"p-1\",\n    \"attachments\": [\n      {\n        \"name\": \"setup.zip\",\n        \"type\": \"zip\",\n        \"size\": \"18234\",\n        \"status\": \"blocked\",\n        \"block_reason\": \"file_policy\",\n        \"summary\": \"\",\n        \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n        \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\"\n      }\n    ],\n    \"direction\": \"incoming\",\n    \"source_folder\": \"Inbox\",\n    \"\
+      internet_message_id\": \"<e-3@billing.example.net>\",\n    \"report_url\": \"https://admin.example.com/reports/e-3\",\n    \"release_timestamp\": \"2026-12-01 11:00:00\",\n    \"release_by_admin\": \"true\",\n    \"release_reason\": \"Checked with the sender\"\n  }\n]"
+- path: /api/v1/logs
+  methods:
+  - GET
+  query_params:
+    platform: sharepoint
+    page: '1'
+    pageSize: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"application\": \"sharepoint\",\n    \"event_type\": \"file_log\",\n    \"event_id\": \"f-1\",\n    \"timestamp\": \"2026-12-01 10:00:00\",\n    \"state\": \"completed\",\n    \"status\": \"blocked\",\n    \"owner\": \"jane@example.com\",\n    \"drive_name\": \"Documents\",\n    \"policy_id\": \"p-1\",\n    \"policy_name\": \"Default policy\",\n    \"name\": \"report.docx\",\n    \"path\": \"/Shared/report.docx\",\n    \"type\": \"docx\",\n    \"version\": \"2.0\",\n    \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n    \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\n    \"size\": \"20480\",\n    \"block_reason\": \"antivirus\",\n    \"summary\": \"File processed\",\n    \"site_name\": \"Finance\",\n    \"report_url\": \"https://admin.example.com/reports/f-1\"\n  },\n  {\n    \"application\": \"sharepoint\",\n    \"event_type\": \"file_log\",\n    \"event_id\": \"f-2\",\n    \"timestamp\": \"2026-12-01\
+      \ 10:02:00\",\n    \"state\": \"completed\",\n    \"status\": \"succeed\",\n    \"owner\": \"jane@example.com\",\n    \"drive_name\": \"Documents\",\n    \"policy_id\": \"p-1\",\n    \"policy_name\": \"Default policy\",\n    \"name\": \"report.docx\",\n    \"path\": \"/Shared/report.docx\",\n    \"type\": \"docx\",\n    \"version\": \"2.0\",\n    \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n    \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\n    \"size\": \"20480\",\n    \"block_reason\": \"\",\n    \"summary\": \"File processed\",\n    \"site_name\": \"Finance\",\n    \"report_url\": \"https://admin.example.com/reports/f-2\",\n    \"new_sha256\": \"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\n    \"new_sha1\": \"a94a8fe5ccb19ba61c4c0873d391e987982fbbd3\"\n  }\n]"
+- path: /api/v1/logs
+  methods:
+  - GET
+  query_params:
+    platform: sharepoint
+    page: '2'
+    pageSize: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"application\": \"sharepoint\",\n    \"event_type\": \"file_log\",\n    \"event_id\": \"f-3\",\n    \"timestamp\": \"2026-12-01 10:04:00\",\n    \"state\": \"completed\",\n    \"status\": \"failed\",\n    \"owner\": \"jane@example.com\",\n    \"drive_name\": \"Documents\",\n    \"policy_id\": \"p-1\",\n    \"policy_name\": \"Default policy\",\n    \"name\": \"report.docx\",\n    \"path\": \"/Shared/report.docx\",\n    \"type\": \"docx\",\n    \"version\": \"2.0\",\n    \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n    \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\n    \"size\": \"20480\",\n    \"block_reason\": \"cdr_init_failed\",\n    \"summary\": \"File processed\",\n    \"site_name\": \"Finance\",\n    \"report_url\": \"https://admin.example.com/reports/f-3\"\n  }\n]"
+- path: /api/v1/logs
+  methods:
+  - GET
+  query_params:
+    platform: onedrive
+    page: '1'
+    pageSize: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: '[]'
+- path: /api/v1/logs
+  methods:
+  - GET
+  query_params:
+    platform: teams
+    page: '1'
+    pageSize: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"application\": \"teams\",\n    \"event_type\": \"file_log\",\n    \"event_id\": \"f-4\",\n    \"timestamp\": \"2026-12-01 10:06:00\",\n    \"state\": \"completed\",\n    \"status\": \"blocked\",\n    \"owner\": \"jane@example.com\",\n    \"drive_name\": \"Documents\",\n    \"policy_id\": \"p-1\",\n    \"policy_name\": \"Default policy\",\n    \"name\": \"report.docx\",\n    \"path\": \"/Shared/report.docx\",\n    \"type\": \"docx\",\n    \"version\": \"2.0\",\n    \"original_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n    \"original_sha1\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\n    \"size\": \"20480\",\n    \"block_reason\": \"size_limitation\",\n    \"summary\": \"File processed\",\n    \"site_name\": \"Finance\",\n    \"report_url\": \"https://admin.example.com/reports/f-4\",\n    \"release_timestamp\": \"2026-12-01 11:00:00\",\n    \"release_by_admin\": \"true\",\n    \"release_reason\": \"Business need\"\n  }\n]"
