@@ -1,0 +1,423 @@
+---
+description: Pipeline for processing Weights & Biases Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- drop:
+    if: ctx.event?.original == 'retry'
+    tag: drop_3d90abda
+- json:
+    field: event.original
+    target_field: weights_and_biases.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_5df8924d
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_5df8924d_434ac919
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: weights_and_biases
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: weights_and_biases.audit.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.weights_and_biases?.audit?.timestamp != null
+    tag: date_weights_and_biases_audit_timestamp_75ea35ab
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_weights_and_biases_audit_timestamp_75ea35a_85cb569c
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.action
+    copy_from: weights_and_biases.audit.action
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.action != null
+    tag: set_event_action_b4c2ff47
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: source.ip
+    copy_from: weights_and_biases.audit.actor_ip
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.actor_ip != null
+    tag: set_source_ip_01ef09d9
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: user.id
+    copy_from: weights_and_biases.audit.actor_user_id
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.actor_user_id != null
+    tag: set_user_id_3b9c5f2d
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.email
+    copy_from: weights_and_biases.audit.actor_email
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.actor_email != null
+    tag: set_user_email_797b50d5
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: user.target.id
+    copy_from: weights_and_biases.audit.user_asset
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.user_asset != null
+    tag: set_user_target_id_cf4edd1b
+- convert:
+    field: user.target.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_target_id_47e84e11
+    on_failure:
+    - remove:
+        field: user.target.id
+        ignore_missing: true
+        tag: remove_bad_user_target_id_c4463959
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_target_id_47e84e11_fe42a2e6
+- set:
+    field: user.target.email
+    copy_from: weights_and_biases.audit.user_email
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.user_email != null
+    tag: set_user_target_email_89f805b7
+- convert:
+    field: user.target.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_target_email_443c7a8f
+    on_failure:
+    - remove:
+        field: user.target.email
+        ignore_missing: true
+        tag: remove_bad_user_target_email_b8dc6e35
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_target_email_443c7a8f_6dd52228
+- set:
+    field: http.response.status_code
+    copy_from: weights_and_biases.audit.response_code
+    ignore_empty_value: true
+    if: ctx.weights_and_biases?.audit?.response_code != null
+    tag: set_http_response_status_code_0e9cd9fe
+- convert:
+    field: http.response.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_http_response_status_code_ac5b3e66
+    on_failure:
+    - remove:
+        field: http.response.status_code
+        ignore_missing: true
+        tag: remove_bad_http_response_status_code_9c1ae35d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_response_status_code_ac5b3e66_dae904ae
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code < 400
+    tag: set_event_outcome_a813e1c1
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.http?.response?.status_code != null && ctx.http.response.status_code >= 400
+    tag: set_event_outcome_4311f81e
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.action != null && (ctx.event.action.contains('user:login') || ctx.event.action.contains('user:logout') || ctx.event.action.contains('user:initiate_login'))
+    tag: append_event_category_39b572b0
+- append:
+    field: event.category
+    value: file
+    if: ctx.event?.action != null && (ctx.event.action.startsWith('artifact:'))
+    tag: append_event_category_0ece5c3c
+- append:
+    field: event.category
+    value: iam
+    if: ctx.event?.action != null && (ctx.event.action.startsWith('user:') || ctx.event.action.startsWith('team:') || ctx.event.action.startsWith('organization:')) && !(ctx.event.action.contains('user:login') || ctx.event.action.contains('user:logout') || ctx.event.action.contains('user:initiate_login')) && !(ctx.event.action.contains('integration'))
+    tag: append_event_category_0f168047
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.action != null && ((ctx.event.action.startsWith('project:') || ctx.event.action.startsWith('report:') || ctx.event.action.startsWith('run:') || ctx.event.action.startsWith('sweep:')) || (ctx.event.action.contains('integration')))
+    tag: append_event_category_e5a85bf0
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action != null && (ctx.event.action.contains('user:login'))
+    tag: append_event_type_53087433
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.action != null && (ctx.event.action.contains('user:logout'))
+    tag: append_event_type_b20586c7
+- append:
+    field: event.type
+    value: access
+    if: ctx.event?.action != null && (ctx.event.action.contains(':read')) && !(ctx.event.action.startsWith('user:'))
+    tag: append_event_type_4e1ca5b7
+- append:
+    field: event.type
+    value: creation
+    if: ctx.event?.action != null && (ctx.event.action.contains(':create') || ctx.event.action.contains(':invite'))
+    tag: append_event_type_2b9aa078
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.event?.action != null && (ctx.event.action.contains(':delete') || ctx.event.action.contains(':permanently_delete') || ctx.event.action.contains(':uninvite'))
+    tag: append_event_type_18796336
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.action != null && (ctx.event.action.contains(':update') || ctx.event.action.contains(':undelete') || ctx.event.action.contains(':stop') || ctx.event.action.contains(':deactivate') || ctx.event.action.contains(':reactivate'))
+    tag: append_event_type_1f7db778
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_ff2b424d
+- fingerprint:
+    fields:
+    - event.original
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_original_a58e95b8
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.target.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.target?.id != null
+    tag: append_related_user_249a8ebc
+- append:
+    field: related.user
+    value: '{{{user.target.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.target?.email != null
+    tag: append_related_user_3557f04f
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.hosts
+    value: '{{{weights_and_biases.audit.webhook_host}}}'
+    allow_duplicates: false
+    if: ctx.weights_and_biases?.audit?.webhook_host != null
+    tag: append_related_hosts_e6275fdd
+- append:
+    field: related.hosts
+    value: '{{{weights_and_biases.audit.previous_webhook_host}}}'
+    allow_duplicates: false
+    if: ctx.weights_and_biases?.audit?.previous_webhook_host != null
+    tag: append_related_hosts_159ca31b
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - weights_and_biases.audit.action
+    - weights_and_biases.audit.actor_email
+    - weights_and_biases.audit.actor_ip
+    - weights_and_biases.audit.actor_user_id
+    - weights_and_biases.audit.response_code
+    - weights_and_biases.audit.user_asset
+    - weights_and_biases.audit.user_email
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
