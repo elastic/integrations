@@ -1,0 +1,90 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  username: {{escape_string username}}
+  password: {{escape_string password}}
+  product: {{escape_string product}}
+  business_object_type: {{escape_string business_object_type}}
+  initial_interval: {{initial_interval}}
+redact:
+  fields:
+    - password
+program: |-
+  (now - duration("5m")).as(end,
+    state.?cursor.since.optMap(s, timestamp(s)).orValue(end - duration(state.initial_interval)).as(since,
+      ((end - since > duration("696h")) ? (since + duration("696h")) : end).as(until,
+        request(
+          "POST",
+          state.url.trim_right("/") + "/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory",
+          {
+            "fromDate": since.format("2006-01-02 15:04:05"),
+            "toDate": until.format("2006-01-02 15:04:05"),
+            "timeZone": "UTC",
+            "product": state.product,
+            ?"businessObjectType": (state.?business_object_type.orValue("") != "") ? optional.of(state.business_object_type) : optional.none(),
+            "includeAttributes": "true",
+            "includeChildObjects": "true",
+            "attributeDetailMode": "true",
+          }.encode_json()
+        ).with(
+          {
+            "Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Authorization": ["Basic " + (state.username + ":" + state.password).base64()]},
+          }
+        ).do_request().as(resp, (resp.StatusCode == 200 && resp.Body.decode_json().?status.orValue("SUCCESS") == "SUCCESS") ?
+          resp.Body.decode_json().?auditData.orValue([]).as(records,
+            state.with(
+              {
+                "events": records.map(e, {"message": e.with({"product": state.product}).encode_json()}),
+                "want_more": until < end,
+                "cursor": {"since": string(until)},
+              }
+            )
+          )
+        :
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "POST /fscmRestApi/fndAuditRESTService/audittrail/getaudithistory: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                },
+              },
+              "want_more": false,
+              "next_page": null,
+              "until": null,
+              "pending_since": null,
+            }
+          )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
