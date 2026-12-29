@@ -185,20 +185,57 @@ processors:
   # A software product is identified by its vendor and name: different
   # vendors can publish products with the same name. Microsoft uses
   # <vendor>-_-<name> as the product ID in its software APIs, for example
-  # microsoft-_-edge, so the same form is used here.
+  # microsoft-_-edge, so the same form is used here. Without a vendor the
+  # name alone is used, so that every software record with a name has an ID
+  # and is counted and listed in the dashboard.
   - script:
       tag: script_set_software_id
       description: Sets the software product ID from the vendor and name.
       lang: painless
       if: >-
-        ctx.microsoft_defender_endpoint?.software?.software_vendor instanceof String &&
-        ctx.microsoft_defender_endpoint.software.software_vendor != '' &&
-        ctx.microsoft_defender_endpoint.software.software_name instanceof String &&
+        ctx.microsoft_defender_endpoint?.software?.software_name instanceof String &&
         ctx.microsoft_defender_endpoint.software.software_name != ''
       source: >-
-        ctx.microsoft_defender_endpoint.software.software_id =
-        ctx.microsoft_defender_endpoint.software.software_vendor + '-_-' +
-        ctx.microsoft_defender_endpoint.software.software_name;
+        def software = ctx.microsoft_defender_endpoint.software;
+        def vendor = software.software_vendor;
+        software.software_id = (vendor instanceof String && vendor != '') ?
+        vendor + '-_-' + software.software_name : software.software_name;
+
+  # The software product as an entity: one entity per product across devices.
+  # The device and version stay in host.* and package.version. A name without
+  # a vendor is too generic to identify an entity, so such records have no
+  # entity fields.
+  - set:
+      field: entity.id
+      tag: set_entity_id
+      copy_from: microsoft_defender_endpoint.software.software_id
+      if: >-
+        ctx.microsoft_defender_endpoint?.software?.software_id instanceof String &&
+        ctx.microsoft_defender_endpoint.software.software_vendor instanceof String &&
+        ctx.microsoft_defender_endpoint.software.software_vendor != ''
+  - set:
+      field: entity.name
+      tag: set_entity_name
+      copy_from: microsoft_defender_endpoint.software.software_name
+      if: ctx.entity?.id != null && ctx.entity.id == ctx.microsoft_defender_endpoint?.software?.software_id
+  - append:
+      field: entity.type
+      tag: append_entity_type
+      value: application
+      allow_duplicates: false
+      if: ctx.entity?.id != null && ctx.entity.id == ctx.microsoft_defender_endpoint?.software?.software_id
+  - set:
+      field: entity.source
+      tag: set_entity_source
+      value: microsoft_defender_endpoint
+      if: ctx.entity?.id != null && ctx.entity.id == ctx.microsoft_defender_endpoint?.software?.software_id
+  # The time of the run that found the software in the inventory.
+  - set:
+      field: entity.last_seen_timestamp
+      tag: set_entity_last_seen_timestamp
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+      if: ctx.entity?.id != null && ctx.entity.id == ctx.microsoft_defender_endpoint?.software?.software_id
   - rename:
       field: json.sourceEndpoint
       tag: rename_source_endpoint

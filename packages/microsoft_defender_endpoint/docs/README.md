@@ -99,6 +99,8 @@ Each run of the `logged_on_user` data stream reads the logged-on users of every 
 
 The software inventory APIs return the full inventory on every request, so each run of the `software` data stream reads a complete snapshot. Normally only the first run of each UTC day indexes it, and later runs on the same day are deduplicated. Deduplication works within one backing index of the data stream, so if the data stream rolls over between two runs on the same day, the second run indexes another copy of that day's snapshot. This happens at most once per rollover, and the latest inventory is not affected. The `latest_software` transform keeps the most recently indexed copy of each software product on each device, that is one document per device, software vendor, name, and version, which you can query through the `logs-microsoft_defender_endpoint_latest.software` alias. Software that is not reported for 50 hours, for example because it was removed or updated, is deleted from the transform's destination index. Keep the **Interval** of the software data stream at 24h or less so that installed software is reported within that window. If collection fails for longer, for example after several failed runs or a failed run soon after an agent restart, software drops out of the latest inventory until the next successful run restores it. The daily history in the `software` data stream is not affected. The transform deletes software only when it processes new documents from the `software` data stream. If the data stream stops receiving documents altogether, for example because the agent is offline, the data stream is disabled, or both inventory APIs return no software, the latest inventory keeps its last state, including software that has since been removed, until collection resumes. The **[Logs Microsoft Defender Endpoint] Software Overview** dashboard shows only software reported in the last 50 hours, so it shows no software in that case.
 
+Each document identifies the software product in `microsoft_defender_endpoint.software.software_id`: Microsoft's product ID in the form `<vendor>-_-<name>`, for example `microsoft-_-edge`, or the software name when Microsoft returns no vendor. When the vendor is known, the document also describes the product as an entity: `entity.id` is the `software_id` and `entity.type` is `application`, so there is one entity per product across devices. The device and the version stay in `host.*`, `package.version`, and the `latest_software` transform.
+
 ### Data retention
 
 The `vulnerability` data stream collects vulnerability change events from the `SoftwareVulnerabilityChangesByMachine` delta API, resuming from a saved `sinceTime` cursor. Every change to a vulnerability on a machine is a new document, so the source stream grows with change volume rather than with the size of the estate, and the `latest_cdr_vuln` transform maintains the current state of each vulnerability.
@@ -1388,26 +1390,35 @@ An example event for `software` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-28T12:40:32.895Z",
+    "@timestamp": "2026-12-29T07:37:07.972Z",
     "agent": {
-        "ephemeral_id": "d99d61f8-7316-443c-a07d-bc2f0b421461",
-        "id": "d496413f-fbc7-4289-9d37-6137276d10d4",
-        "name": "elastic-agent-93091",
+        "ephemeral_id": "815dfb61-7269-484b-bb3b-88674326888d",
+        "id": "cf2ba799-7fb5-406f-866a-7092abcb7a0d",
+        "name": "elastic-agent-41863",
         "type": "filebeat",
         "version": "8.19.3"
     },
     "data_stream": {
         "dataset": "microsoft_defender_endpoint.software",
-        "namespace": "36774",
+        "namespace": "38719",
         "type": "logs"
     },
     "ecs": {
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "d496413f-fbc7-4289-9d37-6137276d10d4",
+        "id": "cf2ba799-7fb5-406f-866a-7092abcb7a0d",
         "snapshot": false,
         "version": "8.19.3"
+    },
+    "entity": {
+        "id": "microsoft-_-windows_11",
+        "last_seen_timestamp": "2026-12-29T07:37:07.972Z",
+        "name": "windows_11",
+        "source": "microsoft_defender_endpoint",
+        "type": [
+            "application"
+        ]
     },
     "event": {
         "agent_id_status": "verified",
@@ -1415,7 +1426,7 @@ An example event for `software` looks as following:
             "package"
         ],
         "dataset": "microsoft_defender_endpoint.software",
-        "ingested": "2026-12-28T12:40:35Z",
+        "ingested": "2026-12-29T07:37:10Z",
         "kind": "asset",
         "original": "{\"deviceId\":\"1e2d3c4b5a69788796a5b4c3d2e1f00112233445\",\"deviceName\":\"ws-example-01.example.com\",\"diskPaths\":[],\"endOfSupportDate\":\"2027-11-10T00:00:00+00:00\",\"endOfSupportStatus\":\"Upcoming EOS Version\",\"numberOfWeaknesses\":58,\"osPlatform\":\"Windows11\",\"rbacGroupName\":\"Example-Workstations\",\"registryPaths\":[],\"softwareFirstSeenTimestamp\":\"2026-09-14 11:07:15\",\"softwareName\":\"windows_11\",\"softwareVendor\":\"microsoft\",\"softwareVersion\":\"10.0.22631.4460\",\"sourceEndpoint\":\"SoftwareInventoryByMachine\"}",
         "type": [
@@ -1478,6 +1489,12 @@ An example event for `software` looks as following:
 | data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| entity.id | A unique identifier for the entity. When multiple identifiers exist, this should be the most stable and commonly used identifier that: 1) persists across the entity's lifecycle, 2) ensures uniqueness within its scope, 3) is commonly used for queries and correlation, and 4) is readily available in most observations (logs/events). For entities with dedicated field sets (for example, host, user), this value should match the corresponding \*.id field. Alternative identifiers (for example, ARNs values in AWS, URLs) can be preserved in the raw field. | keyword |
+| entity.last_seen_timestamp | Indicates the date/time when this entity was last "seen," usually based upon the last event/log that is initiated by this entity. | date |
+| entity.name | The name of the entity. The keyword field enables exact matches for filtering and aggregations, while the text field enables full-text search. For entities with dedicated field sets (for example, `host`), this field should mirrors the corresponding \*.name value. | keyword |
+| entity.name.text | Multi-field of `entity.name`. | match_only_text |
+| entity.source | The module or integration that provided this entity data (similar to event.module). | keyword |
+| entity.type | A standardized high-level classification of the entity. This provides a normalized way to group similar entities across different providers or systems. Example values: `bucket`, `database`, `container`, `function`, `queue`, `host`, `user`, `application`, `session`, `cloud`, `orchestrator`, etc. If an entity is nested under a top-level namespace like `host` or `cloud`, or similar, its type array should include the matching value — for example, `host` or `cloud`. | keyword |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of Filebeat input. | keyword |
@@ -1491,7 +1508,7 @@ An example event for `software` looks as following:
 | microsoft_defender_endpoint.software.registry_path | Evidence that the product is installed on the device. On Windows it is a registry path; on Linux and macOS it can be the command that Microsoft Defender for Endpoint used to detect the package, for example a dpkg-query command. Only returned by the SoftwareInventoryNoProductCodeByMachine endpoint. | keyword |
 | microsoft_defender_endpoint.software.registry_paths | Registry evidence that the product is installed on the device. Only returned by the SoftwareInventoryByMachine endpoint. | keyword |
 | microsoft_defender_endpoint.software.software_first_seen_timestamp | The first time this software was seen on the device (not the install time). Microsoft returns it without a time zone; it is read as UTC. Only returned by the SoftwareInventoryByMachine endpoint. | date |
-| microsoft_defender_endpoint.software.software_id | Software product ID in the form \<vendor\>-_-\<name\>, the same as the ID of the product in the Microsoft Defender for Endpoint software APIs, for example microsoft-_-edge. Different vendors can publish products with the same name, so this field identifies the product. | keyword |
+| microsoft_defender_endpoint.software.software_id | Software product ID in the form \<vendor\>-_-\<name\>, the same as the ID of the product in the Microsoft Defender for Endpoint software APIs, for example microsoft-_-edge. Different vendors can publish products with the same name, so this field identifies the product. When Microsoft returns no vendor, it is the software name. | keyword |
 | microsoft_defender_endpoint.software.software_last_seen_timestamp | The last time this software was seen on the device. Microsoft returns it without a time zone; it is read as UTC. Only returned by the SoftwareInventoryNoProductCodeByMachine endpoint. | date |
 | microsoft_defender_endpoint.software.software_name | Name of the software product. Also stored in package.name. | keyword |
 | microsoft_defender_endpoint.software.software_tags | Tags that Microsoft Defender for Endpoint assigns to the software. The API returns this field but does not document it. Only returned by the SoftwareInventoryByMachine endpoint. | keyword |
