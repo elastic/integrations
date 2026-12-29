@@ -51,7 +51,7 @@ An example event for `security` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-01T10:00:00.667Z",
+    "@timestamp": "2026-12-01T04:00:00.667-06:00",
     "agent": {
         "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
         "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
@@ -180,7 +180,7 @@ An example event for `audit` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-01T10:00:00.667Z",
+    "@timestamp": "2026-12-01T04:00:00.667-06:00",
     "agent": {
         "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
         "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
