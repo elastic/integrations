@@ -36,18 +36,18 @@ The list is public and can be used for any purpose, so indicators are marked `TL
 ## What do I need to use this integration?
 
 - Elastic Stack: Elasticsearch for storing data and Kibana for viewing it. You can use Elastic Cloud or self-manage the Elastic Stack.
-- Elastic Agent with outbound HTTPS access to `hole.cert.pl`, or an agentless deployment. The list is public, so no account or API key is needed.
+- Elastic Agent with outbound HTTPS access to `hole.cert.pl`, or an Elastic Managed deployment. The list is public, so no account or API key is needed.
 - A proxy, if one is used, must pass the HTTP `Range` request header through.
 
 ## How do I deploy this integration?
 
-This integration supports both Elastic Agentless-based and Agent-based installations.
+This integration supports both Elastic Managed and Agent-based installations.
 
-### Agentless-based installation
+### Elastic Managed installation
 
-Agentless integrations allow you to collect data without having to manage Elastic Agent in your cloud. They make manual agent deployment unnecessary, so you can focus on your data instead of the agent that collects it. For more information, refer to [Agentless integrations](https://www.elastic.co/guide/en/serverless/current/security-agentless-integrations.html) and the [Agentless integrations FAQ](https://www.elastic.co/guide/en/serverless/current/agentless-integration-troubleshooting.html).
+Elastic Managed integrations are only supported on Elastic Cloud Serverless and Elastic Cloud Hosted deployments. An Elastic Managed integration lets you ingest data from a cloud source while avoiding the orchestration, management, and maintenance associated with standard ingest infrastructure. Elastic runs the collector for you, so you can focus on your data instead of the infrastructure that collects it. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
 
-Agentless deployments are only supported in Elastic Serverless and Elastic Cloud environments. This functionality is in beta and is subject to change. Beta features are not subject to the support SLA of official GA features.
+For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
 ### Agent-based installation
 
@@ -58,7 +58,7 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 1. In Kibana, go to **Management** → **Integrations** and search for **CERT Polska Warning List**.
 2. Click **Add CERT Polska Warning List**.
 3. Adjust the settings if needed. The defaults follow the recommendations of CERT Polska.
-4. Save the integration and add it to an agent policy, or choose agentless deployment.
+4. Save the integration and add it to an agent policy, or choose Elastic Managed deployment.
 
 The settings are:
 
@@ -73,7 +73,7 @@ Advanced settings hold the Warning List URL, the batch size, proxy and SSL optio
 1. Check that the Elastic Agent reports a healthy status in Fleet.
 2. Within a few minutes, documents appear in `logs-ti_certpl.warning_list-*` in Discover. The first run collects the actions of the last 184 days, more than 100,000 of them.
 3. Within a few minutes after that, the transform fills `logs-ti_certpl_latest.warning_list`. Its document count is close to the number of domains in [domains.txt](https://hole.cert.pl/domains/v2/domains.txt).
-4. Open the **[CERT Polska] Warning List Overview** dashboard.
+4. Open the **[Logs CERT Polska Warning List] Overview** dashboard.
 
 ## Troubleshooting
 
