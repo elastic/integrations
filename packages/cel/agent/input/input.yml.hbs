@@ -77,6 +77,63 @@ auth.token.value: {{token_value}}
 {{/unless}}
 {{/unless}}
 
+{{#unless username}}
+{{#unless password}}
+{{#unless digest_username}}
+{{#unless digest_password}}
+{{#unless token_type}}
+{{#unless token_value}}
+{{#if jwt_mode}}
+auth.jwt.mode: {{jwt_mode}}
+{{#if jwt_private_key}}
+auth.jwt.private_key: "{{escape_multiline_string jwt_private_key}}"
+{{/if}}
+{{#if jwt_passphrase}}
+auth.jwt.passphrase: {{escape_string jwt_passphrase}}
+{{/if}}
+{{#if jwt_algorithm}}
+auth.jwt.algorithm: {{jwt_algorithm}}
+{{/if}}
+{{#if jwt_key_id}}
+auth.jwt.key_id: {{escape_string jwt_key_id}}
+{{/if}}
+{{#if jwt_lifetime}}
+auth.jwt.lifetime: {{jwt_lifetime}}
+{{/if}}
+{{#if jwt_jti}}
+auth.jwt.jti: true
+{{/if}}
+{{#if jwt_claims}}
+auth.jwt.claims:
+  {{jwt_claims}}
+{{/if}}
+{{#if jwt_token_url}}
+auth.jwt.token_url: {{jwt_token_url}}
+{{/if}}
+{{#if jwt_client_id}}
+auth.jwt.client.id: {{escape_string jwt_client_id}}
+{{/if}}
+{{#if jwt_client_secret}}
+auth.jwt.client.secret: {{escape_string jwt_client_secret}}
+{{/if}}
+{{#if jwt_scopes}}
+auth.jwt.scopes:
+{{#each jwt_scopes as |scope|}}
+  - {{escape_string scope}}
+{{/each}}
+{{/if}}
+{{#if jwt_endpoint_params}}
+auth.jwt.endpoint_params:
+  {{jwt_endpoint_params}}
+{{/if}}
+{{/if}}
+{{/unless}}
+{{/unless}}
+{{/unless}}
+{{/unless}}
+{{/unless}}
+{{/unless}}
+
 {{#if pipeline}}
 pipeline: {{pipeline}}
 {{/if}}
@@ -87,6 +144,7 @@ pipeline: {{pipeline}}
 {{#unless digest_password}}
 {{#unless token_type}}
 {{#unless token_value}}
+{{#unless jwt_mode}}
 {{#if oauth_id}}
 auth.oauth2.client.id: {{oauth_id}}
 {{/if}}
@@ -145,6 +203,7 @@ auth.oauth2.okta.jwk_pem: "{{escape_multiline_string oauth_okta_jwt_pem}}"
 auth.oauth2.endpoint_params:
   {{oauth_endpoint_params}}
 {{/if}}
+{{/unless}}
 {{/unless}}
 {{/unless}}
 {{/unless}}

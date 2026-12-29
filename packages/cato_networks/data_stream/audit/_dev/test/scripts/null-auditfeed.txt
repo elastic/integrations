@@ -1,0 +1,75 @@
+# An HTTP 200 response whose auditFeed is null must degrade the input and
+# surface the error. When an errors array is present the program uses
+# errors[0].message (not the "unknown error" fallback). No audit records are
+# collected.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 3m -container_name AGENT_CONTAINER -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} cato-mock
+date LOG_START
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.error.message | select(. != null)] | .[0]' got_docs.json
+stdout 'audit feed unavailable'
+exec jq '[.hits.hits[]._source | select(.cato_networks.audit != null)] | length' got_docs.json
+stdout '^0$'
+
+exec docker logs --since ${LOG_START} ${AGENT_CONTAINER}
+stderr '->DEGRADED'
+stderr 'single event error object returned by evaluation'
+stderr 'audit feed unavailable'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down cato-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://cato-mock:8080
+  api_key: test-api-key
+data_stream:
+  vars:
+    account_ids:
+      - "12345"
+    initial_interval: 1h
+    interval: 60s
+    resource_rate_limit_limit: "100"
+    resource_rate_limit_burst: 10
+    http_client_timeout: 30s
+
+-- cato-mock/docker-compose.yml --
+version: '2.3'
+services:
+  cato-mock:
+    image: docker.elastic.co/observability/stream:v0.20.0
+    hostname: cato-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+
+-- cato-mock/config.yml --
+rules:
+  - path: /api/v1/graphql2
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {"data":{"auditFeed":null},"errors":[{"message":"audit feed unavailable"}]}

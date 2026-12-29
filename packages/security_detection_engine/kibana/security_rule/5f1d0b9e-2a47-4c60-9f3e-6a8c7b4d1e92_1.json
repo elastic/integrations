@@ -1,0 +1,158 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 60
+            },
+            "group_by": [
+                "user.name"
+            ],
+            "missing_fields_strategy": "suppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects a GitHub bot or GitHub App creating an Actions or integration secret, or creating or changing a webhook, from an autonomous system (ASN) not previously seen for that bot in the last 7 days. The source IP is resolved to its ASN at query time, so address churn inside the same ISP or cloud provider does not produce new alerts. The sibling rules for secret and webhook creation exclude bot actors to limit noise from legitimate automation, which leaves stolen or minted app tokens unmonitored. Adversaries with a GitHub App token that has administration permissions can plant secrets for persistence or webhooks to exfiltrate repository events.",
+        "false_positives": [
+            "Infrastructure-as-code and onboarding automation, such as Terraform or repository bootstrap apps, legitimately create secrets and webhooks, and appear once per new cloud provider ASN. Add exceptions for known automation identities."
+        ],
+        "from": "now-10085m",
+        "interval": "10m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "GitHub Bot Creating a Secret or Webhook from a New ASN",
+        "note": "## Triage and analysis\n\n### Investigating GitHub Bot Creating a Secret or Webhook from a New ASN\n\nThis rule covers a gap left by `GitHub Actions or Integration Secret Created` and `GitHub Webhook Created or Configuration\nChanged`, which only alert on non-bot actors. It alerts when a GitHub App installation token (`github.programmatic_access_type`) creates a\nsecret or webhook from an ASN it has not used in the last 7 days. The baseline is all of the app token's activity, not only secret\nor webhook actions. A GitHub App installation token is logged under the app's bot name, so the bot identity may not reveal\nwho requested the token.\n\n### Possible investigation steps\n\n- Review `Esql.action_values`, `Esql.repo_values`, and the ASN (`Esql.source_as_number`,\n  `Esql.source_as_organization_name`) to see what was created and from where.\n- Compare the ASN and `Esql.user_agent_values` with the app's normal egress and client. A bot that normally runs from\n  cloud providers appearing from a residential, mobile, or proxy network is a strong indicator of token theft.\n- For a webhook, review the destination URL and events subscribed to in the audit record. Destinations outside the\n  organization's expected domains are suspicious.\n- For a secret, identify the workflows or integrations that can read it.\n- Determine how the installation token was minted and by which credential.\n\n### False positive analysis\n\n- Provisioning and onboarding automation creates secrets and webhooks, and appears once per new cloud provider ASN.\n\n### Response and remediation\n\n- Delete the unauthorized secret or webhook, and rotate any credential that could have been exposed through it.\n- Revoke the installation token and rotate the credential used to mint it.\n- Restrict the app's administration permissions to the minimum set of repositories.\n",
+        "query": "FROM logs-github.audit-*\n| WHERE event.dataset == \"github.audit\"\n  AND github.programmatic_access_type == \"GitHub App server-to-server token\"\n  AND user.name IS NOT NULL AND github.actor_ip IS NOT NULL\n| IP_LOCATION asn = github.actor_ip WITH { \"database_file\": \"GeoLite2-ASN.mmdb\", \"properties\": [\"asn\", \"organization_name\"] }\n| WHERE asn.asn IS NOT NULL\n| EVAL Esql.is_target_action = CASE(event.action IN (\n    \"org.create_actions_secret\",\n    \"repo.create_actions_secret\",\n    \"environment.create_actions_secret\",\n    \"org.create_integration_secret\",\n    \"repo.create_integration_secret\",\n    \"user.create_integration_secret\",\n    \"hook.create\",\n    \"hook.config_changed\"\n  ), 1, 0)\n| STATS Esql.event_count = COUNT(*),\n        Esql.target_event_count = SUM(Esql.is_target_action),\n        Esql.first_seen = MIN(@timestamp),\n        Esql.last_seen = MAX(@timestamp),\n        Esql.ip_values = VALUES(github.actor_ip),\n        Esql.action_values = VALUES(event.action),\n        Esql.repo_values = VALUES(github.repo),\n        Esql.user_agent_values = VALUES(github.user_agent),\n        Esql.data_stream_namespace_values = VALUES(data_stream.namespace)\n  BY user.name, asn.asn, asn.organization_name\n// The 7-day history is the rule look-back (from = now-10085m). A bot and ASN pair is new when its first\n// event falls inside the current interval; the 15m bound allows for the 10m interval plus scheduling drift.\n| WHERE DATE_DIFF(\"minute\", Esql.first_seen, NOW()) <= 15 AND Esql.target_event_count >= 1\n| EVAL Esql.source_as_number = asn.asn, Esql.source_as_organization_name = asn.organization_name\n| KEEP user.name, Esql.*\n",
+        "related_integrations": [
+            {
+                "package": "github",
+                "version": ">=3.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "asn.asn",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "asn.organization_name",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.namespace",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.dataset",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "github.actor_ip",
+                "type": "ip"
+            },
+            {
+                "ecs": false,
+                "name": "github.programmatic_access_type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "github.repo",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "github.user_agent",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "5f1d0b9e-2a47-4c60-9f3e-6a8c7b4d1e92",
+        "severity": "medium",
+        "tags": [
+            "Domain: Cloud",
+            "Domain: SaaS",
+            "Platform: GitHub",
+            "Use Case: Threat Detection",
+            "Use Case: UEBA",
+            "Tactic: Persistence",
+            "Tactic: Collection",
+            "Data Source: Github",
+            "Data Source: GitHub Audit Logs",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1098",
+                        "name": "Account Manipulation",
+                        "reference": "https://attack.mitre.org/techniques/T1098/",
+                        "subtechnique": [
+                            {
+                                "id": "T1098.001",
+                                "name": "Additional Cloud Credentials",
+                                "reference": "https://attack.mitre.org/techniques/T1098/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0009",
+                    "name": "Collection",
+                    "reference": "https://attack.mitre.org/tactics/TA0009/"
+                },
+                "technique": [
+                    {
+                        "id": "T1213",
+                        "name": "Data from Information Repositories",
+                        "reference": "https://attack.mitre.org/techniques/T1213/",
+                        "subtechnique": [
+                            {
+                                "id": "T1213.003",
+                                "name": "Code Repositories",
+                                "reference": "https://attack.mitre.org/techniques/T1213/003/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "5f1d0b9e-2a47-4c60-9f3e-6a8c7b4d1e92_1",
+    "type": "security-rule"
+}

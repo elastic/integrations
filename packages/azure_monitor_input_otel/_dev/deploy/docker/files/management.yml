@@ -1,0 +1,35 @@
+rules:
+  - path: /subscriptions/00000000-0000-0000-0000-000000000003/resources
+    methods: [GET]
+    request_headers:
+      Authorization: ["^Bearer test-token$"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {
+            "value": [{
+              "id": "/subscriptions/00000000-0000-0000-0000-000000000003/resourceGroups/test-rg/providers/Microsoft.Compute/virtualMachines/test-vm",
+              "name": "test-vm",
+              "type": "Microsoft.Compute/virtualMachines",
+              "location": "eastus"
+            }]
+          }
+  - path: /subscriptions/00000000-0000-0000-0000-000000000003/resourceGroups/test-rg/providers/Microsoft.Compute/virtualMachines/test-vm/providers/Microsoft.Insights/metricDefinitions
+    methods: [GET]
+    request_headers:
+      Authorization: ["^Bearer test-token$"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {
+            "value": [{
+              "name": {"value": "Percentage CPU"},
+              "namespace": "Microsoft.Compute/virtualMachines",
+              "supportedAggregationTypes": ["Average"],
+              "metricAvailabilities": [{"timeGrain": "PT1M"}]
+            }]
+          }
