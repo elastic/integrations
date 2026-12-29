@@ -1,0 +1,260 @@
+# Odoo Integration
+
+The Odoo integration collects the **user sessions** (who is connected, from which address and device) and the **record changes** that Odoo writes in the history of its documents, from the [External JSON-2 API](https://www.odoo.com/documentation/19.0/developer/reference/external_api.html).
+
+## What you can do with it
+
+- Alert when the bank account of a supplier changes.
+- Find one account in use from two countries at the same time.
+- See who changed a contact, an order or an invoice, and when.
+
+## Data streams
+
+- **`session`**: Sessions of the users: a first event at the sign-in, then new events while the session is in use.
+- **`change`**: Creations and changes of records, such as contacts, bank accounts and orders, without the text of the messages.
+
+## Requirements
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+
+## Setup
+
+1. In Odoo create a user for the integration and give it the **Settings** administration right, which is needed to read the sessions of all users.
+2. Sign in as this user, open **My Profile > Account Security** and select **New API Key**. Odoo limits the life of a key: plan its renewal.
+3. Fill in the URL of the server and the key. Add the name of the database if the server hosts several ones.
+
+The text of messages and comments is not collected.
+
+### Enable the integration in Elastic
+
+1. In Kibana go to **Management > Integrations**.
+2. Search for **Odoo** and select it.
+3. Click **Add Odoo**.
+4. Fill in the settings described above.
+5. Click **Save and continue**.
+
+### Proxy
+
+If the Elastic Agent reaches the internet through a proxy, set **Proxy URL** under the advanced settings (for example `http://user:password@proxy.example.com:3128`). Every API request of the integration, including token requests, goes through it.
+
+## Troubleshooting
+
+- `401` or `Invalid apikey`: the key is wrong or has expired.
+- `403`: the user does not have the **Settings** right, or the plan does not include the external API.
+- `404`: the server is older than Odoo 19, or the database name is missing.
+- Odoo writes failed sign-ins to its server log only. The API does not give them.
+- If documents have `event.kind: pipeline_error`, the `error.message` field describes the parsing problem.
+
+## Reference
+
+### User sessions
+
+Sessions of the users: a first event at the sign-in, then new events while the session is in use.
+
+An example event for `session` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T10:00:00.000Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.4.0"
+    },
+    "data_stream": {
+        "dataset": "odoo.session",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.4.0"
+    },
+    "event": {
+        "category": [
+            "session"
+        ],
+        "dataset": "odoo.session",
+        "id": "1",
+        "kind": "event",
+        "module": "odoo",
+        "type": [
+            "info"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "odoo": {
+        "session": {
+            "browser": "chrome",
+            "city": "Madrid",
+            "country": "Spain",
+            "device_type": "computer",
+            "first_activity": "2026-12-01 10:00:00",
+            "last_activity": "2026-12-01 10:00:00",
+            "platform": "windows",
+            "revoked": false
+        }
+    },
+    "related": {
+        "ip": [
+            "203.0.113.10"
+        ],
+        "user": [
+            "5",
+            "Sam Smith"
+        ]
+    },
+    "source": {
+        "as": {
+            "number": 64502,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
+            "location": {
+                "lat": 40.41639,
+                "lon": -3.7025
+            },
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
+        },
+        "ip": "203.0.113.10"
+    },
+    "tags": [
+        "forwarded",
+        "odoo-session"
+    ],
+    "user": {
+        "full_name": "Sam Smith",
+        "id": "5"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| odoo.session.browser | Browser of the device. | keyword |
+| odoo.session.city | City that Odoo deduces from the address. | keyword |
+| odoo.session.country | Country that Odoo deduces from the address. | keyword |
+| odoo.session.device_type | Type of the device: computer or mobile. | keyword |
+| odoo.session.first_activity | Time of the first activity of the session (UTC). | keyword |
+| odoo.session.last_activity | Time of the last activity of the session (UTC). | keyword |
+| odoo.session.platform | Operating system of the device. | keyword |
+| odoo.session.revoked | True if the session was already closed when it was collected. | boolean |
+
+
+### Record changes
+
+Creations and changes of records, such as contacts, bank accounts and orders, without the text of the messages.
+
+An example event for `change` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T10:00:30.000Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.4.0"
+    },
+    "data_stream": {
+        "dataset": "odoo.change",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.4.0"
+    },
+    "event": {
+        "category": [
+            "configuration"
+        ],
+        "dataset": "odoo.change",
+        "id": "39",
+        "kind": "event",
+        "module": "odoo",
+        "type": [
+            "change"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "odoo": {
+        "change": {
+            "create_date": "2026-12-01 10:00:30",
+            "message_type": "notification",
+            "model": "res.partner.bank",
+            "record_name": "FR00 0000 0000 0000 0000 0000 000",
+            "res_id": 3,
+            "subtype": "Note",
+            "tracking_value_ids": [
+                6
+            ]
+        }
+    },
+    "related": {
+        "user": [
+            "5",
+            "Sam Smith"
+        ]
+    },
+    "tags": [
+        "forwarded",
+        "odoo-change"
+    ],
+    "user": {
+        "full_name": "Sam Smith",
+        "id": "5"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| odoo.change.create_date | Time of the change (UTC). | keyword |
+| odoo.change.message_type | Type of the history entry: notification or auto_comment. | keyword |
+| odoo.change.model | Technical name of the type of record, such as res.partner.bank. | keyword |
+| odoo.change.record_name | Name of the record. | keyword |
+| odoo.change.res_id | Identifier of the record. | keyword |
+| odoo.change.subtype | Kind of change, as Odoo shows it. | keyword |
+| odoo.change.tracking_value_ids | Identifiers of the old and new values that Odoo keeps for this change. | long |
+

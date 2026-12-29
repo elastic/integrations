@@ -1,0 +1,96 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  database: {{escape_string database}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+    ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+      request(
+        "POST",
+        state.url.trim_right("/") + "/json/2/mail.message/search_read",
+        {
+          "domain": [["create_date", ">=", (timestamp(since) - duration("1m")).format("2006-01-02 15:04:05")], ["create_date", "<", timestamp(until).format("2006-01-02 15:04:05")], ["message_type", "in", ["notification", "auto_comment"]]],
+          "fields": ["create_date", "create_uid", "model", "res_id", "record_name", "message_type", "subtype_id", "tracking_value_ids"],
+          "order": "create_date asc, id asc",
+          "limit": int(state.page_size),
+          "offset": (state.?next_page.orValue(null) != null) ? int(state.next_page) : 0,
+        }.encode_json()
+      ).with(
+        {
+          "Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Authorization": ["bearer " + state.api_key], ?"X-Odoo-Database": (state.?database.orValue("") != "") ? optional.of([state.database]) : optional.none()},
+        }
+      ).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          body.as(data,
+            ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+              ((size(data) > 0) ? data.map(e, e.create_date.parse_time("2006-01-02 15:04:05")).max().as(m, (prev == "" ||
+              m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                (size(body) >= int(state.page_size)).as(more,
+                  state.with(
+                    {
+                      "events": data.map(e, {"message": e.encode_json()}),
+                      "want_more": more,
+                      "next_page": more ? dyn(((state.?next_page.orValue(null) != null) ? int(state.next_page) : 0) + int(state.page_size)) : null,
+                      "until": more ? until : null,
+                      "pending_since": more ? newest : null,
+                      "cursor": more ? state.?cursor.orValue({"since": since}) : ((newest == "") ? state.?cursor.orValue({"since": since}) : {"since": newest}),
+                    }
+                  )
+                )
+              )
+            )
+          )
+        )
+      :
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "POST /json/2/mail.message/search_read: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+              },
+            },
+            "want_more": false,
+            "next_page": null,
+            "until": null,
+            "pending_since": null,
+          }
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
