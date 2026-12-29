@@ -1,0 +1,55 @@
+# DEVICE_LOCK-only collection. The first command-list response is HTTP 400.
+# The client does not retry that status, so the program publishes one error
+# and keeps the cursor on page 0. The next interval returns the two in-window
+# locks. Page 1 contains a dateSent in 2099 while totalCount claims another
+# page. Pagination must stop there: the 2099 command is outside the window, and
+# the commands that exist only on page 2 must not be collected. The unknown
+# management id resolves to lookup_failed.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+# The directory name has to match the compose service. The agent reaches it
+# as svc-<service>, which is the alias elastic-package adds on the agent network.
+exec ln -s ${PACKAGE_ROOT}/_dev/deploy/docker jamf_pro_mdm_command
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} jamf_pro_mdm_command
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# One error document from the 400, plus the three in-window locks.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source | select(.event.id != null) | .event.id] | sort | join(",")' got_docs.json
+stdout '^d1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1,d2d2d2d2-d2d2-4d2d-8d2d-d2d2d2d2d2d2,d3d3d3d3-d3d3-4d3d-8d3d-d3d3d3d3d3d3$'
+
+exec jq -r '.hits.hits[]._source | select(.event.id == "d1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1") | "\(.jamf_pro.mdm_command.issuer.resolution)|\(.jamf_pro.mdm_command.issuer.lookup_error)"' got_docs.json
+stdout '^lookup_failed\|inventory: no computer$'
+
+exec jq '[.hits.hits[]._source | select(.error.message != null) | .error.message] | length' got_docs.json
+stdout '^1$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down jamf_pro_mdm_command
+
+-- test_config.yaml --
+input: cel
+vars:
+  api_host: http://svc-jamf_pro_mdm_command:8090
+  client_id: test-client-id
+  client_secret: test-client-secret
+data_stream:
+  vars:
+    interval: 2s
+    initial_interval: 876000h
+    page_size: 2
+    command_types: DEVICE_LOCK
+    client_types: ""
+    resolve_issuer: true
+    http_client_timeout: 30s
+    enable_request_tracer: false

@@ -720,6 +720,10 @@ processors:
             category: ['configuration']
             type: ['change']
             outcome: success
+          org_library_submission_resolved:
+            category: ['configuration']
+            type: ['change']
+            outcome: unknown # It will be decided based on decision key in the response
           org_magic_link_second_factor_toggled:
             category: ['configuration']
             type: ['change']
@@ -880,6 +884,14 @@ processors:
             category: ['configuration']
             type: ['info']
             outcome: success
+          platform_app_attest_authentication:
+            category: ['authentication']
+            type: ['start']
+            outcome: unknown # Set from anthropic.audit.status_details.outcome below when present
+          platform_federated_authentication:
+            category: ['authentication']
+            type: ['start']
+            outcome: unknown # Set from anthropic.audit.status_details.outcome below when present
           platform_federation_issuer_archived:
             category: ['iam', 'configuration']
             type: ['admin', 'deletion']
@@ -1270,6 +1282,33 @@ processors:
         ctx.event?.action == 'compliance_api_accessed' &&
         ctx.http?.response?.status_code != null &&
         ctx.http.response.status_code >= 500
+  - script:
+      lang: painless
+      tag: set_authentication_outcome_from_status
+      description: >-
+        Set `event.outcome` from `anthropic.audit.status_details.outcome` on
+        authentication activities. Anthropic does not document the outcome
+        values, so only the values in `params` map to ECS; any other value
+        keeps `unknown`.
+      if: >-
+        ['platform_federated_authentication', 'platform_app_attest_authentication'].contains(ctx.event?.action) &&
+        ctx.anthropic?.audit?.status_details?.outcome instanceof String
+      params:
+        success:
+          - success
+          - succeeded
+        failure:
+          - failure
+          - failed
+          - denied
+          - error
+      source: |-
+        String o = ctx.anthropic.audit.status_details.outcome.toLowerCase();
+        if (params.success.contains(o)) {
+          ctx.event.outcome = 'success';
+        } else if (params.failure.contains(o)) {
+          ctx.event.outcome = 'failure';
+        }
   - set:
       field: event.outcome
       value: 'success'
@@ -1282,3 +1321,17 @@ processors:
       tag: set_org_join_proposal_decided_failure
       if: ctx.event?.action == 'org_join_proposal_decided' &&
         ctx.anthropic?.audit?.approved != true
+  - set:
+      field: event.outcome
+      value: success
+      tag: set_org_library_submission_resolved_success
+      if: >-
+        ctx.event?.action == 'org_library_submission_resolved' &&
+        ctx.anthropic?.audit?.decision == 'accepted'
+  - set:
+      field: event.outcome
+      value: failure
+      tag: set_org_library_submission_resolved_failure
+      if: >-
+        ctx.event?.action == 'org_library_submission_resolved' &&
+        ctx.anthropic?.audit?.decision == 'denied'

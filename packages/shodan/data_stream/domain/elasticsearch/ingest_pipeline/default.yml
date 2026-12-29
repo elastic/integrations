@@ -1,0 +1,210 @@
+---
+processors:
+- json:
+    tag: parse_message_to_ctl
+    field: message
+    target_field: ctl
+    if: ctx.message != null
+    description: No-op for error events, which have no message.
+- drop:
+    tag: drop_missing_hash_events
+    if: ctx.error?.message == null && ctx.ctl?.hash == null
+    description: >-
+      Skip events without a certificate hash (our dedup key). Events
+      carrying an API error are kept so the failure is visible instead of
+      silently discarded.
+- set:
+    tag: set_ecs_version
+    field: ecs.version
+    value: "9.3.0"
+- rename:
+    tag: rename_message_to_event_original
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    description: Fleet's final pipeline strips this unless preserve_original_event is set.
+- remove:
+    tag: remove_message_when_event_original_exists
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+- date:
+    tag: convert_not_before
+    field: ctl.not_before
+    target_field: threat.indicator.x509.not_before
+    formats: ["UNIX"]
+    if: ctx.ctl?.not_before != null
+- date:
+    tag: convert_not_after
+    field: ctl.not_after
+    target_field: threat.indicator.x509.not_after
+    formats: ["UNIX"]
+    if: ctx.ctl?.not_after != null
+- set:
+    tag: set_indicator_type
+    field: threat.indicator.type
+    value: x509-certificate
+    if: ctx.ctl?.hash instanceof String
+- set:
+    tag: set_indicator_provider
+    field: threat.indicator.provider
+    value: shodan
+    if: ctx.ctl?.hash instanceof String
+- set:
+    tag: set_indicator_last_seen
+    field: threat.indicator.last_seen
+    copy_from: '@timestamp'
+    ignore_empty_value: true
+    if: ctx.ctl?.hash instanceof String
+- append:
+    tag: append_x509_subject_common_name
+    field: threat.indicator.x509.subject.common_name
+    value: "{{{ctl.subject_cn}}}"
+    allow_duplicates: false
+    if: ctx.ctl?.subject_cn != null
+- append:
+    tag: append_x509_issuer_common_name
+    field: threat.indicator.x509.issuer.common_name
+    value: "{{{ctl.issuer_cn}}}"
+    allow_duplicates: false
+    if: ctx.ctl?.issuer_cn != null
+- set:
+    tag: set_x509_alternative_names
+    field: threat.indicator.x509.alternative_names
+    copy_from: ctl.san_dns_names
+    if: ctx.ctl?.san_dns_names instanceof List && !ctx.ctl.san_dns_names.isEmpty()
+- set:
+    tag: set_indicator_reference
+    field: threat.indicator.reference
+    value: "https://crt.sh/?sha256={{{ctl.hash}}}"
+    if: ctx.ctl?.hash instanceof String
+- set:
+    tag: set_feed_name
+    field: threat.feed.name
+    value: Shodan Certificate Transparency
+- set:
+    tag: set_feed_description
+    field: threat.feed.description
+    value: Certificate transparency log records observed for a domain via Shodan CTL
+- set:
+    tag: set_feed_reference
+    field: threat.feed.reference
+    value: "https://ctl.shodan.io/"
+- set:
+    tag: set_observer_vendor
+    field: observer.vendor
+    value: Shodan
+- set:
+    tag: set_observer_product
+    field: observer.product
+    value: Certificate Transparency
+- set:
+    tag: set_event_kind
+    field: event.kind
+    value: enrichment
+    if: ctx.error?.message == null
+- set:
+    tag: set_api_error_event_kind
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+- append:
+    tag: append_event_category
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    if: ctx.error?.message == null
+- append:
+    tag: append_event_type
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+    if: ctx.error?.message == null
+- foreach:
+    tag: foreach_san_dns_names_to_related_hosts
+    field: ctl.san_dns_names
+    ignore_missing: true
+    processor:
+      append:
+        field: related.hosts
+        value: "{{{_ingest._value}}}"
+        allow_duplicates: false
+- append:
+    tag: append_subject_cn_to_related_hosts
+    field: related.hosts
+    value: "{{{ctl.subject_cn}}}"
+    allow_duplicates: false
+    if: ctx.ctl?.subject_cn instanceof String && ctx.ctl.subject_cn != ''
+- script:
+    tag: set_indicator_description
+    lang: painless
+    if: ctx.ctl?.hash instanceof String
+    description: >-
+      Conditional string concatenation isn't a single-processor job.
+    source: |
+      String desc = 'Certificate transparency record';
+      if (ctx.ctl.subject_cn instanceof String) {
+        desc += ' for ' + ctx.ctl.subject_cn;
+      }
+      if (ctx.ctl.issuer_cn instanceof String) {
+        desc += ', issued by ' + ctx.ctl.issuer_cn;
+      }
+      ctx.threat.indicator.description = desc;
+- fingerprint:
+    tag: fingerprint_certificate
+    fields:
+      - ctl.hash
+      - '@timestamp'
+    target_field: _id
+    ignore_missing: true
+    description: >-
+      Keep each poll's observation; the latest-state transform deduplicates
+      certificates.
+- append:
+    tag: append_preserve_original_event_on_error
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+- remove:
+    tag: remove_raw_ctl_fields
+    field:
+      - ctl
+    ignore_missing: true
+- script:
+    tag: script_to_drop_null_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean drop(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(v -> drop(v));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(v -> drop(v));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      drop(ctx);
+on_failure:
+- append:
+    field: error.message
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+      failed with message '{{{ _ingest.on_failure_message }}}'
+    allow_duplicates: false
+- set:
+    field: event.kind
+    tag: set_pipeline_error_to_event_kind
+    value: pipeline_error
+- append:
+    field: tags
+    tag: append_preserve_original_event_on_pipeline_failure
+    value: preserve_original_event
+    allow_duplicates: false

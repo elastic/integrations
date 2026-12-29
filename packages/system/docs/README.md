@@ -508,6 +508,65 @@ The Windows `security` data stream provides events from the Windows
 
 - Windows
 
+#### AD FS security audits
+
+The `system.security` data stream extracts AD FS Security audit XML for event IDs
+**1200-1210**. Per the [Microsoft AD FS event reference](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/troubleshooting/ad-fs-tshoot-logging#types-of-events),
+1200/1201 are token issuance success/failure, 1202/1203 are credential validation
+success/failure, 1204/1205 are password change request success/failure, and
+1206/1207 are sign-out success/failure. Event 1210 is an extranet smart lockout
+([Microsoft documentation](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/configure-ad-fs-extranet-smart-lockout-protection#ad-fs-extranet-smart-lockout-events)).
+Microsoft does not assign 1208 and 1209 meanings in those references, so the
+integration extracts available XML fields without inventing `event.action` or
+changing the event classification for those two IDs.
+Enable the AD FS service's Security audit logging and the Windows `Application Generated`
+audit subcategory to collect these events. The `AD FS/Admin` channel is separate and
+is not covered by `system.security`.
+
+The integration decodes the audit XML on the agent and populates `user.name`,
+`user.domain`, `source.ip`, `related.user`, `user_agent.original`, `event.action`,
+and `winlog.adfs.*` without removing the original XML in `winlog.event_data.param2`. `winlog.user`
+identifies the account that emits the audit, often the AD FS service account;
+`user.name` identifies the user in the audited request, when available. Password
+change requests use `event.category: iam`, sign-outs use `event.type: end`. A UPN
+(`user@domain`) or down-level logon name (`DOMAIN\user`) is split into
+`user.name` and `user.domain`. `winlog.adfs.user_id` retains the original value.
+
+The `IpAddress` audit field can contain multiple comma-separated IPs, listed in
+the order x-ms-forwarded-client-ip, x-forwarded-for, x-ms-proxy-client-ip. The
+first candidate is AD FS's best attempt at the client address and is used as
+`source.ip` when it is a valid address. Every valid address is added to
+`related.ip`, and the unmodified value is stored in `winlog.adfs.ip_address`. Proxies can affect the reported IP. Use
+`winlog.adfs.activity_id` to investigate related events, but do not count
+different event IDs (for example 1201 and 1203) as separate sign-in attempts.
+For requests relayed by an AD FS proxy (Web Application Proxy), the request
+component also provides `winlog.adfs.forwarded_ip_address`,
+`winlog.adfs.proxy_server` (the proxy that relayed the request),
+`winlog.adfs.proxy_ip_address` and `winlog.adfs.network_ip_address`. Valid
+addresses from these fields are added to `related.ip`, but `source.ip` is always
+taken from `IpAddress`. `winlog.adfs.server` holds the request component's
+`Server` value: the AD FS issuer for token and credential audits, and the domain
+controller that processed the request for password changes.
+
+AD FS event 1210 requires extranet smart lockout and traffic through an AD FS
+proxy; an intranet password failure alone does not produce it. AD FS writes
+1210 for each request rejected while the account is locked out, not once per
+lockout. Its lockout component is mapped to
+`winlog.adfs.current_bad_password_count`, `winlog.adfs.config_bad_password_count`
+(the configured threshold), `winlog.adfs.lockout_window` and
+`winlog.adfs.last_bad_attempt`. `last_bad_attempt` is kept as written by AD FS
+because its format follows the AD FS server culture. `event.type`
+for 1210 is `info`, as AD FS log-only mode does not necessarily block the user.
+
+AD FS does not record the user in password change (1204/1205) and sign-out (1206)
+audits, so `user.name` is not set for these events. For 1206,
+`winlog.adfs.signed_in_relying_parties` lists the relying parties of the session.
+
+For application-local MFA, `winlog.adfs.mfa_performed` remains `false` even if
+the application validates a second factor after AD FS has issued a token.
+The Custom Windows event log integration does not apply this specialized
+System pipeline to its own data streams.
+
 An example event for `security` looks as following:
 
 ```json
@@ -631,6 +690,34 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | winlog.adcs.request.subject_alt_name.sid | Exact unvalidated suffix from a recognized Microsoft SID URI parsed from `winlog.event_data.Attributes`. | keyword |
 | winlog.adcs.request.subject_alt_name.upn | Ordered UPN SAN request claims parsed from `winlog.event_data.Attributes`. | keyword |
 | winlog.adcs.request.subject_alt_name.uri | Ordered URL or URI SAN request claims parsed from `winlog.event_data.Attributes`. | keyword |
+| winlog.adfs.activity_id | Activity ID from winlog.event_data.param1. One activity may contain multiple sign-in attempts. | keyword |
+| winlog.adfs.audit_result | AuditResult from the AD FS XML. | keyword |
+| winlog.adfs.audit_type | AuditType from the AD FS XML, such as FreshCredentials or AppToken. | keyword |
+| winlog.adfs.auth_protocol | Authentication protocol from the request component. | keyword |
+| winlog.adfs.claims_provider | Claims provider of the audited request. | keyword |
+| winlog.adfs.config_bad_password_count | ConfigBadPasswordCount (configured extranet lockout threshold) reported by event 1210, when present and numeric. | long |
+| winlog.adfs.current_bad_password_count | CurrentBadPasswordCount reported by AD FS extranet lockout event 1210, when present and numeric. | long |
+| winlog.adfs.endpoint | AD FS endpoint path from the audited request. | keyword |
+| winlog.adfs.error_code | ErrorCode from the AD FS XML, if present and not N/A. | keyword |
+| winlog.adfs.failure_type | FailureType from the AD FS XML, if present. | keyword |
+| winlog.adfs.forwarded_ip_address | ForwardedIpAddress from the AD FS request component (client address forwarded by the AD FS proxy). | keyword |
+| winlog.adfs.ip_address | Original IpAddress value from the AD FS XML. It may contain more than one address; source.ip is set to the first candidate when valid. | keyword |
+| winlog.adfs.last_bad_attempt | LastBadAttempt reported by event 1210, as written by AD FS (UTC, formatted with the AD FS server culture, for example 12/16/2026 10:11:20). | keyword |
+| winlog.adfs.lockout_window | LockoutWindowConfig (extranet observation window, for example 00:05:00) reported by event 1210. | keyword |
+| winlog.adfs.mfa_method | MFA method used by AD FS, if present. | keyword |
+| winlog.adfs.mfa_performed | Whether AD FS itself performed MFA. Application-local MFA is not reflected here. | boolean |
+| winlog.adfs.network_ip_address | NetworkIpAddress from the AD FS request component, if present. | keyword |
+| winlog.adfs.network_location | Intranet or extranet location as evaluated by AD FS. | keyword |
+| winlog.adfs.oauth_client_id | OAuth client ID from the AD FS audit, when available. | keyword |
+| winlog.adfs.oauth_grant | OAuth grant from the AD FS audit, when available. | keyword |
+| winlog.adfs.primary_auth | PrimaryAuth method from the AD FS XML, if present. | keyword |
+| winlog.adfs.proxy_ip_address | ProxyIpAddress from the AD FS request component, if present. | keyword |
+| winlog.adfs.proxy_server | ProxyServer from the AD FS request component (name of the AD FS proxy / Web Application Proxy that relayed the request). | keyword |
+| winlog.adfs.relying_party | Relying party to which the audit relates. | keyword |
+| winlog.adfs.server | Server from the AD FS request component. For token and credential audits this is the AD FS issuer identifier; for password changes (1204/1205) it is the domain controller used. | keyword |
+| winlog.adfs.signed_in_relying_parties | Relying parties the user was signed in to, from the SignOutAuditComponent of event 1206. | keyword |
+| winlog.adfs.user_agent | User agent string from the AD FS request component. | keyword |
+| winlog.adfs.user_id | Original UserId in the AD FS XML (UPN, DOMAIN\user, or another identifier). | keyword |
 | winlog.api | The event log API type used to read the record. The possible values are "wineventlog" for the Windows Event Log API or "eventlogging" for the Event Logging API. The Event Logging API was designed for Windows Server 2003 or Windows 2000 operating systems. In Windows Vista, the event logging infrastructure was redesigned. On Windows Vista or later operating systems, the Windows Event Log API is used. Winlogbeat automatically detects which API to use for reading event logs. | keyword |
 | winlog.channel | The name of the channel from which this record was read. This value is one of the names from the `event_logs` collection in the configuration. | keyword |
 | winlog.computerObject.domain |  | keyword |
@@ -2130,6 +2217,7 @@ The following alert rule templates are available:
 
 
 **[System] Memory Utilization**
+
 
 
 
