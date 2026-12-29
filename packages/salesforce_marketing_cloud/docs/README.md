@@ -164,10 +164,10 @@ An example event for `security` looks as following:
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
 | salesforce_marketing_cloud.security.created_date | Time of the event in the Marketing Cloud system time (UTC-6). | keyword |
-| salesforce_marketing_cloud.security.event_source.id | Id as reported by Salesforce. | keyword |
-| salesforce_marketing_cloud.security.event_source.name | Name as reported by Salesforce. | keyword |
-| salesforce_marketing_cloud.security.event_type.id | Id as reported by Salesforce. | keyword |
-| salesforce_marketing_cloud.security.login_status.id | Id as reported by Salesforce. | keyword |
+| salesforce_marketing_cloud.security.event_source.id | Code of the source of the event. | keyword |
+| salesforce_marketing_cloud.security.event_source.name | Part of the platform where the event comes from. | keyword |
+| salesforce_marketing_cloud.security.event_type.id | Code of the type of event. | keyword |
+| salesforce_marketing_cloud.security.login_status.id | Code of the result of the sign-in. | keyword |
 | salesforce_marketing_cloud.security.login_status.name | Result of the sign-in. | keyword |
 | salesforce_marketing_cloud.security.member_id | Business unit of the event. | keyword |
 
@@ -270,10 +270,10 @@ An example event for `audit` looks as following:
 | input.type | Type of filebeat input. | keyword |
 | salesforce_marketing_cloud.audit.created_date | Time of the event in the Marketing Cloud system time (UTC-6). | keyword |
 | salesforce_marketing_cloud.audit.member_id | Business unit of the event. | keyword |
-| salesforce_marketing_cloud.audit.object.id | Id as reported by Salesforce. | keyword |
-| salesforce_marketing_cloud.audit.object.name | Name as reported by Salesforce. | keyword |
-| salesforce_marketing_cloud.audit.object_type.id | Id as reported by Salesforce. | keyword |
+| salesforce_marketing_cloud.audit.object.id | Identifier of the object concerned. | keyword |
+| salesforce_marketing_cloud.audit.object.name | Name of the object concerned. | keyword |
+| salesforce_marketing_cloud.audit.object_type.id | Code of the type of object. | keyword |
 | salesforce_marketing_cloud.audit.object_type.name | Type of the object concerned. | keyword |
-| salesforce_marketing_cloud.audit.operation.id | Id as reported by Salesforce. | keyword |
+| salesforce_marketing_cloud.audit.operation.id | Code of the operation. | keyword |
 | salesforce_marketing_cloud.audit.transaction_id | Transaction that recorded the event. | keyword |
 
