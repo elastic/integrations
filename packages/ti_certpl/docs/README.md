@@ -12,7 +12,7 @@ This integration reads version 2 of the Warning List interface at `https://hole.
 
 ### How it works
 
-CERT Polska publishes every change to the list in a yearly actions log, `actions_<year>.log`. Each line records one action: a domain being blocked (added to the list) or unblocked (removed from it), with the identifier of the list entry and the time of the action. The log only grows, so Elastic Agent reads it with the CEL input and HTTP range requests: on each poll it downloads only the actions added since the previous poll. On the first run it reads the actions of the last `initial_interval` (184 days by default), which covers every entry that can still be on the list. When a year ends, the agent finishes the file of that year and continues with the next one.
+CERT Polska publishes every change to the list in a yearly actions log, `actions_<year>.log`. Each line records one action: a domain being blocked (added to the list) or unblocked (removed from it), with the identifier of the list entry and the time of the action. CERT Polska only appends actions to the log, so Elastic Agent reads it with the CEL input and HTTP range requests: on each poll it downloads only the actions added since the previous poll. On the first run it reads the actions of the last `initial_interval` (184 days by default), which covers every entry that can still be on the list. When a year ends, the agent finishes the file of that year and continues with the next one.
 
 An ingest pipeline maps each action to the ECS `threat.indicator.*` fields. A [transform](https://www.elastic.co/guide/en/elasticsearch/reference/current/transforms.html) keeps the current state of each list entry in a destination index:
 
@@ -78,7 +78,7 @@ Advanced settings hold the Warning List URL, the batch size, proxy and SSL optio
 ## Troubleshooting
 
 - Documents with `error.id: range_not_supported` mean that a proxy between the agent and `hole.cert.pl` removed the `Range` header. Allow the header, or connect directly.
-- Documents with `error.id: cursor_reset` mean that CERT Polska rewrote the actions log of the year, so the agent read it again from the start. The latest index is not affected, because it has one document per list entry. Actions that were already collected can appear again in the source data stream when they were stored in an earlier backing index, so count unblocks by `certpl.warning_list.register_position_id`. No action is needed.
+- Documents with `error.id: cursor_reset` mean that the actions log of the year was rewritten, so the agent read it again from the start. CERT Polska appends to the log, but can generate it again from scratch. The latest index is not affected, because it has one document per list entry. Actions that were already collected can appear again in the source data stream when they were stored in an earlier backing index, so count unblocks by `certpl.warning_list.register_position_id`. No action is needed.
 - Documents with `event.kind: pipeline_error` carry the cause in `error.message`, and keep the raw action in `event.original`.
 
 ## Reference
