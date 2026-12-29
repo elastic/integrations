@@ -79,21 +79,34 @@ program: |-
             }
           )
         :
-          request(
-            "GET",
-            state.url.trim_right("/") + "/v1/admin/securityAudit/events?" + (
-              has(cur.next_page) ?
-                string(cur.next_page)
-              :
+          try(
+            request(
+              "GET",
+              state.url.trim_right("/") + "/v1/admin/securityAudit/events?" + (
+                has(cur.next_page) ?
+                  string(cur.next_page)
+                :
+                  {
+                    "orgId": [state.org_id],
+                    "startTime": [run.since],
+                    "endTime": [run.until],
+                    "max": [string(state.page_size)],
+                  }.format_query()
+              )
+            ).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request(),
+            "transport_error"
+          ).as(resp,
+            has(resp.transport_error) ?
+              state.with(
                 {
-                  "orgId": [state.org_id],
-                  "startTime": [run.since],
-                  "endTime": [run.until],
-                  "max": [string(state.page_size)],
-                }.format_query()
-            )
-          ).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request().as(resp,
-            (resp.StatusCode == 200) ?
+                  // A lost connection must not lose a refresh token that Webex has just renewed.
+                  "events": {"error": {"message": "GET /v1/admin/securityAudit/events: " + string(resp.transport_error)}}.as(event, (token.refresh != run.refresh) ? dyn([event]) : dyn(event)),
+                  "token": token,
+                  "want_more": false,
+                  "cursor": cur.with({"since": run.since, "until": run.until, "refresh_token": token.refresh}),
+                }
+              )
+            : (resp.StatusCode == 200) ?
               resp.Body.decode_json().as(body,
                 {
                   "items": body.?items.orValue([]),
