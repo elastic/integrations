@@ -332,7 +332,8 @@ processors:
             rel['host']['id'].add(p['id']);
             if (p.containsKey('name')) {
               if (!rel['host'].containsKey('name')) rel['host']['name'] = new ArrayList();
-              def fqdn = p.containsKey('domain') ? p['name'].toLowerCase() + '.' + p['domain'] : p['name'];
+              // DC labels keep the DN's case. Lowercase them so host.name matches the lowercased host entity id.
+              def fqdn = p.containsKey('domain') ? p['name'].toLowerCase() + '.' + p['domain'].toLowerCase() : p['name'];
               rel['host']['name'].add(fqdn);
             }
             if (p.containsKey('domain')) {
