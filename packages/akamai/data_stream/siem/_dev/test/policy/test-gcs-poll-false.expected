@@ -1,0 +1,40 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: akamai
+      name: test-gcs-poll-false-akamai
+      streams:
+        - auth.credentials_json.account_key: ${SECRET_0}
+          bucket_timeout: 120s
+          buckets:
+            - name: testbucket
+          data_stream:
+            dataset: akamai.siem
+          max_workers: 3
+          poll: false
+          poll_interval: 15s
+          project_id: gcs-project
+          publisher_pipeline.disable_host: true
+          tags:
+            - forwarded
+            - akamai-siem
+      type: gcs
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-akamai.siem-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

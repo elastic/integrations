@@ -1,0 +1,23 @@
+vars:
+  tenant_id: "00000000-0000-0000-0000-000000000001"
+  client_id: "00000000-0000-0000-0000-000000000002"
+  client_secret: "FAKE_AZURE_CLIENT_SECRET_FOR_TESTS_ONLY"
+  subscription_ids:
+    - "00000000-0000-0000-0000-000000000003"
+  collection_interval: 10s
+agent:
+  # The Azure SDK uses fixed HTTPS endpoints. Only this test agent trusts the fixture.
+  pre_start_script:
+    language: sh
+    contents: |
+      export HTTPS_PROXY=http://svc-azure_monitor_input_otel:80
+      export NO_PROXY=fleet-server,kibana,elasticsearch,localhost,127.0.0.1
+      export SSL_CERT_FILE=/run/service_logs/azure.crt
+wait_for_data_timeout: 2m
+assert:
+  fields_present:
+    - metrics.azure_percentage_cpu_average
+    - attributes.azuremonitor.resource_id
+    - attributes.type
+    - resource.attributes.azuremonitor.subscription_id
+    - resource.attributes.azuremonitor.tenant_id

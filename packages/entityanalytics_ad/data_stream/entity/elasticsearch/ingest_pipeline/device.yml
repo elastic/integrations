@@ -332,7 +332,8 @@ processors:
             rel['host']['id'].add(p['id']);
             if (p.containsKey('name')) {
               if (!rel['host'].containsKey('name')) rel['host']['name'] = new ArrayList();
-              def fqdn = p.containsKey('domain') ? p['name'].toLowerCase() + '.' + p['domain'] : p['name'];
+              // The maintainer builds host:<name> from this value. Lowercase the CN and the DC labels.
+              def fqdn = p.containsKey('domain') ? p['name'].toLowerCase() + '.' + p['domain'].toLowerCase() : p['name'].toLowerCase();
               rel['host']['name'].add(fqdn);
             }
             if (p.containsKey('domain')) {

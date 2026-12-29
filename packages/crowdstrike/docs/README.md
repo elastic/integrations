@@ -704,6 +704,7 @@ An example event for `alert` looks as following:
         "mac": [
             "AB-21-48-61-05-B2"
         ],
+        "name": "ABC709-1175",
         "os": {
             "full": "Windows11",
             "platform": "Windows",
@@ -3448,6 +3449,7 @@ An example event for `host` looks as following:
         "mac": [
             "14-7D-DA-AD-AC-71"
         ],
+        "name": "CLM101-131.local",
         "os": {
             "full": "Ventura(13)",
             "platform": "Mac",

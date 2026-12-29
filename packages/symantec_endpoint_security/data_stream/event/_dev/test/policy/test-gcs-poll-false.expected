@@ -1,0 +1,41 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: symantec_endpoint_security
+      name: test-gcs-poll-false-symantec_endpoint_security
+      streams:
+        - auth.credentials_json.account_key: ${SECRET_0}
+          bucket_timeout: 120s
+          buckets:
+            - name: testbucket
+          data_stream:
+            dataset: symantec_endpoint_security.event
+          file_selectors: null
+          max_workers: 3
+          poll: false
+          poll_interval: 15s
+          project_id: gcs-project
+          publisher_pipeline.disable_host: true
+          tags:
+            - forwarded
+            - symantec_endpoint_security-event
+      type: gcs
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-symantec_endpoint_security.event-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

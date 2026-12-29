@@ -3506,7 +3506,7 @@ processors:
       field: winlog.logon.id
       copy_from: winlog.event_data.TargetLogonId
       ignore_failure: false
-      if: ctx.event?.code != null && ["4634", "4647", "4964"].contains(ctx.event.code)
+      if: ctx.event?.code != null && ctx.winlog?.event_data?.TargetLogonId != null && ["4624", "4627", "4634", "4647", "4964"].contains(ctx.event.code)
 
   - script:
       lang: painless
@@ -3687,6 +3687,7 @@ processors:
       field: winlog.logon.id
       copy_from: winlog.event_data.SubjectLogonId
       ignore_failure: true
+      if: '!(ctx.event?.code != null && ["4624", "4627"].contains(ctx.event.code) && ctx.winlog?.event_data?.TargetLogonId != null)'
 
   - set:
       field: winlog.logon.id

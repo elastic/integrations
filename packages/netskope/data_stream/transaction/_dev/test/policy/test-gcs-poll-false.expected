@@ -1,0 +1,48 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: netskope
+      name: test-gcs-poll-false-netskope
+      streams:
+        - auth.credentials_json.account_key: ${SECRET_0}
+          buckets:
+            - name: testbucket
+          data_stream:
+            dataset: netskope.transaction
+          decoding.codec.csv:
+            comma: " "
+            enabled: true
+          file_selectors: null
+          max_workers: 3
+          poll: false
+          poll_interval: 15s
+          project_id: gcs-project
+          publisher_pipeline.disable_host: true
+          retry:
+            backoff_multiplier: 2
+            initial_backoff_duration: 1s
+            max_attempts: 3
+            max_backoff_duration: 30s
+          tags:
+            - forwarded
+            - netskope-transaction
+      type: gcs
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-netskope.transaction-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

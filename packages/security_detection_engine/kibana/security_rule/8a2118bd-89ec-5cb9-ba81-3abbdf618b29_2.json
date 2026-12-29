@@ -1,0 +1,162 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 130
+            },
+            "group_by": [
+                "Esql.ps"
+            ],
+            "missing_fields_strategy": "doNotSuppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects an inline policy containing an explicit Deny statement being removed from an IAM Identity Center permission set by a principal other than the one that set it, and then provisioned so the removal reaches the reserved roles in the assigned accounts. DeleteInlinePolicyFromPermissionSet carries only the permission-set ARN, so the removed document is recovered from the preceding PutInlinePolicyToPermissionSet on the same permission set and is required to contain an Effect of Deny. That requirement is what separates removing a guardrail from removing an ordinary Allow policy, which is not an escalation. Removals where the Deny had already been superseded by a later policy, removals by the same principal that set the Deny, removals where a Deny is re-added before provisioning, and removals never followed by provisioning do not match.",
+        "false_positives": [
+            "A deliberate guardrail retirement performed by a different operator from the one who created it, and then provisioned as part of the same change. Compare the removing principal against the approved permission-set owners and confirm the change appears in change management. Note that a Deny statement is not necessarily a security control; it may have been a scoping decision, so read the recovered document before treating the removal as an escalation."
+        ],
+        "from": "now-125m",
+        "interval": "10m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "aws.cloudtrail.request_id",
+                "Esql.ps",
+                "Esql.removed_by",
+                "Esql_priv.deny_setters_values",
+                "Esql.deny_set_at",
+                "Esql.provisioned_at"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "AWS Identity Center Deny Policy Removed and Provisioned",
+        "note": "## Triage and analysis\n\n### Investigating AWS Identity Center Deny Policy Removed and Provisioned\n\nDetects an inline policy containing an explicit Deny statement being removed from an IAM Identity Center permission set by a principal other than the one that set it, and then provisioned so the removal reaches the reserved roles in the assigned accounts. DeleteInlinePolicyFromPermissionSet carries only the permission-set ARN, so the removed document is recovered from the preceding PutInlinePolicyToPermissionSet on the same permission set and is required to contain an Effect of Deny.\n\n### Possible investigation steps\n\n- Read the permission set, the principal that set the Deny, the principal that removed it, and the Deny lifetime. The rule only fires when those two principals differ, because a policy set and removed by the same operator is ordinarily authoring rather than a control being lifted.\n- Recover the removed document from the preceding `PutInlinePolicyToPermissionSet` on the same permission set. The rule requires an `Effect` of `Deny` to be present, matched with tolerance for whitespace around the JSON colon, but it does not evaluate which actions or resources were denied. Read the document to establish what the Deny actually restricted before concluding privileges expanded.\n- Confirm the provisioning timestamp. Removing an inline policy from a permission set changes the definition; provisioning is what rewrites the `AWSReservedSSO_*` role in each assigned account. The alert requires provisioning after the removal, so the change has reached the accounts. A Deny re-added after removal but before provisioning cancels the signal because the guardrail was restored before the reserved roles were rewritten.\n- Use `aws.cloudtrail.request_id` to recover the removal event. The alert also retains the Deny setter, remover, and provisioning time.\n- Identify every account and principal assigned to the permission set. All of them gained whatever the Deny previously withheld.\n- This rule detects removal of an inline Deny only. Detaching a managed policy that carried a Deny, or removing a permissions boundary, are separate paths; the boundary path is covered by the dedicated own-boundary rule.\n\n### False positive analysis\n\n- A deliberate guardrail retirement performed by a different operator from the one who created it, and then provisioned as part of the same change. Compare the removing principal against the approved permission-set owners and confirm the change appears in change management. Note that a Deny statement is not necessarily a security control; it may have been a scoping decision, so read the recovered document before treating the removal as an escalation.\n\n### Response and remediation\n\n- Reinstate the removed Deny statement on the permission set and re-provision it, then confirm the previously denied action fails again.\n- Review what the provisioned role did between removal and reinstatement; the guardrail was absent for that entire window.\n- Where the Deny encoded a standing control, move it to a permissions boundary or a service control policy so a permission-set edit cannot remove it.\n",
+        "query": "FROM logs-aws.cloudtrail-*\n| WHERE data_stream.dataset == \"aws.cloudtrail\"\n    AND event.provider == \"sso.amazonaws.com\"\n    AND event.outcome == \"success\"\n    AND event.action IN (\"PutInlinePolicyToPermissionSet\", \"DeleteInlinePolicyFromPermissionSet\", \"ProvisionPermissionSet\")\n| EVAL Esql.ps = FIELD_EXTRACT(aws.cloudtrail.flattened.request_parameters, \"permissionSetArn\"),\n    Esql_priv.actor = COALESCE(aws.cloudtrail.user_identity.session_context.session_issuer.arn, aws.cloudtrail.user_identity.arn)\n| EVAL Esql.stage = CASE(\n    event.action == \"PutInlinePolicyToPermissionSet\"\n      AND FIELD_EXTRACT(aws.cloudtrail.flattened.request_parameters, \"inlinePolicy\") RLIKE \"\"\".*\\\"Effect\\\" *: *\\\"Deny\\\".*\"\"\",\n      \"restrict\",\n    event.action == \"PutInlinePolicyToPermissionSet\", \"replace\",\n    event.action == \"DeleteInlinePolicyFromPermissionSet\", \"remove\",\n    \"provision\")\n| EVAL Esql.ps_record = CASE(\n    Esql.stage IN (\"restrict\", \"replace\", \"provision\")\n      AND (Esql.stage != \"restrict\" OR Esql_priv.actor RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"),\n    CONCAT(TO_STRING(TO_LONG(@timestamp)), \"|\", Esql.stage, \"|\",\n      CASE(Esql.stage == \"restrict\", Esql_priv.actor, \"-\"))),\n    Esql.remove_record = CASE(\n    Esql.stage == \"remove\"\n      AND aws.cloudtrail.request_id RLIKE \"[-A-Za-z0-9+=,.@_:/]+\"\n      AND Esql_priv.actor RLIKE \"[-A-Za-z0-9+=,.@_:/]+\",\n    CONCAT(TO_STRING(TO_LONG(@timestamp)), \"|\", aws.cloudtrail.request_id, \"|\", Esql_priv.actor))\n| STATS Esql.ps_history_values = VALUES(Esql.ps_record),\n    Esql.remove_values = VALUES(Esql.remove_record)\n    BY Esql.ps\n| MV_EXPAND Esql.remove_values\n| DISSECT Esql.remove_values \"%{Esql.remove_ms}|%{Esql.remove_request}|%{Esql.removed_by}\"\n| MV_EXPAND Esql.ps_history_values\n| DISSECT Esql.ps_history_values \"%{Esql.p_ms}|%{Esql.p_stage}|%{}\"\n| EVAL Esql.p_time = TO_DATETIME(TO_LONG(Esql.p_ms)),\n    Esql.removed_at = TO_DATETIME(TO_LONG(Esql.remove_ms))\n| STATS Esql.deny_set_at = MAX(CASE(Esql.p_stage == \"restrict\" AND Esql.p_time < Esql.removed_at, Esql.p_time)),\n    Esql.replaced_at = MAX(CASE(Esql.p_stage == \"replace\" AND Esql.p_time < Esql.removed_at, Esql.p_time)),\n    Esql.provisioned_at = MIN(CASE(Esql.p_stage == \"provision\" AND Esql.p_time > Esql.removed_at, Esql.p_time)),\n    Esql.restored_at = MIN(CASE(Esql.p_stage == \"restrict\" AND Esql.p_time > Esql.removed_at, Esql.p_time)),\n    Esql.ps_history_values = VALUES(Esql.ps_history_values)\n    BY Esql.ps,\n    Esql.remove_request,\n    Esql.removed_at,\n    Esql.removed_by\n| WHERE Esql.deny_set_at IS NOT NULL\n    AND (Esql.replaced_at IS NULL OR Esql.replaced_at < Esql.deny_set_at)\n    AND Esql.provisioned_at IS NOT NULL\n    AND (Esql.restored_at IS NULL OR Esql.provisioned_at < Esql.restored_at)\n| MV_EXPAND Esql.ps_history_values\n| DISSECT Esql.ps_history_values \"%{Esql.p_ms}|%{Esql.p_stage}|%{Esql_priv.p_actor}\"\n| EVAL Esql.p_time = TO_DATETIME(TO_LONG(Esql.p_ms))\n| WHERE Esql.p_stage == \"restrict\" AND Esql.p_time == Esql.deny_set_at\n| STATS Esql_priv.deny_setters_values = VALUES(Esql_priv.p_actor)\n    BY Esql.ps,\n    Esql.remove_request,\n    Esql.removed_at,\n    Esql.removed_by,\n    Esql.deny_set_at,\n    Esql.provisioned_at\n| WHERE NOT MV_CONTAINS(Esql_priv.deny_setters_values, Esql.removed_by)\n| EVAL @timestamp = Esql.removed_at,\n    aws.cloudtrail.request_id = Esql.remove_request\n| KEEP @timestamp, aws.cloudtrail.request_id, Esql.ps, Esql.removed_by,\n    Esql.deny_set_at, Esql.provisioned_at, Esql_priv.deny_setters_values\n",
+        "references": [
+            "https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_DeleteInlinePolicyFromPermissionSet.html",
+            "https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_ProvisionPermissionSet.html",
+            "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+            "https://www.elastic.co/docs/reference/integrations/aws/cloudtrail",
+            "https://github.com/HackTricks-wiki/hacktricks-cloud/blob/74335dc4ee4248d4c10c69a5698341121bd2183d/src/pentesting-cloud/aws-security/aws-privilege-escalation/aws-sso-and-identitystore-privesc/README.md"
+        ],
+        "related_integrations": [
+            {
+                "integration": "cloudtrail",
+                "package": "aws",
+                "version": ">=8.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.flattened.request_parameters",
+                "type": "flattened"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.request_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.arn",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.session_context.session_issuer.arn",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.provider",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "8a2118bd-89ec-5cb9-ba81-3abbdf618b29",
+        "setup": "## Setup\n\nThis rule reads the AWS integration CloudTrail data stream `logs-aws.cloudtrail-*`.\n\n- Collect management read and write events from the Identity Center owner account, and from the member accounts the rules correlate into.\n- Keep the integration's default Keyword and Flattened event-information setting; it is what stores the request and response payloads these queries read.\n- No custom pipeline, mappings, registry, enrich policy or lookup index is required. The standard Fleet final pipeline may remove `event.original`; these queries do not use it.\n- Verified on Elasticsearch 9.6.0 with AWS integration 8.1.3.\n- The removed policy document is only available on the preceding PutInlinePolicyToPermissionSet event, so both the put and the delete must be inside the lookback.\n\nQueries order stages by AWS event time, so measure CloudTrail delivery latency in your environment before shortening any lookback.",
+        "severity": "medium",
+        "tags": [
+            "Domain: Cloud",
+            "Platform: AWS",
+            "Data Source: AWS",
+            "Data Source: Amazon Web Services",
+            "Data Source: AWS CloudTrail",
+            "Service: AWS IAM Identity Center",
+            "Tactic: Privilege Escalation",
+            "Rule Type: ES|QL",
+            "Use Case: Threat Detection",
+            "Resources: Investigation Guide",
+            "Profile: Beta",
+            "Tactic: Defense Impairment"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1098",
+                        "name": "Account Manipulation",
+                        "reference": "https://attack.mitre.org/techniques/T1098/",
+                        "subtechnique": [
+                            {
+                                "id": "T1098.003",
+                                "name": "Additional Cloud Roles",
+                                "reference": "https://attack.mitre.org/techniques/T1098/003/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0112",
+                    "name": "Defense Impairment",
+                    "reference": "https://attack.mitre.org/tactics/TA0112/"
+                },
+                "technique": [
+                    {
+                        "id": "T1685",
+                        "name": "Disable or Modify Tools",
+                        "reference": "https://attack.mitre.org/techniques/T1685/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 2
+    },
+    "id": "8a2118bd-89ec-5cb9-ba81-3abbdf618b29_2",
+    "type": "security-rule"
+}
