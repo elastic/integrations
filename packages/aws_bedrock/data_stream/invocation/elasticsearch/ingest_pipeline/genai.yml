@@ -793,7 +793,8 @@ processors:
         (_temp.genai.sent_req and sent_resp), so that tool arguments and results keep the keys
         the caller sent and still match their tool definitions. Request formats: a messages
         list (Converse and Nova blocks keyed by name; Anthropic, OpenAI Chat Completions and
-        AI21 Jamba typed blocks; OpenAI assistant tool_calls and role tool messages); OpenAI
+        AI21 Jamba typed blocks; OpenAI assistant tool_calls and refusal, and role tool
+        messages); OpenAI
         Responses input (a string, or message, function_call, reasoning and
         function_call_output items); Cohere Command R chat_history, tool_results and message; a
         single prompt or inputText string (Llama, Mistral, DeepSeek, Titan Text, Claude v2),
@@ -1293,6 +1294,9 @@ processors:
                 continue;
               }
               List parts = toParts(m.content, mime);
+              if (hasText(m.refusal)) {
+                parts.add(refusalPart(m.refusal));
+              }
               if (m.tool_calls instanceof List) {
                 for (def tc : m.tool_calls) {
                   if (tc instanceof Map) {
