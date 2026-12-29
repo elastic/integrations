@@ -1,0 +1,410 @@
+---
+description: Pipeline for processing KnowBe4 Defend Email events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: knowbe4_defend.email_event
+    if: ctx.event?.original != null
+    tag: json_event_original_8ba98cd8
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_8ba98cd8_d90dd33f
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: knowbe4_defend
+      ds: email_event
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: knowbe4_defend.email_event.time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.knowbe4_defend?.email_event?.time != null
+    tag: date_knowbe4_defend_email_event_time_0fe22424
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_knowbe4_defend_email_event_time_0fe22424_5043d115
+- date:
+    field: knowbe4_defend.email_event.email.received_at
+    target_field: email.delivery_timestamp
+    formats:
+    - ISO8601
+    if: ctx.knowbe4_defend?.email_event?.email?.received_at != null
+    tag: date_knowbe4_defend_email_event_email_received_at_602a04fd
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_knowbe4_defend_email_event_email_received__e430a224
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: email
+    allow_duplicates: false
+    tag: append_event_category_917b0f66
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.action
+    copy_from: knowbe4_defend.email_event.event
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.event != null
+    tag: set_event_action_3417ebaf
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: event.reason
+    copy_from: knowbe4_defend.email_event.comment
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.comment != null
+    tag: set_event_reason_e98fd6d8
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: email.subject
+    copy_from: knowbe4_defend.email_event.email.subject
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.email?.subject != null
+    tag: set_email_subject_e876f74b
+- convert:
+    field: email.subject
+    type: string
+    ignore_missing: true
+    tag: convert_email_subject_654c9b7e
+    on_failure:
+    - remove:
+        field: email.subject
+        ignore_missing: true
+        tag: remove_bad_email_subject_79bcc97f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_email_subject_654c9b7e_feb79236
+- set:
+    field: email.message_id
+    copy_from: knowbe4_defend.email_event.email.message_id
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.email?.message_id != null
+    tag: set_email_message_id_8c30452e
+- convert:
+    field: email.message_id
+    type: string
+    ignore_missing: true
+    tag: convert_email_message_id_12e33135
+    on_failure:
+    - remove:
+        field: email.message_id
+        ignore_missing: true
+        tag: remove_bad_email_message_id_d433a187
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_email_message_id_12e33135_ab7f51bd
+- set:
+    field: email.sender.address
+    copy_from: knowbe4_defend.email_event.email.mail_from
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.email?.mail_from != null
+    tag: set_email_sender_address_ffa8e7e4
+- convert:
+    field: email.sender.address
+    type: string
+    ignore_missing: true
+    tag: convert_email_sender_address_e7c69cd7
+    on_failure:
+    - remove:
+        field: email.sender.address
+        ignore_missing: true
+        tag: remove_bad_email_sender_address_7e409e3e
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_email_sender_address_e7c69cd7_f4ebcb93
+- set:
+    field: email.to.address
+    copy_from: knowbe4_defend.email_event.email.rcpt_to
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.email?.rcpt_to != null
+    tag: set_email_to_address_0c4ba1cd
+- convert:
+    field: email.to.address
+    type: string
+    ignore_missing: true
+    tag: convert_email_to_address_bf46f1ba
+    on_failure:
+    - remove:
+        field: email.to.address
+        ignore_missing: true
+        tag: remove_bad_email_to_address_6819521a
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_email_to_address_bf46f1ba_0160180d
+- set:
+    field: source.ip
+    copy_from: knowbe4_defend.email_event.email.sender_ip
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.email?.sender_ip != null
+    tag: set_source_ip_f09c730c
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: url.domain
+    copy_from: knowbe4_defend.email_event.link_clicked
+    ignore_empty_value: true
+    if: ctx.knowbe4_defend?.email_event?.link_clicked != null
+    tag: set_url_domain_036461b9
+- convert:
+    field: url.domain
+    type: string
+    ignore_missing: true
+    tag: convert_url_domain_f93be1c6
+    on_failure:
+    - remove:
+        field: url.domain
+        ignore_missing: true
+        tag: remove_bad_url_domain_691b87f6
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_domain_f93be1c6_7cc6fe3c
+- foreach:
+    field: knowbe4_defend.email_event.email.from
+    ignore_missing: true
+    processor:
+      append:
+        field: email.from.address
+        value: '{{{_ingest._value.local_part}}}@{{{_ingest._value.domain}}}'
+        allow_duplicates: false
+        tag: append_email_from_address_from_from
+    tag: foreach_knowbe4_defend_email_event_email_from_8c0fb685
+- foreach:
+    field: knowbe4_defend.email_event.email.rcpt_to
+    ignore_missing: true
+    processor:
+      append:
+        field: related.user
+        value: '{{{_ingest._value}}}'
+        allow_duplicates: false
+        tag: append_related_user_from_rcpt_to
+    tag: foreach_knowbe4_defend_email_event_email_rcpt_to_bf0c4357
+- foreach:
+    field: knowbe4_defend.email_event.email.attachments
+    ignore_missing: true
+    processor:
+      append:
+        field: email.attachments
+        value:
+          file:
+            name: '{{{_ingest._value.name}}}'
+        allow_duplicates: false
+        tag: append_email_attachments_from_attachments
+    tag: foreach_knowbe4_defend_email_event_email_attachments_9fd089ff
+- append:
+    field: email.reply_to.address
+    value: '{{{knowbe4_defend.email_event.email.reply_to}}}'
+    allow_duplicates: false
+    if: ctx.knowbe4_defend?.email_event?.email?.reply_to != null
+    tag: append_email_reply_to_address_7a25306f
+- fingerprint:
+    fields:
+    - knowbe4_defend.email_event.email.message_id
+    - knowbe4_defend.email_event.email.rcpt_to
+    - knowbe4_defend.email_event.event
+    - knowbe4_defend.email_event.link_clicked
+    - knowbe4_defend.email_event.time
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_knowbe4_defend_email_event_email_message_id_know_ab230169
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.hosts
+    value: '{{{url.domain}}}'
+    allow_duplicates: false
+    if: ctx.url?.domain != null
+    tag: append_related_hosts_0e01d304
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - knowbe4_defend.email_event.comment
+    - knowbe4_defend.email_event.email.mail_from
+    - knowbe4_defend.email_event.email.message_id
+    - knowbe4_defend.email_event.email.rcpt_to
+    - knowbe4_defend.email_event.email.sender_ip
+    - knowbe4_defend.email_event.email.subject
+    - knowbe4_defend.email_event.event
+    - knowbe4_defend.email_event.link_clicked
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_email_event
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_email_event
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_email_event_dab5c91a
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_email_event_17003e04
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_email_event_3b115762

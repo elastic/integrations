@@ -1,0 +1,41 @@
+rules:
+- path: /V1/events
+  methods:
+  - GET
+  query_params:
+    domain: example.com
+    pagingMode: Offset
+    offset: '2'
+    limit: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: &id001
+    X-Api-Key:
+    - test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"count\": 3,\n  \"page\": 2,\n  \"pageCount\": 2,\n  \"items\": [\n    {\n      \"event\": \"PhishReported\",\n      \"time\": \"2026-12-01T10:07:00Z\",\n      \"comment\": \"Looks like phishing\",\n      \"email\": {\n        \"to\": [\n          {\n            \"domain\": \"example.com\",\n            \"localPart\": \"sam\",\n            \"displayName\": \"Sam\"\n          }\n        ],\n        \"from\": [\n          {\n            \"domain\": \"billing.example.net\",\n            \"localPart\": \"invoice\",\n            \"displayName\": \"Accounts Team\"\n          }\n        ],\n        \"rcptTo\": [\n          \"sam@example.com\"\n        ],\n        \"mailFrom\": \"bounce@billing.example.net\",\n        \"threat\": \"suspicious\",\n        \"receivedAt\": \"2026-12-01T10:00:00Z\",\n        \"fromAddressDomainCreatedDate\": \"2026-11-28T00:00:00Z\",\n        \"subject\": \"Overdue invoice\",\n        \"linksClicked\": 0,\n        \"trust\": \"firstTimeSender\",\n \
+      \       \"auth\": {\n          \"rawAuth\": \"spf=fail smtp.mailfrom=billing.example.net; dkim=none; dmarc=fail\",\n          \"spf\": \"fail\",\n          \"dkim\": \"none\",\n          \"dmarc\": \"fail\"\n        },\n        \"primaryDomain\": \"example.com\",\n        \"messageID\": \"a2@billing.example.net\",\n        \"firstTimeSender\": true,\n        \"links\": [],\n        \"attachments\": [],\n        \"senderIP\": \"203.0.113.10\",\n        \"msSCL\": 5,\n        \"replyTo\": \"pay@example.org\",\n        \"phishType\": [\n          \"credentialHarvesting\"\n        ],\n        \"payloadType\": \"links\"\n      }\n    }\n  ]\n}"
+- path: /V1/events
+  methods:
+  - GET
+  query_params:
+    domain: example.com
+    pagingMode: Offset
+    offset: '0'
+    limit: '2'
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"count\": 3,\n  \"page\": 1,\n  \"pageCount\": 2,\n  \"items\": [\n    {\n      \"event\": \"EmailReceived\",\n      \"time\": \"2026-12-01T10:00:00.120Z\",\n      \"email\": {\n        \"to\": [\n          {\n            \"domain\": \"example.com\",\n            \"localPart\": \"jane\",\n            \"displayName\": \"Jane\"\n          }\n        ],\n        \"from\": [\n          {\n            \"domain\": \"billing.example.net\",\n            \"localPart\": \"invoice\",\n            \"displayName\": \"Accounts Team\"\n          }\n        ],\n        \"rcptTo\": [\n          \"jane@example.com\"\n        ],\n        \"mailFrom\": \"bounce@billing.example.net\",\n        \"threat\": \"dangerous\",\n        \"receivedAt\": \"2026-12-01T10:00:00Z\",\n        \"fromAddressDomainCreatedDate\": \"2026-11-28T00:00:00Z\",\n        \"subject\": \"Overdue invoice\",\n        \"linksClicked\": 0,\n        \"trust\": \"firstTimeSender\",\n        \"auth\": {\n          \"rawAuth\"\
+      : \"spf=fail smtp.mailfrom=billing.example.net; dkim=none; dmarc=fail\",\n          \"spf\": \"fail\",\n          \"dkim\": \"none\",\n          \"dmarc\": \"fail\"\n        },\n        \"primaryDomain\": \"example.com\",\n        \"messageID\": \"a1@billing.example.net\",\n        \"firstTimeSender\": true,\n        \"links\": [\n          {\n            \"domain\": \"login.example.org\",\n            \"occurrences\": 2,\n            \"inAttachment\": false,\n            \"clicks\": 1\n          }\n        ],\n        \"attachments\": [\n          {\n            \"name\": \"invoice.html\",\n            \"size\": 18234\n          }\n        ],\n        \"senderIP\": \"203.0.113.10\",\n        \"msSCL\": 5,\n        \"replyTo\": \"pay@example.org\",\n        \"phishType\": [\n          \"credentialHarvesting\"\n        ],\n        \"payloadType\": \"links\"\n      }\n    },\n    {\n      \"event\": \"EmailLinkClicked\",\n      \"time\": \"2026-12-01T10:05:00Z\",\n      \"linkClicked\"\
+      : \"login.example.org\",\n      \"email\": {\n        \"to\": [\n          {\n            \"domain\": \"example.com\",\n            \"localPart\": \"jane\",\n            \"displayName\": \"Jane\"\n          }\n        ],\n        \"from\": [\n          {\n            \"domain\": \"billing.example.net\",\n            \"localPart\": \"invoice\",\n            \"displayName\": \"Accounts Team\"\n          }\n        ],\n        \"rcptTo\": [\n          \"jane@example.com\"\n        ],\n        \"mailFrom\": \"bounce@billing.example.net\",\n        \"threat\": \"dangerous\",\n        \"receivedAt\": \"2026-12-01T10:00:00Z\",\n        \"fromAddressDomainCreatedDate\": \"2026-11-28T00:00:00Z\",\n        \"subject\": \"Overdue invoice\",\n        \"linksClicked\": 1,\n        \"trust\": \"firstTimeSender\",\n        \"auth\": {\n          \"rawAuth\": \"spf=fail smtp.mailfrom=billing.example.net; dkim=none; dmarc=fail\",\n          \"spf\": \"fail\",\n          \"dkim\": \"none\",\n      \
+      \    \"dmarc\": \"fail\"\n        },\n        \"primaryDomain\": \"example.com\",\n        \"messageID\": \"a1@billing.example.net\",\n        \"firstTimeSender\": true,\n        \"links\": [\n          {\n            \"domain\": \"login.example.org\",\n            \"occurrences\": 2,\n            \"inAttachment\": false,\n            \"clicks\": 1\n          }\n        ],\n        \"attachments\": [\n          {\n            \"name\": \"invoice.html\",\n            \"size\": 18234\n          }\n        ],\n        \"senderIP\": \"203.0.113.10\",\n        \"msSCL\": 5,\n        \"replyTo\": \"pay@example.org\",\n        \"phishType\": [\n          \"credentialHarvesting\"\n        ],\n        \"payloadType\": \"links\"\n      }\n    }\n  ]\n}"
