@@ -80,6 +80,11 @@ processors:
     if: ctx.webex?.security_audit?.created != null
     tag: date_webex_security_audit_created_09cf4143
     on_failure:
+    - remove:
+        field: webex.security_audit.created
+        ignore_missing: true
+        tag: remove_bad_created
+        description: The field is mapped as a date, an invalid value could make Elasticsearch reject the event. The raw value stays in `event.original`.
     - append:
         field: error.message
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'

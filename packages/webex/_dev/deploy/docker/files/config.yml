@@ -1,4 +1,6 @@
 rules:
+# The first access token expires at once and comes with a new refresh token.
+# The second page only accepts the access token obtained with that new refresh token.
 - path: /v1/access_token
   methods:
   - POST
@@ -12,7 +14,21 @@ rules:
     headers:
       Content-Type:
       - application/json
-    body: "{\n  \"access_token\": \"wx-tok-1\",\n  \"expires_in\": 1209599,\n  \"refresh_token\": \"test-refresh-token\"\n}"
+    body: "{\n  \"access_token\": \"wx-tok-1\",\n  \"expires_in\": 30,\n  \"refresh_token\": \"test-refresh-token-2\"\n}"
+- path: /v1/access_token
+  methods:
+  - POST
+  query_params:
+    grant_type: refresh_token
+    client_id: test-client-id
+    client_secret: test-client-secret
+    refresh_token: test-refresh-token-2
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"wx-tok-2\",\n  \"expires_in\": 1209599,\n  \"refresh_token\": \"test-refresh-token-2\"\n}"
 - path: /v1/adminAudit/events
   methods:
   - GET
@@ -20,7 +36,7 @@ rules:
     offset: '1'
   request_headers:
     Authorization:
-    - Bearer wx-tok-1
+    - Bearer wx-tok-2
   responses:
   - status_code: 200
     headers:
@@ -48,14 +64,31 @@ rules:
       - <http://localhost/v1/adminAudit/events?orgId=Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl&max=1&offset=1>; rel="next"
     body: "{\n  \"items\": [\n    {\n      \"id\": \"MjAyNi0xMi0wMVQxMDowMDowMC4wMDBa\",\n      \"actorId\": \"Y2lzY29zcGFyazovL3VzL1BFT1BMRS9hZG1pbg\",\n      \"actorOrgId\": \"Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl\",\n      \"created\": \"2026-12-01T10:00:00.000Z\",\n      \"data\": {\n        \"actorOrgName\": \"Example Corp\",\n        \"targetName\": \"John Smith\",\n        \"eventDescription\": \"An admin role was assigned to a user.\",\n        \"actorName\": \"Jane Doe\",\n        \"actorEmail\": \"jane@example.com\",\n        \"adminRoles\": [\n          \"Full_Admin\"\n        ],\n        \"trackingId\": \"ATLAS_8f1c2d3e\",\n        \"targetType\": \"User\",\n        \"targetId\": \"Y2lzY29zcGFyazovL3VzL1BFT1BMRS9qc21pdGg\",\n        \"eventCategory\": \"USERS\",\n        \"actorUserAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36\",\n        \"actorIp\": \"203.0.113.10\",\n        \"targetOrgId\"\
       : \"Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl\",\n        \"actionText\": \"Jane Doe assigned role Full Administrator to John Smith\",\n        \"targetOrgName\": \"Example Corp\"\n      }\n    }\n  ]\n}"
+- path: /v1/adminAudit/events
+  methods:
+  - GET
+  query_params:
+    orgId: Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl
+    from: '{from:.+}'
+    to: '{to:.+}'
+    max: '2'
+  request_headers:
+    Authorization:
+    - Bearer wx-tok-2
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: '{"items": []}'
 - path: /v1/admin/securityAudit/events
   methods:
   - GET
   query_params:
     offset: '1'
-  request_headers: &id001
+  request_headers:
     Authorization:
-    - Bearer wx-tok-1
+    - Bearer wx-tok-2
   responses:
   - status_code: 200
     headers:
@@ -70,7 +103,9 @@ rules:
     startTime: '{startTime:.+}'
     endTime: '{endTime:.+}'
     max: '2'
-  request_headers: *id001
+  request_headers:
+    Authorization:
+    - Bearer wx-tok-1
   responses:
   - status_code: 200
     headers:
@@ -79,3 +114,20 @@ rules:
       Link:
       - <http://localhost/v1/admin/securityAudit/events?orgId=Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl&max=1&offset=1>; rel="next"
     body: "{\n  \"items\": [\n    {\n      \"id\": \"c2VjLTIwMjYtMTItMDEtMTA6MDA6MDA\",\n      \"actorId\": \"Y2lzY29zcGFyazovL3VzL1BFT1BMRS9qc21pdGg\",\n      \"actorOrgId\": \"Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl\",\n      \"created\": \"2026-12-01T09:58:00.000Z\",\n      \"data\": {\n        \"actorOrgName\": \"Example Corp\",\n        \"actorName\": \"John Smith\",\n        \"actorEmail\": \"john@example.com\",\n        \"actorUserAgent\": \"Webex/44.12 (Windows)\",\n        \"actorClientName\": \"Webex App\",\n        \"trackingId\": \"NATIVE_1a2b3c\",\n        \"eventDescription\": \"A user logged in\",\n        \"actorIp\": \"198.51.100.30\",\n        \"eventCategory\": \"Logins\"\n      }\n    }\n  ]\n}"
+- path: /v1/admin/securityAudit/events
+  methods:
+  - GET
+  query_params:
+    orgId: Y2lzY29zcGFyazovL3VzL09SR0FOSVpBVElPTi9leGFtcGxl
+    startTime: '{startTime:.+}'
+    endTime: '{endTime:.+}'
+    max: '2'
+  request_headers:
+    Authorization:
+    - Bearer wx-tok-2
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: '{"items": []}'
