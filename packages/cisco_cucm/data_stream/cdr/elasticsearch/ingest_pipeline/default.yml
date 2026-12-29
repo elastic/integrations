@@ -1,0 +1,566 @@
+---
+description: Pipeline for processing Cisco Unified Communications Manager Call detail records.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- csv:
+    field: event.original
+    target_fields:
+    - _csv.cdrRecordType
+    - cisco_cucm.cdr.global_call_id_call_manager_id
+    - cisco_cucm.cdr.global_call_id_call_id
+    - cisco_cucm.cdr.orig_leg_call_identifier
+    - _csv.time
+    - cisco_cucm.cdr.orig_node_id
+    - _csv.origSpan
+    - _csv.origIpAddr
+    - cisco_cucm.cdr.calling_party_number
+    - source.user.name
+    - cisco_cucm.cdr.orig_cause_location
+    - cisco_cucm.cdr.orig_cause_value
+    - _csv.origPrecedenceLevel
+    - _csv.origMediaTransportAddress_IP
+    - source.port
+    - _csv.origMediaCap_payloadCapability
+    - _csv.origMediaCap_maxFramesPerPacket
+    - _csv.origMediaCap_g723BitRate
+    - _csv.origVideoCap_Codec
+    - _csv.origVideoCap_Bandwidth
+    - _csv.origVideoCap_Resolution
+    - _csv.origVideoTransportAddress_IP
+    - _csv.origVideoTransportAddress_Port
+    - _csv.origRSVPAudioStat
+    - _csv.origRSVPVideoStat
+    - cisco_cucm.cdr.dest_leg_identifier
+    - cisco_cucm.cdr.dest_node_id
+    - _csv.destSpan
+    - _csv.destIpAddr
+    - cisco_cucm.cdr.original_called_party_number
+    - cisco_cucm.cdr.final_called_party_number
+    - destination.user.name
+    - cisco_cucm.cdr.dest_cause_location
+    - cisco_cucm.cdr.dest_cause_value
+    - _csv.destPrecedenceLevel
+    - _csv.destMediaTransportAddress_IP
+    - destination.port
+    - _csv.destMediaCap_payloadCapability
+    - _csv.destMediaCap_maxFramesPerPacket
+    - _csv.destMediaCap_g723BitRate
+    - _csv.destVideoCap_Codec
+    - _csv.destVideoCap_Bandwidth
+    - _csv.destVideoCap_Resolution
+    - _csv.destVideoTransportAddress_IP
+    - _csv.destVideoTransportAddress_Port
+    - _csv.destRSVPAudioStat
+    - _csv.destRSVPVideoStat
+    - cisco_cucm.cdr.date_time_connect
+    - cisco_cucm.cdr.date_time_disconnect
+    - cisco_cucm.cdr.last_redirect_dn
+    - event.id
+    - cisco_cucm.cdr.original_called_party_number_partition
+    - cisco_cucm.cdr.calling_party_number_partition
+    - cisco_cucm.cdr.final_called_party_number_partition
+    - cisco_cucm.cdr.last_redirect_dn_partition
+    - cisco_cucm.cdr.duration
+    - cisco_cucm.cdr.orig_device_name
+    - cisco_cucm.cdr.dest_device_name
+    - _csv.origCallTerminationOnBehalfOf
+    - _csv.destCallTerminationOnBehalfOf
+    - _csv.origCalledPartyRedirectOnBehalfOf
+    - _csv.lastRedirectRedirectOnBehalfOf
+    - cisco_cucm.cdr.orig_called_party_redirect_reason
+    - cisco_cucm.cdr.last_redirect_redirect_reason
+    - _csv.destConversationId
+    - cisco_cucm.cdr.global_call_id_cluster_id
+    - cisco_cucm.cdr.join_on_behalf_of
+    - cisco_cucm.cdr.comment
+    - cisco_cucm.cdr.auth_code_description
+    - cisco_cucm.cdr.authorization_level
+    - cisco_cucm.cdr.client_matter_code
+    - _csv.origDTMFMethod
+    - _csv.destDTMFMethod
+    - cisco_cucm.cdr.call_secured_status
+    - _csv.origConversationId
+    - _csv.origMediaCap_Bandwidth
+    - _csv.destMediaCap_Bandwidth
+    - _csv.authorizationCodeValue
+    - cisco_cucm.cdr.outpulsed_calling_party_number
+    - cisco_cucm.cdr.outpulsed_called_party_number
+    - source.ip
+    - destination.ip
+    - _csv.origVideoCap_Codec_Channel2
+    - _csv.origVideoCap_Bandwidth_Channel2
+    - _csv.origVideoCap_Resolution_Channel2
+    - _csv.origVideoTransportAddress_IP_Channel2
+    - _csv.origVideoTransportAddress_Port_Channel2
+    - _csv.origVideoChannel_Role_Channel2
+    - _csv.destVideoCap_Codec_Channel2
+    - _csv.destVideoCap_Bandwidth_Channel2
+    - _csv.destVideoCap_Resolution_Channel2
+    - _csv.destVideoTransportAddress_IP_Channel2
+    - _csv.destVideoTransportAddress_Port_Channel2
+    - _csv.destVideoChannel_Role_Channel2
+    - cisco_cucm.cdr.incoming_protocol_id
+    - _csv.IncomingProtocolCallRef
+    - cisco_cucm.cdr.outgoing_protocol_id
+    - _csv.OutgoingProtocolCallRef
+    - _csv.currentRoutingReason
+    - _csv.origRoutingReason
+    - _csv.lastRedirectingRoutingReason
+    - _csv.huntPilotPartition
+    - cisco_cucm.cdr.hunt_pilot_dn
+    - _csv.calledPartyPatternUsage
+    - _csv.IncomingICID
+    - _csv.IncomingOrigIOI
+    - _csv.IncomingTermIOI
+    - _csv.OutgoingICID
+    - _csv.OutgoingOrigIOI
+    - _csv.OutgoingTermIOI
+    - _csv.outpulsedOriginalCalledPartyNumber
+    - _csv.outpulsedLastRedirectingNumber
+    - cisco_cucm.cdr.was_call_queued
+    - cisco_cucm.cdr.total_wait_time_in_queue
+    - cisco_cucm.cdr.calling_party_number_uri
+    - _csv.originalCalledPartyNumber_uri
+    - cisco_cucm.cdr.final_called_party_number_uri
+    - _csv.lastRedirectDn_uri
+    - cisco_cucm.cdr.mobile_calling_party_number
+    - cisco_cucm.cdr.final_mobile_called_party_number
+    - _csv.origMobileDeviceName
+    - _csv.destMobileDeviceName
+    - _csv.origMobileCallDuration
+    - _csv.destMobileCallDuration
+    - cisco_cucm.cdr.mobile_call_type
+    - _csv.originalCalledPartyPattern
+    - _csv.finalCalledPartyPattern
+    - _csv.lastRedirectingPartyPattern
+    - _csv.huntPilotPattern
+    - cisco_cucm.cdr.orig_device_type
+    - cisco_cucm.cdr.dest_device_type
+    - cisco_cucm.cdr.orig_device_session_id
+    - cisco_cucm.cdr.dest_device_session_id
+    tag: csv_event_original_63589dfc
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx._csv?.authorizationCodeValue != null
+    description: The line holds the authorization code of the call.
+    tag: remove_event_original_4bbd1f9b
+- date:
+    field: _csv.time
+    formats:
+    - UNIX
+    tag: date_csv_time_1cffa5d7
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_csv_time_1cffa5d7_e5aac7ba
+- date:
+    field: _csv.time
+    target_field: event.start
+    formats:
+    - UNIX
+    tag: date_csv_time_a0aed68b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_csv_time_a0aed68b_53689ed2
+- date:
+    field: cisco_cucm.cdr.date_time_connect
+    target_field: cisco_cucm.cdr.connected_at
+    formats:
+    - UNIX
+    if: ctx.cisco_cucm?.cdr?.date_time_connect != null && ctx.cisco_cucm.cdr.date_time_connect != '0'
+    tag: date_cisco_cucm_cdr_date_time_connect_7ed19f8e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_cisco_cucm_cdr_date_time_connect_7ed19f8e_8e36df0e
+- date:
+    field: cisco_cucm.cdr.date_time_disconnect
+    target_field: event.end
+    formats:
+    - UNIX
+    if: ctx.cisco_cucm?.cdr?.date_time_disconnect != null && ctx.cisco_cucm.cdr.date_time_disconnect != '0'
+    tag: date_cisco_cucm_cdr_date_time_disconnect_13268445
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_cisco_cucm_cdr_date_time_disconnect_132684_117a1bb9
+- convert:
+    field: cisco_cucm.cdr.global_call_id_call_manager_id
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_global_call_id_call_manager_id_98ed3007
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_global_call_id_call_mana_ce5149a7
+- convert:
+    field: cisco_cucm.cdr.global_call_id_call_id
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_global_call_id_call_id_0965aa64
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_global_call_id_call_id_0_4d3f15a1
+- convert:
+    field: cisco_cucm.cdr.orig_leg_call_identifier
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_orig_leg_call_identifier_4a4d1649
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_orig_leg_call_identifier_e8e411fd
+- convert:
+    field: cisco_cucm.cdr.dest_leg_identifier
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_dest_leg_identifier_65b2d118
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_dest_leg_identifier_65b2_f4f4d6c6
+- convert:
+    field: cisco_cucm.cdr.duration
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_duration_2867f3b5
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_duration_2867f3b5_9ff76a77
+- convert:
+    field: cisco_cucm.cdr.orig_node_id
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_orig_node_id_35468716
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_orig_node_id_35468716_9553b4fc
+- convert:
+    field: cisco_cucm.cdr.dest_node_id
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_dest_node_id_3b329d7b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_dest_node_id_3b329d7b_5ecb39d7
+- convert:
+    field: cisco_cucm.cdr.orig_cause_location
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_orig_cause_location_e2f288a8
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_orig_cause_location_e2f2_900553e7
+- convert:
+    field: cisco_cucm.cdr.orig_cause_value
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_orig_cause_value_4fb52f14
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_orig_cause_value_4fb52f1_12aa009a
+- convert:
+    field: cisco_cucm.cdr.dest_cause_location
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_dest_cause_location_08c1c0f3
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_dest_cause_location_08c1_d29471e6
+- convert:
+    field: cisco_cucm.cdr.dest_cause_value
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_dest_cause_value_d758c89b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_dest_cause_value_d758c89_4eb438a3
+- convert:
+    field: cisco_cucm.cdr.last_redirect_redirect_reason
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_last_redirect_redirect_reason_27255847
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_last_redirect_redirect_r_1a83975b
+- convert:
+    field: cisco_cucm.cdr.orig_called_party_redirect_reason
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_orig_called_party_redirect_reason_c4e258a3
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_orig_called_party_redire_8c6c3499
+- convert:
+    field: cisco_cucm.cdr.join_on_behalf_of
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_join_on_behalf_of_bb59a765
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_join_on_behalf_of_bb59a7_53ac232a
+- convert:
+    field: cisco_cucm.cdr.authorization_level
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_authorization_level_789ffbe8
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_authorization_level_789f_03573b10
+- convert:
+    field: cisco_cucm.cdr.call_secured_status
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_call_secured_status_91b4e975
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_call_secured_status_91b4_fa73a3c5
+- convert:
+    field: cisco_cucm.cdr.incoming_protocol_id
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_incoming_protocol_id_c16ba996
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_incoming_protocol_id_c16_a352ba62
+- convert:
+    field: cisco_cucm.cdr.outgoing_protocol_id
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_outgoing_protocol_id_72f478aa
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_outgoing_protocol_id_72f_198d64d5
+- convert:
+    field: cisco_cucm.cdr.was_call_queued
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_was_call_queued_2dab6121
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_was_call_queued_2dab6121_ab9aafaf
+- convert:
+    field: cisco_cucm.cdr.total_wait_time_in_queue
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_total_wait_time_in_queue_d9ea6704
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_total_wait_time_in_queue_b7bd4abe
+- convert:
+    field: cisco_cucm.cdr.mobile_call_type
+    type: long
+    ignore_missing: true
+    tag: convert_cisco_cucm_cdr_mobile_call_type_0e3cee88
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_cisco_cucm_cdr_mobile_call_type_0e3cee8_c2199a95
+- convert:
+    field: source.port
+    type: long
+    ignore_missing: true
+    tag: convert_source_port_00b5cd69
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_port_00b5cd69_40a243c9
+- convert:
+    field: destination.port
+    type: long
+    ignore_missing: true
+    tag: convert_destination_port_ee3d2eb4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_port_ee3d2eb4_b2c6ad50
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: network
+    allow_duplicates: false
+    tag: append_event_category_bdd47514
+- append:
+    field: event.type
+    value: connection
+    allow_duplicates: false
+    tag: append_event_type_4817fd04
+- set:
+    field: event.action
+    value: call
+    tag: set_event_action_24227a28
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.cisco_cucm?.cdr?.connected_at != null
+    tag: set_event_outcome_7e73a958
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.cisco_cucm?.cdr?.connected_at == null
+    tag: set_event_outcome_749d62d0
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.end != null
+    tag: append_event_type_fae29982
+- remove:
+    field: source.port
+    ignore_missing: true
+    if: ctx.source?.port == 0
+    tag: remove_source_port_08f53e7e
+- remove:
+    field: destination.port
+    ignore_missing: true
+    if: ctx.destination?.port == 0
+    tag: remove_destination_port_ddb52af6
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    if: ctx.event?.id != null
+    tag: fingerprint_event_id_2f9429df
+- append:
+    field: related.user
+    value: '{{{source.user.name}}}'
+    allow_duplicates: false
+    if: ctx.source?.user?.name != null
+    tag: append_related_user_769ff11f
+- append:
+    field: related.user
+    value: '{{{destination.user.name}}}'
+    allow_duplicates: false
+    if: ctx.destination?.user?.name != null
+    tag: append_related_user_08ee7eba
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- remove:
+    field: _csv
+    ignore_missing: true
+    tag: remove_csv_5a2761f1
+- remove:
+    field: cisco_cucm.cdr.date_time_connect
+    ignore_missing: true
+    tag: remove_cisco_cucm_cdr_date_time_connect_2b9433c3
+- remove:
+    field: cisco_cucm.cdr.date_time_disconnect
+    ignore_missing: true
+    tag: remove_cisco_cucm_cdr_date_time_disconnect_5442020e
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_cdr
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_cdr
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_cdr_4a5ee13e
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_cdr_a35dd595
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_cdr_eb9549d5
