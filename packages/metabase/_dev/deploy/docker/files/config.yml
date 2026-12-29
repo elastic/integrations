@@ -1,0 +1,115 @@
+rules:
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: &id001
+    X-Api-Key:
+    - test-api-key
+  request_body: /FROM v_audit_log l .* 503 ORDER BY l.id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [],\n    \"cols\": [\n      {\n        \"name\": \"id\"\n      }\n    ]\n  },\n  \"row_count\": 0,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_audit_log l .* 502 ORDER BY l.id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [\n      [\n        503,\n        \"write-permission-failure\",\n        \"2026-12-01T10:02:00Z\",\n        null,\n        7,\n        \"dashboard\",\n        9,\n        \"dashboard_9\",\n        \"{}\",\n        \"alex@example.com\",\n        \"Alex Roe\"\n      ]\n    ],\n    \"cols\": [\n      {\n        \"name\": \"id\",\n        \"display_name\": \"id\"\n      },\n      {\n        \"name\": \"topic\",\n        \"display_name\": \"topic\"\n      },\n      {\n        \"name\": \"timestamp\",\n        \"display_name\": \"timestamp\"\n      },\n      {\n        \"name\": \"end_timestamp\",\n        \"display_name\": \"end_timestamp\"\n      },\n      {\n        \"name\": \"user_id\",\n        \"display_name\": \"user_id\"\n      },\n      {\n        \"name\": \"entity_type\",\n        \"display_name\": \"entity_type\"\n      },\n      {\n        \"name\": \"entity_id\",\n        \"display_name\": \"entity_id\"\n      },\n      {\n        \"name\"\
+      : \"entity_qualified_id\",\n        \"display_name\": \"entity_qualified_id\"\n      },\n      {\n        \"name\": \"details\",\n        \"display_name\": \"details\"\n      },\n      {\n        \"name\": \"user_email\",\n        \"display_name\": \"user_email\"\n      },\n      {\n        \"name\": \"user_full_name\",\n        \"display_name\": \"user_full_name\"\n      }\n    ]\n  },\n  \"row_count\": 1,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_audit_log l .*FROM v_audit_log p WHERE .* ORDER BY l.id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [\n      [\n        501,\n        \"user-invited\",\n        \"2026-12-01T10:00:00.120Z\",\n        null,\n        4,\n        \"user\",\n        12,\n        \"user_12\",\n        \"{\\\"email\\\":\\\"sam@example.com\\\",\\\"is_active\\\":true}\",\n        \"jane@example.com\",\n        \"Jane Doe\"\n      ],\n      [\n        502,\n        \"database-delete\",\n        \"2026-12-01T10:01:00Z\",\n        null,\n        4,\n        \"database\",\n        3,\n        \"database_3\",\n        \"{\\\"name\\\":\\\"Sales\\\",\\\"engine\\\":\\\"postgres\\\"}\",\n        \"jane@example.com\",\n        \"Jane Doe\"\n      ]\n    ],\n    \"cols\": [\n      {\n        \"name\": \"id\",\n        \"display_name\": \"id\"\n      },\n      {\n        \"name\": \"topic\",\n        \"display_name\": \"topic\"\n      },\n      {\n        \"name\": \"timestamp\",\n        \"display_name\": \"timestamp\"\n      },\n      {\n        \"name\": \"end_timestamp\",\n \
+      \       \"display_name\": \"end_timestamp\"\n      },\n      {\n        \"name\": \"user_id\",\n        \"display_name\": \"user_id\"\n      },\n      {\n        \"name\": \"entity_type\",\n        \"display_name\": \"entity_type\"\n      },\n      {\n        \"name\": \"entity_id\",\n        \"display_name\": \"entity_id\"\n      },\n      {\n        \"name\": \"entity_qualified_id\",\n        \"display_name\": \"entity_qualified_id\"\n      },\n      {\n        \"name\": \"details\",\n        \"display_name\": \"details\"\n      },\n      {\n        \"name\": \"user_email\",\n        \"display_name\": \"user_email\"\n      },\n      {\n        \"name\": \"user_full_name\",\n        \"display_name\": \"user_full_name\"\n      }\n    ]\n  },\n  \"row_count\": 2,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_view_log l .* 803 ORDER BY l.id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [],\n    \"cols\": [\n      {\n        \"name\": \"id\"\n      }\n    ]\n  },\n  \"row_count\": 0,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_view_log l .* 802 ORDER BY l.id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [\n      [\n        803,\n        \"2026-12-01T10:02:00Z\",\n        0,\n        \"dashboard\",\n        9,\n        \"dashboard_9\",\n        false,\n        null,\n        \"dashboard\",\n        \"embedding-iframe\",\n        \"portal.example.org\",\n        \"/reports\",\n        \"v1.58.0\",\n        \"guest\",\n        \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36\",\n        \"Chrome/Linux\",\n        \"203.0.113.10\",\n        null,\n        \"External User\"\n      ]\n    ],\n    \"cols\": [\n      {\n        \"name\": \"id\",\n        \"display_name\": \"id\"\n      },\n      {\n        \"name\": \"timestamp\",\n        \"display_name\": \"timestamp\"\n      },\n      {\n        \"name\": \"user_id\",\n        \"display_name\": \"user_id\"\n      },\n      {\n        \"name\": \"entity_type\",\n        \"display_name\": \"entity_type\"\n      },\n      {\n        \"name\": \"entity_id\"\
+      ,\n        \"display_name\": \"entity_id\"\n      },\n      {\n        \"name\": \"entity_qualified_id\",\n        \"display_name\": \"entity_qualified_id\"\n      },\n      {\n        \"name\": \"is_preview\",\n        \"display_name\": \"is_preview\"\n      },\n      {\n        \"name\": \"has_access\",\n        \"display_name\": \"has_access\"\n      },\n      {\n        \"name\": \"context\",\n        \"display_name\": \"context\"\n      },\n      {\n        \"name\": \"embedding_client\",\n        \"display_name\": \"embedding_client\"\n      },\n      {\n        \"name\": \"embedding_hostname\",\n        \"display_name\": \"embedding_hostname\"\n      },\n      {\n        \"name\": \"embedding_path\",\n        \"display_name\": \"embedding_path\"\n      },\n      {\n        \"name\": \"metabase_version\",\n        \"display_name\": \"metabase_version\"\n      },\n      {\n        \"name\": \"auth_method\",\n        \"display_name\": \"auth_method\"\n      },\n      {\n      \
+      \  \"name\": \"user_agent\",\n        \"display_name\": \"user_agent\"\n      },\n      {\n        \"name\": \"sanitized_user_agent\",\n        \"display_name\": \"sanitized_user_agent\"\n      },\n      {\n        \"name\": \"ip_address\",\n        \"display_name\": \"ip_address\"\n      },\n      {\n        \"name\": \"user_email\",\n        \"display_name\": \"user_email\"\n      },\n      {\n        \"name\": \"user_full_name\",\n        \"display_name\": \"user_full_name\"\n      }\n    ]\n  },\n  \"row_count\": 1,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_view_log l .*FROM v_view_log p WHERE .* ORDER BY l.id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [\n      [\n        801,\n        \"2026-12-01T10:00:00.120Z\",\n        4,\n        \"dashboard\",\n        9,\n        \"dashboard_9\",\n        false,\n        true,\n        \"dashboard\",\n        \"v1.58.0\",\n        \"session\",\n        \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36\",\n        \"Chrome/Linux\",\n        \"203.0.113.10\",\n        \"jane@example.com\",\n        \"Jane Doe\"\n      ],\n      [\n        802,\n        \"2026-12-01T10:01:00Z\",\n        7,\n        \"card\",\n        31,\n        \"card_31\",\n        false,\n        false,\n        \"question\",\n        \"v1.58.0\",\n        \"session\",\n        \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36\",\n        \"Chrome/Linux\",\n        \"203.0.113.10\",\n        \"alex@example.com\",\n        \"Alex Roe\"\n      ]\n    ],\n    \"cols\": [\n      {\n\
+      \        \"name\": \"id\",\n        \"display_name\": \"id\"\n      },\n      {\n        \"name\": \"timestamp\",\n        \"display_name\": \"timestamp\"\n      },\n      {\n        \"name\": \"user_id\",\n        \"display_name\": \"user_id\"\n      },\n      {\n        \"name\": \"entity_type\",\n        \"display_name\": \"entity_type\"\n      },\n      {\n        \"name\": \"entity_id\",\n        \"display_name\": \"entity_id\"\n      },\n      {\n        \"name\": \"entity_qualified_id\",\n        \"display_name\": \"entity_qualified_id\"\n      },\n      {\n        \"name\": \"is_preview\",\n        \"display_name\": \"is_preview\"\n      },\n      {\n        \"name\": \"has_access\",\n        \"display_name\": \"has_access\"\n      },\n      {\n        \"name\": \"context\",\n        \"display_name\": \"context\"\n      },\n      {\n        \"name\": \"metabase_version\",\n        \"display_name\": \"metabase_version\"\n      },\n      {\n        \"name\": \"auth_method\",\n\
+      \        \"display_name\": \"auth_method\"\n      },\n      {\n        \"name\": \"user_agent\",\n        \"display_name\": \"user_agent\"\n      },\n      {\n        \"name\": \"sanitized_user_agent\",\n        \"display_name\": \"sanitized_user_agent\"\n      },\n      {\n        \"name\": \"ip_address\",\n        \"display_name\": \"ip_address\"\n      },\n      {\n        \"name\": \"user_email\",\n        \"display_name\": \"user_email\"\n      },\n      {\n        \"name\": \"user_full_name\",\n        \"display_name\": \"user_full_name\"\n      }\n    ]\n  },\n  \"row_count\": 2,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_query_log l .* 9003 ORDER BY l.entity_id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [],\n    \"cols\": [\n      {\n        \"name\": \"entity_id\"\n      }\n    ]\n  },\n  \"row_count\": 0,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_query_log l .* 9002 ORDER BY l.entity_id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [\n      [\n        9003,\n        \"2026-12-01T10:02:00Z\",\n        0.02,\n        12,\n        false,\n        \"dashboard\",\n        null,\n        0,\n        31,\n        \"card_31\",\n        3,\n        \"database_3\",\n        \"{\\\"database\\\":3,\\\"type\\\":\\\"query\\\",\\\"query\\\":{\\\"source-table\\\":18}}\",\n        null,\n        null,\n        null,\n        false,\n        false,\n        false,\n        false,\n        null,\n        \"v1.58.0\",\n        \"session\",\n        \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36\",\n        \"Chrome/Linux\",\n        \"203.0.113.10\",\n        null,\n        \"External User\"\n      ]\n    ],\n    \"cols\": [\n      {\n        \"name\": \"entity_id\",\n        \"display_name\": \"entity_id\"\n      },\n      {\n        \"name\": \"started_at\",\n        \"display_name\": \"started_at\"\n      },\n      {\n        \"name\"\
+      : \"running_time_seconds\",\n        \"display_name\": \"running_time_seconds\"\n      },\n      {\n        \"name\": \"result_rows\",\n        \"display_name\": \"result_rows\"\n      },\n      {\n        \"name\": \"is_native\",\n        \"display_name\": \"is_native\"\n      },\n      {\n        \"name\": \"query_source\",\n        \"display_name\": \"query_source\"\n      },\n      {\n        \"name\": \"error\",\n        \"display_name\": \"error\"\n      },\n      {\n        \"name\": \"user_id\",\n        \"display_name\": \"user_id\"\n      },\n      {\n        \"name\": \"card_id\",\n        \"display_name\": \"card_id\"\n      },\n      {\n        \"name\": \"card_qualified_id\",\n        \"display_name\": \"card_qualified_id\"\n      },\n      {\n        \"name\": \"database_id\",\n        \"display_name\": \"database_id\"\n      },\n      {\n        \"name\": \"database_qualified_id\",\n        \"display_name\": \"database_qualified_id\"\n      },\n      {\n        \"name\"\
+      : \"query\",\n        \"display_name\": \"query\"\n      },\n      {\n        \"name\": \"dashboard_id\",\n        \"display_name\": \"dashboard_id\"\n      },\n      {\n        \"name\": \"pulse_id\",\n        \"display_name\": \"pulse_id\"\n      },\n      {\n        \"name\": \"action_id\",\n        \"display_name\": \"action_id\"\n      },\n      {\n        \"name\": \"is_sandboxed\",\n        \"display_name\": \"is_sandboxed\"\n      },\n      {\n        \"name\": \"is_impersonated\",\n        \"display_name\": \"is_impersonated\"\n      },\n      {\n        \"name\": \"is_db_routed\",\n        \"display_name\": \"is_db_routed\"\n      },\n      {\n        \"name\": \"cache_hit\",\n        \"display_name\": \"cache_hit\"\n      },\n      {\n        \"name\": \"parameters\",\n        \"display_name\": \"parameters\"\n      },\n      {\n        \"name\": \"metabase_version\",\n        \"display_name\": \"metabase_version\"\n      },\n      {\n        \"name\": \"auth_method\",\n\
+      \        \"display_name\": \"auth_method\"\n      },\n      {\n        \"name\": \"user_agent\",\n        \"display_name\": \"user_agent\"\n      },\n      {\n        \"name\": \"sanitized_user_agent\",\n        \"display_name\": \"sanitized_user_agent\"\n      },\n      {\n        \"name\": \"ip_address\",\n        \"display_name\": \"ip_address\"\n      },\n      {\n        \"name\": \"user_email\",\n        \"display_name\": \"user_email\"\n      },\n      {\n        \"name\": \"user_full_name\",\n        \"display_name\": \"user_full_name\"\n      }\n    ]\n  },\n  \"row_count\": 1,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"
+- path: /api/dataset
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /FROM v_query_log l .*FROM v_query_log p WHERE .* ORDER BY l.entity_id LIMIT 2/
+  responses:
+  - status_code: 202
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"rows\": [\n      [\n        9001,\n        \"2026-12-01T10:00:00.120Z\",\n        0.152,\n        2000,\n        true,\n        \"csv-download\",\n        null,\n        4,\n        null,\n        null,\n        3,\n        \"database_3\",\n        \"{\\\"database\\\":3,\\\"type\\\":\\\"native\\\",\\\"native\\\":{\\\"query\\\":\\\"SELECT * FROM customers\\\"}}\",\n        null,\n        null,\n        null,\n        false,\n        false,\n        false,\n        false,\n        null,\n        \"v1.58.0\",\n        \"session\",\n        \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36\",\n        \"Chrome/Linux\",\n        \"203.0.113.10\",\n        \"jane@example.com\",\n        \"Jane Doe\"\n      ],\n      [\n        9002,\n        \"2026-12-01T10:01:00Z\",\n        1.5,\n        0,\n        false,\n        \"question\",\n        \"permission denied for table payroll\",\n        7,\n        31,\n\
+      \        \"card_31\",\n        3,\n        \"database_3\",\n        \"{\\\"database\\\":3,\\\"type\\\":\\\"query\\\",\\\"query\\\":{\\\"source-table\\\":18}}\",\n        null,\n        null,\n        null,\n        false,\n        false,\n        false,\n        false,\n        null,\n        \"v1.58.0\",\n        \"session\",\n        \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36\",\n        \"Chrome/Linux\",\n        \"203.0.113.10\",\n        \"alex@example.com\",\n        \"Alex Roe\"\n      ]\n    ],\n    \"cols\": [\n      {\n        \"name\": \"entity_id\",\n        \"display_name\": \"entity_id\"\n      },\n      {\n        \"name\": \"started_at\",\n        \"display_name\": \"started_at\"\n      },\n      {\n        \"name\": \"running_time_seconds\",\n        \"display_name\": \"running_time_seconds\"\n      },\n      {\n        \"name\": \"result_rows\",\n        \"display_name\": \"result_rows\"\n      },\n    \
+      \  {\n        \"name\": \"is_native\",\n        \"display_name\": \"is_native\"\n      },\n      {\n        \"name\": \"query_source\",\n        \"display_name\": \"query_source\"\n      },\n      {\n        \"name\": \"error\",\n        \"display_name\": \"error\"\n      },\n      {\n        \"name\": \"user_id\",\n        \"display_name\": \"user_id\"\n      },\n      {\n        \"name\": \"card_id\",\n        \"display_name\": \"card_id\"\n      },\n      {\n        \"name\": \"card_qualified_id\",\n        \"display_name\": \"card_qualified_id\"\n      },\n      {\n        \"name\": \"database_id\",\n        \"display_name\": \"database_id\"\n      },\n      {\n        \"name\": \"database_qualified_id\",\n        \"display_name\": \"database_qualified_id\"\n      },\n      {\n        \"name\": \"query\",\n        \"display_name\": \"query\"\n      },\n      {\n        \"name\": \"dashboard_id\",\n        \"display_name\": \"dashboard_id\"\n      },\n      {\n        \"name\":\
+      \ \"pulse_id\",\n        \"display_name\": \"pulse_id\"\n      },\n      {\n        \"name\": \"action_id\",\n        \"display_name\": \"action_id\"\n      },\n      {\n        \"name\": \"is_sandboxed\",\n        \"display_name\": \"is_sandboxed\"\n      },\n      {\n        \"name\": \"is_impersonated\",\n        \"display_name\": \"is_impersonated\"\n      },\n      {\n        \"name\": \"is_db_routed\",\n        \"display_name\": \"is_db_routed\"\n      },\n      {\n        \"name\": \"cache_hit\",\n        \"display_name\": \"cache_hit\"\n      },\n      {\n        \"name\": \"parameters\",\n        \"display_name\": \"parameters\"\n      },\n      {\n        \"name\": \"metabase_version\",\n        \"display_name\": \"metabase_version\"\n      },\n      {\n        \"name\": \"auth_method\",\n        \"display_name\": \"auth_method\"\n      },\n      {\n        \"name\": \"user_agent\",\n        \"display_name\": \"user_agent\"\n      },\n      {\n        \"name\": \"sanitized_user_agent\"\
+      ,\n        \"display_name\": \"sanitized_user_agent\"\n      },\n      {\n        \"name\": \"ip_address\",\n        \"display_name\": \"ip_address\"\n      },\n      {\n        \"name\": \"user_email\",\n        \"display_name\": \"user_email\"\n      },\n      {\n        \"name\": \"user_full_name\",\n        \"display_name\": \"user_full_name\"\n      }\n    ]\n  },\n  \"row_count\": 2,\n  \"status\": \"completed\",\n  \"database_id\": 2\n}"

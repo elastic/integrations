@@ -1,0 +1,325 @@
+---
+description: Pipeline for processing Metabase Activity logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: metabase.activity
+    if: ctx.event?.original != null
+    tag: json_event_original_6c9644b1
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_6c9644b1_3873b1f6
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: metabase
+      ds: activity
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: metabase.activity.timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.metabase?.activity?.timestamp != null
+    tag: date_metabase_activity_timestamp_648994a5
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_metabase_activity_timestamp_648994a5_1575b37b
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: metabase.activity.id
+    ignore_empty_value: true
+    if: ctx.metabase?.activity?.id != null
+    tag: set_event_id_9f27ba4a
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.id
+    copy_from: metabase.activity.user_id
+    ignore_empty_value: true
+    if: ctx.metabase?.activity?.user_id != null
+    tag: set_user_id_dd28a58b
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.email
+    copy_from: metabase.activity.user_email
+    ignore_empty_value: true
+    if: ctx.metabase?.activity?.user_email != null
+    tag: set_user_email_86afbb32
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: user.full_name
+    copy_from: metabase.activity.user_full_name
+    ignore_empty_value: true
+    if: ctx.metabase?.activity?.user_full_name != null
+    tag: set_user_full_name_e46c9d9c
+- convert:
+    field: user.full_name
+    type: string
+    ignore_missing: true
+    tag: convert_user_full_name_644a36ca
+    on_failure:
+    - remove:
+        field: user.full_name
+        ignore_missing: true
+        tag: remove_bad_user_full_name_30371dd4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_full_name_644a36ca_450b583c
+- set:
+    field: event.action
+    copy_from: metabase.activity.topic
+    ignore_empty_value: true
+    if: ctx.metabase?.activity?.topic != null
+    tag: set_event_action_a2c55a87
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- json:
+    field: metabase.activity.details
+    if: ctx.metabase?.activity?.details instanceof String && ctx.metabase?.activity.details.startsWith('{')
+    tag: json_metabase_activity_details_ad430293
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_metabase_activity_details_ad430293_2f19f564
+- append:
+    field: event.category
+    value: iam
+    allow_duplicates: false
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.startsWith('user-') || ctx.metabase?.activity.topic.startsWith('group-') || ctx.metabase?.activity.topic.startsWith('mfa-') || ctx.metabase?.activity.topic.startsWith('password-') || ctx.metabase?.activity.topic.startsWith('api-key-') || ctx.metabase?.activity.topic.startsWith('tenant-'))
+    tag: append_event_category_75a555ce
+- append:
+    field: event.category
+    value: session
+    allow_duplicates: false
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.startsWith('session'))
+    tag: append_event_category_eae393c4
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    if: ctx.event?.category == null
+    tag: append_event_category_be2d3d17
+- append:
+    field: event.type
+    value: creation
+    allow_duplicates: false
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.endsWith('-create') || ctx.metabase?.activity.topic.endsWith('-created') || ctx.metabase?.activity.topic.endsWith('user-invited'))
+    tag: append_event_type_44e5811b
+- append:
+    field: event.type
+    value: deletion
+    allow_duplicates: false
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.endsWith('-delete') || ctx.metabase?.activity.topic.endsWith('-deleted') || ctx.metabase?.activity.topic.endsWith('user-deactivated'))
+    tag: append_event_type_2ff0c9d8
+- append:
+    field: event.type
+    value: denied
+    allow_duplicates: false
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.endsWith('permission-failure'))
+    tag: append_event_type_104470b2
+- append:
+    field: event.type
+    value: end
+    allow_duplicates: false
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.startsWith('session'))
+    tag: append_event_type_bf1fd625
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    if: ctx.event?.type == null
+    tag: append_event_type_42c3b419
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.metabase?.activity?.topic != null && (ctx.metabase?.activity.topic.endsWith('-failure') || ctx.metabase?.activity.topic.endsWith('-failed'))
+    tag: set_event_outcome_009b7384
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.event?.outcome == null
+    tag: set_event_outcome_753dd4aa
+- fingerprint:
+    fields:
+    - event.id
+    - metabase.activity.timestamp
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_metabase_activity_timestamp_aec82e98
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- remove:
+    field:
+    - metabase.activity.id
+    - metabase.activity.topic
+    - metabase.activity.user_email
+    - metabase.activity.user_full_name
+    - metabase.activity.user_id
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_activity
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_activity
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_activity_7bc671ce
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_activity_2f66884e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_activity_e2117f02

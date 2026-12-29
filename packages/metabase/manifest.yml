@@ -1,0 +1,86 @@
+format_version: 3.6.5
+name: metabase
+title: Metabase
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect activity, view and query logs from self-hosted Metabase with Elastic Agent.
+type: integration
+categories:
+- security
+- analytics_engine
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/metabase-logo.svg
+  title: Metabase logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: metabase
+  title: Metabase
+  description: Collect activity, view and query logs from self-hosted Metabase with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect Metabase data via API
+    description: Collecting the Metabase usage logs through the Metabase API.
+    vars:
+    - name: url
+      type: text
+      title: Metabase URL
+      description: URL of the Metabase server, for example `https://metabase.example.com`.
+      multi: false
+      required: true
+      show_user: true
+    - name: api_key
+      type: password
+      title: API Key
+      description: Metabase API key whose group can run native queries on the application database.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: database_id
+      type: integer
+      title: Database ID
+      description: ID of the Metabase application database, as added in the admin settings. It is the last number of its URL.
+      multi: false
+      required: true
+      show_user: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community

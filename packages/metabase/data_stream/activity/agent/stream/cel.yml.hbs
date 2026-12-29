@@ -1,0 +1,102 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  database_id: {{database_id}}
+  api_key: {{escape_string api_key}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  (
+    (state.?cursor.last_id.orValue(null) != null) ?
+      string(int(state.cursor.last_id))
+    :
+      "(SELECT COALESCE(MAX(p.id), 0) FROM v_audit_log p WHERE p.timestamp < '" + (now - duration(state.initial_interval)).format("2006-01-02") + "')"
+  ).as(last,
+    request(
+      "POST",
+      state.url.trim_right("/") + "/api/dataset",
+      {
+        "database": int(state.database_id),
+        "type": "native",
+        "native": {
+          "query": "SELECT l.*, u.email AS user_email, u.full_name AS user_full_name FROM v_audit_log l LEFT JOIN v_users u ON u.user_id = l.user_id WHERE l.id > " + last + " ORDER BY l.id LIMIT " + string(int(state.page_size)),
+        },
+      }.encode_json()
+    ).with({"Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "X-API-KEY": [state.api_key]}}).do_request().as(resp, (resp.StatusCode == 200 ||
+    resp.StatusCode == 202) ?
+      resp.Body.decode_json().as(body, (body.?status.orValue("") == "completed") ?
+        body.data.cols.map(c, string(c.name)).as(names, body.data.rows.map(r, names.zip(r)).encode_json().decode_json()).as(rows,
+          rows.filter(e, timestamp(string(e.timestamp).matches("(Z|[+-][0-9]{2}:?[0-9]{2})$") ? string(e.timestamp) : (string(e.timestamp) + "Z")) > now - duration("1m")).as(recent,
+            ((size(recent) > 0) ? rows.filter(e, int(e.id) < recent.map(x, int(x.id)).min()) : rows).as(ready,
+              state.with(
+                {
+                  "events": ready.map(e, {"message": e.encode_json()}),
+                  "want_more": size(recent) == 0 && size(rows) >= int(state.page_size),
+                  "cursor": (size(ready) > 0) ? {"last_id": ready.map(e, int(e.id)).max()} : state.?cursor.orValue({}),
+                }
+              )
+            )
+          )
+        )
+      :
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": "query_failed",
+                "message": "POST /api/dataset (v_audit_log): " + string(body.?error.orValue("the query did not complete")),
+              },
+            },
+            "want_more": false,
+          }
+        )
+      )
+    :
+      state.with(
+        {
+          "events": {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": string(resp.Status),
+              "message": "POST /api/dataset (v_audit_log): " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+            },
+          },
+          "want_more": false,
+          "next_page": null,
+          "until": null,
+          "pending_since": null,
+        }
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
