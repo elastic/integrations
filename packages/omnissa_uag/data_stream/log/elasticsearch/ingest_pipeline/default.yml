@@ -1,0 +1,326 @@
+---
+description: Pipeline for processing Omnissa Unified Access Gateway Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    patterns:
+    - '^(?:<%{NONNEGINT:log.syslog.priority:int}>)?%{SYSLOGTIMESTAMP:omnissa_uag.log.syslog_timestamp} (?:%{INT} )?%{LOGLEVEL:log.level}: %{GREEDYDATA:message}$'
+    - '^(?:<%{NONNEGINT:log.syslog.priority:int}>)?%{SYSLOGTIMESTAMP:omnissa_uag.log.syslog_timestamp} %{DATA:observer.name} %{UAGPROG:process.name}(?:\[%{INT:process.pid:long}\])?: %{GREEDYDATA:omnissa_uag.log.body}$'
+    ignore_missing: true
+    pattern_definitions:
+      UAGPROG: '[a-zA-Z][a-zA-Z0-9_.-]*'
+    tag: grok_event_original_4c935093
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_4c935093_89844ae3
+- grok:
+    field: omnissa_uag.log.body
+    patterns:
+    - '^\[%{DATA:process.thread.name}\]\s*%{LOGLEVEL:log.level}\s+%{DATA:log.logger}\[%{DATA:log.origin.function}: %{INT:log.origin.file.line:long}\](?:\[%{DATA:omnissa_uag.log.client}\]\[%{DATA:user.name}\]\[%{DATA:omnissa_uag.log.session_type}\]\[%{DATA:omnissa_uag.log.session_id}\])?:?(?: -)? %{GREEDYDATA:message}$'
+    - ^%{GREEDYDATA:message}$
+    ignore_missing: true
+    tag: grok_omnissa_uag_log_body_c5dfa146
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_omnissa_uag_log_body_c5dfa146_d73fda85
+- grok:
+    field: message
+    patterns:
+    - '^%{WORD:event.action}: SOURCE_IP_ADDR=%{DATA:omnissa_uag.log.client}:? USERNAME=%{DATA:user.name}(?:: (?:REASON=%{GREEDYDATA:event.reason}|CHANGE=%{GREEDYDATA:omnissa_uag.log.change}|INFO=%{GREEDYDATA:omnissa_uag.log.info}))?$'
+    ignore_missing: true
+    if: ctx.message != null && ctx.message.contains('SOURCE_IP_ADDR=')
+    tag: grok_message_5019dc26
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_message_5019dc26_0d03aaf6
+- grok:
+    field: message
+    patterns:
+    - '^%{WORD:event.code}: '
+    ignore_missing: true
+    if: ctx.message != null && ctx.message.startsWith('UAGW')
+    ignore_failure: true
+    tag: grok_message_e022012e
+- grok:
+    field: message
+    patterns:
+    - 'Auth type: %{DATA:omnissa_uag.log.auth_type}, Sub type: %{GREEDYDATA:omnissa_uag.log.auth_sub_type}$'
+    ignore_missing: true
+    if: ctx.message != null && ctx.message.contains('Auth type:')
+    ignore_failure: true
+    tag: grok_message_755144ff
+- grok:
+    field: message
+    patterns:
+    - using protocol %{WORD:omnissa_uag.log.display_protocol} with IP Address %{IP:destination.ip}
+    ignore_missing: true
+    if: ctx.message != null && ctx.message.startsWith('Accessing virtual')
+    ignore_failure: true
+    tag: grok_message_fcf607bd
+- grok:
+    field: message
+    patterns:
+    - password for (?:invalid user )?%{USERNAME:user.name} from %{IP:source.ip} port %{INT:source.port:long}
+    ignore_missing: true
+    if: ctx.process?.name == 'sshd'
+    ignore_failure: true
+    tag: grok_message_ae8207e8
+- grok:
+    field: message
+    patterns:
+    - ^FAILED LOGIN .* FOR '%{DATA:user.name}'
+    ignore_missing: true
+    if: ctx.process?.name == 'login'
+    ignore_failure: true
+    tag: grok_message_c28bec56
+- grok:
+    field: omnissa_uag.log.client
+    patterns:
+    - ^%{IP:source.ip}$
+    ignore_missing: true
+    if: ctx.omnissa_uag?.log?.client != null && ctx.omnissa_uag.log.client != ''
+    ignore_failure: true
+    tag: grok_omnissa_uag_log_client_0ff2435e
+- date:
+    field: omnissa_uag.log.syslog_timestamp
+    target_field: '@timestamp'
+    formats:
+    - MMM  d HH:mm:ss
+    - MMM d HH:mm:ss
+    - MMM dd HH:mm:ss
+    if: ctx.omnissa_uag?.log?.syslog_timestamp != null
+    tag: date_omnissa_uag_log_syslog_timestamp_a763c823
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_omnissa_uag_log_syslog_timestamp_a763c823_21a7a096
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- gsub:
+    field: event.action
+    pattern: _
+    replacement: '-'
+    ignore_missing: true
+    tag: gsub_event_action_9424e116
+- set:
+    field: event.action
+    value: authentication-failure
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.contains('Authentication attempt - FAILED') || ctx.message.contains('Failed password for') || ctx.message.contains('FAILED LOGIN'))
+    tag: set_event_action_daa6856e
+- set:
+    field: event.action
+    value: authentication-success
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.contains('Authentication successful') || ctx.message.contains('Accepted password for') || ctx.message.contains('ROOT LOGIN'))
+    tag: set_event_action_6a8b82b2
+- set:
+    field: event.action
+    value: session-authenticated
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.contains('HORIZON_SESSION:AUTHENTICATED'))
+    tag: set_event_action_9e14b423
+- set:
+    field: event.action
+    value: session-terminated
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.contains('HORIZON_SESSION:TERMINATED'))
+    tag: set_event_action_71cae97d
+- set:
+    field: event.action
+    value: session-created
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.startsWith('Created session'))
+    tag: set_event_action_57ad64ff
+- set:
+    field: event.action
+    value: desktop-access
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.startsWith('Accessing virtual'))
+    tag: set_event_action_64073683
+- set:
+    field: event.action
+    value: config-change
+    if: ctx.event?.action == null && ctx.message != null && (ctx.message.contains('CONFIG_CHANGED'))
+    tag: set_event_action_08e6c0c6
+- set:
+    field: event.action
+    value: service-started
+    if: 'ctx.event?.action == null && ctx.message != null && (ctx.message.endsWith('' : started''))'
+    tag: set_event_action_c9028917
+- set:
+    field: event.action
+    value: service-stopped
+    if: 'ctx.event?.action == null && ctx.message != null && (ctx.message.endsWith('' : stopped''))'
+    tag: set_event_action_e1f3e7a4
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.event?.action == 'login-failed' || ctx.event?.action == 'authentication-failure'
+    tag: set_event_outcome_2f03fc9d
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.event?.action == 'login-success' || ctx.event?.action == 'logout-success' || ctx.event?.action == 'authentication-success' || ctx.event?.action == 'session-authenticated'
+    tag: set_event_outcome_e9aeb378
+- append:
+    field: event.category
+    value: authentication
+    if: ctx.event?.action == 'login-success' || ctx.event?.action == 'login-failed' || ctx.event?.action == 'logout-success' || ctx.event?.action == 'session-created' || ctx.event?.action == 'session-destroyed' || ctx.event?.action == 'authentication-success' || ctx.event?.action == 'authentication-failure' || ctx.event?.action == 'session-authenticated' || ctx.event?.action == 'session-terminated'
+    tag: append_event_category_b5489c4c
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.event?.action == 'config-change'
+    tag: append_event_category_d7cffea3
+- append:
+    field: event.category
+    value: session
+    if: ctx.event?.action == 'session-created' || ctx.event?.action == 'session-destroyed' || ctx.event?.action == 'session-authenticated' || ctx.event?.action == 'session-terminated' || ctx.event?.action == 'desktop-access'
+    tag: append_event_category_6e7bf6af
+- append:
+    field: event.category
+    value: process
+    if: ctx.event?.action == 'service-started' || ctx.event?.action == 'service-stopped'
+    tag: append_event_category_32283555
+- append:
+    field: event.category
+    value: host
+    if: ctx.event?.category == null
+    tag: append_event_category_49281f07
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'login-success' || ctx.event?.action == 'login-failed' || ctx.event?.action == 'session-created' || ctx.event?.action == 'authentication-success' || ctx.event?.action == 'authentication-failure' || ctx.event?.action == 'session-authenticated' || ctx.event?.action == 'service-started'
+    tag: append_event_type_06b96186
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.action == 'logout-success' || ctx.event?.action == 'session-destroyed' || ctx.event?.action == 'session-terminated' || ctx.event?.action == 'service-stopped'
+    tag: append_event_type_877e7edd
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.action == 'config-change'
+    tag: append_event_type_d0e6b74f
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_ff2b424d
+- set:
+    field: observer.vendor
+    value: Omnissa
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: Unified Access Gateway
+    tag: set_observer_product_b2d0aedf
+- set:
+    field: observer.type
+    value: gateway
+    tag: set_observer_type_9e6fe21b
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.hosts
+    value: '{{{observer.name}}}'
+    allow_duplicates: false
+    if: ctx.observer?.name != null
+    tag: append_related_hosts_88e60c1a
+- remove:
+    field: omnissa_uag.log.body
+    ignore_missing: true
+    tag: remove_omnissa_uag_log_body_0ce2ffbf
+- remove:
+    field: omnissa_uag.log.client
+    ignore_missing: true
+    tag: remove_omnissa_uag_log_client_e9ec1e6e
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_log
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_log
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956

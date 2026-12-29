@@ -1,0 +1,175 @@
+# Omnissa Unified Access Gateway Integration
+
+The Omnissa Unified Access Gateway integration receives the syslog messages of [Unified Access Gateway](https://docs.omnissa.com/bundle/UnifiedAccessGatewayDeployandConfigureV2312/page/SyslogFormatsandEvents.html) (UAG, formerly VMware): the sign-ins and changes of the administrators, the sign-ins and sessions of Horizon users, the state of the services, and the SSH and console sign-ins of the appliance.
+
+## What you can do with it
+
+- Find password attacks on the Horizon users and on the administration page.
+- Follow a remote session: address, user, desktop and end of the session.
+- Alert when somebody changes the configuration of the gateway or signs in as root.
+
+## Data streams
+
+- **`log`**: Administration audit, Edge Service Manager and system messages.
+
+## Requirements
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+
+## Compatibility
+
+Omnissa Unified Access Gateway 2312, whose documented messages are the test samples. Earlier VMware versions document the same format.
+
+## Setup
+
+1. Sign in to the administration page of Unified Access Gateway (port 9443) and open **Advanced Settings > System Configuration**.
+2. In **Syslog Server Settings**, add a server: select **All Events**, enter the protocol and the address of Elastic Agent with the port of this integration (9032 by default).
+3. Turn on **Syslog Include System Messages** to receive the SSH and console sign-ins too.
+4. Save, and repeat on each appliance.
+
+### Enable the integration in Elastic
+
+1. In Kibana go to **Management > Integrations**.
+2. Search for **Omnissa Unified Access Gateway** and select it.
+3. Click **Add Omnissa Unified Access Gateway**.
+4. Fill in the settings described above.
+5. Click **Save and continue**.
+
+## Troubleshooting
+
+- The messages have no year and no time zone. The integration reads the time as UTC, which is the time of the appliance by default.
+- The user name is empty until the user signs in: use `omnissa_uag.log.session_id` to follow a session.
+- The messages of Secure Email Gateway and Workspace ONE Tunnel have other formats, and only their text is kept.
+
+## Reference
+
+### Logs
+
+Administration audit, Edge Service Manager and system messages.
+
+An example event for `log` looks as following:
+
+```json
+{
+    "@timestamp": "1900-12-01T10:00:00.000Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.4.0"
+    },
+    "data_stream": {
+        "dataset": "omnissa_uag.log",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.4.0"
+    },
+    "event": {
+        "action": "login-success",
+        "category": [
+            "authentication"
+        ],
+        "dataset": "omnissa_uag.log",
+        "kind": "event",
+        "module": "omnissa_uag",
+        "outcome": "success",
+        "type": [
+            "start"
+        ]
+    },
+    "input": {
+        "type": "udp"
+    },
+    "log": {
+        "level": "INFO",
+        "logger": "utils.SyslogAuditManager",
+        "origin": {
+            "file": {
+                "line": 418
+            },
+            "function": "logAuditLog"
+        }
+    },
+    "message": "LOGIN_SUCCESS: SOURCE_IP_ADDR=192.0.2.10 USERNAME=admin",
+    "observer": {
+        "name": "uag01.example.com",
+        "product": "Unified Access Gateway",
+        "type": "gateway",
+        "vendor": "Omnissa"
+    },
+    "omnissa_uag": {
+        "log": {
+            "syslog_timestamp": "Dec  1 10:00:00"
+        }
+    },
+    "process": {
+        "name": "uag-admin_uag-audit",
+        "thread": {
+            "name": "qtp1062181581-73"
+        }
+    },
+    "related": {
+        "hosts": [
+            "uag01.example.com"
+        ],
+        "ip": [
+            "192.0.2.10"
+        ],
+        "user": [
+            "admin"
+        ]
+    },
+    "source": {
+        "geo": {
+            "city_name": "Las Vegas",
+            "continent_name": "North America",
+            "country_iso_code": "US",
+            "country_name": "United States",
+            "location": {
+                "lat": 36.17497,
+                "lon": -115.13722
+            },
+            "region_iso_code": "US-NV",
+            "region_name": "Nevada"
+        },
+        "ip": "192.0.2.10"
+    },
+    "tags": [
+        "forwarded",
+        "omnissa_uag-log"
+    ],
+    "user": {
+        "name": "admin"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| log.source.address | Source address from which the log event was read / sent from. | keyword |
+| omnissa_uag.log.auth_sub_type | Detail of the authentication method. | keyword |
+| omnissa_uag.log.auth_type | Authentication method. | keyword |
+| omnissa_uag.log.change | Settings that changed, with the old and the new values. | keyword |
+| omnissa_uag.log.display_protocol | Display protocol, such as BLAST or PCOIP. | keyword |
+| omnissa_uag.log.info | Details of the event. | keyword |
+| omnissa_uag.log.session_id | Identifier of the session. The appliance hides a part of it. | keyword |
+| omnissa_uag.log.session_type | Edge service of the session, such as Horizon. | keyword |
+| omnissa_uag.log.syslog_timestamp | Time of the message, as the appliance sends it. | keyword |
+
