@@ -1,0 +1,93 @@
+title: Stripe Events
+type: logs
+streams:
+- input: cel
+  title: Stripe Events
+  description: Collect Stripe events.
+  template_path: cel.yml.hbs
+  vars:
+  - name: interval
+    type: text
+    title: Interval
+    description: Duration between requests to the API. Supported units for this parameter are h/m/s.
+    multi: false
+    required: true
+    show_user: false
+    default: 5m
+  - name: initial_interval
+    type: text
+    title: Initial Interval
+    description: 'How far back to collect data on the first run. Supported units: h/m/s.'
+    multi: false
+    required: true
+    show_user: true
+    default: 24h
+  - name: event_types
+    type: text
+    title: Event Types
+    description: 'Names of the events to collect, 20 at most, for example `charge.failed`. The list by default covers fraud, disputes, payouts and changes to the account. Leave it empty to collect every event: this includes personal data of your customers. See the [types of events](https://docs.stripe.com/api/events/types).'
+    multi: true
+    required: false
+    show_user: true
+    default:
+    - account.updated
+    - account.application.authorized
+    - account.application.deauthorized
+    - account.external_account.created
+    - account.external_account.updated
+    - account.external_account.deleted
+    - capability.updated
+    - person.created
+    - person.updated
+    - person.deleted
+    - charge.failed
+    - charge.dispute.created
+    - charge.dispute.closed
+    - radar.early_fraud_warning.created
+    - review.opened
+    - review.closed
+    - payout.created
+    - payout.paid
+    - payout.failed
+    - payment_intent.payment_failed
+  - name: page_size
+    type: integer
+    title: Page Size
+    description: Records per request (max 100).
+    multi: false
+    required: true
+    show_user: false
+    default: 100
+  - name: enable_request_tracer
+    type: bool
+    title: Enable request tracing
+    description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+    multi: false
+    required: false
+    show_user: false
+    default: false
+  - name: tags
+    type: text
+    title: Tags
+    description: Tags for the events.
+    multi: true
+    required: false
+    show_user: true
+    default:
+    - forwarded
+    - stripe-event
+  - name: preserve_original_event
+    type: bool
+    title: Preserve original event
+    description: Preserves a raw copy of the original event, added to the field `event.original`.
+    multi: false
+    required: true
+    show_user: true
+    default: false
+  - name: processors
+    type: yaml
+    title: Processors
+    description: Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+    multi: false
+    required: false
+    show_user: false
