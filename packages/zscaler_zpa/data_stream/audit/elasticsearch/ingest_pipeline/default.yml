@@ -16,6 +16,44 @@ processors:
       field: event.original
       target_field: json
       ignore_failure: true
+  - script:
+      tag: script_check_template
+      description: In strict mode, reports records that don't match the expected log template.
+      lang: painless
+      if: ctx._conf?.strict_fields == true
+      params:
+        expect:
+          version: v2
+          sourcetype: zscaler_zpa.audit
+      source: |-
+        List msgs = new ArrayList();
+        def version = ctx.json?.version;
+        def sourcetype = ctx.json?.sourcetype;
+        if (version == null) {
+          msgs.add("template version missing: expected " + params.expect.version);
+        } else if (version != params.expect.version) {
+          msgs.add("template version mismatch: " + version + " is not expected version " + params.expect.version);
+        }
+        if (sourcetype == null) {
+          msgs.add("sourcetype missing: expected " + params.expect.sourcetype);
+        } else if (sourcetype != params.expect.sourcetype) {
+          msgs.add("sourcetype mismatch: " + sourcetype + " is not expected sourcetype " + params.expect.sourcetype);
+        }
+        if (!msgs.isEmpty()) {
+          ctx.error = ctx.error ?: [:];
+          ctx.error.message = ctx.error.message ?: [];
+          if (!(ctx.error.message instanceof List)) {
+            ctx.error.message = new ArrayList([ctx.error.message]);
+          }
+          ctx.error.message.addAll(msgs);
+        }
+  - remove:
+      tag: remove_json_template_keys
+      description: Removes the log template keys after the strict check. They are not kept as vendored fields; event.original still has them.
+      field:
+        - json.version
+        - json.sourcetype
+      ignore_missing: true
   - date:
       tag: date_json_ModifiedTime_dfabf45c
       field: json.ModifiedTime
@@ -426,8 +464,10 @@ processors:
           ctx.zscaler_zpa?.audit[m.getKey()] = m.getValue();
         }
   - remove:
-      tag: remove_json_94dc55cd
-      field: json
+      tag: remove_json_and_conf
+      field:
+        - json
+        - _conf
       ignore_missing: true
   - append:
       tag: append_preserve_original_event_on_error
