@@ -690,6 +690,178 @@ processors:
       field: json.Idp
       target_field: zscaler_zpa.user_activity.idp
       ignore_missing: true
+  - rename:
+      tag: rename_json_MicroTenantID_to_zscaler_zpa_user_activity_micro_tenant_id
+      field: json.MicroTenantID
+      target_field: zscaler_zpa.user_activity.micro_tenant_id
+      ignore_missing: true
+  - rename:
+      tag: rename_json_AppMicroTenantID_to_zscaler_zpa_user_activity_app_micro_tenant_id
+      field: json.AppMicroTenantID
+      target_field: zscaler_zpa.user_activity.app_micro_tenant_id
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRAConnectionID_to_zscaler_zpa_user_activity_pra_connection_id
+      field: json.PRAConnectionID
+      target_field: zscaler_zpa.user_activity.pra.connection_id
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRAConsoleType_to_zscaler_zpa_user_activity_pra_console_type
+      field: json.PRAConsoleType
+      target_field: zscaler_zpa.user_activity.pra.console_type
+      ignore_missing: true
+  - remove:
+      tag: remove_json_PRAApprovalID_zero
+      field: json.PRAApprovalID
+      description: The format sends 0 when there is no ID, outside a Privileged Remote Access session.
+      if: ctx.json?.PRAApprovalID == 0
+  - rename:
+      tag: rename_json_PRAApprovalID_to_zscaler_zpa_user_activity_pra_approval_id
+      field: json.PRAApprovalID
+      target_field: zscaler_zpa.user_activity.pra.approval_id
+      ignore_missing: true
+  - convert:
+      tag: convert_zscaler_zpa_user_activity_pra_approval_id_to_string
+      field: zscaler_zpa.user_activity.pra.approval_id
+      type: string
+      ignore_missing: true
+  - remove:
+      tag: remove_json_PRACapabilityPolicyID_zero
+      field: json.PRACapabilityPolicyID
+      description: The format sends 0 when there is no ID, outside a Privileged Remote Access session.
+      if: ctx.json?.PRACapabilityPolicyID == 0
+  - rename:
+      tag: rename_json_PRACapabilityPolicyID_to_zscaler_zpa_user_activity_pra_capability_policy_id
+      field: json.PRACapabilityPolicyID
+      target_field: zscaler_zpa.user_activity.pra.capability_policy_id
+      ignore_missing: true
+  - convert:
+      tag: convert_zscaler_zpa_user_activity_pra_capability_policy_id_to_string
+      field: zscaler_zpa.user_activity.pra.capability_policy_id
+      type: string
+      ignore_missing: true
+  - remove:
+      tag: remove_json_PRACredentialPolicyID_zero
+      field: json.PRACredentialPolicyID
+      description: The format sends 0 when there is no ID, outside a Privileged Remote Access session.
+      if: ctx.json?.PRACredentialPolicyID == 0
+  - rename:
+      tag: rename_json_PRACredentialPolicyID_to_zscaler_zpa_user_activity_pra_credential_policy_id
+      field: json.PRACredentialPolicyID
+      target_field: zscaler_zpa.user_activity.pra.credential_policy_id
+      ignore_missing: true
+  - convert:
+      tag: convert_zscaler_zpa_user_activity_pra_credential_policy_id_to_string
+      field: zscaler_zpa.user_activity.pra.credential_policy_id
+      type: string
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRACredentialUserName_to_zscaler_zpa_user_activity_pra_credential_user_name
+      field: json.PRACredentialUserName
+      target_field: zscaler_zpa.user_activity.pra.credential_user_name
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRACredentialLoginType_to_zscaler_zpa_user_activity_pra_credential_login_type
+      field: json.PRACredentialLoginType
+      target_field: zscaler_zpa.user_activity.pra.credential_login_type
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRAErrorStatus_to_zscaler_zpa_user_activity_pra_error_status
+      field: json.PRAErrorStatus
+      target_field: zscaler_zpa.user_activity.pra.error_status
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRARecordingStatus_to_zscaler_zpa_user_activity_pra_recording_status
+      field: json.PRARecordingStatus
+      target_field: zscaler_zpa.user_activity.pra.recording_status
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRASessionType_to_zscaler_zpa_user_activity_pra_session_type
+      field: json.PRASessionType
+      target_field: zscaler_zpa.user_activity.pra.session_type
+      ignore_missing: true
+  - rename:
+      tag: rename_json_PRASharedMode_to_zscaler_zpa_user_activity_pra_shared_mode
+      field: json.PRASharedMode
+      target_field: zscaler_zpa.user_activity.pra.shared_mode
+      ignore_missing: true
+  - append:
+      tag: append_related_user_pra_credential_user_name
+      field: related.user
+      value: '{{{zscaler_zpa.user_activity.pra.credential_user_name}}}'
+      if: ctx.zscaler_zpa?.user_activity?.pra?.credential_user_name != null && ctx.zscaler_zpa.user_activity.pra.credential_user_name != ''
+      allow_duplicates: false
+  - json:
+      tag: json_json_PRAFileTransferList_to_zscaler_zpa_user_activity_pra_file_transfer_list
+      field: json.PRAFileTransferList
+      target_field: zscaler_zpa.user_activity.pra.file_transfer_list
+      description: The value is a JSON object with a file_list of the files transferred in the session.
+      if: ctx.json?.PRAFileTransferList instanceof String && ctx.json.PRAFileTransferList != ''
+      on_failure:
+        - append:
+            tag: append_error_message_json_json_PRAFileTransferList
+            field: error.message
+            value: '{{{_ingest.on_failure_message}}}'
+  - append:
+      tag: append_error_message_pra_file_transfer_list_not_object
+      description: Only an object can be indexed in the flattened field. Any other value would cause the whole document to be rejected.
+      field: error.message
+      value: PRAFileTransferList is not a JSON object
+      if: ctx.zscaler_zpa?.user_activity?.pra?.file_transfer_list != null && !(ctx.zscaler_zpa.user_activity.pra.file_transfer_list instanceof Map)
+  - remove:
+      tag: remove_pra_file_transfer_list_not_object
+      field: zscaler_zpa.user_activity.pra.file_transfer_list
+      if: ctx.zscaler_zpa?.user_activity?.pra?.file_transfer_list != null && !(ctx.zscaler_zpa.user_activity.pra.file_transfer_list instanceof Map)
+  - json:
+      tag: json_json_PRASharedUsersList
+      field: json.PRASharedUsersList
+      description: The value is a JSON object with a shared_user_list of the users the session was shared with.
+      if: ctx.json?.PRASharedUsersList instanceof String && ctx.json.PRASharedUsersList != ''
+      on_failure:
+        - append:
+            tag: append_error_message_json_json_PRASharedUsersList
+            field: error.message
+            value: '{{{_ingest.on_failure_message}}}'
+  - script:
+      tag: script_set_pra_shared_users
+      description: Sets zscaler_zpa.user_activity.pra.shared_users and related.user from the names in the shared user list.
+      lang: painless
+      if: ctx.json?.PRASharedUsersList instanceof Map
+      source: |-
+        def list = ctx.json.PRASharedUsersList.shared_user_list;
+        if (!(list instanceof List)) {
+          return;
+        }
+        List names = new ArrayList();
+        for (def u : list) {
+          if (u instanceof Map && u.name instanceof String && u.name != '' && !names.contains(u.name)) {
+            names.add(u.name);
+          }
+        }
+        if (names.isEmpty()) {
+          return;
+        }
+        if (ctx.zscaler_zpa == null) {
+          ctx.zscaler_zpa = [:];
+        }
+        if (ctx.zscaler_zpa.user_activity == null) {
+          ctx.zscaler_zpa.user_activity = [:];
+        }
+        if (ctx.zscaler_zpa.user_activity.pra == null) {
+          ctx.zscaler_zpa.user_activity.pra = [:];
+        }
+        ctx.zscaler_zpa.user_activity.pra.shared_users = names;
+        if (ctx.related == null) {
+          ctx.related = [:];
+        }
+        if (ctx.related.user == null) {
+          ctx.related.user = [];
+        }
+        for (def n : names) {
+          if (!ctx.related.user.contains(n)) {
+            ctx.related.user.add(n);
+          }
+        }
   - script:
       tag: script_drops_null_empty_values_recursively_853d4e94
       description: Drops null/empty values recursively.
@@ -735,6 +907,8 @@ processors:
         - json.TimestampZENFirstTxConnector
         - json.TimestampZENLastRxConnector
         - json.TimestampZENLastTxConnector
+        - json.PRAFileTransferList
+        - json.PRASharedUsersList
       ignore_missing: true
   - script:
       tag: script_adds_remaining_fields_fields_under_e902e881
