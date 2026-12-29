@@ -792,9 +792,8 @@ processors:
       if: ctx.zscaler_zpa?.user_activity?.pra?.credential_user_name != null && ctx.zscaler_zpa.user_activity.pra.credential_user_name != ''
       allow_duplicates: false
   - json:
-      tag: json_json_PRAFileTransferList_to_zscaler_zpa_user_activity_pra_file_transfer_list
+      tag: json_json_PRAFileTransferList
       field: json.PRAFileTransferList
-      target_field: zscaler_zpa.user_activity.pra.file_transfer_list
       description: The value is a JSON object with a file_list of the files transferred in the session.
       if: ctx.json?.PRAFileTransferList instanceof String && ctx.json.PRAFileTransferList != ''
       on_failure:
@@ -802,16 +801,20 @@ processors:
             tag: append_error_message_json_json_PRAFileTransferList
             field: error.message
             value: '{{{_ingest.on_failure_message}}}'
+        - remove:
+            tag: remove_json_PRAFileTransferList_invalid
+            field: json.PRAFileTransferList
+  - rename:
+      tag: rename_json_PRAFileTransferList_to_zscaler_zpa_user_activity_pra_file_transfer_list
+      field: json.PRAFileTransferList
+      target_field: zscaler_zpa.user_activity.pra.file_transfer_list
+      if: ctx.json?.PRAFileTransferList instanceof Map
   - append:
       tag: append_error_message_pra_file_transfer_list_not_object
       description: Only an object can be indexed in the flattened field. Any other value would cause the whole document to be rejected.
       field: error.message
       value: PRAFileTransferList is not a JSON object
-      if: ctx.zscaler_zpa?.user_activity?.pra?.file_transfer_list != null && !(ctx.zscaler_zpa.user_activity.pra.file_transfer_list instanceof Map)
-  - remove:
-      tag: remove_pra_file_transfer_list_not_object
-      field: zscaler_zpa.user_activity.pra.file_transfer_list
-      if: ctx.zscaler_zpa?.user_activity?.pra?.file_transfer_list != null && !(ctx.zscaler_zpa.user_activity.pra.file_transfer_list instanceof Map)
+      if: ctx.json?.PRAFileTransferList != null && ctx.json.PRAFileTransferList != ''
   - json:
       tag: json_json_PRASharedUsersList
       field: json.PRASharedUsersList
@@ -824,7 +827,7 @@ processors:
             value: '{{{_ingest.on_failure_message}}}'
   - script:
       tag: script_set_pra_shared_users
-      description: Sets zscaler_zpa.user_activity.pra.shared_users and related.user from the names in the shared user list.
+      description: Sets zscaler_zpa.user_activity.pra.shared_users from the names in the shared user list.
       lang: painless
       if: ctx.json?.PRASharedUsersList instanceof Map
       source: |-
@@ -851,17 +854,16 @@ processors:
           ctx.zscaler_zpa.user_activity.pra = [:];
         }
         ctx.zscaler_zpa.user_activity.pra.shared_users = names;
-        if (ctx.related == null) {
-          ctx.related = [:];
-        }
-        if (ctx.related.user == null) {
-          ctx.related.user = [];
-        }
-        for (def n : names) {
-          if (!ctx.related.user.contains(n)) {
-            ctx.related.user.add(n);
-          }
-        }
+  - foreach:
+      tag: foreach_pra_shared_users_append_related_user
+      field: zscaler_zpa.user_activity.pra.shared_users
+      ignore_missing: true
+      processor:
+        append:
+          tag: append_related_user_pra_shared_user
+          field: related.user
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
   - script:
       tag: script_drops_null_empty_values_recursively_853d4e94
       description: Drops null/empty values recursively.
