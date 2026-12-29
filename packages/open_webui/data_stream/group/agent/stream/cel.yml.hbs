@@ -1,26 +1,32 @@
-interval: {{interval}}
+interval: {{escape_string interval}}
 resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
 {{/if}}
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
-resource.url: {{url}}
+resource.url: {{escape_string url}}
 state:
-  api_key: {{api_key}}
+  api_key: {{escape_string api_key}}
 redact:
   fields:
     - api_key
 program: |-
   // Full-inventory snapshot: GET /api/v1/groups/ returns every group in one
   // response as a JSON list (no pagination), so there is no cursor.
+  try(state.url.parse_url()).as(u,
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+  ).as(instance,
   state.with(
     try(request(
       "GET",
@@ -67,7 +73,7 @@ program: |-
               {
                 // An empty list publishes a placeholder that the agent drops.
                 "events": (size(groups) > 0) ?
-                  dyn(groups.map(g, {"message": g.encode_json()}))
+                  dyn(groups.map(g, {"message": g.with({"instance": instance}).encode_json()}))
                 :
                   dyn([{"retry": true}]),
                 "want_more": false,
@@ -91,6 +97,7 @@ program: |-
             }
         )
     )
+  )
   )
 tags:
 {{#if preserve_original_event}}

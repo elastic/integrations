@@ -68,7 +68,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE event.category == "authentication" AND event.outcome == "failure"
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND event.outcome == "failure"
                   - STATS `Sign-in failures` = COUNT(*)
                 primary:
                   field: Sign-in failures
@@ -80,7 +80,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE event.outcome == "failure" AND event.category != "authentication"
+                  - WHERE event.outcome == "failure" AND NOT COALESCE(MV_CONTAINS(event.category, "authentication"), false)
                   - STATS `Failed requests` = COUNT(*)
                 primary:
                   field: Failed requests
@@ -92,7 +92,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE event.category IN ("iam", "configuration") AND (event.type == "change" OR event.type == "creation" OR event.type == "deletion")
+                  - WHERE (MV_CONTAINS(event.category, "iam") OR MV_CONTAINS(event.category, "configuration")) AND (MV_CONTAINS(event.type, "change") OR MV_CONTAINS(event.type, "creation") OR MV_CONTAINS(event.type, "deletion"))
                   - STATS `User and config changes` = COUNT(*)
                 primary:
                   field: User and config changes
@@ -255,7 +255,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE event.category == "authentication"
+                  - WHERE MV_CONTAINS(event.category, "authentication")
                   - STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action
                   - SORT Failures DESC, Attempts DESC
                   - LIMIT 10
@@ -270,7 +270,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE event.category == "authentication" AND event.outcome == "failure"
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND event.outcome == "failure"
                   - STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, "(unknown)")
                   - SORT Failures DESC
                   - LIMIT 10
@@ -286,7 +286,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE event.category IN ("iam", "configuration") AND (event.type == "change" OR event.type == "creation" OR event.type == "deletion")
+                  - WHERE (MV_CONTAINS(event.category, "iam") OR MV_CONTAINS(event.category, "configuration")) AND (MV_CONTAINS(event.type, "change") OR MV_CONTAINS(event.type, "creation") OR MV_CONTAINS(event.type, "deletion"))
                   - STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, "(unknown)"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, "-")
                   - SORT `Last seen` DESC
                   - LIMIT 20

@@ -11,7 +11,7 @@
 
 This integration was developed and tested against Open WebUI v0.14.3. Audit records with token usage (`model_usage`) require an Open WebUI version that writes them; earlier releases only write the HTTP request audit records.
 
-Open WebUI Enterprise runs the same application with a license key. Enterprise and single sign-on features such as LDAP, OAuth/OIDC, SAML, SCIM provisioning, and multi-factor authentication write to the same audit log and are parsed by this integration.
+Open WebUI Enterprise features (SCIM provisioning, SAML, LDAP, multi-factor authentication, and other features that need a license key) could not be tested: no trial license was available, so no Enterprise data was captured. The test data of this integration comes only from the open-source Open WebUI, and none of it covers Enterprise-only features. The pipelines contain mappings for the documented Enterprise audit routes and event fields (for example `/api/v1/auths/ldap`, `/api/v1/scim/v2/*` and `mfa` events); they are untested and might need adjustments when used with Enterprise features.
 
 ### How it works
 
@@ -29,10 +29,10 @@ The integration has these data streams:
 
 The Open WebUI integration collects log messages of the following types:
 
-- Audit logs: an HTTP request audit record for each audited state-changing request (sign-in, sign-out, sign-up, LDAP, OAuth, MFA, SCIM, user, group, role and API key management, admin configuration, tools, functions, models, knowledge, chat completions, and so on), with the actor, source IP address, user agent, HTTP method, URL, status code and, depending on the audit level, the request and response bodies.
-- Events: structured Open WebUI events sent by event webhooks, such as sign-ins, MFA, user, group, role, API key, model, tool, function, knowledge and configuration changes, chat responses, and provider failures.
+- Audit logs: an HTTP request audit record for each audited state-changing request (sign-in, sign-out, sign-up, user, group, role and API key management, admin configuration, tools, functions, models, knowledge, chat completions, and so on), with the actor, source IP address, user agent, HTTP method, URL, status code and, depending on the audit level, the request and response bodies.
+- Events: structured Open WebUI events sent by event webhooks, such as sign-ins, user, group, role, API key, model, tool, function, knowledge and configuration changes, chat responses, and provider failures.
 - GenAI model usage: a `model_usage` audit record for each model call, with the model and the input and output token counts, linked to its HTTP request record. Chat completion records are mapped to the ECS `gen_ai.*` fields, including prompts and responses when the audit level captures bodies.
-- User inventory: each Open WebUI user, with role, group membership, SSO (OAuth and SCIM) identifiers, archive status, and creation, update and last-active timestamps.
+- User inventory: each Open WebUI user, with role, group membership, archive status, the OAuth and SCIM identifiers when present (not tested), and creation, update and last-active timestamps.
 - Feedback: the rating, reason, comment and tags a user gives on a model response, with the rated model, the chat and message ids, and the user who gave it. The chat snapshot that Open WebUI can attach to a feedback is not collected.
 - Token usage: input, output and total tokens and the message count per model and per user for each time window (one hour by default), from the admin analytics (the `chat_message` table of Open WebUI).
 - Application logs: startup and configuration messages, warnings and errors with the module, function and line that logged them, exceptions with their stack trace, and the web server access log (including failed sign-ins).
@@ -50,7 +50,7 @@ The Open WebUI integration collects log messages of the following types:
 
 ### Supported use cases
 
-- Detect suspicious authentication activity, such as repeated failed sign-ins, sign-ins from unusual locations, and MFA changes.
+- Detect suspicious authentication activity, such as repeated failed sign-ins, sign-ins from unusual locations, and changes to authentication settings.
 - Audit privileged changes: users promoted to `admin`, new API keys, changes to authentication, connection and permission settings, and new tools or functions (which run code on the Open WebUI server).
 - Monitor GenAI usage and cost by user and model with token counts.
 - Investigate prompts and responses, for example to look for prompt injection or sensitive data being sent to models.
@@ -66,7 +66,7 @@ The Open WebUI integration collects log messages of the following types:
 
 ## How do I deploy this integration?
 
-This integration supports both Elastic Managed and Agent-based installations. The `audit` and `application` data streams read local files and the `event` data stream (`http_endpoint`) listens on a port that Open WebUI must reach, so these three are only available with Agent-based installation. Only the REST API data streams (`user`, `group`, `feedback` and `usage`) can run as an Elastic Managed (agentless) integration.
+This integration supports both Elastic Managed and Agent-based installations. The `audit` and `application` data streams read local files and the `event` data stream (`http_endpoint`) listens on a port that Open WebUI must reach, so these three are only available with Agent-based installation. Only the REST API data streams (`user`, `group`, `feedback` and `usage`) can run as an Elastic Managed (agentless) integration. The package therefore offers the file and webhook inputs only in the default deployment mode.
 
 ### Elastic Managed enabled integration
 
@@ -202,7 +202,7 @@ Token totals come from the `usage` data stream (Open WebUI analytics, which need
 
 ## Performance and scaling
 
-The `user` data stream reads 30 users per request and collects the full user list at every interval. For large instances, use a longer interval. The `group` data stream reads all groups in a single request. The `feedback` data stream reads 30 feedbacks per request, newest first, and stops at the first one that is older than the last collected feedback, so a regular poll is one request. The `usage` data stream makes two requests per window (the models, then the users in pages of 500) and at most 48 windows per run by default, so an hourly run is about two requests once it has caught up.
+The `user` data stream reads 30 users per request and collects the full user list at every interval. For large instances, use a longer interval. A run reads at most 1,000 pages (30,000 users); a larger inventory is continued by the next run from where the previous run stopped. The `group` data stream reads all groups in a single request. The `feedback` data stream reads 30 feedbacks per request, newest first, and stops at the first one that is older than the last collected feedback, so a regular poll is one request. The `usage` data stream makes two requests per window (the models, then the users in pages of 500) and at most 48 windows per run by default, so an hourly run is about two requests once it has caught up. Every document of the four REST API data streams carries `service.address`, the host, port and path of the configured URL (without credentials). It is part of the document ID, so several Open WebUI instances can be collected into the same namespace without their documents replacing each other.
 
 ### Usage windows
 
@@ -446,89 +446,58 @@ An example event for `audit` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-23T13:59:55.000Z",
+    "@timestamp": "2026-12-29T13:19:05.000Z",
     "agent": {
-        "ephemeral_id": "d0709728-0e34-489b-9c49-bebffb606488",
-        "id": "b5c9a271-570d-4760-bd7f-1c7af3cbb793",
-        "name": "elastic-agent-69087",
+        "ephemeral_id": "2d1b9ea7-7c51-4b5d-b99e-4fab3d2e738a",
+        "id": "c3495b10-9f50-44e7-b2e8-4d459eab1c64",
+        "name": "elastic-agent-67328",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.audit",
-        "namespace": "81500",
+        "namespace": "26364",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "b5c9a271-570d-4760-bd7f-1c7af3cbb793",
+        "id": "c3495b10-9f50-44e7-b2e8-4d459eab1c64",
         "snapshot": false,
         "version": "9.6.0"
     },
     "event": {
-        "action": "chat-completion",
+        "action": "signup",
         "agent_id_status": "verified",
         "category": [
-            "api"
+            "iam"
         ],
         "dataset": "open_webui.audit",
-        "id": "059a126a-83f5-4f6e-b591-130ffc4503c1",
-        "ingested": "2026-12-23T15:41:44Z",
+        "id": "79616a26-2348-4bdb-92fb-ee4161882311",
+        "ingested": "2026-12-29T14:17:33Z",
         "kind": "event",
         "module": "open_webui",
-        "original": "{\"id\": \"059a126a-83f5-4f6e-b591-130ffc4503c1\", \"timestamp\": 1798034395, \"user\": {\"id\": \"c9cfd599-bb46-4619-8e6b-710a1182c27f\", \"email\": \"alice@example.com\", \"role\": \"admin\", \"name\": \"Alice Admin\"}, \"audit_level\": \"REQUEST_RESPONSE\", \"verb\": \"POST\", \"request_uri\": \"http://openwebui.example.com/api/chat/completions\", \"response_status_code\": 200, \"source_ip\": \"192.0.2.10\", \"user_agent\": \"curl/8.14.1\", \"model_id\": \"stub-gpt\", \"usage\": null, \"request_object\": \"{\\\"model\\\":\\\"stub-gpt\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"Summarize the quarterly report\\\"}],\\\"stream\\\":false}\", \"response_object\": \"{\\\"id\\\":\\\"chatcmpl-1\\\",\\\"object\\\":\\\"chat.completion\\\",\\\"created\\\":1798034397,\\\"model\\\":\\\"stub-gpt\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"message\\\":{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"Hello from the stub model.\\\"},\\\"finish_reason\\\":\\\"stop\\\"}],\\\"usage\\\":{\\\"prompt_tokens\\\":21,\\\"completion_tokens\\\":7,\\\"total_tokens\\\":28}}\", \"extra\": {}}",
+        "original": "{\"id\": \"79616a26-2348-4bdb-92fb-ee4161882311\", \"timestamp\": 1798550345, \"user\": {\"id\": \"9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572\", \"email\": \"alice@example.com\", \"role\": \"admin\", \"name\": \"Alice Admin\"}, \"audit_level\": \"REQUEST_RESPONSE\", \"verb\": \"POST\", \"request_uri\": \"http://localhost:3301/api/v1/auths/signup\", \"response_status_code\": 200, \"source_ip\": \"203.0.113.10\", \"user_agent\": \"curl/8.14.1\", \"model_id\": null, \"usage\": null, \"request_object\": \"\", \"response_object\": \"\", \"extra\": {}}",
         "outcome": "success",
         "type": [
-            "access"
+            "user",
+            "creation"
         ]
-    },
-    "gen_ai": {
-        "input": {
-            "messages": {
-                "parts": {
-                    "content": "Summarize the quarterly report",
-                    "type": "text"
-                },
-                "role": "user"
-            }
-        },
-        "operation": {
-            "name": "chat"
-        },
-        "output": {
-            "messages": {
-                "finish_reason": "stop",
-                "parts": {
-                    "content": "Hello from the stub model.",
-                    "type": "text"
-                },
-                "role": "assistant"
-            }
-        },
-        "request": {
-            "model": "stub-gpt"
-        },
-        "response": {
-            "finish_reasons": "stop",
-            "id": "chatcmpl-1",
-            "model": "stub-gpt"
-        }
     },
     "host": {
         "architecture": "aarch64",
         "containerized": false,
-        "hostname": "elastic-agent-69087",
+        "hostname": "elastic-agent-67328",
         "ip": [
-            "192.168.80.2",
-            "172.18.0.7"
+            "172.28.0.2",
+            "172.18.0.8"
         ],
         "mac": [
-            "86-0A-F8-03-7F-30",
-            "F2-03-B9-96-A1-E4"
+            "D6-86-D7-39-AE-1F",
+            "EA-E3-CB-07-05-57"
         ],
-        "name": "elastic-agent-69087",
+        "name": "elastic-agent-67328",
         "os": {
             "family": "",
             "kernel": "7.0.14-linuxkit",
@@ -552,8 +521,8 @@ An example event for `audit` looks as following:
     "log": {
         "file": {
             "device_id": "44",
-            "fingerprint": "8a0d1d236271ddf924c950ab6a27a419ad47c3fd69bcb2ffb0c8812505026984",
-            "inode": "10862",
+            "fingerprint": "5224f1cbd8577d31585aeb68afc1dc630bd3ae8be658fed992d14f4205da4d42",
+            "inode": "2391",
             "path": "/tmp/service_logs/open_webui-audit.log"
         },
         "offset": 0
@@ -561,57 +530,55 @@ An example event for `audit` looks as following:
     "open_webui": {
         "audit": {
             "audit_level": "REQUEST_RESPONSE",
-            "request_object": "{\"model\":\"stub-gpt\",\"messages\":[{\"role\":\"user\",\"content\":\"Summarize the quarterly report\"}],\"stream\":false}",
-            "response_object": "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion\",\"created\":1798034397,\"model\":\"stub-gpt\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from the stub model.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":7,\"total_tokens\":28}}",
-            "route": "/api/chat/completions",
-            "stream": false
+            "route": "/api/v1/auths/signup"
         }
     },
     "related": {
         "ip": [
-            "192.0.2.10"
+            "203.0.113.10"
         ],
         "user": [
-            "c9cfd599-bb46-4619-8e6b-710a1182c27f",
+            "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
             "alice@example.com"
         ]
     },
     "source": {
-        "address": "192.0.2.10",
+        "address": "203.0.113.10",
         "as": {
-            "number": 64500,
+            "number": 64502,
             "organization": {
                 "name": "Documentation ASN"
             }
         },
         "geo": {
-            "city_name": "Las Vegas",
-            "continent_name": "North America",
-            "country_iso_code": "US",
-            "country_name": "United States",
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
             "location": {
-                "lat": 36.17497,
-                "lon": -115.13722
+                "lat": 40.416389987803996,
+                "lon": -3.702500034123659
             },
-            "region_iso_code": "US-NV",
-            "region_name": "Nevada"
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
         },
-        "ip": "192.0.2.10"
+        "ip": "203.0.113.10"
     },
     "tags": [
         "preserve_original_event",
         "open_webui-audit"
     ],
     "url": {
-        "domain": "openwebui.example.com",
-        "original": "http://openwebui.example.com/api/chat/completions",
-        "path": "/api/chat/completions",
+        "domain": "localhost",
+        "original": "http://localhost:3301/api/v1/auths/signup",
+        "path": "/api/v1/auths/signup",
+        "port": 3301,
         "scheme": "http"
     },
     "user": {
         "email": "alice@example.com",
         "full_name": "Alice Admin",
-        "id": "c9cfd599-bb46-4619-8e6b-710a1182c27f",
+        "id": "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
         "name": "alice@example.com",
         "roles": [
             "admin"
@@ -702,24 +669,24 @@ An example event for `application` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-23T15:17:26.444Z",
+    "@timestamp": "2026-12-29T13:18:21.519Z",
     "agent": {
-        "ephemeral_id": "ee941636-fe90-4916-b5f7-708a34eee738",
-        "id": "a2f182ca-69ff-4d16-b879-54e8b8f4effc",
-        "name": "elastic-agent-72504",
+        "ephemeral_id": "5e53e370-9d16-449c-8a18-0b9d1ae63a2a",
+        "id": "aa42aacb-30bb-4659-ac45-27cc5c57522a",
+        "name": "elastic-agent-56043",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.application",
-        "namespace": "14902",
+        "namespace": "80438",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "a2f182ca-69ff-4d16-b879-54e8b8f4effc",
+        "id": "aa42aacb-30bb-4659-ac45-27cc5c57522a",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -729,10 +696,10 @@ An example event for `application` looks as following:
             "process"
         ],
         "dataset": "open_webui.application",
-        "ingested": "2026-12-29T08:03:15Z",
+        "ingested": "2026-12-29T14:16:42Z",
         "kind": "event",
         "module": "open_webui",
-        "original": "{\"ts\": \"2026-12-23T15:17:26.444+00:00\", \"level\": \"info\", \"msg\": \"GLOBAL_LOG_LEVEL: INFO\", \"caller\": \"open_webui.utils.logger:start_logger:228\"}",
+        "original": "{\"ts\": \"2026-12-29T13:18:21.519+00:00\", \"level\": \"info\", \"msg\": \"Context impl SQLiteImpl.\", \"caller\": \"alembic.runtime.migration\"}",
         "type": [
             "info"
         ]
@@ -740,16 +707,16 @@ An example event for `application` looks as following:
     "host": {
         "architecture": "aarch64",
         "containerized": false,
-        "hostname": "elastic-agent-72504",
+        "hostname": "elastic-agent-56043",
         "ip": [
-            "192.168.80.2",
-            "172.18.0.7"
+            "172.28.0.2",
+            "172.18.0.8"
         ],
         "mac": [
-            "3E-C4-A9-31-CB-85",
-            "BE-38-AB-5B-B8-5B"
+            "7E-B1-7E-32-63-7E",
+            "EE-40-80-0F-65-D2"
         ],
-        "name": "elastic-agent-72504",
+        "name": "elastic-agent-56043",
         "os": {
             "family": "",
             "kernel": "7.0.14-linuxkit",
@@ -765,21 +732,15 @@ An example event for `application` looks as following:
     "log": {
         "file": {
             "device_id": "44",
-            "fingerprint": "42d6c787a90200614c41b06ef3e3c3c59a92e92fc4a92f4cfc35f28d5ef8b25b",
-            "inode": "587",
+            "fingerprint": "c9517a1626eb78c9570b7edf07309dea5a7be09f0a20298dd89e49c94d6d2385",
+            "inode": "2382",
             "path": "/tmp/service_logs/open_webui-application.log"
         },
         "level": "info",
-        "logger": "open_webui.utils.logger",
-        "offset": 381,
-        "origin": {
-            "file": {
-                "line": 228
-            },
-            "function": "start_logger"
-        }
+        "logger": "alembic.runtime.migration",
+        "offset": 0
     },
-    "message": "GLOBAL_LOG_LEVEL: INFO",
+    "message": "Context impl SQLiteImpl.",
     "tags": [
         "preserve_original_event",
         "open_webui-application"
@@ -857,24 +818,24 @@ An example event for `event` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-23T15:18:03.000Z",
+    "@timestamp": "2026-12-29T13:19:06.000Z",
     "agent": {
-        "ephemeral_id": "1fbae033-6351-415d-8e5e-435664cf6c72",
-        "id": "0e28286c-9a23-48b6-9d59-5cc772a00f66",
-        "name": "elastic-agent-58079",
+        "ephemeral_id": "f2575c0e-8da9-46d2-9b80-8ef97796c277",
+        "id": "d52cfa32-c44b-4ff0-b769-bfc981f2d598",
+        "name": "elastic-agent-45829",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.event",
-        "namespace": "37007",
+        "namespace": "29438",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "0e28286c-9a23-48b6-9d59-5cc772a00f66",
+        "id": "d52cfa32-c44b-4ff0-b769-bfc981f2d598",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -885,11 +846,11 @@ An example event for `event` looks as following:
             "configuration"
         ],
         "dataset": "open_webui.event",
-        "id": "aa17f04c-81f9-4715-8ca0-1e94aaecf795",
-        "ingested": "2026-12-23T15:40:48Z",
+        "id": "85f35110-9f5e-4d06-92d2-08464ae99433",
+        "ingested": "2026-12-29T14:18:27Z",
         "kind": "event",
         "module": "open_webui",
-        "original": "{\"actor\":{\"created_at\":1798034396,\"email\":\"alice@example.com\",\"id\":\"2ad0b9a7-1e1c-4471-99f7-e6201a6f133c\",\"name\":\"Alice Admin\",\"role\":\"admin\",\"type\":\"user\",\"updated_at\":1798034396},\"created_at\":1798039083,\"data\":{\"action\":\"created\",\"enabled\":true,\"events\":[\"*\"],\"targets\":null},\"event\":\"config.webhook.updated\",\"id\":\"aa17f04c-81f9-4715-8ca0-1e94aaecf795\",\"instance_id\":\"c9cfd599-bb46-4619-8e6b-710a1182c27f\",\"message\":null,\"operation\":\"updated\",\"resource\":\"config.webhook\",\"schema\":\"0.14.3\",\"source\":\"api\",\"subject\":{\"id\":\"461ea118-a696-417b-8d92-3378f941e969\",\"type\":\"config\"},\"version\":\"0.14.3\"}",
+        "original": "{\"actor\":{\"created_at\":1798550345,\"email\":\"alice@example.com\",\"id\":\"9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572\",\"name\":\"Alice Admin\",\"role\":\"admin\",\"type\":\"user\",\"updated_at\":1798550345},\"created_at\":1798550346,\"data\":{\"action\":\"created\",\"enabled\":true,\"events\":[\"*\"],\"targets\":null},\"event\":\"config.webhook.updated\",\"id\":\"85f35110-9f5e-4d06-92d2-08464ae99433\",\"instance_id\":\"53cec69f-38f7-446e-9c17-d57846197a2e\",\"message\":null,\"operation\":\"updated\",\"resource\":\"config.webhook\",\"schema\":\"0.14.3\",\"source\":\"api\",\"subject\":{\"id\":\"99245e25-da93-4dcb-82ed-60a42cc1129a\",\"type\":\"config\"},\"version\":\"0.14.3\"}",
         "outcome": "success",
         "type": [
             "change"
@@ -901,9 +862,9 @@ An example event for `event` looks as following:
     "open_webui": {
         "event": {
             "actor": {
-                "created_at": "2026-12-23T13:59:56.000Z",
+                "created_at": "2026-12-29T13:19:05.000Z",
                 "type": "user",
-                "updated_at": "2026-12-23T13:59:56.000Z"
+                "updated_at": "2026-12-29T13:19:05.000Z"
             },
             "data": {
                 "action": "created",
@@ -915,19 +876,19 @@ An example event for `event` looks as following:
             "schema": "0.14.3",
             "source": "api",
             "subject": {
-                "id": "461ea118-a696-417b-8d92-3378f941e969",
+                "id": "99245e25-da93-4dcb-82ed-60a42cc1129a",
                 "type": "config"
             }
         }
     },
     "related": {
         "user": [
-            "2ad0b9a7-1e1c-4471-99f7-e6201a6f133c",
+            "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
             "alice@example.com"
         ]
     },
     "service": {
-        "id": "c9cfd599-bb46-4619-8e6b-710a1182c27f",
+        "id": "53cec69f-38f7-446e-9c17-d57846197a2e",
         "version": "0.14.3"
     },
     "tags": [
@@ -938,7 +899,7 @@ An example event for `event` looks as following:
     "user": {
         "email": "alice@example.com",
         "full_name": "Alice Admin",
-        "id": "2ad0b9a7-1e1c-4471-99f7-e6201a6f133c",
+        "id": "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
         "name": "alice@example.com",
         "roles": [
             "admin"
@@ -993,6 +954,7 @@ Open WebUI can attach a snapshot of the whole chat to a feedback. The snapshot h
 | open_webui.feedback.updated_at | Time the feedback was last updated. This is the event time (`@timestamp`). | date |
 | open_webui.feedback.version | Version of the feedback record. | long |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
+| service.address | Address where data about this service was collected from. This should be a URI, network address (ipv4:port or [ipv6]:port) or a resource path (sockets). | keyword |
 | tags | List of keywords used to tag each event. | keyword |
 | user.email | User email address. | keyword |
 | user.full_name | User's full name, if available. | keyword |
@@ -1009,24 +971,24 @@ An example event for `feedback` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-23T15:50:00.000Z",
+    "@timestamp": "2026-12-29T13:19:07.000Z",
     "agent": {
-        "ephemeral_id": "d8772bf4-be04-4e5a-80f7-c4e11ce6213a",
-        "id": "9ccf76dc-aa7a-4ec0-b229-0cfe52c3e847",
-        "name": "elastic-agent-11671",
+        "ephemeral_id": "80251d28-878b-43a1-9b6f-d6bd1c1d5080",
+        "id": "eec96d9f-79e7-4f93-9b8e-170650d856e7",
+        "name": "elastic-agent-24082",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.feedback",
-        "namespace": "28183",
+        "namespace": "15287",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "9ccf76dc-aa7a-4ec0-b229-0cfe52c3e847",
+        "id": "eec96d9f-79e7-4f93-9b8e-170650d856e7",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -1037,17 +999,17 @@ An example event for `feedback` looks as following:
             "web"
         ],
         "dataset": "open_webui.feedback",
-        "ingested": "2026-12-29T07:29:36Z",
+        "ingested": "2026-12-29T14:19:13Z",
         "kind": "event",
         "module": "open_webui",
-        "original": "{\"created_at\":1798041000,\"data\":{\"comment\":null,\"model_id\":\"stub-gpt\",\"rating\":1,\"reason\":\"Accurate information\",\"sibling_model_ids\":null},\"id\":\"00000000-0000-0000-0000-000000000001\",\"meta\":{\"chat_id\":\"00000000-0000-0000-0000-0000000000c9\",\"message_id\":\"00000000-0000-0000-0000-00000000012d\"},\"type\":\"rating\",\"updated_at\":1798041000,\"user\":{\"created_at\":1798000000,\"email\":\"alice@example.com\",\"id\":\"00000000-0000-0000-0000-000000000065\",\"last_active_at\":1798045000,\"name\":\"Alice Admin\",\"role\":\"admin\",\"updated_at\":1798000000},\"user_id\":\"00000000-0000-0000-0000-000000000065\",\"version\":0}",
+        "original": "{\"created_at\":1798550347,\"data\":{\"comment\":null,\"model_id\":\"stub-gpt\",\"rating\":1,\"reason\":\"Accurate information\",\"sibling_model_ids\":null},\"id\":\"b852e553-dba7-4a93-9786-d618f89290c6\",\"instance\":\"svc-open_webui-feedback:8090\",\"meta\":{\"chat_id\":\"468065c8-b5f3-42c2-8595-dcf70df9c29c\",\"message_id\":\"5779fa39-79fc-4921-89e4-4933eabf55f1\"},\"type\":\"rating\",\"updated_at\":1798550347,\"user\":{\"created_at\":1798550345,\"email\":\"alice@example.com\",\"id\":\"9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572\",\"last_active_at\":1798550405,\"name\":\"Alice Admin\",\"role\":\"admin\",\"updated_at\":1798550345},\"user_id\":\"9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572\",\"version\":0}",
         "type": [
             "info"
         ]
     },
     "gen_ai": {
         "conversation": {
-            "id": "00000000-0000-0000-0000-0000000000c9"
+            "id": "468065c8-b5f3-42c2-8595-dcf70df9c29c"
         },
         "request": {
             "model": "stub-gpt"
@@ -1058,23 +1020,26 @@ An example event for `feedback` looks as following:
     },
     "open_webui": {
         "feedback": {
-            "chat_id": "00000000-0000-0000-0000-0000000000c9",
-            "created_at": "2026-12-23T15:50:00.000Z",
-            "id": "00000000-0000-0000-0000-000000000001",
-            "message_id": "00000000-0000-0000-0000-00000000012d",
+            "chat_id": "468065c8-b5f3-42c2-8595-dcf70df9c29c",
+            "created_at": "2026-12-29T13:19:07.000Z",
+            "id": "b852e553-dba7-4a93-9786-d618f89290c6",
+            "message_id": "5779fa39-79fc-4921-89e4-4933eabf55f1",
             "model_id": "stub-gpt",
             "rating": 1,
             "reason": "Accurate information",
             "type": "rating",
-            "updated_at": "2026-12-23T15:50:00.000Z",
+            "updated_at": "2026-12-29T13:19:07.000Z",
             "version": 0
         }
     },
     "related": {
         "user": [
-            "00000000-0000-0000-0000-000000000065",
+            "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
             "alice@example.com"
         ]
+    },
+    "service": {
+        "address": "svc-open_webui-feedback:8090"
     },
     "tags": [
         "preserve_original_event",
@@ -1084,7 +1049,7 @@ An example event for `feedback` looks as following:
     "user": {
         "email": "alice@example.com",
         "full_name": "Alice Admin",
-        "id": "00000000-0000-0000-0000-000000000065",
+        "id": "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
         "name": "alice@example.com",
         "roles": [
             "admin"
@@ -1134,6 +1099,7 @@ The `group` data stream provides a snapshot of the Open WebUI group inventory, a
 | open_webui.group.permissions | Permissions granted to the members of the group (workspace, sharing, chat and feature permissions). | flattened |
 | open_webui.group.updated_at | Time the group was last updated. | date |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
+| service.address | Address where data about this service was collected from. This should be a URI, network address (ipv4:port or [ipv6]:port) or a resource path (sockets). | keyword |
 | tags | List of keywords used to tag each event. | keyword |
 
 
@@ -1143,31 +1109,31 @@ An example event for `group` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-29T07:20:02.660Z",
+    "@timestamp": "2026-12-29T14:20:00.096Z",
     "agent": {
-        "ephemeral_id": "80f5483c-676c-4114-9446-74ce34cbf532",
-        "id": "4e9d763b-cf7b-4ce2-8350-503b9258246b",
-        "name": "elastic-agent-27821",
+        "ephemeral_id": "caabc9cb-a38a-4f5b-ba4f-a0aee6b38ae8",
+        "id": "933dac3e-ccf9-4ee4-82bd-d20fef5edce9",
+        "name": "elastic-agent-93289",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.group",
-        "namespace": "40063",
+        "namespace": "53999",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "4e9d763b-cf7b-4ce2-8350-503b9258246b",
+        "id": "933dac3e-ccf9-4ee4-82bd-d20fef5edce9",
         "snapshot": false,
         "version": "9.6.0"
     },
     "entity": {
-        "id": "da189f97-7f42-5657-9227-998a938d5b30",
-        "last_seen_timestamp": "2026-12-29T07:20:02.660Z",
-        "name": "Engineering",
+        "id": "f31b551a-cb88-40b9-b663-a8e24ac5502b",
+        "last_seen_timestamp": "2026-12-29T14:20:00.096Z",
+        "name": "Engineering v2 8895d",
         "source": "open_webui",
         "sub_type": "open_webui_group"
     },
@@ -1177,40 +1143,48 @@ An example event for `group` looks as following:
             "iam"
         ],
         "dataset": "open_webui.group",
-        "ingested": "2026-12-29T07:20:06Z",
+        "ingested": "2026-12-29T14:20:04Z",
         "kind": "asset",
         "module": "open_webui",
-        "original": "{\"created_at\":1767225600,\"data\":{\"config\":{\"share\":\"members\"}},\"description\":\"Engineering team\",\"id\":\"da189f97-7f42-5657-9227-998a938d5b30\",\"member_count\":3,\"meta\":null,\"name\":\"Engineering\",\"parent_group_id\":null,\"permissions\":null,\"updated_at\":1767312000,\"user_id\":\"f54e47d6-ee96-581d-a55e-01c2830708ba\"}",
+        "original": "{\"created_at\":1798550405,\"data\":{\"config\":{\"share\":\"members\"}},\"description\":\"changed\",\"id\":\"f31b551a-cb88-40b9-b663-a8e24ac5502b\",\"instance\":\"svc-open_webui-group:8090\",\"member_count\":3,\"meta\":null,\"name\":\"Engineering v2 8895d\",\"parent_group_id\":null,\"permissions\":{\"chat\":{\"delete\":false}},\"updated_at\":1798550408,\"user_id\":\"9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572\"}",
         "type": [
             "group",
             "info"
         ]
     },
     "group": {
-        "id": "da189f97-7f42-5657-9227-998a938d5b30",
-        "name": "Engineering"
+        "id": "f31b551a-cb88-40b9-b663-a8e24ac5502b",
+        "name": "Engineering v2 8895d"
     },
     "input": {
         "type": "cel"
     },
     "open_webui": {
         "group": {
-            "created_at": "2026-01-01T00:00:00.000Z",
-            "created_by": "f54e47d6-ee96-581d-a55e-01c2830708ba",
+            "created_at": "2026-12-29T13:20:05.000Z",
+            "created_by": "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
             "data": {
                 "config": {
                     "share": "members"
                 }
             },
-            "description": "Engineering team",
+            "description": "changed",
             "member_count": 3,
-            "updated_at": "2026-01-02T00:00:00.000Z"
+            "permissions": {
+                "chat": {
+                    "delete": "false"
+                }
+            },
+            "updated_at": "2026-12-29T13:20:08.000Z"
         }
     },
     "related": {
         "user": [
-            "f54e47d6-ee96-581d-a55e-01c2830708ba"
+            "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572"
         ]
+    },
+    "service": {
+        "address": "svc-open_webui-group:8090"
     },
     "tags": [
         "preserve_original_event",
@@ -1258,6 +1232,7 @@ The `usage` data stream provides the token usage from the Open WebUI admin analy
 | open_webui.usage.window.end | End of the usage window (exclusive). | date |
 | open_webui.usage.window.start | Start of the usage window (inclusive). This is the event time (`@timestamp`). | date |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
+| service.address | Address where data about this service was collected from. This should be a URI, network address (ipv4:port or [ipv6]:port) or a resource path (sockets). | keyword |
 | tags | List of keywords used to tag each event. | keyword |
 | user.email | User email address. | keyword |
 | user.full_name | User's full name, if available. | keyword |
@@ -1273,24 +1248,24 @@ An example event for `usage` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-29T06:00:00.000Z",
+    "@timestamp": "2026-12-29T13:00:00.000Z",
     "agent": {
-        "ephemeral_id": "5d7741fa-6217-4284-87fd-13f15f2fbbd7",
-        "id": "c97c9091-484d-4ba3-92af-d4c5001015ee",
-        "name": "elastic-agent-66186",
+        "ephemeral_id": "b9c5479b-d190-4799-8842-aa48cf3c6158",
+        "id": "b089f7c3-9ff7-4f88-a6a1-2f6a7a4d0b87",
+        "name": "elastic-agent-53233",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.usage",
-        "namespace": "11584",
+        "namespace": "71844",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "c97c9091-484d-4ba3-92af-d4c5001015ee",
+        "id": "b089f7c3-9ff7-4f88-a6a1-2f6a7a4d0b87",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -1301,23 +1276,23 @@ An example event for `usage` looks as following:
             "web"
         ],
         "dataset": "open_webui.usage",
-        "end": "2026-12-29T07:00:00.000Z",
-        "ingested": "2026-12-29T07:42:56Z",
+        "end": "2026-12-29T14:00:00.000Z",
+        "ingested": "2026-12-29T14:20:53Z",
         "kind": "metric",
         "module": "open_webui",
-        "original": "{\"input_tokens\":300,\"message_count\":1,\"model_id\":\"llama3.1:8b\",\"output_tokens\":90,\"scope\":\"model\",\"total_tokens\":390,\"window_end\":1798527600,\"window_start\":1798524000}",
-        "start": "2026-12-29T06:00:00.000Z",
+        "original": "{\"input_tokens\":23517,\"instance\":\"svc-open_webui-usage:8090\",\"message_count\":32,\"model_id\":\"stub-reasoner\",\"output_tokens\":6077,\"scope\":\"model\",\"total_tokens\":29594,\"window_end\":1798552800,\"window_start\":1798549200}",
+        "start": "2026-12-29T13:00:00.000Z",
         "type": [
             "info"
         ]
     },
     "gen_ai": {
         "request": {
-            "model": "llama3.1:8b"
+            "model": "stub-reasoner"
         },
         "usage": {
-            "input_tokens": 300,
-            "output_tokens": 90
+            "input_tokens": 23517,
+            "output_tokens": 6077
         }
     },
     "input": {
@@ -1325,17 +1300,20 @@ An example event for `usage` looks as following:
     },
     "open_webui": {
         "usage": {
-            "input_tokens": 300,
-            "message_count": 1,
-            "model_id": "llama3.1:8b",
-            "output_tokens": 90,
+            "input_tokens": 23517,
+            "message_count": 32,
+            "model_id": "stub-reasoner",
+            "output_tokens": 6077,
             "scope": "model",
-            "total_tokens": 390,
+            "total_tokens": 29594,
             "window": {
-                "end": "2026-12-29T07:00:00.000Z",
-                "start": "2026-12-29T06:00:00.000Z"
+                "end": "2026-12-29T14:00:00.000Z",
+                "start": "2026-12-29T13:00:00.000Z"
             }
         }
+    },
+    "service": {
+        "address": "svc-open_webui-usage:8090"
     },
     "tags": [
         "preserve_original_event",
@@ -1387,6 +1365,7 @@ The `user` data stream provides a snapshot of the Open WebUI user inventory.
 | open_webui.user.updated_at | Time the account was last updated. | date |
 | open_webui.user.username | Username (handle) of the account, if set. Users sign in with their email address, which is `user.name`. | keyword |
 | related.user | All the user names or other user identifiers seen on the event. | keyword |
+| service.address | Address where data about this service was collected from. This should be a URI, network address (ipv4:port or [ipv6]:port) or a resource path (sockets). | keyword |
 | tags | List of keywords used to tag each event. | keyword |
 | user.email | User email address. | keyword |
 | user.entity.attributes.managed | Indicates whether the entity is managed by an external administration or control system. Typically applicable to Host and Service entities. | boolean |
@@ -1415,24 +1394,24 @@ An example event for `user` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-23T15:42:38.562Z",
+    "@timestamp": "2026-12-29T14:21:39.416Z",
     "agent": {
-        "ephemeral_id": "b4a55aa8-6bdf-493b-b5a2-419bc45e7550",
-        "id": "6ae4604a-62a5-4115-9011-58a355a6238b",
-        "name": "elastic-agent-58829",
+        "ephemeral_id": "a9d02a4c-44bf-46ba-9f96-2c543d686226",
+        "id": "de6d5661-ca0a-434a-843f-7a71d0a26857",
+        "name": "elastic-agent-62194",
         "type": "filebeat",
         "version": "9.6.0"
     },
     "data_stream": {
         "dataset": "open_webui.user",
-        "namespace": "32511",
+        "namespace": "32847",
         "type": "logs"
     },
     "ecs": {
         "version": "9.6.0"
     },
     "elastic_agent": {
-        "id": "6ae4604a-62a5-4115-9011-58a355a6238b",
+        "id": "de6d5661-ca0a-434a-843f-7a71d0a26857",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -1442,10 +1421,10 @@ An example event for `user` looks as following:
             "iam"
         ],
         "dataset": "open_webui.user",
-        "ingested": "2026-12-23T15:42:41Z",
+        "ingested": "2026-12-29T14:21:42Z",
         "kind": "asset",
         "module": "open_webui",
-        "original": "{\"archived_at\":1774137600,\"archived_by\":\"f54e47d6-ee96-581d-a55e-01c2830708ba\",\"bio\":null,\"created_at\":1771545600,\"date_of_birth\":null,\"email\":\"erin.miller50@example.com\",\"gender\":null,\"group_ids\":[\"da189f97-7f42-5657-9227-998a938d5b30\",\"d7ad2922-108e-5089-bff4-f4d7c8ea5eef\"],\"id\":\"eb1341ae-a0c9-5e58-8e5e-3321f143847d\",\"info\":null,\"last_active_at\":1771639200,\"name\":\"Erin Miller\",\"oauth\":null,\"presence_state\":null,\"profile_banner_image_url\":null,\"profile_image_url\":\"/api/v1/users/eb1341ae-a0c9-5e58-8e5e-3321f143847d/profile/image\",\"role\":\"user\",\"scim\":null,\"status_emoji\":null,\"status_expires_at\":null,\"status_message\":null,\"team_ids\":[\"e9933dde-dcf8-5817-b20d-b5f16b7b03f9\"],\"timezone\":null,\"updated_at\":1774137600,\"username\":null}",
+        "original": "{\"archived_at\":null,\"archived_by\":null,\"bio\":null,\"created_at\":1798550345,\"date_of_birth\":null,\"email\":\"alice@example.com\",\"gender\":null,\"group_ids\":[],\"id\":\"9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572\",\"info\":null,\"instance\":\"svc-open_webui-user:8090\",\"last_active_at\":1798550967,\"name\":\"Alice Admin\",\"oauth\":null,\"presence_state\":null,\"profile_banner_image_url\":null,\"profile_image_url\":\"/user.png\",\"role\":\"admin\",\"scim\":null,\"status_emoji\":null,\"status_expires_at\":null,\"status_message\":null,\"team_ids\":[],\"timezone\":null,\"updated_at\":1798550345,\"username\":null}",
         "type": [
             "user",
             "info"
@@ -1456,20 +1435,19 @@ An example event for `user` looks as following:
     },
     "open_webui": {
         "user": {
-            "archived_at": "2026-03-22T00:00:00.000Z",
-            "archived_by": "f54e47d6-ee96-581d-a55e-01c2830708ba",
-            "created_at": "2026-02-20T00:00:00.000Z",
-            "profile_image_url": "/api/v1/users/eb1341ae-a0c9-5e58-8e5e-3321f143847d/profile/image",
-            "team_ids": "e9933dde-dcf8-5817-b20d-b5f16b7b03f9",
-            "updated_at": "2026-03-22T00:00:00.000Z"
+            "created_at": "2026-12-29T13:19:05.000Z",
+            "profile_image_url": "/user.png",
+            "updated_at": "2026-12-29T13:19:05.000Z"
         }
     },
     "related": {
         "user": [
-            "eb1341ae-a0c9-5e58-8e5e-3321f143847d",
-            "erin.miller50@example.com",
-            "f54e47d6-ee96-581d-a55e-01c2830708ba"
+            "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
+            "alice@example.com"
         ]
+    },
+    "service": {
+        "address": "svc-open_webui-user:8090"
     },
     "tags": [
         "preserve_original_event",
@@ -1477,35 +1455,29 @@ An example event for `user` looks as following:
         "open_webui-user"
     ],
     "user": {
-        "email": "erin.miller50@example.com",
+        "email": "alice@example.com",
         "entity": {
             "attributes": {
                 "managed": false
             },
-            "display_name": "Erin Miller",
-            "id": "eb1341ae-a0c9-5e58-8e5e-3321f143847d",
-            "last_seen_timestamp": "2026-12-23T15:42:38.562Z",
+            "display_name": "Alice Admin",
+            "id": "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
+            "last_seen_timestamp": "2026-12-29T14:21:39.416Z",
             "lifecycle": {
-                "last_activity": "2026-02-21T02:00:00.000Z"
+                "last_activity": "2026-12-29T13:29:27.000Z"
             },
-            "name": "erin.miller50@example.com",
+            "name": "alice@example.com",
             "source": "open_webui",
             "sub_type": "open_webui_user",
             "type": [
                 "user"
             ]
         },
-        "full_name": "Erin Miller",
-        "group": {
-            "id": [
-                "da189f97-7f42-5657-9227-998a938d5b30",
-                "d7ad2922-108e-5089-bff4-f4d7c8ea5eef"
-            ]
-        },
-        "id": "eb1341ae-a0c9-5e58-8e5e-3321f143847d",
-        "name": "erin.miller50@example.com",
+        "full_name": "Alice Admin",
+        "id": "9e2c3d7d-0ea2-4f2f-8704-d8afb3cbd572",
+        "name": "alice@example.com",
         "roles": [
-            "user"
+            "admin"
         ]
     }
 }

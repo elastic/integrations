@@ -15,7 +15,7 @@ Find more detailed documentation guidelines in https://www.elastic.co/docs/exten
 
 This integration was developed and tested against Open WebUI v0.14.3. Audit records with token usage (`model_usage`) require an Open WebUI version that writes them; earlier releases only write the HTTP request audit records.
 
-Open WebUI Enterprise runs the same application with a license key. Enterprise and single sign-on features such as LDAP, OAuth/OIDC, SAML, SCIM provisioning, and multi-factor authentication write to the same audit log and are parsed by this integration.
+Open WebUI Enterprise features (SCIM provisioning, SAML, LDAP, multi-factor authentication, and other features that need a license key) could not be tested: no trial license was available, so no Enterprise data was captured. The test data of this integration comes only from the open-source Open WebUI, and none of it covers Enterprise-only features. The pipelines contain mappings for the documented Enterprise audit routes and event fields (for example `/api/v1/auths/ldap`, `/api/v1/scim/v2/*` and `mfa` events); they are untested and might need adjustments when used with Enterprise features.
 
 ### How it works
 
@@ -33,10 +33,10 @@ The integration has these data streams:
 
 The Open WebUI integration collects log messages of the following types:
 
-- Audit logs: an HTTP request audit record for each audited state-changing request (sign-in, sign-out, sign-up, LDAP, OAuth, MFA, SCIM, user, group, role and API key management, admin configuration, tools, functions, models, knowledge, chat completions, and so on), with the actor, source IP address, user agent, HTTP method, URL, status code and, depending on the audit level, the request and response bodies.
-- Events: structured Open WebUI events sent by event webhooks, such as sign-ins, MFA, user, group, role, API key, model, tool, function, knowledge and configuration changes, chat responses, and provider failures.
+- Audit logs: an HTTP request audit record for each audited state-changing request (sign-in, sign-out, sign-up, user, group, role and API key management, admin configuration, tools, functions, models, knowledge, chat completions, and so on), with the actor, source IP address, user agent, HTTP method, URL, status code and, depending on the audit level, the request and response bodies.
+- Events: structured Open WebUI events sent by event webhooks, such as sign-ins, user, group, role, API key, model, tool, function, knowledge and configuration changes, chat responses, and provider failures.
 - GenAI model usage: a `model_usage` audit record for each model call, with the model and the input and output token counts, linked to its HTTP request record. Chat completion records are mapped to the ECS `gen_ai.*` fields, including prompts and responses when the audit level captures bodies.
-- User inventory: each Open WebUI user, with role, group membership, SSO (OAuth and SCIM) identifiers, archive status, and creation, update and last-active timestamps.
+- User inventory: each Open WebUI user, with role, group membership, archive status, the OAuth and SCIM identifiers when present (not tested), and creation, update and last-active timestamps.
 - Feedback: the rating, reason, comment and tags a user gives on a model response, with the rated model, the chat and message ids, and the user who gave it. The chat snapshot that Open WebUI can attach to a feedback is not collected.
 - Token usage: input, output and total tokens and the message count per model and per user for each time window (one hour by default), from the admin analytics (the `chat_message` table of Open WebUI).
 - Application logs: startup and configuration messages, warnings and errors with the module, function and line that logged them, exceptions with their stack trace, and the web server access log (including failed sign-ins).
@@ -54,7 +54,7 @@ The Open WebUI integration collects log messages of the following types:
 
 ### Supported use cases
 
-- Detect suspicious authentication activity, such as repeated failed sign-ins, sign-ins from unusual locations, and MFA changes.
+- Detect suspicious authentication activity, such as repeated failed sign-ins, sign-ins from unusual locations, and changes to authentication settings.
 - Audit privileged changes: users promoted to `admin`, new API keys, changes to authentication, connection and permission settings, and new tools or functions (which run code on the Open WebUI server).
 - Monitor GenAI usage and cost by user and model with token counts.
 - Investigate prompts and responses, for example to look for prompt injection or sensitive data being sent to models.
@@ -70,7 +70,7 @@ The Open WebUI integration collects log messages of the following types:
 
 ## How do I deploy this integration?
 
-This integration supports both Elastic Managed and Agent-based installations. The `audit` and `application` data streams read local files and the `event` data stream (`http_endpoint`) listens on a port that Open WebUI must reach, so these three are only available with Agent-based installation. Only the REST API data streams (`user`, `group`, `feedback` and `usage`) can run as an Elastic Managed (agentless) integration.
+This integration supports both Elastic Managed and Agent-based installations. The `audit` and `application` data streams read local files and the `event` data stream (`http_endpoint`) listens on a port that Open WebUI must reach, so these three are only available with Agent-based installation. Only the REST API data streams (`user`, `group`, `feedback` and `usage`) can run as an Elastic Managed (agentless) integration. The package therefore offers the file and webhook inputs only in the default deployment mode.
 
 ### Elastic Managed enabled integration
 
@@ -206,7 +206,7 @@ Token totals come from the `usage` data stream (Open WebUI analytics, which need
 
 ## Performance and scaling
 
-The `user` data stream reads 30 users per request and collects the full user list at every interval. For large instances, use a longer interval. The `group` data stream reads all groups in a single request. The `feedback` data stream reads 30 feedbacks per request, newest first, and stops at the first one that is older than the last collected feedback, so a regular poll is one request. The `usage` data stream makes two requests per window (the models, then the users in pages of 500) and at most 48 windows per run by default, so an hourly run is about two requests once it has caught up.
+The `user` data stream reads 30 users per request and collects the full user list at every interval. For large instances, use a longer interval. A run reads at most 1,000 pages (30,000 users); a larger inventory is continued by the next run from where the previous run stopped. The `group` data stream reads all groups in a single request. The `feedback` data stream reads 30 feedbacks per request, newest first, and stops at the first one that is older than the last collected feedback, so a regular poll is one request. The `usage` data stream makes two requests per window (the models, then the users in pages of 500) and at most 48 windows per run by default, so an hourly run is about two requests once it has caught up. Every document of the four REST API data streams carries `service.address`, the host, port and path of the configured URL (without credentials). It is part of the document ID, so several Open WebUI instances can be collected into the same namespace without their documents replacing each other.
 
 ### Usage windows
 

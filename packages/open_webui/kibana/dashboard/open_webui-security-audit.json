@@ -174,22 +174,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "3beb5986-185f-9443-ce00-cbc9a9f00480",
+                                "layerId": "0bdcd3d3-502a-9e1e-bac1-71b1dd243e21",
                                 "layerType": "data",
                                 "metricAccessor": "eddc8190-615f-398d-6f2a-189bb9c8c98b",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category == \"authentication\" AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "3beb5986-185f-9443-ce00-cbc9a9f00480": {
+                                        "0bdcd3d3-502a-9e1e-bac1-71b1dd243e21": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category == \"authentication\" AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
@@ -279,22 +279,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "26b4f74f-1479-a273-5532-85565cf71ab9",
+                                "layerId": "d3bd0f12-552d-344e-a4fd-5eb66d47cd0a",
                                 "layerType": "data",
                                 "metricAccessor": "3b2e6631-334d-8b8e-df09-3b9923539267",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.outcome == \"failure\" AND event.category != \"authentication\"\n| STATS `Failed requests` = COUNT(*)"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.outcome == \"failure\" AND NOT COALESCE(MV_CONTAINS(event.category, \"authentication\"), false)\n| STATS `Failed requests` = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "26b4f74f-1479-a273-5532-85565cf71ab9": {
+                                        "d3bd0f12-552d-344e-a4fd-5eb66d47cd0a": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.outcome == \"failure\" AND event.category != \"authentication\"\n| STATS `Failed requests` = COUNT(*)"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.outcome == \"failure\" AND NOT COALESCE(MV_CONTAINS(event.category, \"authentication\"), false)\n| STATS `Failed requests` = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
@@ -384,22 +384,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "a0dceccf-a444-02aa-6b02-8a1f630b2204",
+                                "layerId": "af0f4843-9201-6c89-3c3a-a88652bdff8c",
                                 "layerType": "data",
                                 "metricAccessor": "e1b595d9-fd98-0d00-edba-9e032b861377",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category IN (\"iam\", \"configuration\") AND (event.type == \"change\" OR event.type == \"creation\" OR event.type == \"deletion\")\n| STATS `User and config changes` = COUNT(*)"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE (MV_CONTAINS(event.category, \"iam\") OR MV_CONTAINS(event.category, \"configuration\")) AND (MV_CONTAINS(event.type, \"change\") OR MV_CONTAINS(event.type, \"creation\") OR MV_CONTAINS(event.type, \"deletion\"))\n| STATS `User and config changes` = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "a0dceccf-a444-02aa-6b02-8a1f630b2204": {
+                                        "af0f4843-9201-6c89-3c3a-a88652bdff8c": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category IN (\"iam\", \"configuration\") AND (event.type == \"change\" OR event.type == \"creation\" OR event.type == \"deletion\")\n| STATS `User and config changes` = COUNT(*)"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE (MV_CONTAINS(event.category, \"iam\") OR MV_CONTAINS(event.category, \"configuration\")) AND (MV_CONTAINS(event.type, \"change\") OR MV_CONTAINS(event.type, \"creation\") OR MV_CONTAINS(event.type, \"deletion\"))\n| STATS `User and config changes` = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
@@ -1840,19 +1840,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "02b82dfa-3fcf-4d69-f0aa-c3d7766fd4f2",
+                                "layerId": "de21d9aa-00a5-4711-9730-a6e9fa231b6d",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category == \"authentication\"\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\")\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "02b82dfa-3fcf-4d69-f0aa-c3d7766fd4f2": {
+                                        "de21d9aa-00a5-4711-9730-a6e9fa231b6d": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category == \"authentication\"\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\")\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -1979,19 +1979,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "ce3d565f-822d-c39b-9e28-f02b63550792",
+                                "layerId": "2d97b584-4fbd-2501-f9fb-682de110f7af",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category == \"authentication\" AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "ce3d565f-822d-c39b-9e28-f02b63550792": {
+                                        "2d97b584-4fbd-2501-f9fb-682de110f7af": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category == \"authentication\" AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -2135,19 +2135,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "77c69399-79e1-0b53-7451-ac54028fc43f",
+                                "layerId": "e74cca71-1281-1e03-97d8-97a869263552",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category IN (\"iam\", \"configuration\") AND (event.type == \"change\" OR event.type == \"creation\" OR event.type == \"deletion\")\n| STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, \"(unknown)\"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, \"-\")\n| SORT `Last seen` DESC\n| LIMIT 20"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE (MV_CONTAINS(event.category, \"iam\") OR MV_CONTAINS(event.category, \"configuration\")) AND (MV_CONTAINS(event.type, \"change\") OR MV_CONTAINS(event.type, \"creation\") OR MV_CONTAINS(event.type, \"deletion\"))\n| STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, \"(unknown)\"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, \"-\")\n| SORT `Last seen` DESC\n| LIMIT 20"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "77c69399-79e1-0b53-7451-ac54028fc43f": {
+                                        "e74cca71-1281-1e03-97d8-97a869263552": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE event.category IN (\"iam\", \"configuration\") AND (event.type == \"change\" OR event.type == \"creation\" OR event.type == \"deletion\")\n| STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, \"(unknown)\"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, \"-\")\n| SORT `Last seen` DESC\n| LIMIT 20"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE (MV_CONTAINS(event.category, \"iam\") OR MV_CONTAINS(event.category, \"configuration\")) AND (MV_CONTAINS(event.type, \"change\") OR MV_CONTAINS(event.type, \"creation\") OR MV_CONTAINS(event.type, \"deletion\"))\n| STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, \"(unknown)\"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, \"-\")\n| SORT `Last seen` DESC\n| LIMIT 20"
                                             },
                                             "columns": [
                                                 {

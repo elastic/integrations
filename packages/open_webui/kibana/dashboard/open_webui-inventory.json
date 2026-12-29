@@ -174,22 +174,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "895c9f54-f823-afba-f862-351df2a398ce",
+                                "layerId": "b430b3da-1aa2-bb46-0dda-dee06a23d8c1",
                                 "layerType": "data",
                                 "metricAccessor": "3d861286-8977-ef7b-37e6-2fdb2d645e74",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS Administrators = SUM(CASE(role == \"admin\", 1, 0))"
+                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS Administrators = SUM(CASE(MV_CONTAINS(role, \"admin\"), 1, 0))"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "895c9f54-f823-afba-f862-351df2a398ce": {
+                                        "b430b3da-1aa2-bb46-0dda-dee06a23d8c1": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS Administrators = SUM(CASE(role == \"admin\", 1, 0))"
+                                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS Administrators = SUM(CASE(MV_CONTAINS(role, \"admin\"), 1, 0))"
                                             },
                                             "columns": [
                                                 {
@@ -279,22 +279,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "6e615638-2e03-4e77-e55c-1223953907ce",
+                                "layerId": "319b8f2f-37dc-21a4-4505-b295b65380c7",
                                 "layerType": "data",
                                 "metricAccessor": "a58d4f48-3881-d3e4-de72-30f3e4e18af4",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS `Pending users` = SUM(CASE(role == \"pending\", 1, 0))"
+                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS `Pending users` = SUM(CASE(MV_CONTAINS(role, \"pending\"), 1, 0))"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "6e615638-2e03-4e77-e55c-1223953907ce": {
+                                        "319b8f2f-37dc-21a4-4505-b295b65380c7": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS `Pending users` = SUM(CASE(role == \"pending\", 1, 0))"
+                                                "esql": "FROM logs-open_webui.user-*\n| STATS role = LAST(user.roles, @timestamp) BY user.id\n| STATS `Pending users` = SUM(CASE(MV_CONTAINS(role, \"pending\"), 1, 0))"
                                             },
                                             "columns": [
                                                 {
@@ -768,19 +768,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "54043776-7d33-3de1-f2f6-0025d44ec657",
+                                "layerId": "64acd9d7-a7e3-763e-a48c-a2e9bcdbc89d",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.user-*\n| STATS Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY User = COALESCE(user.name, user.email, user.id)\n| EVAL Provider = COALESCE(Provider, \"local\")\n| SORT Created DESC\n| LIMIT 20"
+                                "esql": "FROM logs-open_webui.user-*\n| EVAL Name = COALESCE(user.name, user.email, user.id)\n| STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id\n| EVAL Provider = COALESCE(Provider, \"local\")\n| SORT Created DESC\n| LIMIT 20"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "54043776-7d33-3de1-f2f6-0025d44ec657": {
+                                        "64acd9d7-a7e3-763e-a48c-a2e9bcdbc89d": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.user-*\n| STATS Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY User = COALESCE(user.name, user.email, user.id)\n| EVAL Provider = COALESCE(Provider, \"local\")\n| SORT Created DESC\n| LIMIT 20"
+                                                "esql": "FROM logs-open_webui.user-*\n| EVAL Name = COALESCE(user.name, user.email, user.id)\n| STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id\n| EVAL Provider = COALESCE(Provider, \"local\")\n| SORT Created DESC\n| LIMIT 20"
                                             },
                                             "columns": [
                                                 {
@@ -1041,19 +1041,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "78c13324-da15-27d8-e832-4c9d9af3a338",
+                                "layerId": "cc8d968a-d027-39c8-f47d-ee731f545954",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY Group = group.name\n| SORT Members DESC\n| LIMIT 20"
+                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY group.id\n| SORT Members DESC\n| LIMIT 20"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "78c13324-da15-27d8-e832-4c9d9af3a338": {
+                                        "cc8d968a-d027-39c8-f47d-ee731f545954": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY Group = group.name\n| SORT Members DESC\n| LIMIT 20"
+                                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY group.id\n| SORT Members DESC\n| LIMIT 20"
                                             },
                                             "columns": [
                                                 {
@@ -1160,7 +1160,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "d2555ba5-6a0d-a792-af63-0ef4e5d82005",
+                                        "layerId": "585a2339-0895-c3a8-e187-96c7cf885932",
                                         "layerType": "data",
                                         "colorMapping": {
                                             "assignments": [],
@@ -1196,15 +1196,15 @@
                                 "shape": "pie"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Members = LAST(open_webui.group.member_count, @timestamp) BY Group = group.name\n| WHERE Members > 0\n| SORT Members DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp) BY group.id\n| WHERE Members > 0\n| SORT Members DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "d2555ba5-6a0d-a792-af63-0ef4e5d82005": {
+                                        "585a2339-0895-c3a8-e187-96c7cf885932": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Members = LAST(open_webui.group.member_count, @timestamp) BY Group = group.name\n| WHERE Members > 0\n| SORT Members DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.group-*\n| WHERE group.name IS NOT NULL\n| STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp) BY group.id\n| WHERE Members > 0\n| SORT Members DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {

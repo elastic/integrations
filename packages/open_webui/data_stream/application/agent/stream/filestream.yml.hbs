@@ -19,9 +19,12 @@ parsers:
 {{/if}}
   # Join the continuation lines of a Python traceback to the line that starts it. JSON
   # records and other plain-text lines never match, so they stay single-line events.
+  # The last line of a traceback is an exception name (optionally module-qualified)
+  # followed by `:` or the end of the line: names ending in Error or Exception, the
+  # base Exception classes and the built-ins without such a suffix.
   - multiline:
       type: pattern
-      pattern: '^(\s+File "|\s{4,}\S|\s+\.\.\.|During handling of the above exception|The above exception was the direct cause|[A-Za-z_][A-Za-z0-9_.]*(Error|Exception)(:|$))'
+      pattern: '^(\s+File "|\s{4,}\S|\s+\.\.\.|During handling of the above exception|The above exception was the direct cause|(\w+\.)*(\w+(Error|Exception)|Exception|BaseException|(Base)?ExceptionGroup|StopIteration|StopAsyncIteration|KeyboardInterrupt|SystemExit|GeneratorExit)(:|$))'
       negate: false
       match: after
       max_lines: 500

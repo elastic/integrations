@@ -45,7 +45,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL
+                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != "model-usage"
                   - STATS `Model requests` = COUNT(*)
                 primary:
                   field: Model requests
@@ -121,7 +121,7 @@ dashboards:
                 type: bar
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != "model-usage"
                   - STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Model = gen_ai.request.model
                   - SORT time_bucket ASC
                 dimension: {field: time_bucket, data_type: date}
@@ -149,7 +149,7 @@ dashboards:
                 type: bar
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL AND event.action != "model-usage"
                   - STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Operation = gen_ai.operation.name
                   - SORT time_bucket ASC
                 dimension: {field: time_bucket, data_type: date}
@@ -183,7 +183,7 @@ dashboards:
                 type: pie
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL
+                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != "model-usage"
                   - STATS Requests = COUNT(*) BY Model = gen_ai.request.model
                   - SORT Requests DESC
                   - LIMIT 10
@@ -239,7 +239,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND user.name IS NOT NULL
+                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != "model-usage" AND user.name IS NOT NULL
                   - STATS Requests = COUNT(*), Models = COUNT_DISTINCT(gen_ai.request.model), Conversations = COUNT_DISTINCT(gen_ai.conversation.id) BY User = user.name
                   - SORT Requests DESC
                   - LIMIT 10

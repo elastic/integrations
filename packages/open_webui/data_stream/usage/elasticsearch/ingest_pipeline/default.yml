@@ -68,8 +68,9 @@ processors:
         ctx.json instanceof Map && !(ctx.json.window_start instanceof Number && ctx.json.window_end instanceof Number
         && ctx.json.window_start >= 0 && ctx.json.window_end <= 253402300799L && ctx.json.window_start < ctx.json.window_end)
 
-  # Deduplication. The document ID is a hash of the window and the model or user, so a window
-  # that is collected again (after a restart in the middle of a run) is stored once.
+  # Deduplication. The document ID is a hash of the Open WebUI instance, the window and the model
+  # or user, so a window that is collected again (after a restart in the middle of a run) is
+  # stored once, while two instances collected into the same namespace never collide.
   - fingerprint:
       tag: fingerprint_usage_dedup
       fields:
@@ -78,8 +79,16 @@ processors:
         - json.window_end
         - json.model_id
         - json.user_id
+        - json.instance
       target_field: _id
       ignore_missing: true
+
+  - rename:
+      field: json.instance
+      tag: rename_json_instance_to_service_address
+      description: The CEL program adds the address of the collected Open WebUI instance to every record.
+      target_field: service.address
+      if: ctx.json?.instance instanceof String
 
   - script:
       tag: script_drop_empty_json_values

@@ -1,21 +1,21 @@
-interval: {{interval}}
+interval: {{escape_string interval}}
 resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
 {{/if}}
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
-resource.url: {{url}}
+resource.url: {{escape_string url}}
 state:
-  api_key: {{api_key}}
-  initial_interval: {{initial_interval}}
+  api_key: {{escape_string api_key}}
+  initial_interval: {{escape_string initial_interval}}
 redact:
   fields:
     - api_key
@@ -31,6 +31,12 @@ program: |-
     "page_size": int(state.?cursor.next.page_size.orValue(0)),
     "first_id": state.?cursor.next.first_id.orValue(null),
     "walk_max": int(state.?cursor.next.walk_max.orValue(0)),
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    "instance": try(state.url.parse_url()).as(u,
+      (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+    ),
     // Lower bound of the walk: the saved watermark, or on the first run the
     // initial interval before now.
     "since": state.?cursor.last_updated.hasValue() ?
@@ -97,7 +103,7 @@ program: |-
                   rows.filter(r, r.t >= 0).map(r, r.t).as(times,
                     {
                       "events": (rows.filter(r, r.t < 0 || r.t >= next.since).size() > 0) ?
-                        dyn(rows.filter(r, r.t < 0 || r.t >= next.since).map(r, {"message": r.f.drop("snapshot").encode_json()}))
+                        dyn(rows.filter(r, r.t < 0 || r.t >= next.since).map(r, {"message": r.f.drop("snapshot").with({"instance": next.instance}).encode_json()}))
                       :
                         dyn([{"retry": true}]),
                       // Another page is read while this one held items that are

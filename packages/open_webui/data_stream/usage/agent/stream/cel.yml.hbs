@@ -1,23 +1,23 @@
-interval: {{interval}}
+interval: {{escape_string interval}}
 resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
 {{/if}}
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
-resource.url: {{url}}
+resource.url: {{escape_string url}}
 state:
-  api_key: {{api_key}}
-  window_size: {{window_size}}
-  initial_interval: {{initial_interval}}
-  collection_delay: {{collection_delay}}
+  api_key: {{escape_string api_key}}
+  window_size: {{escape_string window_size}}
+  initial_interval: {{escape_string initial_interval}}
+  collection_delay: {{escape_string collection_delay}}
   max_windows: {{max_windows_per_run}}
   page_size: {{page_size}}
 redact:
@@ -42,6 +42,12 @@ program: |-
     "skip": int(state.?cursor.next.skip.orValue(0)),
     "done": int(state.?cursor.next.windows_done.orValue(0)),
     "page_size": int(state.page_size),
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    "instance": try(state.url.parse_url()).as(u,
+      (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+    ),
   }.as(c,
     {
       // Before the first window completes there is no window_end; next.start
@@ -135,6 +141,7 @@ program: |-
                               "scope": (c.phase == "tokens") ? "model" : "user",
                               "window_start": w.start,
                               "window_end": w.end,
+                              "instance": c.instance,
                             }).encode_json(),
                           }))
                         :

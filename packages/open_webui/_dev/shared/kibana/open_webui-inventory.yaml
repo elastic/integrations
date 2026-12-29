@@ -51,7 +51,7 @@ dashboards:
                 query:
                   - FROM logs-open_webui.user-*
                   - STATS role = LAST(user.roles, @timestamp) BY user.id
-                  - STATS Administrators = SUM(CASE(role == "admin", 1, 0))
+                  - STATS Administrators = SUM(CASE(MV_CONTAINS(role, "admin"), 1, 0))
                 primary:
                   field: Administrators
                   format: {type: custom, pattern: '0,0.[00]a'}
@@ -63,7 +63,7 @@ dashboards:
                 query:
                   - FROM logs-open_webui.user-*
                   - STATS role = LAST(user.roles, @timestamp) BY user.id
-                  - STATS `Pending users` = SUM(CASE(role == "pending", 1, 0))
+                  - STATS `Pending users` = SUM(CASE(MV_CONTAINS(role, "pending"), 1, 0))
                 primary:
                   field: Pending users
                   format: {type: custom, pattern: '0,0.[00]a'}
@@ -120,7 +120,8 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.user-*
-                  - STATS Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY User = COALESCE(user.name, user.email, user.id)
+                  - EVAL Name = COALESCE(user.name, user.email, user.id)
+                  - STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id
                   - EVAL Provider = COALESCE(Provider, "local")
                   - SORT Created DESC
                   - LIMIT 20
@@ -155,7 +156,7 @@ dashboards:
                 query:
                   - FROM logs-open_webui.group-*
                   - WHERE group.name IS NOT NULL
-                  - STATS Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY Group = group.name
+                  - STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY group.id
                   - SORT Members DESC
                   - LIMIT 20
                 breakdowns:
@@ -170,7 +171,7 @@ dashboards:
                 query:
                   - FROM logs-open_webui.group-*
                   - WHERE group.name IS NOT NULL
-                  - STATS Members = LAST(open_webui.group.member_count, @timestamp) BY Group = group.name
+                  - STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp) BY group.id
                   - WHERE Members > 0
                   - SORT Members DESC
                   - LIMIT 10

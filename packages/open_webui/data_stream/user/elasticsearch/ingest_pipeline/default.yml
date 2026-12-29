@@ -106,7 +106,7 @@ processors:
   - fingerprint:
       tag: fingerprint_user_dedup
       description: >-
-        The document ID is a hash of the whole user record and the UTC day it was
+        The document ID is a hash of the whole user record (which includes the instance address) and the UTC day it was
         collected. An unchanged user is indexed once per day, so the entity stays
         observed, while repeated collections and restarts within the day are
         deduplicated. Any change to the user, including new activity
@@ -116,6 +116,13 @@ processors:
         - _tmp.collection_day
       target_field: _id
       ignore_missing: true
+
+  - rename:
+      field: json.instance
+      tag: rename_json_instance_to_service_address
+      description: The CEL program adds the address of the collected Open WebUI instance to every record.
+      target_field: service.address
+      if: ctx.json?.instance instanceof String
 
   - remove:
       field: json.profile_image_url

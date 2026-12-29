@@ -107,7 +107,7 @@ processors:
         }
         fix(ctx.json);
 
-  # Deduplication. The document ID is a hash of the feedback id and its update time, so a
+  # Deduplication. The document ID is a hash of the instance, the feedback id and its update time, so a
   # feedback that is read again (the walk re-reads items equal to the cursor, and a
   # restart repeats a page) is indexed once, while an edited feedback is a new document.
   - fingerprint:
@@ -115,8 +115,16 @@ processors:
       fields:
         - json.id
         - json.updated_at
+        - json.instance
       target_field: _id
       ignore_missing: true
+
+  - rename:
+      field: json.instance
+      tag: rename_json_instance_to_service_address
+      description: The CEL program adds the address of the collected Open WebUI instance to every record.
+      target_field: service.address
+      if: ctx.json?.instance instanceof String
 
   - script:
       tag: script_drop_empty_json_values

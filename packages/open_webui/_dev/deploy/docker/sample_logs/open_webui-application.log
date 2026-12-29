@@ -1,118 +1,227 @@
-  ___                    __        __   _     _   _ ___
- / _ \ _ __   ___ _ __   \ \      / /__| |__ | | | |_ _|
-| | | | '_ \ / _ \ '_ \   \ \ /\ / / _ \ '_ \| | | || |
-| |_| | |_) |  __/ | | |   \ V  V /  __/ |_) | |_| || |
- \___/| .__/ \___|_| |_|    \_/\_/ \___|_.__/ \___/|___|
-      |_|
-
-v0.14.3 - building the best AI user interface.
-https://github.com/open-webui/open-webui
-{"ts": "2026-12-23T15:17:26.444+00:00", "level": "info", "msg": "GLOBAL_LOG_LEVEL: INFO", "caller": "open_webui.utils.logger:start_logger:228"}
-{"ts": "2026-12-23T15:17:29.689+00:00", "level": "error", "msg": "Cannot determine model snapshot path: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.", "caller": "open_webui.retrieval.utils:get_model_path:1900", "error": {"type": "LocalEntryNotFoundError", "message": "Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.", "stacktrace": "Traceback (most recent call last):\n  File \"/app/backend/open_webui/retrieval/utils.py\", line 1896, in get_model_path\n    model_repo_path = snapshot_download(**snapshot_kwargs)\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py\", line 89, in _inner_fn\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_http.py\", line 266, in _inner\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/huggingface_hub/_snapshot_download.py\", line 363, in snapshot_download\n    raise LocalEntryNotFoundError(\nhuggingface_hub.errors.LocalEntryNotFoundError: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input."}}
-{"ts": "2026-12-23T15:17:29.691+00:00", "level": "error", "msg": "Error loading SentenceTransformer: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.", "caller": "open_webui.routers.retrieval:get_ef:172"}
-Fetching 30 files: 100%|██████████| 30/30 [00:00<00:00, 12844.50it/s]
+{"ts": "2026-12-29T13:18:21.519+00:00", "level": "info", "msg": "Context impl SQLiteImpl.", "caller": "alembic.runtime.migration"}
+{"ts": "2026-12-29T13:18:21.519+00:00", "level": "info", "msg": "Will assume non-transactional DDL.", "caller": "alembic.runtime.migration"}
+{"ts": "2026-12-29T13:18:21.533+00:00", "level": "info", "msg": "Running upgrade  -> 7e5b5dc7342b", "caller": "alembic.runtime.migration"}
+Creating knowledge table
+Migrating data from document table to knowledge table
+Converting 'chat' column to JSON
+Renaming 'chat' column to 'old_chat'
+Adding new 'chat' column of type JSON
+Dropping 'old_chat' column
+Primary Key: {'constrained_columns': ['id'], 'name': None}
+Unique Constraints: [{'name': 'uq_id_user_id', 'column_names': ['id', 'user_id']}]
+Indexes: []
+Creating new primary key with 'id' and 'user_id'.
+Dropping unique constraint: uq_id_user_id
+/usr/local/lib/python3.12/contextlib.py:144: SAWarning: Table '_alembic_tmp_tag' specifies columns 'id' as primary_key=True, not matching locally specified columns 'id', 'user_id'; setting the current primary key columns to 'id', 'user_id'. This warning may become an exception in a future release
+  next(self.gen)
+[]
+{"ts": "2026-12-29T13:18:21.828+00:00", "level": "info", "msg": "Backfilled 0 messages into chat_message table (0 failed)", "caller": "8452d01d26d7_add_chat_message_table_py"}
+{"ts": "2026-12-29T13:18:22.527+00:00", "level": "info", "msg": "VECTOR_DB: chroma", "caller": "open_webui.env"}
+{"ts": "2026-12-29T13:18:22.527+00:00", "level": "info", "msg": "Embedding model set: sentence-transformers/all-MiniLM-L6-v2", "caller": "open_webui.env"}
+{"ts": "2026-12-29T13:18:22.527+00:00", "level": "warn", "msg": "\n\nSECURITY WARNING: CORS_ALLOW_ORIGIN IS '*'. OTHER SITES CAN READ YOUR USERS' PRIVATE DATA.\n    Any page on a sibling subdomain, or on another port of this host, can silently read\n    a signed-in user's chats and other data, just by being open in their browser.\n    With WEBUI_AUTH_COOKIE_SAME_SITE='none', ANY website may be able to.\n    DO NOT RUN THIS IN PRODUCTION. Set it to the exact URL people use to open Open WebUI:\n    CORS_ALLOW_ORIGIN='https://chat.example.com'\n", "caller": "open_webui.env"}
+  warnings.warn(
 INFO:     Started server process [1]
 INFO:     Waiting for application startup.
-{"ts": "2026-12-23T15:17:29.693+00:00", "level": "info", "msg": "Installing external dependencies of functions and tools...", "caller": "open_webui.main:lifespan:476"}
-{"ts": "2026-12-23T15:17:29.700+00:00", "level": "info", "msg": "Offline mode enabled, skipping installation of requirements.", "caller": "open_webui.utils.plugin:install_frontmatter_requirements:540"}
-{"ts": "2026-12-23T15:17:29.702+00:00", "level": "info", "msg": "Scheduler worker started (timer poll interval: 1s, scheduler poll interval: 10s)", "caller": "open_webui.utils.automations:scheduler_worker_loop:124"}
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://0.0.0.0:8080 (Press CTRL+C to quit)
-INFO:     198.51.100.23:51872 - "GET /health HTTP/1.1" 200 OK
-2026-12-23 15:17:31.202 | WARNING  | open_webui.config:save_to_db:312 - Unable to save the configuration to the database
-2026-12-23 15:17:31.440 | ERROR    | open_webui.routers.retrieval:get_ef:172 - Error loading SentenceTransformer: model files not found
+{"ts": "2026-12-29T13:18:23.445+00:00", "level": "info", "msg": "GLOBAL_LOG_LEVEL: INFO", "caller": "open_webui.utils.logger:start_logger:228"}
+{"ts": "2026-12-29T13:18:23.474+00:00", "level": "info", "msg": "Seeded 432 new config defaults", "caller": "open_webui.models.config:seed_defaults:281"}
+{"ts": "2026-12-29T13:18:26.220+00:00", "level": "error", "msg": "Cannot determine model snapshot path: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.", "caller": "open_webui.retrieval.utils:get_model_path:1900", "error": {"type": "LocalEntryNotFoundError", "message": "Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.", "stacktrace": "Traceback (most recent call last):\n  File \"/app/backend/open_webui/retrieval/utils.py\", line 1896, in get_model_path\n    model_repo_path = snapshot_download(**snapshot_kwargs)\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py\", line 89, in _inner_fn\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_http.py\", line 266, in _inner\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/huggingface_hub/_snapshot_download.py\", line 363, in snapshot_download\n    raise LocalEntryNotFoundError(\nhuggingface_hub.errors.LocalEntryNotFoundError: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input."}}
+{"ts": "2026-12-29T13:18:26.222+00:00", "level": "error", "msg": "Error loading SentenceTransformer: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.", "caller": "open_webui.routers.retrieval:get_ef:172"}
+{"ts": "2026-12-29T13:18:26.226+00:00", "level": "info", "msg": "Installing external dependencies of functions and tools...", "caller": "open_webui.main:lifespan:476"}
+{"ts": "2026-12-29T13:18:26.230+00:00", "level": "info", "msg": "Offline mode enabled, skipping installation of requirements.", "caller": "open_webui.utils.plugin:install_frontmatter_requirements:540"}
+{"ts": "2026-12-29T13:18:26.232+00:00", "level": "info", "msg": "Scheduler worker started (timer poll interval: 1s, scheduler poll interval: 10s)", "caller": "open_webui.utils.automations:scheduler_worker_loop:124"}
+{"ts": "2026-12-29T13:19:00.500+00:00", "level": "info", "msg": "203.0.113.10:58660 - \"GET /api/version HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+  return self._jws.encode(
+{"ts": "2026-12-29T13:19:05.390+00:00", "level": "info", "msg": "203.0.113.10:20144 - \"POST /api/v1/auths/signup HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:05.595+00:00", "level": "info", "msg": "203.0.113.10:58193 - \"POST /api/v1/auths/signin HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+  decoded = self.decode_complete(
+{"ts": "2026-12-29T13:19:05.622+00:00", "level": "info", "msg": "203.0.113.10:40392 - \"POST /api/v1/auths/api_key HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.051+00:00", "level": "info", "msg": "203.0.113.10:54258 - \"POST /api/v1/auths/signin HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.234+00:00", "level": "info", "msg": "203.0.113.10:36309 - \"POST /api/events/webhooks HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.413+00:00", "level": "info", "msg": "203.0.113.10:61876 - \"POST /api/v1/auths/add HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.426+00:00", "level": "info", "msg": "203.0.113.10:34218 - \"POST /api/v1/users/47c75a97-7003-43f7-bcd3-42bbeb58d14e/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.956+00:00", "level": "info", "msg": "203.0.113.10:61362 - \"POST /api/v1/auths/update/password HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.961+00:00", "level": "info", "msg": "203.0.113.10:33096 - \"GET /api/v1/auths/admin/config HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.966+00:00", "level": "info", "msg": "203.0.113.10:54604 - \"POST /api/chat/completions HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.970+00:00", "level": "info", "msg": "203.0.113.10:28868 - \"POST /api/v1/auths/api_key HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.974+00:00", "level": "info", "msg": "203.0.113.10:41214 - \"POST /api/v1/auths/signout HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.985+00:00", "level": "info", "msg": "203.0.113.10:58950 - \"POST /api/v1/groups/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:06.995+00:00", "level": "info", "msg": "203.0.113.10:17038 - \"POST /api/v1/groups/id/f8970248-58fc-46f4-b0a7-d8cac505dab6/users/add HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.021+00:00", "level": "info", "msg": "203.0.113.10:29227 - \"POST /api/v1/chats/new HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.028+00:00", "level": "info", "msg": "Created shared aiohttp session pool (limit=unlimited, per_host=unlimited, dns_ttl=300)", "caller": "open_webui.utils.session_pool:get_session:120"}
+{"ts": "2026-12-29T13:19:07.107+00:00", "level": "info", "msg": "203.0.113.10:44641 - \"POST /api/chat/completions HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.114+00:00", "level": "info", "msg": "203.0.113.10:34325 - \"POST /api/chat/completions HTTP/1.1\" 409", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.118+00:00", "level": "info", "msg": "203.0.113.10:52565 - \"POST /api/chat/completed HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.121+00:00", "level": "warn", "msg": "Error processing chat metadata: Model not found", "caller": "open_webui.main:chat_completion:1668"}
+{"ts": "2026-12-29T13:19:07.121+00:00", "level": "info", "msg": "203.0.113.10:50278 - \"POST /api/chat/completions HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.128+00:00", "level": "info", "msg": "203.0.113.10:18880 - \"POST /api/v1/chats/468065c8-b5f3-42c2-8595-dcf70df9c29c/pin HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.154+00:00", "level": "info", "msg": "203.0.113.10:54048 - \"POST /api/v1/evaluations/feedback HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.172+00:00", "level": "info", "msg": "203.0.113.10:38029 - \"DELETE /api/v1/chats/468065c8-b5f3-42c2-8595-dcf70df9c29c HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.180+00:00", "level": "info", "msg": "Loaded module: tool_lab_tool_63d9ff_fe88cff5e6d94498abf7f697a5971788", "caller": "open_webui.utils.plugin:load_tool_module_by_id:311"}
+{"ts": "2026-12-29T13:19:07.184+00:00", "level": "info", "msg": "203.0.113.10:25918 - \"POST /api/v1/tools/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.196+00:00", "level": "info", "msg": "203.0.113.10:55298 - \"DELETE /api/v1/tools/id/lab_tool_63d9ff/delete HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.209+00:00", "level": "info", "msg": "203.0.113.10:46366 - \"POST /api/v1/functions/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.220+00:00", "level": "info", "msg": "203.0.113.10:60395 - \"POST /api/v1/functions/id/lab_fn_63d9ff/toggle HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.227+00:00", "level": "info", "msg": "203.0.113.10:65200 - \"DELETE /api/v1/functions/id/lab_fn_63d9ff/delete HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.237+00:00", "level": "info", "msg": "203.0.113.10:44930 - \"POST /api/v1/models/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.242+00:00", "level": "info", "msg": "203.0.113.10:17243 - \"POST /api/v1/prompts/create HTTP/1.1\" 422", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.250+00:00", "level": "error", "msg": "Failed to embed knowledge base 52f3e7c1-9e49-45f7-a300-b441e3b85ab4: No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).", "caller": "open_webui.routers.knowledge:embed_knowledge_base_metadata:121"}
+{"ts": "2026-12-29T13:19:07.250+00:00", "level": "info", "msg": "203.0.113.10:38806 - \"POST /api/v1/knowledge/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.258+00:00", "level": "info", "msg": "203.0.113.10:18851 - \"POST /api/v1/memories/add HTTP/1.1\" 500", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.270+00:00", "level": "info", "msg": "203.0.113.10:55928 - \"POST /api/v1/notes/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.280+00:00", "level": "info", "msg": "203.0.113.10:42980 - \"POST /api/v1/folders/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.286+00:00", "level": "info", "msg": "203.0.113.10:42161 - \"GET /api/v1/auths/admin/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.308+00:00", "level": "info", "msg": "203.0.113.10:27810 - \"POST /api/v1/auths/admin/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.313+00:00", "level": "info", "msg": "203.0.113.10:62343 - \"GET /openai/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.318+00:00", "level": "info", "msg": "203.0.113.10:61800 - \"POST /openai/config/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.325+00:00", "level": "info", "msg": "203.0.113.10:58856 - \"POST /api/v1/configs/banners HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.366+00:00", "level": "info", "msg": "203.0.113.10:36707 - \"DELETE /api/v1/users/47c75a97-7003-43f7-bcd3-42bbeb58d14e HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.375+00:00", "level": "info", "msg": "203.0.113.10:43174 - \"DELETE /api/v1/groups/id/f8970248-58fc-46f4-b0a7-d8cac505dab6/delete HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.380+00:00", "level": "info", "msg": "203.0.113.10:27803 - \"POST /api/v1/auths/signup HTTP/1.1\" 403", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:16.919+00:00", "level": "info", "msg": "203.0.113.10:62621 - \"POST /api/v1/auths/signin HTTP/1.1\" 422", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:16.925+00:00", "level": "info", "msg": "203.0.113.10:45619 - \"GET /api/v1/users/ HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:16.938+00:00", "level": "info", "msg": "203.0.113.10:39379 - \"GET /api/v1/auths/ HTTP/1.1\" 403", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:16.942+00:00", "level": "info", "msg": "203.0.113.10:26949 - \"DELETE /api/v1/auths/api_key HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:16.948+00:00", "level": "info", "msg": "203.0.113.10:42401 - \"POST /api/v1/auths/api_key HTTP/1.1\" 403", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:17.046+00:00", "level": "info", "msg": "203.0.113.10:40357 - \"POST /api/v1/groups/create HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:17.050+00:00", "level": "info", "msg": "203.0.113.10:51789 - \"GET /api/v1/groups/id/does-not-exist HTTP/1.1\" 404", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:17.096+00:00", "level": "info", "msg": "203.0.113.10:21682 - \"POST /api/chat/completed HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:17.289+00:00", "level": "warn", "msg": "Task was cancelled!", "caller": "open_webui.utils.middleware:response_handler:7130"}
+{"ts": "2026-12-29T13:19:17.291+00:00", "level": "info", "msg": "Chat processing was cancelled", "caller": "open_webui.main:process_chat:1785"}
+{"ts": "2026-12-29T13:19:17.506+00:00", "level": "warn", "msg": "Model access denied: user_id='256bdf71-c921-4327-ae2d-e770f9e8506f' model_id='stub-reasoner' reason=model_unregistered", "caller": "open_webui.utils.models:check_model_access:531"}
+{"ts": "2026-12-29T13:19:17.590+00:00", "level": "info", "msg": "203.0.113.10:32541 - \"POST /api/v1/chats/936b8ab9-8283-4b5e-aea6-bea22bbbe302/clone HTTP/1.1\" 422", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:17.875+00:00", "level": "error", "msg": "Upstream openai-compatible request failed: HTTP 500 (server_failed) url=http://stub-llm:8000/v1 model=stub-flaky code=internal message=upstream exploded: ConnectionResetError", "caller": "open_webui.events:publish_model_provider_request_failed:1417"}
+{"ts": "2026-12-29T13:19:17.875+00:00", "level": "error", "msg": "Error processing chat payload: upstream exploded: ConnectionResetError", "caller": "open_webui.main:process_chat:1815"}
+{"ts": "2026-12-29T13:19:17.876+00:00", "level": "info", "msg": "203.0.113.10:58882 - \"POST /api/chat/completions HTTP/1.1\" 500", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:18.645+00:00", "level": "warn", "msg": "Upstream openai-compatible request failed: HTTP 429 (rate_limited) url=http://stub-llm:8000/v1 model=stub-ratelimit code=rate_limit_exceeded message=Rate limit reached for requests", "caller": "open_webui.events:publish_model_provider_request_failed:1417"}
+{"ts": "2026-12-29T13:19:18.645+00:00", "level": "info", "msg": "203.0.113.10:44192 - \"POST /api/chat/completions HTTP/1.1\" 429", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:18.998+00:00", "level": "info", "msg": "203.0.113.10:40572 - \"POST /api/chat/completions HTTP/1.1\" 422", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.002+00:00", "level": "info", "msg": "203.0.113.10:32465 - \"GET /api/v1/chats/does-not-exist HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.013+00:00", "level": "info", "msg": "203.0.113.10:41637 - \"POST /api/v1/embeddings HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.064+00:00", "level": "info", "msg": "203.0.113.10:20363 - \"GET /api/models HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.073+00:00", "level": "info", "msg": "203.0.113.10:49918 - \"GET /api/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.084+00:00", "level": "info", "msg": "203.0.113.10:31690 - \"GET /api/v1/utils/gravatar?email=x@y.z HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.095+00:00", "level": "info", "msg": "203.0.113.10:61343 - \"POST /api/v1/files/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.110+00:00", "level": "info", "msg": "203.0.113.10:24733 - \"DELETE /api/v1/files/5f4f4f56-be5a-4bd0-9f60-a9a2b31dadfb HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.116+00:00", "level": "error", "msg": "Error processing file: 5f4f4f56-be5a-4bd0-9f60-a9a2b31dadfb", "caller": "open_webui.routers.files:_process_handler:371"}
+{"ts": "2026-12-29T13:19:19.173+00:00", "level": "error", "msg": "No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).", "caller": "open_webui.routers.retrieval:save_docs_to_vector_db:1658", "error": {"type": "ValueError", "message": "No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).", "stacktrace": "Traceback (most recent call last):\n  File \"/app/backend/open_webui/routers/retrieval.py\", line 1605, in save_docs_to_vector_db\n    embeddings = await asyncio.wait_for(\n                 ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/asyncio/tasks.py\", line 520, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/app/backend/open_webui/retrieval/utils.py\", line 1102, in async_embedding_function\n    raise ValueError(\nValueError: No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai)."}}
+{"ts": "2026-12-29T13:19:19.215+00:00", "level": "info", "msg": "Falling back to latin-1 encoding for /app/backend/data/uploads/a837b1fb-4df7-49f7-a888-5eacdb094ddb_big.bin", "caller": "open_webui.retrieval.loaders.main:detect_text_encoding:507"}
+{"ts": "2026-12-29T13:19:19.300+00:00", "level": "info", "msg": "203.0.113.10:60144 - \"POST /api/v1/tools/id/tool_c97200/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+Exception in ASGI application
 Traceback (most recent call last):
-  File "/app/backend/open_webui/routers/retrieval.py", line 168, in get_ef
-    ef = SentenceTransformer(get_model_path(embedding_model, auto_update))
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/app/backend/open_webui/retrieval/utils.py", line 1896, in get_model_path
-    raise RuntimeError("model files not found")
-RuntimeError: model files not found
-{"ts": "2026-12-23T15:18:03.624+00:00", "level": "info", "msg": "203.0.113.10:47362 - \"POST /api/v1/auths/signin HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:03.795+00:00", "level": "info", "msg": "203.0.113.10:57275 - \"POST /api/v1/auths/signin HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:03.962+00:00", "level": "info", "msg": "203.0.113.10:30457 - \"POST /api/v1/auths/signin HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:03.974+00:00", "level": "info", "msg": "203.0.113.10:60842 - \"POST /api/events/webhooks HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.150+00:00", "level": "info", "msg": "203.0.113.10:26868 - \"POST /api/v1/auths/add HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.163+00:00", "level": "info", "msg": "203.0.113.10:42669 - \"POST /api/v1/users/5b1c9e7a-3d42-4f60-9a18-7c2e0d4b8f13/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.173+00:00", "level": "info", "msg": "203.0.113.10:21466 - \"POST /api/v1/users/5b1c9e7a-3d42-4f60-9a18-7c2e0d4b8f13/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.348+00:00", "level": "info", "msg": "203.0.113.10:40081 - \"POST /api/v1/auths/signin HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.678+00:00", "level": "info", "msg": "203.0.113.10:24956 - \"POST /api/v1/auths/update/password HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.682+00:00", "level": "info", "msg": "203.0.113.10:16056 - \"GET /api/v1/auths/admin/config HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.687+00:00", "level": "info", "msg": "203.0.113.10:23765 - \"POST /api/chat/completions HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.690+00:00", "level": "info", "msg": "203.0.113.10:47957 - \"POST /api/v1/auths/api_key HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.693+00:00", "level": "info", "msg": "203.0.113.10:20761 - \"POST /api/v1/auths/signout HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.705+00:00", "level": "info", "msg": "203.0.113.10:44842 - \"POST /api/v1/groups/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.714+00:00", "level": "info", "msg": "203.0.113.10:22323 - \"POST /api/v1/groups/id/a2f4c6e8-1b3d-4f57-8e9a-0c1d2e3f4a5b/users/add HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.722+00:00", "level": "info", "msg": "203.0.113.10:48113 - \"POST /api/v1/groups/id/a2f4c6e8-1b3d-4f57-8e9a-0c1d2e3f4a5b/users/remove HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+  File "/usr/local/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    await super().__call__(scope, receive, send)
+    await self.middleware_stack(scope, receive, send)
+    raise exc
+  File "/app/backend/open_webui/utils/asgi_middleware.py", line 59, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+    await app(scope, receive, sender)
+    await route.handle(scope, receive, send)
+    await included_router._handle_selected(scope, receive, send)
+    await original_route.handle(scope, receive, send)
+    await effective_context.app(scope, receive, send)
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+    raw_response = await run_endpoint_function(
+    vector = await request.app.state.EMBEDDING_FUNCTION(
+    raise ValueError(
+ValueError: No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).
+{"ts": "2026-12-29T13:19:19.745+00:00", "level": "info", "msg": "203.0.113.10:31605 - \"GET /api/v1/users/all HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:19.751+00:00", "level": "info", "msg": "203.0.113.10:65369 - \"GET /api/v1/users/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:20.281+00:00", "level": "info", "msg": "203.0.113.10:55431 - \"POST /api/v1/auths/update/password HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:20.346+00:00", "level": "info", "msg": "203.0.113.10:28336 - \"DELETE /api/v1/users/alice%40example.com HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:20.355+00:00", "level": "info", "msg": "203.0.113.10:44063 - \"GET /api/v1/analytics/tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:20.362+00:00", "level": "info", "msg": "203.0.113.10:64500 - \"GET /api/v1/analytics/users?metric=tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:20.366+00:00", "level": "info", "msg": "203.0.113.10:17626 - \"GET /api/v1/analytics/summary HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:45.179+00:00", "level": "info", "msg": "203.0.113.10:47818 - \"GET /api/v1/groups/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:45.198+00:00", "level": "info", "msg": "203.0.113.10:31557 - \"GET /api/v1/evaluations/feedbacks/list?order_by=updated_at&direction=desc&page=1 HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:20:26.211+00:00", "level": "info", "msg": "203.0.113.10:46625 - \"GET /api/v1/groups/ HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:20:26.290+00:00", "level": "info", "msg": "203.0.113.10:19835 - \"GET /api/v1/evaluations/feedbacks/list?page=1 HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:20:26.326+00:00", "level": "info", "msg": "203.0.113.10:37413 - \"GET /api/v1/analytics/tokens HTTP/1.1\" 401", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+Invalid HTTP request received.
+{"ts": "2026-12-29T13:29:27.298+00:00", "level": "info", "msg": "203.0.113.10:44430 - \"POST /api/v1/users//archive HTTP/1.1\" 405", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:29:33.755+00:00", "level": "info", "msg": "203.0.113.10:39242 - \"POST /api/v1/users/user/status/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+{"ts": "2026-12-29T13:19:07.258+00:00", "level": "info", "msg": "203.0.113.10:18851 - \"POST /api/v1/memories/add HTTP/1.1\" 500", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+Exception in ASGI application
 Traceback (most recent call last):
-  File "/app/backend/open_webui/utils/plugin.py", line 311, in load_tool_module_by_id
-    exec(content, module.__dict__)
-  File "<string>", line 4, in <module>
-ModuleNotFoundError: No module named 'example_dependency'
-{"ts": "2026-12-23T15:18:04.729+00:00", "level": "info", "msg": "203.0.113.10:41150 - \"POST /api/v1/groups/id/a2f4c6e8-1b3d-4f57-8e9a-0c1d2e3f4a5b/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.737+00:00", "level": "info", "msg": "203.0.113.10:56222 - \"POST /api/v1/chats/new HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.743+00:00", "level": "info", "msg": "Created shared aiohttp session pool (limit=unlimited, per_host=unlimited, dns_ttl=300)", "caller": "open_webui.utils.session_pool:get_session:120"}
-{"ts": "2026-12-23T15:18:04.779+00:00", "level": "info", "msg": "203.0.113.10:35125 - \"POST /api/chat/completions HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.785+00:00", "level": "info", "msg": "203.0.113.10:17349 - \"POST /api/chat/completions HTTP/1.1\" 409", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.789+00:00", "level": "info", "msg": "203.0.113.10:31812 - \"POST /api/chat/completed HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.792+00:00", "level": "warn", "msg": "Error processing chat metadata: Model not found", "caller": "open_webui.main:chat_completion:1668"}
-{"ts": "2026-12-23T15:18:04.792+00:00", "level": "info", "msg": "203.0.113.10:39472 - \"POST /api/chat/completions HTTP/1.1\" 400", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.798+00:00", "level": "info", "msg": "203.0.113.10:34927 - \"POST /api/v1/chats/c7d8e9f0-a1b2-4c3d-9e4f-5a6b7c8d9e0f/pin HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:07.310+00:00", "level": "info", "msg": "Chat completion routed to the model provider", "caller": "open_webui.main:chat_completion:1702", "extra": {"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7", "model": "gpt-4o-mini", "attempt": 1}}
-{"ts": "2026-12-23T15:18:07.912+00:00", "level": "fatal", "msg": "Database connection lost", "caller": "open_webui.internal.db:get_session:88", "error": {"type": "OperationalError", "message": "unable to open database file", "stacktrace": "Traceback (most recent call last):\n  File \"/app/backend/open_webui/internal/db.py\", line 85, in get_session\n    yield session\nsqlalchemy.exc.OperationalError: unable to open database file"}}
-{not valid json at all
-{"ts": "2026-12-23T15:18:04.808+00:00", "level": "info", "msg": "203.0.113.10:37529 - \"POST /api/v1/chats/c7d8e9f0-a1b2-4c3d-9e4f-5a6b7c8d9e0f/share HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.815+00:00", "level": "info", "msg": "203.0.113.10:17984 - \"POST /api/v1/chats/c7d8e9f0-a1b2-4c3d-9e4f-5a6b7c8d9e0f/archive HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.820+00:00", "level": "info", "msg": "203.0.113.10:41231 - \"POST /api/v1/evaluations/feedback HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.825+00:00", "level": "info", "msg": "203.0.113.10:50287 - \"POST /api/v1/evaluations/feedback HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.839+00:00", "level": "info", "msg": "203.0.113.10:31928 - \"DELETE /api/v1/chats/c7d8e9f0-a1b2-4c3d-9e4f-5a6b7c8d9e0f HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.847+00:00", "level": "info", "msg": "Offline mode enabled, skipping installation of requirements.", "caller": "open_webui.utils.plugin:install_frontmatter_requirements:540"}
-{"ts": "2026-12-23T15:18:04.848+00:00", "level": "info", "msg": "Loaded module: tool_lab_tool_e81afc_4d5f6b0ba3094184ab1a1693fd9b9817", "caller": "open_webui.utils.plugin:load_tool_module_by_id:311"}
-{"ts": "2026-12-23T15:18:04.851+00:00", "level": "info", "msg": "203.0.113.10:23528 - \"POST /api/v1/tools/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.860+00:00", "level": "info", "msg": "203.0.113.10:61226 - \"DELETE /api/v1/tools/id/lab_tool_e81afc/delete HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.866+00:00", "level": "info", "msg": "Offline mode enabled, skipping installation of requirements.", "caller": "open_webui.utils.plugin:install_frontmatter_requirements:540"}
-{"ts": "2026-12-23T15:18:04.866+00:00", "level": "info", "msg": "Loaded module: function_lab_fn_e81afc_a91e10c004cd43818e5935be39a84741", "caller": "open_webui.utils.plugin:load_function_module_by_id:363"}
-{"ts": "2026-12-23T15:18:04.870+00:00", "level": "info", "msg": "203.0.113.10:16283 - \"POST /api/v1/functions/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.879+00:00", "level": "info", "msg": "203.0.113.10:30973 - \"POST /api/v1/functions/id/lab_fn_e81afc/toggle HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.885+00:00", "level": "info", "msg": "203.0.113.10:32376 - \"DELETE /api/v1/functions/id/lab_fn_e81afc/delete HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.894+00:00", "level": "info", "msg": "203.0.113.10:54645 - \"POST /api/v1/models/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.899+00:00", "level": "info", "msg": "203.0.113.10:16717 - \"POST /api/v1/prompts/create HTTP/1.1\" 422", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.907+00:00", "level": "error", "msg": "Failed to embed knowledge base e3f4a5b6-c7d8-4e9f-a0b1-c2d3e4f5a6b7: No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).", "caller": "open_webui.routers.knowledge:embed_knowledge_base_metadata:121"}
-{"ts": "2026-12-23T15:18:04.907+00:00", "level": "info", "msg": "203.0.113.10:64344 - \"POST /api/v1/knowledge/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:04.915+00:00", "level": "info", "msg": "203.0.113.10:34727 - \"POST /api/v1/memories/add HTTP/1.1\" 500", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.071+00:00", "level": "info", "msg": "203.0.113.10:40871 - \"POST /api/v1/notes/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.084+00:00", "level": "info", "msg": "203.0.113.10:33181 - \"POST /api/v1/folders/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.089+00:00", "level": "info", "msg": "203.0.113.10:61170 - \"GET /api/v1/auths/admin/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.112+00:00", "level": "info", "msg": "203.0.113.10:57530 - \"POST /api/v1/auths/admin/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.116+00:00", "level": "info", "msg": "203.0.113.10:52177 - \"GET /openai/config HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.120+00:00", "level": "info", "msg": "203.0.113.10:39635 - \"POST /openai/config/update HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.126+00:00", "level": "info", "msg": "203.0.113.10:55406 - \"POST /api/v1/configs/banners HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.135+00:00", "level": "info", "msg": "203.0.113.10:19633 - \"POST /api/v1/users/5b1c9e7a-3d42-4f60-9a18-7c2e0d4b8f13/archive HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.141+00:00", "level": "info", "msg": "203.0.113.10:47262 - \"POST /api/v1/users/5b1c9e7a-3d42-4f60-9a18-7c2e0d4b8f13/restore HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.147+00:00", "level": "info", "msg": "203.0.113.10:28311 - \"POST /api/v1/users/5b1c9e7a-3d42-4f60-9a18-7c2e0d4b8f13/sessions/revoke HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.166+00:00", "level": "info", "msg": "203.0.113.10:20426 - \"DELETE /api/v1/users/5b1c9e7a-3d42-4f60-9a18-7c2e0d4b8f13 HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.175+00:00", "level": "info", "msg": "203.0.113.10:17871 - \"DELETE /api/v1/groups/id/a2f4c6e8-1b3d-4f57-8e9a-0c1d2e3f4a5b/delete HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.180+00:00", "level": "info", "msg": "203.0.113.10:27813 - \"POST /api/v1/auths/signup HTTP/1.1\" 403", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:05.184+00:00", "level": "info", "msg": "203.0.113.10:50343 - \"POST /api/v1/auths/signout HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.541+00:00", "level": "info", "msg": "203.0.113.10:61471 - \"GET /api/v1/groups/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.558+00:00", "level": "info", "msg": "203.0.113.10:35493 - \"GET /api/v1/evaluations/feedbacks/list?page=1&order_by=updated_at&direction=asc HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.572+00:00", "level": "info", "msg": "203.0.113.10:44454 - \"GET /api/v1/analytics/summary HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.587+00:00", "level": "info", "msg": "203.0.113.10:26736 - \"GET /api/v1/analytics/models HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.604+00:00", "level": "info", "msg": "203.0.113.10:34390 - \"GET /api/v1/analytics/users HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.620+00:00", "level": "info", "msg": "203.0.113.10:39857 - \"GET /api/v1/analytics/tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:18.637+00:00", "level": "info", "msg": "203.0.113.10:42402 - \"GET /api/v1/analytics/daily HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.321+00:00", "level": "info", "msg": "203.0.113.10:61739 - \"POST /api/v1/auths/signin HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.404+00:00", "level": "info", "msg": "203.0.113.10:21139 - \"POST /api/v1/chats/new HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.414+00:00", "level": "info", "msg": "203.0.113.10:28083 - \"POST /api/v1/chats/new HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.440+00:00", "level": "info", "msg": "203.0.113.10:61552 - \"GET /api/v1/analytics/summary HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.455+00:00", "level": "info", "msg": "203.0.113.10:52481 - \"GET /api/v1/analytics/tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.471+00:00", "level": "info", "msg": "203.0.113.10:49006 - \"GET /api/v1/analytics/users?metric=tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.487+00:00", "level": "info", "msg": "203.0.113.10:64368 - \"GET /api/v1/analytics/models HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:44.504+00:00", "level": "info", "msg": "203.0.113.10:16805 - \"GET /api/v1/analytics/daily?granularity=hourly&metric=tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:18:52.441+00:00", "level": "info", "msg": "203.0.113.10:58307 - \"GET /api/v1/evaluations/feedbacks/all/export?start_date=0 HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:19:06.164+00:00", "level": "info", "msg": "203.0.113.10:29274 - \"GET /api/v1/groups/ HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:19:06.180+00:00", "level": "info", "msg": "203.0.113.10:22306 - \"GET /api/v1/evaluations/feedbacks/list?page=1&order_by=updated_at&direction=desc HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:19:06.203+00:00", "level": "info", "msg": "203.0.113.10:44071 - \"GET /api/v1/analytics/tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:19:06.226+00:00", "level": "info", "msg": "203.0.113.10:38156 - \"GET /api/v1/analytics/users?metric=tokens HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:19:06.247+00:00", "level": "info", "msg": "203.0.113.10:23755 - \"GET /api/v1/analytics/models HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
-{"ts": "2026-12-23T15:19:06.269+00:00", "level": "info", "msg": "203.0.113.10:24726 - \"GET /api/v1/analytics/summary HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}
+  File "/usr/local/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 63, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/fastapi/applications.py", line 1194, in __call__
+    await super().__call__(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/usr/local/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/middleware/sessions.py", line 92, in __call__
+    await self.app(scope, receive, send_wrapper)
+  File "/app/backend/open_webui/utils/asgi_middleware.py", line 59, in __call__
+    await super().__call__(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/middleware/cors.py", line 91, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "/usr/local/lib/python3.12/site-packages/starlette/middleware/cors.py", line 149, in simple_response
+    await self.app(scope, receive, send)
+  File "/app/backend/open_webui/utils/asgi_middleware.py", line 139, in __call__
+    await self.app(scope, receive, send_with_headers)
+  File "/usr/local/lib/python3.12/site-packages/starlette_compress/__init__.py", line 110, in __call__
+    return await self._identity(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/starlette_compress/_identity.py", line 71, in __call__
+    await self.app(scope, receive, wrapper)
+  File "/app/backend/open_webui/utils/audit.py", line 253, in __call__
+    await self.app(scope, receive_wrapper, send_wrapper)
+  File "/usr/local/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/usr/local/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 2811, in app
+    await route.handle(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 1839, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 2894, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 1865, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await effective_context.app(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/usr/local/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/usr/local/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 372, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/backend/open_webui/routers/memories.py", line 239, in add_memory
+    vector = await request.app.state.EMBEDDING_FUNCTION(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/backend/open_webui/routers/retrieval.py", line 565, in embedding_function
+    return await get_embedding_function_by_config(config, app.state.ef)(query, prefix, user)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/backend/open_webui/retrieval/utils.py", line 1102, in async_embedding_function
+    raise ValueError(
+ValueError: No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).
+{"ts": "2026-12-29T13:19:07.270+00:00", "level": "info", "msg": "203.0.113.10:55928 - \"POST /api/v1/notes/create HTTP/1.1\" 200", "caller": "uvicorn.protocols.http.httptools_impl:send:482"}

@@ -69,22 +69,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "8bdf29a9-342e-399b-693a-8aaa3e1cc1e8",
+                                "layerId": "5f47b1f7-b411-84a3-878f-5550d84db89b",
                                 "layerType": "data",
                                 "metricAccessor": "6106df54-db97-849b-30c8-cffc04ee192b",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL\n| STATS `Model requests` = COUNT(*)"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS `Model requests` = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "8bdf29a9-342e-399b-693a-8aaa3e1cc1e8": {
+                                        "5f47b1f7-b411-84a3-878f-5550d84db89b": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL\n| STATS `Model requests` = COUNT(*)"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS `Model requests` = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
@@ -698,7 +698,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "bbc2d087-d7ef-4da4-d763-7e58355e771a",
+                                        "layerId": "e228def9-16b6-ad8d-eb4e-999843338553",
                                         "accessors": [
                                             "001bdb2d-82f9-e0a7-afeb-f9e4bcd700c9"
                                         ],
@@ -736,15 +736,15 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Model = gen_ai.request.model\n| SORT time_bucket ASC"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Model = gen_ai.request.model\n| SORT time_bucket ASC"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "bbc2d087-d7ef-4da4-d763-7e58355e771a": {
+                                        "e228def9-16b6-ad8d-eb4e-999843338553": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Model = gen_ai.request.model\n| SORT time_bucket ASC"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Model = gen_ai.request.model\n| SORT time_bucket ASC"
                                             },
                                             "columns": [
                                                 {
@@ -1010,7 +1010,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "e4b71dcf-0162-afd2-55ef-f8d93c064f4b",
+                                        "layerId": "f872cb1c-001d-eb35-a073-8a67a859385e",
                                         "accessors": [
                                             "001bdb2d-82f9-e0a7-afeb-f9e4bcd700c9"
                                         ],
@@ -1048,15 +1048,15 @@
                                 "valueLabels": "hide"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Operation = gen_ai.operation.name\n| SORT time_bucket ASC"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Operation = gen_ai.operation.name\n| SORT time_bucket ASC"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "e4b71dcf-0162-afd2-55ef-f8d93c064f4b": {
+                                        "f872cb1c-001d-eb35-a073-8a67a859385e": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Operation = gen_ai.operation.name\n| SORT time_bucket ASC"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Operation = gen_ai.operation.name\n| SORT time_bucket ASC"
                                             },
                                             "columns": [
                                                 {
@@ -1312,7 +1312,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "0b661053-8f4b-c3fa-d646-463c19ec00c3",
+                                        "layerId": "56fb658e-d30e-9ef0-bdec-a56d4fd71947",
                                         "layerType": "data",
                                         "colorMapping": {
                                             "assignments": [],
@@ -1348,15 +1348,15 @@
                                 "shape": "pie"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL\n| STATS Requests = COUNT(*) BY Model = gen_ai.request.model\n| SORT Requests DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS Requests = COUNT(*) BY Model = gen_ai.request.model\n| SORT Requests DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "0b661053-8f4b-c3fa-d646-463c19ec00c3": {
+                                        "56fb658e-d30e-9ef0-bdec-a56d4fd71947": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL\n| STATS Requests = COUNT(*) BY Model = gen_ai.request.model\n| SORT Requests DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\"\n| STATS Requests = COUNT(*) BY Model = gen_ai.request.model\n| SORT Requests DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -1853,19 +1853,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "df773bbc-0382-9370-4b62-77e1f7a0db5c",
+                                "layerId": "a99aa404-9688-18fd-dc40-ecd692926670",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND user.name IS NOT NULL\n| STATS Requests = COUNT(*), Models = COUNT_DISTINCT(gen_ai.request.model), Conversations = COUNT_DISTINCT(gen_ai.conversation.id) BY User = user.name\n| SORT Requests DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\" AND user.name IS NOT NULL\n| STATS Requests = COUNT(*), Models = COUNT_DISTINCT(gen_ai.request.model), Conversations = COUNT_DISTINCT(gen_ai.conversation.id) BY User = user.name\n| SORT Requests DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "df773bbc-0382-9370-4b62-77e1f7a0db5c": {
+                                        "a99aa404-9688-18fd-dc40-ecd692926670": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND user.name IS NOT NULL\n| STATS Requests = COUNT(*), Models = COUNT_DISTINCT(gen_ai.request.model), Conversations = COUNT_DISTINCT(gen_ai.conversation.id) BY User = user.name\n| SORT Requests DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND event.action != \"model-usage\" AND user.name IS NOT NULL\n| STATS Requests = COUNT(*), Models = COUNT_DISTINCT(gen_ai.request.model), Conversations = COUNT_DISTINCT(gen_ai.conversation.id) BY User = user.name\n| SORT Requests DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {

@@ -1,20 +1,20 @@
-interval: {{interval}}
+interval: {{escape_string interval}}
 resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
 {{/if}}
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
-resource.url: {{url}}
+resource.url: {{escape_string url}}
 state:
-  api_key: {{api_key}}
+  api_key: {{escape_string api_key}}
 redact:
   fields:
     - api_key
@@ -31,6 +31,12 @@ program: |-
     // used to stop a walk the server does not advance.
     "page_size": int(state.?cursor.next.page_size.orValue(0)),
     "first_id": state.?cursor.next.first_id.orValue(null),
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    "instance": try(state.url.parse_url()).as(u,
+      (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+    ),
   }.as(next,
     state.with(
       request(
@@ -75,22 +81,24 @@ program: |-
                   // is not inventory data, so it never leaves the agent.
                   // An empty page publishes a placeholder so the cursor reset is kept.
                   "events": (size(users) > 0) ?
-                    dyn(users.map(u, {"message": u.drop("settings").encode_json()}))
+                    dyn(users.map(u, {"message": u.drop("settings").with({"instance": next.instance}).encode_json()}))
                   :
                     dyn([{"retry": true}]),
                   // More pages remain while the page held users, fewer users than
                   // the reported total have been collected, the page was as full
-                  // as page 1, the server advanced past the previous page, and
-                  // the walk is under the page cap. A missing or non-numeric total
-                  // ends the walk.
-                  "want_more": size(users) > 0 && type(body.?total.orValue(null)) in [int, uint, double] &&
+                  // as page 1, and the server advanced past the previous page. A
+                  // missing or non-numeric total ends the walk. A run reads at
+                  // most 1000 pages (the page number is a multiple of 1000); an
+                  // unfinished walk keeps its position in cursor.next and the
+                  // next run resumes it.
+                  "more": size(users) > 0 && type(body.?total.orValue(null)) in [int, uint, double] &&
                   double(next.collected + size(body.users)) < double(body.total) &&
-                  size(body.users) >= next.page_size && (next.page == 1 || users[0].?id.orValue(null) != next.first_id) &&
-                  next.page < 1000,
+                  size(body.users) >= next.page_size && (next.page == 1 || users[0].?id.orValue(null) != next.first_id),
                 }.as(out,
-                  out.with(
+                  out.drop("more").with(
                     {
-                      "cursor": out.want_more ?
+                      "want_more": out.more && (next.page % 1000 != 0),
+                      "cursor": out.more ?
                         {
                           "next": {
                             "page": next.page + 1,
