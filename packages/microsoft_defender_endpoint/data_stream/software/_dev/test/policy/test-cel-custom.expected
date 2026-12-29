@@ -37,47 +37,79 @@ inputs:
               }
             ).as(pos,
               state.with(
-                request(
-                  "GET",
-                  (pos.next_link != "") ?
-                    pos.next_link
-                  :
-                    state.url.trim_right("/") + "/api/machines/" + pos.endpoint + "?" + {
-                      "pageSize": [string(int(state.page_size))],
-                    }.format_query()
-                ).do_request().as(resp,
-                  (resp.StatusCode == 200) ?
-                    resp.Body.decode_json().as(body,
-                      {
-                        "rows": body.?value.orValue([]),
-                        // A missing, null or empty @odata.nextLink ends the endpoint.
-                        "next": (type(body[?"@odata.nextLink"].orValue("")) == string) ? body[?"@odata.nextLink"].orValue("") : "",
-                      }
-                    ).as(page,
-                      {
-                        // sourceEndpoint tells the ingest pipeline which endpoint the row came from.
-                        // An empty page still publishes a placeholder so the cursor and want_more take effect.
-                        "events": (size(page.rows) > 0) ?
-                          dyn(
-                            page.rows.map(e,
-                              {
-                                "message": e.with({"sourceEndpoint": pos.endpoint}).encode_json(),
-                              }
-                            )
-                          )
-                        :
-                          dyn([{"retry": true}]),
-                        "cursor": (page.next != "") ?
-                          // More pages on this endpoint.
-                          {"endpoint": pos.endpoint, "next_link": page.next, "saved": now.format(time_layout.RFC3339)}
-                        : (pos.endpoint == "SoftwareInventoryByMachine") ?
-                          // CPE endpoint done: read the non-CPE endpoint next.
-                          {"endpoint": "SoftwareInventoryNoProductCodeByMachine", "saved": now.format(time_layout.RFC3339)}
-                        :
-                          // Both endpoints done: the next run starts over.
-                          {},
-                        "want_more": page.next != "" || pos.endpoint == "SoftwareInventoryByMachine",
-                      }
+                try(
+                  request(
+                    "GET",
+                    (pos.next_link != "") ?
+                      pos.next_link
+                    :
+                      state.url.trim_right("/") + "/api/machines/" + pos.endpoint + "?" + {
+                        "pageSize": [string(int(state.page_size))],
+                      }.format_query()
+                  ).do_request(),
+                  "transport_error"
+                ).as(resp,
+                  has(resp.transport_error) ?
+                    // The request could not be sent or got no HTTP response, for example
+                    // a token, connection or proxy failure. It ends the run like an HTTP
+                    // error; error.code is not set because there is no HTTP status.
+                    {
+                      "events": {
+                        "error": {
+                          "message": "GET /api/machines/" + pos.endpoint + ": " + string(resp.transport_error),
+                        },
+                      },
+                      "want_more": false,
+                    }
+                  : (resp.StatusCode == 200) ?
+                    try(resp.Body.decode_json(), "decode_error").as(body,
+                      (
+                        // A page must be a JSON object with a list of record objects;
+                        // anything else is malformed and ends the run like an HTTP error.
+                        type(body) == map && !has(body.decode_error) && type(body.?value.orValue(null)) == list &&
+                        body.value.all(r, type(r) == map)
+                      ) ?
+                        {
+                          "rows": body.value,
+                          // A missing, null or empty @odata.nextLink ends the endpoint.
+                          "next": (type(body[?"@odata.nextLink"].orValue("")) == string) ? body[?"@odata.nextLink"].orValue("") : "",
+                        }.as(page,
+                          {
+                            // sourceEndpoint tells the ingest pipeline which endpoint the row came from.
+                            // An empty page still publishes a placeholder so the cursor and want_more take effect.
+                            "events": (size(page.rows) > 0) ?
+                              dyn(
+                                page.rows.map(e,
+                                  {
+                                    "message": e.with({"sourceEndpoint": pos.endpoint}).encode_json(),
+                                  }
+                                )
+                              )
+                            :
+                              dyn([{"retry": true}]),
+                            "cursor": (page.next != "") ?
+                              // More pages on this endpoint.
+                              {"endpoint": pos.endpoint, "next_link": page.next, "saved": now.format(time_layout.RFC3339)}
+                            : (pos.endpoint == "SoftwareInventoryByMachine") ?
+                              // CPE endpoint done: read the non-CPE endpoint next.
+                              {"endpoint": "SoftwareInventoryNoProductCodeByMachine", "saved": now.format(time_layout.RFC3339)}
+                            :
+                              // Both endpoints done: the next run starts over.
+                              {},
+                            "want_more": page.next != "" || pos.endpoint == "SoftwareInventoryByMachine",
+                          }
+                        )
+                      :
+                        {
+                          "events": {
+                            "error": {
+                              "code": "200",
+                              "id": string(resp.Status),
+                              "message": "GET /api/machines/" + pos.endpoint + ": response is not a JSON object with a list of software records",
+                            },
+                          },
+                          "want_more": false,
+                        }
                     )
                   :
                     // Any failure ends the run. The single-object error marks the input
