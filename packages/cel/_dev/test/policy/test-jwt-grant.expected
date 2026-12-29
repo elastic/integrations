@@ -1,0 +1,50 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cel
+      name: test-jwt-grant-cel
+      streams:
+        - auth.jwt.claims:
+            aud: account-d.docusign.com
+            iss: integration-key
+            scope: signature impersonation
+            sub: user-id
+          auth.jwt.mode: grant
+          auth.jwt.private_key: ${SECRET_0}
+          auth.jwt.token_url: https://account-d.docusign.com/oauth/token
+          data_stream:
+            dataset: cel.cel
+          interval: 1m
+          program: 'get("https://example.com/").Body.as(body, {"events": [{"message": "x"}]})'
+          publisher_pipeline.disable_host: true
+          redact.delete: false
+          regexp: null
+          resource.headers: null
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://server.example.com:8089/api
+          tags:
+            - forwarded
+          xsd: null
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-*-*
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

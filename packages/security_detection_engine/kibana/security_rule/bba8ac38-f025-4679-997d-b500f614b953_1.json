@@ -1,0 +1,186 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects repeated sudo credential-cache invalidation and password submission through standard input from the same parent process. Adversaries may invalidate cached credentials before repeatedly supplying passwords to guess credentials or validate a captured password.",
+        "false_positives": [
+            "Administrative scripts may deliberately reset the sudo timestamp and submit credentials through standard input. Review the parent process and command lines before excluding known automation."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "data_stream.namespace",
+                "data_stream.dataset",
+                "host.id",
+                "host.name",
+                "agent.id",
+                "process.parent.entity_id",
+                "Esql.sudo_stdin_attempts",
+                "Esql.sudo_timestamp_resets",
+                "Esql.command_line_values",
+                "Esql.user_name_values",
+                "Esql.data_stream_dataset_values",
+                "Esql.data_stream_namespace_values",
+                "Esql.host_name_values",
+                "Esql.agent_id_values",
+                "Esql.first_seen",
+                "Esql.last_seen"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Repeated Sudo Credential Cache Resets and Password Submissions",
+        "note": "## Triage and analysis\n\n### Investigating Repeated Sudo Credential Cache Resets and Password Submissions\n\nThis rule groups sudo executions by host and parent process. A match contains at least three credential-cache resets\nusing `-k`, `--reset-timestamp`, `-K`, or `--remove-timestamp` and at least three password submissions using `-S` or\n`--stdin`. Combined short-option forms such as `-Sk` and `-kS` are also detected.\n\n### Possible investigation steps\n\n- Review `Esql.command_line_values` and `Esql.user_name_values` to identify the attempted commands and account.\n- Inspect the parent process and its ancestry for an interactive shell, script, remote session, or recently created\n  executable.\n- Correlate the time window with authentication failures, successful privilege escalation, and follow-on root activity.\n\n### False positive analysis\n\n- Confirm whether approved automation resets sudo timestamps and provides passwords through standard input.\n- Exclude only the verified parent executable or automation account rather than suppressing sudo globally.\n\n### Response and remediation\n\n- Isolate the host if the attempts are unauthorized or followed by successful privileged activity.\n- Reset affected credentials and review sudoers configuration and authentication logs.\n",
+        "query": "FROM logs-endpoint.events.process-*\n| WHERE host.os.type IN (\"linux\", \"macos\") AND\n    MV_CONTAINS(event.type, \"start\") AND\n    MV_CONTAINS(event.action, \"exec\") AND\n    process.name == \"sudo\" AND\n    (\n      MV_CONTAINS(process.args, \"-S\") OR\n      MV_CONTAINS(process.args, \"--stdin\") OR\n      MV_CONTAINS(process.args, \"-k\") OR\n      MV_CONTAINS(process.args, \"--reset-timestamp\") OR\n      MV_CONTAINS(process.args, \"-K\") OR\n      MV_CONTAINS(process.args, \"--remove-timestamp\") OR\n      process.command_line RLIKE \"\"\".* -[A-Za-z]*S[A-Za-z]*( .*)?\"\"\" OR\n      process.command_line RLIKE \"\"\".* -[A-Za-z]*[kK][A-Za-z]*( .*)?\"\"\"\n    )\n| WHERE process.parent.entity_id IS NOT NULL\n| EVAL\n    Esql.has_sudo_stdin = MV_CONTAINS(process.args, \"-S\") OR\n      MV_CONTAINS(process.args, \"--stdin\") OR\n      process.command_line RLIKE \"\"\".* -[A-Za-z]*S[A-Za-z]*( .*)?\"\"\",\n    Esql.has_sudo_timestamp_reset = MV_CONTAINS(process.args, \"-k\") OR\n      MV_CONTAINS(process.args, \"--reset-timestamp\") OR\n      MV_CONTAINS(process.args, \"-K\") OR\n      MV_CONTAINS(process.args, \"--remove-timestamp\") OR\n      process.command_line RLIKE \"\"\".* -[A-Za-z]*[kK][A-Za-z]*( .*)?\"\"\"\n| STATS\n    Esql.sudo_stdin_attempts = COUNT(*) WHERE Esql.has_sudo_stdin,\n    Esql.sudo_timestamp_resets = COUNT(*) WHERE Esql.has_sudo_timestamp_reset,\n    Esql.command_line_values = VALUES(process.command_line),\n    Esql.user_name_values = VALUES(user.name),\n    Esql.data_stream_dataset_values = VALUES(data_stream.dataset),\n    Esql.data_stream_namespace_values = VALUES(data_stream.namespace),\n    Esql.host_name_values = VALUES(host.name),\n    Esql.agent_id_values = VALUES(agent.id),\n    Esql.first_seen = MIN(@timestamp),\n    Esql.last_seen = MAX(@timestamp)\n  BY host.id, process.parent.entity_id\n| WHERE\n    Esql.sudo_stdin_attempts >= 3 AND\n    Esql.sudo_timestamp_resets >= 3\n// Extract unique values to ECS fields for alerts exclusion\n| EVAL agent.id = MV_MIN(Esql.agent_id_values),\n       host.name = MV_MIN(Esql.host_name_values),\n       data_stream.dataset = MV_MIN(Esql.data_stream_dataset_values),\n       data_stream.namespace = MV_MIN(Esql.data_stream_namespace_values)\n| KEEP data_stream.namespace, data_stream.dataset, host.id, host.name, agent.id,\n       process.parent.entity_id, Esql.*\n",
+        "references": [
+            "https://www.sudo.ws/docs/man/sudo.man/"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "@timestamp",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "agent.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.namespace",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.args",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.parent.entity_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "user.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "bba8ac38-f025-4679-997d-b500f614b953",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "OS: macOS",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Tactic: Privilege Escalation",
+            "Data Source: Elastic Defend",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL",
+            "Platform: Linux",
+            "Platform: macOS"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1110",
+                        "name": "Brute Force",
+                        "reference": "https://attack.mitre.org/techniques/T1110/",
+                        "subtechnique": [
+                            {
+                                "id": "T1110.001",
+                                "name": "Password Guessing",
+                                "reference": "https://attack.mitre.org/techniques/T1110/001/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0004",
+                    "name": "Privilege Escalation",
+                    "reference": "https://attack.mitre.org/tactics/TA0004/"
+                },
+                "technique": [
+                    {
+                        "id": "T1548",
+                        "name": "Abuse Elevation Control Mechanism",
+                        "reference": "https://attack.mitre.org/techniques/T1548/",
+                        "subtechnique": [
+                            {
+                                "id": "T1548.003",
+                                "name": "Sudo and Sudo Caching",
+                                "reference": "https://attack.mitre.org/techniques/T1548/003/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "bba8ac38-f025-4679-997d-b500f614b953_1",
+    "type": "security-rule"
+}

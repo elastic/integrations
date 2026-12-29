@@ -1,0 +1,111 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "building_block_type": "default",
+        "description": "Detects a common GitHub Actions runner credential-harvesting pattern in which a process discovers a runner PID and processes that runner's procfs environment from the same shell. The environment may contain workflow tokens and other secrets, and shell pipelines may normalize, filter, or redirect the harvested values.",
+        "from": "now-9m",
+        "index": [
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.process-*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "GitHub Actions Runner Environment Harvesting",
+        "query": "event.category:process and host.os.type:linux and event.type:start and\nevent.action:(ProcessRollup2 or exec or exec_event or start) and\nprocess.name:(ash or bash or busybox or csh or dash or fish or ksh or mksh or pwsh or sh or tcsh or zsh) and\nprocess.command_line:(*/proc/*/environ* and (*Runner.Listener* or *Runner.Worker* or *run.sh* or *runsvc*))\n",
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": ">=3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": ">=1.9.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            },
+            {
+                "ecs": true,
+                "name": "process.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "ba3f756c-dbf2-4453-91bf-d1f7b20fd8d9",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Rule Type: BBR",
+            "Rule Type: Custom Query (KQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.001",
+                                "name": "Credentials In Files",
+                                "reference": "https://attack.mitre.org/techniques/T1552/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "query",
+        "version": 1
+    },
+    "id": "ba3f756c-dbf2-4453-91bf-d1f7b20fd8d9_1",
+    "type": "security-rule"
+}

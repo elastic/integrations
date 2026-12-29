@@ -2,33 +2,33 @@
 # Idira Identity Security Platform Integration for Elastic
 
 ## Overview
-The Idira Identity Security Platform integration for Elastic collects audit events from the [Idira Identity Security Platform](https://www.cyberark.com/products/) Audit Service. The Audit Service records activity from all services on the platform in one audit trail, including CyberArk Identity, Privilege Cloud, Secure Infrastructure Access and Identity Threat Detection and Response.
+The Idira Identity Security Platform integration for Elastic collects audit events from the [Idira Identity Security Platform](https://www.cyberark.com/products/) Audit Service. The Audit Service records activity from all services on the platform in one audit trail, including Idira Identity, Privilege Cloud, Secure Infrastructure Access and Identity Threat Detection and Response.
 
-Use this integration if your CyberArk services run on the Idira Identity Security Platform (formerly CyberArk Identity Security Platform, also called ISPSS). For other CyberArk products, use these integrations instead:
+Use this integration if your Idira services run on the Idira Identity Security Platform (formerly CyberArk Identity Security Platform, also called ISPSS). For other Idira products, use these integrations instead:
 
-- **Endpoint Privilege Manager (EPM)**: the [CyberArk EPM](https://www.elastic.co/docs/reference/integrations/cyberark_epm) integration collects the endpoint events, policy audit events and admin audit events from the EPM API. The Audit Service can also send EPM administration events (for example, an administrator views a set or a policy), and this integration collects those.
-- **Self-hosted Privileged Access Security (PAS) Vault**: the [CyberArk Privileged Access Security](https://www.elastic.co/docs/reference/integrations/cyberarkpas) integration.
-- **Self-hosted Privileged Threat Analytics (PTA)**: the [CyberArk PTA](https://www.elastic.co/docs/reference/integrations/cyberark_pta) integration.
+- **Endpoint Privilege Manager (EPM)**: the [Idira Endpoint Privilege Manager](https://www.elastic.co/docs/reference/integrations/cyberark_epm) integration collects the endpoint events, policy audit events and admin audit events from the EPM API. The Audit Service can also send EPM administration events (for example, an administrator views a set or a policy), and this integration collects those.
+- **Privileged Access Manager, Self-Hosted (formerly Privileged Access Security, PAS)**: the [Idira Privileged Access Manager, Self-Hosted](https://www.elastic.co/docs/reference/integrations/cyberarkpas) integration.
+- **Self-hosted Privileged Threat Analytics (PTA)**: the [Idira Privileged Threat Analytics (PTA)](https://www.elastic.co/docs/reference/integrations/cyberark_pta) integration.
 
 ### Compatibility
-This integration uses the Idira Identity Security Platform SIEM integration API (`/api/audits/stream`). It has been tested against an Idira Identity Security Platform tenant with the CyberArk Identity and Endpoint Privilege Manager services. The parsing of Privilege Cloud, Secure Infrastructure Access and Identity Threat Detection and Response events is based on the CyberArk documentation and sample events, not on events from a live tenant.
+This integration uses the Idira Identity Security Platform SIEM integration API (`/api/audits/stream`). It has been tested against an Idira Identity Security Platform tenant with the Idira Identity and Endpoint Privilege Manager services. The parsing of Privilege Cloud, Secure Infrastructure Access and Identity Threat Detection and Response events is based on the Idira documentation and sample events, not on events from a live tenant.
 
 ### How it works
-Elastic Agent gets an OAuth2 access token from your CyberArk Identity tenant with the client credentials flow. It then creates a stream query on the Audit Service and reads the results page by page. The Audit Service returns a cursor with each page. Elastic Agent stores the cursor and uses it on the next poll to read only the new events.
+Elastic Agent gets an OAuth2 access token from your Idira Identity tenant with the client credentials flow. It then creates a stream query on the Audit Service and reads the results page by page. The Audit Service returns a cursor with each page. Elastic Agent stores the cursor and uses it on the next poll to read only the new events.
 
 The Audit Service keeps events for 7 days. On the first run, the integration collects events from the period set in **Initial Interval** (at most 7 days).
 
 ## What data does this integration collect?
 The Idira Identity Security Platform integration collects log messages of the following types:
-* `audit`: audit events from all services that send to the CyberArk Audit Service, for example:
-  * CyberArk Identity: sign-ins, sign-outs, failed sign-ins, MFA challenges, OAuth token creation, user, role, and application changes, and provisioning.
+* `audit`: audit events from all services that send to the Idira Audit Service, for example:
+  * Idira Identity: sign-ins, sign-outs, failed sign-ins, MFA challenges, OAuth token creation, user, role, and application changes, and provisioning.
   * Privilege Cloud: vault sign-ins, password retrieval and changes, safe and owner changes, and privileged sessions.
   * Secure Infrastructure Access: privileged session start, end, and failure.
   * Identity Threat Detection and Response: security alerts.
   * Endpoint Privilege Manager: administration events, such as views of sets and policies.
 
 ### Supported use cases
-Use this integration to monitor identity and privileged access activity across the Idira Identity Security Platform in one place. For example, detect sign-in failures and MFA misuse, track changes to administrative rights and roles, audit access to privileged credentials, and investigate CyberArk threat detection alerts together with your other security data.
+Use this integration to monitor identity and privileged access activity across the Idira Identity Security Platform in one place. For example, detect sign-in failures and MFA misuse, track changes to administrative rights and roles, audit access to privileged credentials, and investigate Idira threat detection alerts together with your other security data.
 
 ## What do I need to use this integration?
 - A Idira Identity Security Platform tenant.
@@ -41,7 +41,7 @@ Use this integration to monitor identity and privileged access activity across t
 
 Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html). You can install only one Elastic Agent per host.
 
-Elastic Agent is required to collect data from the CyberArk API and ship the data to Elastic, where the events will then be processed via the integration's ingest pipelines.
+Elastic Agent is required to collect data from the Idira API and ship the data to Elastic, where the events will then be processed via the integration's ingest pipelines.
 
 ### Elastic Managed enabled integration
 
@@ -69,7 +69,7 @@ Menu names can be different in your portal version. Newer portals group the menu
    2. Enable **Is service user** and **Is OAuth confidential client**.
    3. Note the full login name, including the tenant suffix, for example `svc_elastic@cyberark.cloud.1234`, and the password. These are the **Client ID** and **Client Secret** in the integration settings. Service users do not get an invitation, so the status **Not invited** is normal.
 3. On the **Permissions** tab of the web app, add the service user with the **Grant**, **View**, **Run** and **Automatically Deploy** permissions.
-4. Give the service user the **Read Only System Administration** administrative right. CyberArk documents that without this right, queries return no events. Go to **Core Services** → **Roles**, add a role, add the **Read Only System Administration** right on the **Administrative Rights** tab, and add the service user on the **Members** tab.
+4. Give the service user the **Read Only System Administration** administrative right. Idira documents that without this right, queries return no events. Go to **Core Services** → **Roles**, add a role, add the **Read Only System Administration** right on the **Administrative Rights** tab, and add the service user on the **Members** tab.
 5. Create a SIEM integration:
    1. In the administration portal, go to **Integrations** → **Export to SIEM**, then click **Create** → **Create SIEM integration**.
    2. Enter a name and click **Apply**.
@@ -84,12 +84,12 @@ Menu names can be different in your portal version. Newer portals group the menu
 1. In Kibana, go to **Management** → **Integrations**.
 2. Search for **Idira Identity Security Platform** and select the integration.
 3. Click **Add Idira Identity Security Platform**.
-4. Enter the **Audit API URL**, **SIEM API Key**, **Identity ID**, **Application ID**, **Client ID** and **Client Secret** from the CyberArk setup.
+4. Enter the **Audit API URL**, **SIEM API Key**, **Identity ID**, **Application ID**, **Client ID** and **Client Secret** from the Idira setup.
 5. Optionally change **Interval** and **Initial Interval**. The Audit Service keeps events for 7 days, so an **Initial Interval** larger than `168h` is reduced to `168h`.
 6. Save the integration.
 
 ### Validation
-1. Sign in to the CyberArk portal to create a new audit event.
+1. Sign in to the Idira portal to create a new audit event.
 2. In Kibana, go to **Discover** and select the `logs-*` data view.
 3. Filter on `data_stream.dataset : "idira_identity_security_platform.audit"`. Events appear after the next poll.
 
@@ -103,7 +103,7 @@ Menu names can be different in your portal version. Newer portals group the menu
 - Events older than 7 days are missing: the Audit Service keeps events for 7 days only. If Elastic Agent stops for longer than that, the older events cannot be collected.
 
 ## Performance and scaling
-The Audit Service allows 70 requests a minute for each API key. It counts `createQuery` and `results` requests separately, and each page of results is one request. The limit is for the API key, so all integration policies and Elastic Agents that use the same key share it. The integration polls every **Interval** (default `5m`) and limits its request rate with **Resource Rate Limit** (default one request a second, which is at most 60 requests a minute) and **Resource Rate Limit Burst**. If CyberArk returns a rate limit error (`429`), Elastic Agent retries the request with exponential backoff: up to **Resource Retry Max Attempts** retries (default `5`), waiting from **Resource Retry Wait Min** (default `1s`) up to **Resource Retry Wait Max** (default `60s`), and following the `Retry-After` header when CyberArk sends one. If the retries also fail, the integration indexes an error document and tries again on the next poll, from the same position. If rate limit errors continue, set **Resource Rate Limit** to a lower value, for example `0.5` for one request every two seconds.
+The Audit Service allows 70 requests a minute for each API key. It counts `createQuery` and `results` requests separately, and each page of results is one request. The limit is for the API key, so all integration policies and Elastic Agents that use the same key share it. The integration polls every **Interval** (default `5m`) and limits its request rate with **Resource Rate Limit** (default one request a second, which is at most 60 requests a minute) and **Resource Rate Limit Burst**. If Idira returns a rate limit error (`429`), Elastic Agent retries the request with exponential backoff: up to **Resource Retry Max Attempts** retries (default `5`), waiting from **Resource Retry Wait Min** (default `1s`) up to **Resource Retry Wait Max** (default `60s`), and following the `Retry-After` header when Idira sends one. If the retries also fail, the integration indexes an error document and tries again on the next poll, from the same position. If rate limit errors continue, set **Resource Rate Limit** to a lower value, for example `0.5` for one request every two seconds.
 
 Each page has at most the number of events set in **Page Size** (default `100`, maximum 500). Large page sizes can fail with `NonTimeBasedRetrieval: Response size too big on first page`, so keep the default unless you need more throughput.
 
