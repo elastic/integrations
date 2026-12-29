@@ -108,12 +108,13 @@ processors:
       tag: rename_json_Latitude_to_observer_geo_location_lat_0e82bc96
       field: json.Latitude
       target_field: observer.geo.location.lat
-      ignore_missing: true
+      description: Zscaler sends 0,0 when the location isn't known.
+      if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
   - rename:
       tag: rename_json_Longitude_to_observer_geo_location_lon_58fa4d6b
       field: json.Longitude
       target_field: observer.geo.location.lon
-      ignore_missing: true
+      if: ctx.observer?.geo?.location?.lat != null
   - rename:
       tag: rename_json_InterfaceDefRoute_to_zscaler_zpa_app_connector_status_interface_name_99b5ab09
       field: json.InterfaceDefRoute
@@ -377,6 +378,8 @@ processors:
       tag: remove_fcf812a2
       field:
         - json.LogTimestamp
+        - json.Latitude
+        - json.Longitude
         - json.DefRouteGW
         - json.TotalBytesTx
         - json.TotalBytesRx
