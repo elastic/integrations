@@ -421,11 +421,8 @@ An example event for `notification` looks as following:
             "country_iso_code": "US",
             "country_name": "United States",
             "location": {
-                "coordinates": [
-                    -115.13722007162869,
-                    36.17496999911964
-                ],
-                "type": "Point"
+                "lat": 36.17496999911964,
+                "lon": -115.13722007162869
             },
             "region_iso_code": "US-NV",
             "region_name": "Nevada"
@@ -484,7 +481,7 @@ An example event for `notification` looks as following:
         }
     },
     "ecs": {
-        "version": "9.4.0"
+        "version": "9.5.0"
     },
     "elastic_agent": {
         "id": "32991e64-3c74-4b44-bd56-9087dea3dae7",
@@ -545,11 +542,8 @@ An example event for `notification` looks as following:
             "country_iso_code": "US",
             "country_name": "United States",
             "location": {
-                "coordinates": [
-                    -115.13722007162869,
-                    36.17496999911964
-                ],
-                "type": "Point"
+                "lat": 36.17496999911964,
+                "lon": -115.13722007162869
             },
             "region_iso_code": "US-NV",
             "region_name": "Nevada"
