@@ -30,12 +30,8 @@ program: |-
     (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
       state.token
     :
-      request("POST", state.url.trim_right("/") + "/oauth2/token").with(
-        {
-          "Header": {"Content-Type": ["application/x-www-form-urlencoded"], "Accept": ["application/json"], "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()]},
-          "Body": {"grant_type": ["refresh_token"], "refresh_token": [state.refresh_token]}.format_query(),
-        }
-      ).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+      request("POST", state.url.trim_right("/") + "/oauth2/token", {"grant_type": ["refresh_token"], "refresh_token": [state.refresh_token]}.format_query()).with({"Header": {"Content-Type": ["application/x-www-form-urlencoded"], "Accept": ["application/json"], "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()]}}).do_request().as(tr, (tr.StatusCode >= 200 &&
+      tr.StatusCode < 300) ?
         tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("3h"))})
       :
         {"error": "POST /oauth2/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
@@ -47,15 +43,15 @@ program: |-
       ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
         (
           (state.?next_page.orValue(null) != null) ?
-            request("POST", state.url.trim_right("/") + "/2/team_log/get_events/continue").with({"Body": {"cursor": state.next_page}.encode_json()})
+            (request("POST", state.url.trim_right("/") + "/2/team_log/get_events/continue", {"cursor": state.next_page}.encode_json()))
           :
-            request("POST", state.url.trim_right("/") + "/2/team_log/get_events").with(
+            request(
+              "POST",
+              state.url.trim_right("/") + "/2/team_log/get_events",
               {
-                "Body": {
-                  "limit": int(state.page_size),
-                  "time": {"start_time": timestamp(since).format("2006-01-02T15:04:05Z"), "end_time": timestamp(until).format("2006-01-02T15:04:05Z")},
-                }.encode_json(),
-              }
+                "limit": int(state.page_size),
+                "time": {"start_time": timestamp(since).format("2006-01-02T15:04:05Z"), "end_time": timestamp(until).format("2006-01-02T15:04:05Z")},
+              }.encode_json()
             )
         ).with({"Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Authorization": ["Bearer " + token.value]}}).do_request().as(resp, (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
