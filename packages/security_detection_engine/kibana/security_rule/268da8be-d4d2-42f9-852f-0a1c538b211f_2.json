@@ -1,0 +1,137 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies code or shell commands submitted to an Amazon Bedrock AgentCore Code Interpreter that attempt to retrieve IAM execution-role credentials from the microVM metadata service (MMDS), or a response that contains AWS temporary credentials. An attacker with permission to invoke a Code Interpreter that has an execution role can retrieve the role's credentials and reuse them outside AgentCore. This can elevate the attacker to the permissions of the attached role.",
+        "false_positives": [
+            "Authorized security testing or troubleshooting may query MMDS or inspect temporary credentials. Confirm the caller and purpose. Production Code Interpreters should not retrieve or return raw execution-role credentials."
+        ],
+        "from": "now-30m",
+        "interval": "10m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "aws.bedrock_agentcore.code_interpreter.code_interpreter_id",
+                "aws.bedrock_agentcore.code_interpreter.resource_arn",
+                "aws.bedrock_agentcore.code_interpreter.session_id",
+                "aws.bedrock_agentcore.code_interpreter.request_id",
+                "aws.bedrock_agentcore.code_interpreter.tool.name",
+                "process.command_line",
+                "aws.bedrock_agentcore.code_interpreter.request_payload.code",
+                "aws.bedrock_agentcore.code_interpreter.response_payload.stdout",
+                "aws.bedrock_agentcore.code_interpreter.response_payload.stderr",
+                "event.action",
+                "event.outcome",
+                "cloud.account.id",
+                "cloud.region"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "AWS Bedrock AgentCore Code Interpreter Accesses Instance Metadata Credentials",
+        "note": "## Triage and analysis\n\n### Investigating AWS Bedrock AgentCore Code Interpreter Accesses Instance Metadata Credentials\n\nAmazon Bedrock AgentCore Code Interpreter executes caller-supplied code and shell commands in a Firecracker microVM. When a custom Code Interpreter has an IAM execution role attached, that role's temporary credentials are available from the microVM metadata service at `169.254.169.254`.\n\nThis rule detects submitted code or commands that reference MMDS credential endpoints or token headers. It also detects a temporary-credential object (`AccessKeyId`, `SecretAccessKey`, and a token) in stdout or stderr, which can reveal a successful credential retrieval even when the request was obfuscated or used an AWS SDK credential provider.\n\n### Possible investigation steps\n\n- Review `process.command_line`, `aws.bedrock_agentcore.code_interpreter.request_payload.code`, stdout, and stderr to determine how credentials were requested and whether the sandbox returned them.\n- Identify the Code Interpreter, session, and tool. Pivot on `aws.bedrock_agentcore.code_interpreter.request_id` to the matching `InvokeCodeInterpreter` CloudTrail data event to identify the caller and source address.\n- Confirm whether the Code Interpreter has an execution role. Code Interpreters without a role do not expose AWS role credentials through this path.\n- Review CloudTrail for API calls made as the attached execution role after this event, especially `sts:GetCallerIdentity`, discovery, data access, and role-assumption activity from an external source.\n- Correlate with `StartCodeInterpreterSession`, `CreateCodeInterpreter`, and `iam:PassRole` events to distinguish an existing-resource attack from an attacker-created resource.\n\n### False positive analysis\n\n- Approved security tests can reproduce this behavior. Confirm the source identity and exclude only the specific authorized principal or Code Interpreter.\n- Code examples discussing MMDS could match, but live temporary credentials in the response strongly indicate successful credential access.\n\n### Response and remediation\n\n- Stop the affected session and revoke active sessions for the attached execution role. Investigate every action performed with it since the invocation.\n- Remove the execution role when the Code Interpreter does not need AWS API access. Otherwise restrict it to the minimum required permissions and constrain `iam:PassRole`.\n- Enable CloudTrail data events for Code Interpreter resources and application-log delivery for every custom Code Interpreter.\n",
+        "query": "from logs-aws_bedrock_agentcore.code_interpreter_application_logs-* metadata _id, _version, _index\n| where aws.bedrock_agentcore.code_interpreter.operation == \"InvokeCodeInterpreter\" and (\n    TO_LOWER(process.command_line) like (\n        \"*169.254.169.254*\",\n        \"*fd00:ec2::254*\",\n        \"*/latest/api/token*\",\n        \"*/latest/meta-data/iam*\",\n        \"*security-credentials*\",\n        \"*x-aws-ec2-metadata-token*\"\n    )\n    or TO_LOWER(aws.bedrock_agentcore.code_interpreter.request_payload.code) like (\n        \"*169.254.169.254*\",\n        \"*fd00:ec2::254*\",\n        \"*/latest/api/token*\",\n        \"*/latest/meta-data/iam*\",\n        \"*security-credentials*\",\n        \"*x-aws-ec2-metadata-token*\"\n    )\n    or (\n        aws.bedrock_agentcore.code_interpreter.response_payload.stdout like \"*AccessKeyId*\" and\n        aws.bedrock_agentcore.code_interpreter.response_payload.stdout like \"*SecretAccessKey*\" and\n        aws.bedrock_agentcore.code_interpreter.response_payload.stdout like (\"*Token*\", \"*SessionToken*\")\n    )\n    or (\n        aws.bedrock_agentcore.code_interpreter.response_payload.stderr like \"*AccessKeyId*\" and\n        aws.bedrock_agentcore.code_interpreter.response_payload.stderr like \"*SecretAccessKey*\" and\n        aws.bedrock_agentcore.code_interpreter.response_payload.stderr like (\"*Token*\", \"*SessionToken*\")\n    )\n)\n| keep _id, _version, _index, @timestamp, aws.*, cloud.*, event.*, process.*, data_stream.namespace\n",
+        "references": [
+            "https://www.beyondtrust.com/blog/entry/aws-agentcore-privilege-escalation"
+        ],
+        "related_integrations": [
+            {
+                "package": "aws_bedrock_agentcore",
+                "version": ">=1.5.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "aws.bedrock_agentcore.code_interpreter.operation",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "aws.bedrock_agentcore.code_interpreter.request_payload.code",
+                "type": "text"
+            },
+            {
+                "ecs": false,
+                "name": "aws.bedrock_agentcore.code_interpreter.response_payload.stderr",
+                "type": "text"
+            },
+            {
+                "ecs": false,
+                "name": "aws.bedrock_agentcore.code_interpreter.response_payload.stdout",
+                "type": "text"
+            },
+            {
+                "ecs": true,
+                "name": "process.command_line",
+                "type": "wildcard"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "268da8be-d4d2-42f9-852f-0a1c538b211f",
+        "setup": "This rule requires version 1.5.0 or later of the Amazon Bedrock AgentCore integration and Code Interpreter APPLICATION_LOGS delivery collected into the aws_bedrock_agentcore.code_interpreter_application_logs dataset. CloudTrail data events for AWS::BedrockAgentCore::CodeInterpreterCustom are recommended for caller attribution.",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Data Source: AWS",
+            "Data Source: Amazon Web Services",
+            "Platform: AWS",
+            "Data Source: AWS Bedrock",
+            "Data Source: Amazon Bedrock",
+            "Service: AWS Bedrock",
+            "Use Case: Threat Detection",
+            "Tactic: Credential Access",
+            "Resources: Investigation Guide",
+            "Threat: IMDS Credential Theft",
+            "Threat: Unauthorized AI Usage",
+            "Rule Type: ES|QL",
+            "Domain: GenAI",
+            "Mitre Atlas: AML.T0098"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1552",
+                        "name": "Unsecured Credentials",
+                        "reference": "https://attack.mitre.org/techniques/T1552/",
+                        "subtechnique": [
+                            {
+                                "id": "T1552.005",
+                                "name": "Cloud Instance Metadata API",
+                                "reference": "https://attack.mitre.org/techniques/T1552/005/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATLAS",
+                "tactic": {
+                    "id": "AML.TA0013",
+                    "name": "Credential Access",
+                    "reference": "https://atlas.mitre.org/tactics/AML.TA0013/"
+                },
+                "technique": [
+                    {
+                        "id": "AML.T0098",
+                        "name": "AI Agent Tool Credential Harvesting",
+                        "reference": "https://atlas.mitre.org/techniques/AML.T0098/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 2
+    },
+    "id": "268da8be-d4d2-42f9-852f-0a1c538b211f_2",
+    "type": "security-rule"
+}

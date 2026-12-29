@@ -1,0 +1,315 @@
+---
+description: >-
+  Populate ECS gen_ai fields on the GenAI records of the Office 365 audit log,
+  classified into _tmp.genai_record by script_classify_genai_record in the
+  default pipeline. Values are copied from o365audit, so every vendor field
+  stays in o365.audit.
+processors:
+  # Agent 365 AIInvokeAgent. AgentId, AgentName and AgentBlueprintId describe
+  # the calling agent (an all-zeros GUID and empty when a person invoked the
+  # agent), so the invoked agent comes from TargetAgentId and TargetAgentName.
+  - set:
+      tag: set_gen_ai_operation_name_invoke_agent_agent365
+      field: gen_ai.operation.name
+      value: invoke_agent
+      if: ctx._tmp?.genai_record == 'agent365_invoke_agent'
+  - set:
+      tag: set_gen_ai_agent_id_from_target_agent_id
+      field: gen_ai.agent.id
+      copy_from: o365audit.TargetAgentId
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'agent365_invoke_agent'
+  - set:
+      tag: set_gen_ai_agent_name_from_target_agent_name
+      field: gen_ai.agent.name
+      copy_from: o365audit.TargetAgentName
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'agent365_invoke_agent'
+
+  # Agent 365 AIExecuteTool and AIInferenceCall. AgentId and AgentName are the
+  # agent that performed the operation.
+  - set:
+      tag: set_gen_ai_operation_name_execute_tool_agent365
+      field: gen_ai.operation.name
+      value: execute_tool
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool'
+  - set:
+      tag: set_gen_ai_operation_name_chat_agent365
+      field: gen_ai.operation.name
+      value: chat
+      if: ctx._tmp?.genai_record == 'agent365_chat'
+  - set:
+      tag: set_gen_ai_agent_id_agent365
+      field: gen_ai.agent.id
+      copy_from: o365audit.AgentId
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool' || ctx._tmp?.genai_record == 'agent365_chat'
+  - set:
+      tag: set_gen_ai_agent_name_agent365
+      field: gen_ai.agent.name
+      copy_from: o365audit.AgentName
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool' || ctx._tmp?.genai_record == 'agent365_chat'
+  - set:
+      tag: set_gen_ai_tool_name_agent365
+      field: gen_ai.tool.name
+      copy_from: o365audit.ToolName
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool'
+  - set:
+      tag: set_gen_ai_tool_call_id_agent365
+      description: Agent 365 maps ToolId from the OpenTelemetry gen_ai.tool.call.id attribute.
+      field: gen_ai.tool.call.id
+      copy_from: o365audit.ToolId
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool'
+  # ToolType also holds values that are not OpenTelemetry tool types (MCP
+  # Server, Power Platform Connector, API, Knowledge Source, bing_grounding,
+  # code_interpreter, file_search). Those stay only in o365.audit.ToolType.
+  - set:
+      tag: set_gen_ai_tool_type_function_agent365
+      description: ToolType is the OpenTelemetry tool type function, in any case.
+      field: gen_ai.tool.type
+      value: function
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool' && ctx.o365audit?.ToolType instanceof String && ctx.o365audit.ToolType.equalsIgnoreCase('function')
+  - set:
+      tag: set_gen_ai_tool_type_extension_agent365
+      description: ToolType is the OpenTelemetry tool type extension, in any case.
+      field: gen_ai.tool.type
+      value: extension
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool' && ctx.o365audit?.ToolType instanceof String && ctx.o365audit.ToolType.equalsIgnoreCase('extension')
+  - set:
+      tag: set_gen_ai_tool_type_datastore_agent365
+      description: ToolType is the OpenTelemetry tool type datastore, in any case.
+      field: gen_ai.tool.type
+      value: datastore
+      if: ctx._tmp?.genai_record == 'agent365_execute_tool' && ctx.o365audit?.ToolType instanceof String && ctx.o365audit.ToolType.equalsIgnoreCase('datastore')
+
+  # Copilot and AI app interactions (CopilotInteraction, AIAppInteraction,
+  # ConnectedAIAppInteraction and TeamCopilotInteraction). The agent comes
+  # from the top-level AgentId and AgentName only.
+  - set:
+      tag: set_gen_ai_agent_id_copilot
+      field: gen_ai.agent.id
+      copy_from: o365audit.AgentId
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'copilot_interaction'
+  - set:
+      tag: set_gen_ai_agent_name_copilot
+      field: gen_ai.agent.name
+      copy_from: o365audit.AgentName
+      ignore_empty_value: true
+      if: ctx._tmp?.genai_record == 'copilot_interaction'
+  - set:
+      tag: set_gen_ai_operation_name_invoke_agent_copilot
+      description: >-
+        An interaction that names an agent (non-empty AgentId or AgentName)
+        invokes that agent. AINotesUpdate and LiveNotesUpdate are actions that
+        Facilitator performs without a prompt, so they get no operation name,
+        even when an agent is named.
+      field: gen_ai.operation.name
+      value: invoke_agent
+      if: >-
+        ctx._tmp?.genai_record == 'copilot_interaction'
+        && ctx.event?.action != 'AINotesUpdate' && ctx.event?.action != 'LiveNotesUpdate'
+        && (ctx.gen_ai?.agent?.id != null || ctx.gen_ai?.agent?.name != null)
+  - set:
+      tag: set_gen_ai_operation_name_chat_copilot
+      description: An interaction with no agent named is a chat with Copilot or the AI app.
+      field: gen_ai.operation.name
+      value: chat
+      override: false
+      if: >-
+        ctx._tmp?.genai_record == 'copilot_interaction'
+        && ['CopilotInteraction', 'ConnectedAIAppInteraction', 'AIAppInteraction', 'TeamCopilotMsgInteraction'].contains(ctx.event?.action)
+  - script:
+      tag: script_set_gen_ai_copilot_interaction_fields
+      description: >-
+        Set gen_ai.provider.name, gen_ai.response.model, gen_ai.response.id
+        and gen_ai.tool.name from CopilotEventData. The provider is
+        ModelTransparencyDetails[].ModelProviderName, trimmed and lowercased.
+        Microsoft reports the model publisher, not the platform that
+        served the request, so the provider names the publisher of the model.
+        The response model is ModelName, the response ID is the Id of each
+        Messages[] entry whose isPrompt is false, and the tool name is
+        AISystemPlugin[].Id. Values are distinct and in source order; provider,
+        model and response ID are a single value when there is one. Runs after
+        script_normalize_copilot_event_data and script_convert_numbers.
+        ModelTransparencyDetails is not normalized there, so a single object in
+        place of a list and elements that are not objects are handled here.
+      lang: painless
+      if: ctx._tmp?.genai_record == 'copilot_interaction' && ctx.o365audit?.CopilotEventData instanceof Map
+      source: |-
+        // Return the objects held by value, which may be a list or a
+        // single object.
+        List objects(def value) {
+          List result = new ArrayList();
+          if (value instanceof Map) {
+            result.add(value);
+          } else if (value instanceof List) {
+            for (def item : value) {
+              if (item instanceof Map) {
+                result.add(item);
+              }
+            }
+          }
+          return result;
+        }
+        boolean hasText(def value) {
+          return value instanceof String && !value.trim().isEmpty();
+        }
+        // One value as is, several as a list.
+        def oneOrMany(Set values) {
+          if (values.size() == 1) {
+            return values.iterator().next();
+          }
+          return new ArrayList(values);
+        }
+        def data = ctx.o365audit.CopilotEventData;
+        Set providers = new LinkedHashSet();
+        Set models = new LinkedHashSet();
+        for (def detail : objects(data.ModelTransparencyDetails)) {
+          if (hasText(detail.ModelProviderName)) {
+            providers.add(detail.ModelProviderName.trim().toLowerCase());
+          }
+          if (hasText(detail.ModelName)) {
+            models.add(detail.ModelName);
+          }
+        }
+        Set responses = new LinkedHashSet();
+        for (def message : objects(data.Messages)) {
+          if (message.isPrompt != false) {
+            continue;
+          }
+          def id = message.Id;
+          if (id instanceof Number) {
+            id = String.valueOf(((Number) id).longValue());
+          }
+          if (hasText(id)) {
+            responses.add(id);
+          }
+        }
+        Set tools = new LinkedHashSet();
+        for (def plugin : objects(data.AISystemPlugin)) {
+          if (hasText(plugin.Id)) {
+            tools.add(plugin.Id);
+          }
+        }
+        if (providers.isEmpty() && models.isEmpty() && responses.isEmpty() && tools.isEmpty()) {
+          return;
+        }
+        Map genAi = ctx.gen_ai instanceof Map ? ctx.gen_ai : new HashMap();
+        if (!providers.isEmpty()) {
+          genAi.provider = ['name': oneOrMany(providers)];
+        }
+        if (!models.isEmpty() || !responses.isEmpty()) {
+          Map response = new HashMap();
+          if (!models.isEmpty()) {
+            response.model = oneOrMany(models);
+          }
+          if (!responses.isEmpty()) {
+            response.id = oneOrMany(responses);
+          }
+          genAi.response = response;
+        }
+        if (!tools.isEmpty()) {
+          Map tool = genAi.tool instanceof Map ? genAi.tool : new HashMap();
+          tool.name = new ArrayList(tools);
+          genAi.tool = tool;
+        }
+        ctx.gen_ai = genAi;
+
+  # Copilot scheduled prompts. ScheduledPromptExecute is logged when a run
+  # starts. On ScheduledPromptCreated and ScheduledPromptDeleted the prompt is
+  # schedule configuration and stays only in o365.audit.PromptText.
+  - set:
+      tag: set_gen_ai_operation_name_chat_scheduled_prompt
+      field: gen_ai.operation.name
+      value: chat
+      if: ctx._tmp?.genai_record == 'scheduled_prompt' && ctx.event?.action == 'ScheduledPromptExecute'
+  - set:
+      tag: set_gen_ai_input_messages_scheduled_prompt
+      description: The prompt of the run as one user message with one text part.
+      field: gen_ai.input.messages
+      value:
+        - role: user
+          parts:
+            - type: text
+              content: '{{{o365audit.PromptText}}}'
+      if: >-
+        ctx._tmp?.genai_record == 'scheduled_prompt' && ctx.event?.action == 'ScheduledPromptExecute'
+        && ctx.o365audit?.PromptText instanceof String && !ctx.o365audit.PromptText.trim().isEmpty()
+
+  # Microsoft Sentinel AI tool records. SentinelAIToolCreated is an admin
+  # action and gets no gen_ai field. ToolID identifies the tool, not the call,
+  # so it is not gen_ai.tool.call.id.
+  - set:
+      tag: set_gen_ai_operation_name_execute_tool_sentinel
+      description: One execute_tool operation per run, on the record logged when the run completes.
+      field: gen_ai.operation.name
+      value: execute_tool
+      if: ctx._tmp?.genai_record == 'sentinel_ai_tool' && ctx.event?.action == 'SentinelAIToolRunCompleted'
+  - set:
+      tag: set_gen_ai_tool_name_sentinel
+      field: gen_ai.tool.name
+      copy_from: o365audit.ToolName
+      ignore_empty_value: true
+      if: >-
+        ctx._tmp?.genai_record == 'sentinel_ai_tool'
+        && ['SentinelAIToolRunStarted', 'SentinelAIToolRunCompleted'].contains(ctx.event?.action)
+  - json:
+      tag: json_sentinel_input_parameters
+      description: >-
+        InputParameters is a string whose format is not documented. Decode it
+        when it holds a JSON object; any other value stays only in
+        o365.audit.InputParameters, without an error.
+      field: o365audit.InputParameters
+      target_field: _tmp.genai_tool_call_arguments
+      ignore_failure: true
+      if: >-
+        ctx._tmp?.genai_record == 'sentinel_ai_tool'
+        && ['SentinelAIToolRunStarted', 'SentinelAIToolRunCompleted'].contains(ctx.event?.action)
+        && ctx.o365audit?.InputParameters instanceof String && ctx.o365audit.InputParameters.trim().startsWith('{')
+  - set:
+      tag: set_gen_ai_tool_call_arguments_sentinel
+      field: gen_ai.tool.call.arguments
+      copy_from: _tmp.genai_tool_call_arguments
+      if: ctx._tmp?.genai_tool_call_arguments instanceof Map
+
+  # Agent 365 and Sentinel AI tool records have no ResultStatus, so the default
+  # pipeline sets event.outcome to success. They report a failure in
+  # ErrorType or ErrorMessage (inside CopilotEventData on AIInferenceCall) and
+  # in FailureReason.
+  - script:
+      tag: script_set_event_outcome_failure_genai
+      description: >-
+        Set event.outcome to failure on Agent 365 and Microsoft Sentinel AI tool
+        records without ResultStatus that report FailureReason, or ErrorType or
+        ErrorMessage at the top level or inside CopilotEventData.
+      lang: painless
+      if: >-
+        ctx.o365audit?.ResultStatus == null
+        && (ctx._tmp?.genai_record == 'sentinel_ai_tool'
+        || (ctx._tmp?.genai_record instanceof String && ctx._tmp.genai_record.startsWith('agent365_')))
+      source: |-
+        boolean hasValue(def v) {
+          return v != null && !(v instanceof String && v.trim().isEmpty());
+        }
+        def a = ctx.o365audit;
+        def ced = a.CopilotEventData instanceof Map ? a.CopilotEventData : [:];
+        if (hasValue(a.FailureReason) || hasValue(a.ErrorType) || hasValue(a.ErrorMessage)
+            || hasValue(ced.ErrorType) || hasValue(ced.ErrorMessage)) {
+          if (ctx.event == null) {
+            ctx.event = [:];
+          }
+          ctx.event.outcome = 'failure';
+        }
+on_failure:
+  - append:
+      tag: append_error_message_genai
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'

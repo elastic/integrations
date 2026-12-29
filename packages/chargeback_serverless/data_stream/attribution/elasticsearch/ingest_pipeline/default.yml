@@ -1,0 +1,202 @@
+---
+description: "Ingest pipeline for Chargeback Serverless sub-data-stream tenant and service attribution events."
+processors:
+  - drop:
+      tag: drop_non_attribution_events
+      if: "ctx.doc_type != 'sub_attribution' && ctx.error?.message == null"
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - set:
+      field: event.ingested
+      value: "{{{_ingest.timestamp}}}"
+      tag: set_event_ingested
+  - set:
+      field: doc_type
+      value: "attribution_error:{{error.code}}"
+      if: "ctx.error?.message != null && ctx.doc_type != 'sub_attribution' && ctx.error?.code != null"
+      tag: tag_attribution_error_doc_type
+  - set:
+      field: doc_type
+      value: "attribution_error:unknown"
+      if: "ctx.error?.message != null && ctx.doc_type != 'sub_attribution' && ctx.error?.code == null"
+      tag: tag_attribution_error_doc_type_default
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.doc_type != 'sub_attribution'
+      description: Terminate early on collection error documents.
+  - date:
+      field: period_start
+      target_field: "@timestamp"
+      formats:
+        - ISO8601
+      if: ctx.period_start != null
+      ignore_failure: true
+      tag: restore_period_start_timestamp
+  - remove:
+      tag: remove_period_start
+      field: period_start
+      ignore_missing: true
+  - script:
+      lang: painless
+      ignore_failure: true
+      tag: normalize_attribution_fields
+      source: |
+        if ((ctx.project_name == null || ctx.project_name == '') && ctx.project_id != null) {
+          ctx.project_name = ctx.project_id.toString();
+        }
+        if (ctx.project_type != null && ctx.project_type != '') {
+          String ptNorm = ctx.project_type.toString().trim().toLowerCase(Locale.ROOT);
+          if (ptNorm == 'oblt') { ptNorm = 'observability'; }
+          else if (ptNorm == 'sec') { ptNorm = 'security'; }
+          else if (ptNorm == 'vector') { ptNorm = 'vectordb'; }
+          else if (ptNorm == 'es') { ptNorm = 'elasticsearch'; }
+          else if (ptNorm == 'enterprise_search') { ptNorm = 'search'; }
+          ctx.project_type = ptNorm;
+        }
+        if (ctx.datastream != null) {
+          String rawDs = ctx.datastream.toString().trim();
+          if (rawDs != '') {
+            def dsPattern = /^(?:partial-|restored-|shrink-.{4}-|downsample-[^-]+-)*\.ds-(.+?)(?:-\d{4}\.\d{2}(?:\.\d{2})?)?(?:-\d+)?$/;
+            def m = dsPattern.matcher(rawDs);
+            boolean fromDs = m.matches();
+            if (fromDs) {
+              rawDs = m.group(1);
+            }
+            ctx.datastream = rawDs;
+            if (ctx.ds_type == null || ctx.ds_type.toString() == '' || ctx.ds_namespace == null || ctx.ds_namespace.toString() == '' || ctx.ds_dataset == null || ctx.ds_dataset.toString() == '') {
+              if (rawDs.startsWith('.') || rawDs == 'system') {
+                ctx.ds_type = 'system';
+                ctx.ds_dataset = 'system';
+                ctx.ds_namespace = 'system';
+              } else {
+                def parts = rawDs.splitOnToken('-');
+                if (parts.length >= 3 && (parts[0] == 'logs' || parts[0] == 'metrics' || parts[0] == 'traces' || parts[0] == 'synthetics' || parts[0] == 'profiling')) {
+                  ctx.ds_type = parts[0];
+                  ctx.ds_dataset = parts[1];
+                  def nsParts = new ArrayList();
+                  for (int i = 2; i < parts.length; i++) {
+                    nsParts.add(parts[i]);
+                  }
+                  ctx.ds_namespace = String.join('-', nsParts);
+                } else {
+                  ctx.ds_type = 'index';
+                  ctx.ds_dataset = rawDs;
+                  ctx.ds_namespace = 'default';
+                }
+              }
+            }
+          }
+        }
+  - script:
+      lang: painless
+      tag: build_attribution_fingerprint_key
+      if: "ctx.doc_type == 'sub_attribution'"
+      source: |
+        String ns = (ctx.data_stream instanceof Map && ctx.data_stream.namespace != null)
+          ? ctx.data_stream.namespace.toString().trim()
+          : (ctx.get('data_stream.namespace') != null ? ctx.get('data_stream.namespace').toString().trim() : 'default');
+        if (ns == '') { ns = 'default'; }
+
+        String polId = '';
+        if (ctx.conf_policy_id != null) { polId = ctx.conf_policy_id.toString().trim(); }
+        else if (ctx.package_policy_id != null) { polId = ctx.package_policy_id.toString().trim(); }
+        else if (ctx.input instanceof Map && ctx.input.package_policy_id != null) { polId = ctx.input.package_policy_id.toString().trim(); }
+        else if (ctx.get('input.package_policy_id') != null) { polId = ctx.get('input.package_policy_id').toString().trim(); }
+        else if (ctx.elastic_agent instanceof Map && ctx.elastic_agent.package_policy_id != null) { polId = ctx.elastic_agent.package_policy_id.toString().trim(); }
+        else if (ctx.get('elastic_agent.package_policy_id') != null) { polId = ctx.get('elastic_agent.package_policy_id').toString().trim(); }
+        else if (ctx.input instanceof Map && ctx.input.id != null) { polId = ctx.input.id.toString().trim(); }
+        else if (ctx.get('input.id') != null) { polId = ctx.get('input.id').toString().trim(); }
+        else if (ctx.elastic_agent instanceof Map && ctx.elastic_agent.policy_id != null) { polId = ctx.elastic_agent.policy_id.toString().trim(); }
+        else if (ctx.get('elastic_agent.policy_id') != null) { polId = ctx.get('elastic_agent.policy_id').toString().trim(); }
+        if (polId == '') { polId = '_default_'; }
+
+        String collectorId = '';
+        if (ctx.agent instanceof Map && ctx.agent.id != null && ctx.agent.id.toString().trim() != '') {
+          collectorId = 'agent:' + ctx.agent.id.toString().trim();
+        } else if (ctx.get('agent.id') != null && ctx.get('agent.id').toString().trim() != '') {
+          collectorId = 'agent:' + ctx.get('agent.id').toString().trim();
+        } else if (ctx.elastic_agent instanceof Map && ctx.elastic_agent.id != null && ctx.elastic_agent.id.toString().trim() != '') {
+          collectorId = 'ea:' + ctx.elastic_agent.id.toString().trim();
+        } else if (ctx.get('elastic_agent.id') != null && ctx.get('elastic_agent.id').toString().trim() != '') {
+          collectorId = 'ea:' + ctx.get('elastic_agent.id').toString().trim();
+        } else if (ctx.host instanceof Map && ctx.host.id != null && ctx.host.id.toString().trim() != '') {
+          collectorId = 'host_id:' + ctx.host.id.toString().trim();
+        } else if (ctx.get('host.id') != null && ctx.get('host.id').toString().trim() != '') {
+          collectorId = 'host_id:' + ctx.get('host.id').toString().trim();
+        } else if (ctx.host instanceof Map && ctx.host.name != null && ctx.host.name.toString().trim() != '') {
+          collectorId = 'host_name:' + ctx.host.name.toString().trim();
+        } else if (ctx.get('host.name') != null && ctx.get('host.name').toString().trim() != '') {
+          collectorId = 'host_name:' + ctx.get('host.name').toString().trim();
+        } else {
+          collectorId = '_default_';
+        }
+
+        String projectId = ctx.project_id != null ? ctx.project_id.toString().trim() : '';
+        String dsName = ctx.datastream != null ? ctx.datastream.toString().trim() : '';
+        String ts = ctx['@timestamp'] != null ? ctx['@timestamp'].toString().trim() : '';
+        String pass = ctx.driver_pass != null ? ctx.driver_pass.toString().trim() : '';
+        String runId = ctx.run_id != null ? ctx.run_id.toString().trim() : '';
+        String kind = ctx.raw_bucket_kind != null ? ctx.raw_bucket_kind.toString() : '';
+        String tenantId = ctx.tenant_id != null ? ctx.tenant_id.toString().trim() : '';
+
+        ctx._cb_fp_key = 'v1|ns=' + ns + '|pol=' + polId + '|col=' + collectorId + '|proj=' + projectId + '|ts=' + ts + '|ds=' + dsName + '|pass=' + pass + '|run=' + runId + '|kind=' + kind.length() + ':' + kind + '|tenant=' + tenantId.length() + ':' + tenantId;
+  - fingerprint:
+      if: "ctx._cb_fp_key != null"
+      fields:
+        - _cb_fp_key
+      target_field: _id
+      ignore_missing: true
+      tag: fingerprint_attribution_event
+  - remove:
+      tag: remove_transient_attribution_fields
+      field:
+        - _cb_fp_key
+      ignore_missing: true
+  - script:
+      tag: drop_null_and_empty_values
+      lang: painless
+      description: Recursively removes null values, empty strings, and empty containers.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0);
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0);
+          });
+        }
+        handleMap(ctx);
+on_failure:
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: "pipeline_error"
+  - append:
+      tag: append_pipeline_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'

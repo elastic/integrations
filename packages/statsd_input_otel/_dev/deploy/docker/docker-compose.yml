@@ -1,7 +1,21 @@
 version: '2.3'
 services:
   statsd_input_otel:
-    image: docker.elastic.co/observability/stream:v0.20.0
+    image: busybox:1.36.1
     volumes:
       - ./sample_logs:/sample_logs:ro
-    command: log --start-signal=SIGHUP --delay=10s --addr elastic-agent:8125 -p=udp /sample_logs/test-statsd.log
+    command:
+      - sh
+      - -c
+      - |
+        go=0
+        trap 'go=1' HUP
+        while [ "$$go" = 0 ]; do sleep 1; done
+        sleep 30
+        while IFS= read -r line; do
+          echo "$$(date +%T) send $$line" >&2
+          printf '%s\n' "$$line"
+          sleep 0.2
+        done < /sample_logs/test-statsd.log | nc -u -w1 elastic-agent 8125
+        echo sent >&2
+        sleep 3600

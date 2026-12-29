@@ -344,21 +344,23 @@ processors:
   - grok:
       field: watchguard_firebox.log.body
       patterns:
-        - '^%{DATA:watchguard_firebox.log.user_type} %{WORD:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} logged in(?: %{IP:watchguard_firebox.log.virtual_ip} %{GREEDYDATA:watchguard_firebox.log.message})?$'
+        - '^%{DATA:watchguard_firebox.log.user_type} %{USERNAME:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} logged in assigned virtual IP is %{IP:watchguard_firebox.log.virtual_ip_address}$'
+        - '^%{DATA:watchguard_firebox.log.user_type} %{USERNAME:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} logged in(?: %{IP:watchguard_firebox.log.virtual_ip_address} %{GREEDYDATA:watchguard_firebox.log.message})?$'
       if: ctx.watchguard_firebox.log.msg_id != null && ['3E00-0002'].contains(ctx.watchguard_firebox.log.msg_id)
       tag: grok_for_message_id_3E00-0002
       ignore_failure: true
   - grok:
       field: watchguard_firebox.log.body
       patterns:
-        - '^%{DATA:watchguard_firebox.log.user_type} %{WORD:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} log in attempt was rejected(?: %{IP:watchguard_firebox.log.virtual_ip} %{GREEDYDATA:watchguard_firebox.log.message})?.$'
+        - '^%{DATA:watchguard_firebox.log.user_type} %{USERNAME:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} log in attempt was rejected(?: %{IP:watchguard_firebox.log.virtual_ip_address} %{GREEDYDATA:watchguard_firebox.log.message})?.$'
       if: ctx.watchguard_firebox.log.msg_id != null && ['3E00-0003'].contains(ctx.watchguard_firebox.log.msg_id)
       tag: grok_for_message_id_3E00-0003
       ignore_failure: true
   - grok:
       field: watchguard_firebox.log.body
       patterns:
-        - '^%{DATA:watchguard_firebox.log.user_type} %{WORD:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} logged out(?: %{IP:watchguard_firebox.log.virtual_ip} %{GREEDYDATA:watchguard_firebox.log.message})?$'
+        - '^%{DATA:watchguard_firebox.log.user_type} %{USERNAME:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} logged out assigned virtual IP is %{IP:watchguard_firebox.log.virtual_ip_address}$'
+        - '^%{DATA:watchguard_firebox.log.user_type} %{USERNAME:watchguard_firebox.log.user_name}(?:@%{DATA:watchguard_firebox.log.authentication_server})? from %{IP:watchguard_firebox.log.ip_address} logged out(?: %{IP:watchguard_firebox.log.virtual_ip_address} %{GREEDYDATA:watchguard_firebox.log.message})?$'
       if: ctx.watchguard_firebox.log.msg_id != null && ['3E00-0004'].contains(ctx.watchguard_firebox.log.msg_id)
       tag: grok_for_message_id_3E00-0004
       ignore_failure: true

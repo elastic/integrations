@@ -1,0 +1,47 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cloud_security_posture
+      name: test-aws-regions-not-set-cloud_security_posture
+      streams:
+        - config:
+            v1:
+                aws:
+                    account_type: single-account
+                    credentials:
+                        access_key_id: test-access-key-id
+                        secret_access_key: ${SECRET_0}
+                        type: direct_access_keys
+                benchmark: cis_aws
+                deployment: aws
+                type: cspm
+          data_stream:
+            dataset: cloud_security_posture.findings
+          fetchers:
+            - name: aws-iam
+            - name: aws-ec2-network
+            - name: aws-s3
+            - name: aws-trail
+            - name: aws-monitoring
+            - name: aws-rds
+          period: 24h
+      type: cloudbeat/cis_aws
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cloud_security_posture.findings-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
