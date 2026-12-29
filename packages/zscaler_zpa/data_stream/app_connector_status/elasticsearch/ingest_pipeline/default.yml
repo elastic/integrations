@@ -142,17 +142,17 @@ processors:
       field: json.CountryCode
       target_field: observer.geo.country_iso_code
       ignore_missing: true
-  - rename:
-      tag: rename_json_Latitude_to_observer_geo_location_lat_0e82bc96
-      field: json.Latitude
-      target_field: observer.geo.location.lat
+  - set:
+      tag: set_observer_geo_location_lat_from_json_Latitude
+      field: observer.geo.location.lat
+      copy_from: json.Latitude
       description: Zscaler sends 0,0 when the location isn't known.
       if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
-  - rename:
-      tag: rename_json_Longitude_to_observer_geo_location_lon_58fa4d6b
-      field: json.Longitude
-      target_field: observer.geo.location.lon
-      if: ctx.observer?.geo?.location?.lat != null
+  - set:
+      tag: set_observer_geo_location_lon_from_json_Longitude
+      field: observer.geo.location.lon
+      copy_from: json.Longitude
+      if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
   - rename:
       tag: rename_json_InterfaceDefRoute_to_zscaler_zpa_app_connector_status_interface_name_99b5ab09
       field: json.InterfaceDefRoute
