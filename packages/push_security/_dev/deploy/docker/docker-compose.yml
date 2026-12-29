@@ -1,0 +1,11 @@
+services:
+  push_security:
+    image: docker.elastic.co/observability/stream:v0.20.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9029/push_security
+      - STREAM_WEBHOOK_HEADER=Authorization=Bearer test-token
+    command: log --start-signal=SIGHUP --delay=5s /sample_logs/events.log
