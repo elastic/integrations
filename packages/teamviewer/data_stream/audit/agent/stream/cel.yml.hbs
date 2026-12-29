@@ -22,47 +22,58 @@ redact:
     - api_token
 program: |-
   state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
-  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
-    request("POST", state.url.trim_right("/") + "/api/v1/EventLogging").with({
-      "Header": {"Authorization": ["Bearer " + state.api_token], "Content-Type": ["application/json"]},
-      "Body": bytes({
-        "StartDate": since,
-        "EndDate": until,
-        "ContinuationToken": state.?next_page.orValue(null) != null ? state.next_page : "",
-      }.encode_json()),
-    }).do_request().as(resp, (resp.StatusCode == 200) ?
-      resp.Body.decode_json().as(body,
-        (body.?AuditEvents.orValue([])).as(data,
-          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
-            (size(data) > 0 ? data.map(e, timestamp(e.Timestamp)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
-              (body.?ContinuationToken.orValue(null) != null && body.ContinuationToken != "").as(more, state.with({
-                "events": data.map(e, {"message": e.encode_json()}),
-                "want_more": more,
-                "next_page": more ? dyn(body.ContinuationToken) : null,
-                "until": more ? until : null,
-                "pending_since": more ? newest : null,
-                "cursor": more ? state.?cursor.orValue({}) : (newest == "" ? state.?cursor.orValue({}) : {"since": newest}),
-              }))
+    ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+      request(
+        "POST",
+        state.url.trim_right("/") + "/api/v1/EventLogging",
+        bytes(
+          {
+            "StartDate": since,
+            "EndDate": until,
+            "ContinuationToken": (state.?next_page.orValue(null) != null) ? state.next_page : "",
+          }.encode_json()
+        )
+      ).with({"Header": {"Authorization": ["Bearer " + state.api_token], "Content-Type": ["application/json"]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          body.?AuditEvents.orValue([]).as(data,
+            ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+              ((size(data) > 0) ? data.map(e, timestamp(e.Timestamp)).max().as(m, (prev == "" ||
+              m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                (body.?ContinuationToken.orValue(null) != null && body.ContinuationToken != "").as(more,
+                  state.with(
+                    {
+                      "events": data.map(e, {"message": e.encode_json()}),
+                      "want_more": more,
+                      "next_page": more ? dyn(body.ContinuationToken) : null,
+                      "until": more ? until : null,
+                      "pending_since": more ? newest : null,
+                      "cursor": more ? state.?cursor.orValue({}) : ((newest == "") ? state.?cursor.orValue({}) : {"since": newest}),
+                    }
+                  )
+                )
+              )
             )
           )
         )
+      :
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "POST /api/v1/EventLogging: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+              },
+            },
+            "want_more": false,
+            "next_page": null,
+            "until": null,
+            "pending_since": null,
+          }
+        )
       )
-    :
-      state.with({
-        "events": {
-          "error": {
-            "code": string(resp.StatusCode),
-            "id": string(resp.Status),
-            "message": "POST /api/v1/EventLogging: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
-          },
-        },
-        "want_more": false,
-        "next_page": null,
-        "until": null,
-        "pending_since": null,
-      })
     )
-  ))
+  )
 tags:
 {{#if preserve_original_event}}
   - preserve_original_event
