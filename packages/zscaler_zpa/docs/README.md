@@ -385,7 +385,7 @@ An example event for `app_connector_status` looks as following:
     "event": {
         "agent_id_status": "verified",
         "category": [
-            "package"
+            "host"
         ],
         "dataset": "zscaler_zpa.app_connector_status",
         "ingested": "2026-12-24T11:44:12Z",
