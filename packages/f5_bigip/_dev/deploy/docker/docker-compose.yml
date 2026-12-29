@@ -5,7 +5,7 @@ services:
     volumes:
       - ./sample_logs:/sample_logs:ro
       - ${SERVICE_LOGS_DIR}:/var/log
-    command: /bin/sh -c "cp /sample_logs/* /var/log/"
+    command: /bin/sh -c "cp /sample_logs/log.log /var/log/"
   f5-bigip-log-http-endpoint:
     image: docker.elastic.co/observability/stream:v0.20.0
     volumes:
@@ -15,3 +15,19 @@ services:
       - STREAM_WEBHOOK_PROBE=false
       - STREAM_ADDR=http://elastic-agent:9551/
     command: log --start-signal=SIGHUP --delay=5s /sample_logs/log.log
+  f5-bigip-syslog-tcp:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    command: log --start-signal=SIGHUP --delay=5s --addr elastic-agent:9515 -p=tcp /sample_logs/f5_bigip-syslog.log
+  f5-bigip-syslog-udp:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    command: log --start-signal=SIGHUP --delay=5s --addr elastic-agent:9514 -p=udp /sample_logs/f5_bigip-syslog.log
+  f5-bigip-syslog-filestream:
+    image: alpine
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+      - ${SERVICE_LOGS_DIR}:/var/log
+    command: /bin/sh -c "cp /sample_logs/f5_bigip-syslog.log /var/log/"
