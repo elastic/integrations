@@ -1,0 +1,376 @@
+---
+description: Pipeline for processing SAP BTP Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: sap_btp.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_9c88f6b7
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_9c88f6b7_ecfe05da
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: sap_btp
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- json:
+    field: sap_btp.audit.message.data
+    target_field: sap_btp.audit.message.event
+    if: ctx.sap_btp?.audit?.message?.data instanceof String && ctx.sap_btp?.audit.message.data.startsWith('{')
+    on_failure:
+    - set:
+        field: sap_btp.audit.message.event.message
+        copy_from: sap_btp.audit.message.data
+        ignore_empty_value: true
+        tag: set_event_message_from_bad_json
+    tag: json_sap_btp_audit_message_data_3465fdf5
+- set:
+    field: sap_btp.audit.message.event.message
+    copy_from: sap_btp.audit.message.data
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.message?.data instanceof String && ctx.sap_btp?.audit.message.event == null
+    tag: set_sap_btp_audit_message_event_message_8339683e
+- remove:
+    field: sap_btp.audit.message.data
+    ignore_missing: true
+    tag: remove_sap_btp_audit_message_data_39bde37d
+- json:
+    field: sap_btp.audit.message.object.id
+    if: ctx.sap_btp?.audit?.message?.object?.id instanceof String && ctx.sap_btp?.audit.message.object.id.startsWith('{')
+    tag: json_sap_btp_audit_message_object_id_b2972d0a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_sap_btp_audit_message_object_id_b2972d0a_9be40285
+- date:
+    field: sap_btp.audit.time
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.sap_btp?.audit?.time != null
+    tag: date_sap_btp_audit_time_c5105bfc
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_sap_btp_audit_time_c5105bfc_52a03c70
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: sap_btp.audit.message_uuid
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.message_uuid != null
+    tag: set_event_id_a8e2ce89
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: sap_btp.audit.category
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.category != null
+    tag: set_event_action_fe382b01
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: user.name
+    copy_from: sap_btp.audit.user
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.user != null
+    tag: set_user_name_97a23313
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: organization.id
+    copy_from: sap_btp.audit.tenant
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.tenant != null
+    tag: set_organization_id_b62f91a9
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- gsub:
+    field: event.action
+    pattern: ^audit\.
+    replacement: ''
+    ignore_missing: true
+    tag: gsub_event_action_9424e116
+- set:
+    field: user.email
+    copy_from: sap_btp.audit.user
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.user != null && ctx.sap_btp?.audit.user.contains('@')
+    tag: set_user_email_4edfc879
+- set:
+    field: message
+    copy_from: sap_btp.audit.message.event.message
+    ignore_empty_value: true
+    if: ctx.sap_btp?.audit?.message?.event?.message instanceof String
+    tag: set_message_91bc2667
+- grok:
+    field: message
+    patterns:
+    - remoteAddress=%{IP:source.ip}
+    ignore_missing: true
+    if: ctx.message != null && ctx.message.contains('remoteAddress=')
+    ignore_failure: true
+    tag: grok_message_b843ed8a
+- convert:
+    field: sap_btp.audit.message.ip
+    target_field: source.ip
+    type: ip
+    ignore_missing: true
+    if: ctx.source?.ip == null
+    ignore_failure: true
+    tag: convert_sap_btp_audit_message_ip_878f7df1
+- append:
+    field: event.category
+    value: authentication
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.security-events' && ctx.message != null && (ctx.message.contains('uthentication') || ctx.message.contains('login') || ctx.message.contains('Login'))
+    tag: append_event_category_9dcedef4
+- append:
+    field: event.type
+    value: start
+    allow_duplicates: false
+    if: ctx.event?.category != null && ctx.event.category.contains('authentication')
+    tag: append_event_type_fc9cbc76
+- append:
+    field: event.category
+    value: iam
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.security-events' && ctx.event?.category == null
+    tag: append_event_category_4aa67daf
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.security-events' && ctx.event?.type == null
+    tag: append_event_type_f1296f31
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.configuration'
+    tag: append_event_category_a772cb16
+- append:
+    field: event.category
+    value: iam
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.configuration' && ctx.sap_btp?.audit?.message?.object?.type instanceof String && (ctx.sap_btp?.audit.message.object.type.contains('role') || ctx.sap_btp?.audit.message.object.type.contains('user') || ctx.sap_btp?.audit.message.object.type.contains('IdentityProvider'))
+    tag: append_event_category_0e182325
+- append:
+    field: event.category
+    value: database
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.data-access' || ctx.sap_btp?.audit?.category == 'audit.data-modification'
+    tag: append_event_category_426a9e40
+- append:
+    field: event.type
+    value: access
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.category == 'audit.data-access'
+    tag: append_event_type_d146b860
+- append:
+    field: event.type
+    value: creation
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.message?.object?.id instanceof Map && (ctx.sap_btp?.audit.message.object.id.crud_type == 'CREATE' || ctx.sap_btp?.audit.message.object.id.crudType == 'CREATE')
+    tag: append_event_type_18caa50c
+- append:
+    field: event.type
+    value: deletion
+    allow_duplicates: false
+    if: ctx.sap_btp?.audit?.message?.object?.id instanceof Map && (ctx.sap_btp?.audit.message.object.id.crud_type == 'DELETE' || ctx.sap_btp?.audit.message.object.id.crudType == 'DELETE')
+    tag: append_event_type_6fc0d501
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    if: (ctx.sap_btp?.audit?.category == 'audit.configuration' || ctx.sap_btp?.audit?.category == 'audit.data-modification') && ctx.event?.type == null
+    tag: append_event_type_7469593a
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.sap_btp?.audit?.category == 'audit.security-events' && ctx.message != null && (ctx.message.contains('Failure') || ctx.message.contains('failed') || ctx.message.contains('unsuccessful') || ctx.message.contains('Unauthorized'))
+    tag: set_event_outcome_b7448e00
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.event?.outcome == null && ctx.sap_btp?.audit?.category == 'audit.security-events' && ctx.message != null && (ctx.message.contains('Success') || ctx.message.contains('successful'))
+    tag: set_event_outcome_636905b6
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_e6a0717e
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field:
+    - sap_btp.audit.category
+    - sap_btp.audit.message_uuid
+    - sap_btp.audit.tenant
+    - sap_btp.audit.user
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125

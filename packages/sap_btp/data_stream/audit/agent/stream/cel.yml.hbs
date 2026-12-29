@@ -1,0 +1,103 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  token_url: {{escape_string token_url}}
+  client_id: {{escape_string client_id}}
+  client_secret: {{escape_string client_secret}}
+  delay: {{delay}}
+  initial_interval: {{initial_interval}}
+redact:
+  fields:
+    - client_secret
+    - token.value
+program: |-
+  (
+    (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+      state.token
+    :
+      request("POST", state.token_url.trim_right("/") + "/oauth/token").with(
+        {
+          "Header": {"Content-Type": ["application/x-www-form-urlencoded"], "Accept": ["application/json"], "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()]},
+          "Body": {"grant_type": ["client_credentials"]}.format_query(),
+        }
+      ).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+        tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("50m"))})
+      :
+        {"error": "POST /oauth/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
+      )
+  ).as(token, has(token.error) ?
+    state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
+  :
+    state.?cursor.since.orValue((now - duration(state.initial_interval)).format("2006-01-02T15:04:05")).as(since,
+      ((state.?until.orValue(null) != null) ? state.until : (now - duration(state.delay)).format("2006-01-02T15:04:05")).as(until,
+        request(
+          "GET",
+          state.url.trim_right("/") + "/auditlog/v2/auditlogrecords?" + (
+            (state.?handle.orValue(null) != null) ?
+              {"handle": [state.handle]}
+            :
+              {"time_from": [since], "time_to": [until]}
+          ).format_query()
+        ).with({"Header": {"Accept": ["application/json"], "Authorization": ["Bearer " + token.value]}}).do_request().as(resp, (resp.StatusCode == 200 ||
+        resp.StatusCode == 204) ?
+          ((size(resp.Body) > 0) ? resp.Body.decode_json() : []).as(data,
+            resp.?Header.Paging[0].orValue("").trim_prefix("handle=").as(handle,
+              state.with(
+                {
+                  "token": token,
+                  "events": data.map(e, {"message": e.encode_json()}),
+                  "want_more": handle != "",
+                  "handle": (handle != "") ? dyn(handle) : null,
+                  "until": (handle != "") ? dyn(until) : null,
+                  "cursor": {"since": (handle != "") ? since : until},
+                }
+              )
+            )
+          )
+        :
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /auditlog/v2/auditlogrecords: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                },
+              },
+              "want_more": false,
+              "handle": null,
+              "until": null,
+            }
+          )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
