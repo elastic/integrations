@@ -73,7 +73,7 @@ This integration offers two collection methods: **Collect CloudTrail logs from S
 
 #### Collect CloudTrail logs from S3
 
-The **Collect CloudTrail logs from S3** method reads CloudTrail log files from an S3 bucket. Configure exactly one source: **[SQS] Queue URL** for SQS notifications (recommended), or **[S3] Bucket ARN**, **[S3] Access Point ARN**, or **[S3] Non-AWS Bucket Name** for bucket polling. If multiple sources are set, the integration uses this precedence: Bucket ARN, then Access Point ARN, then Non-AWS Bucket Name, then Queue URL.
+The **Collect CloudTrail logs from S3** method reads CloudTrail log files from an S3 bucket. Use either **[SQS] Queue URL** for SQS notifications (recommended) or S3 bucket polling via **[S3] Bucket ARN**, **[S3] Access Point ARN**, or **[S3] Non-AWS Bucket Name**—not both. If more than one S3 polling source is set, precedence is Bucket ARN, then Access Point ARN, then Non-AWS Bucket Name.
 
 **Receive notifications from an SQS queue (recommended)**
 
@@ -88,7 +88,7 @@ The **Collect CloudTrail logs from S3** method reads CloudTrail log files from a
 2. In the integration configuration, set the **[S3] Bucket ARN** or **[S3] Access Point ARN** (or **[S3] Non-AWS Bucket Name** for third-party S3). Optionally set the **[S3] Bucket Prefix** to limit which objects are read. Do not set **[SQS] Queue URL** if you intend to poll.
 
 ::::{note}
-SQS and S3 polling sources are mutually exclusive in normal operation. Set only the source you use. If several are set by mistake, polling sources take precedence over **[SQS] Queue URL** in the order Bucket ARN, Access Point ARN, Non-AWS Bucket Name.
+**[SQS] Queue URL** and S3 polling sources are mutually exclusive. Set only the collection path you use.
 ::::
 
 #### Collect CloudTrail logs from CloudWatch
@@ -154,7 +154,7 @@ For help with Elastic ingest tools, check [Common problems](https://www.elastic.
 
 - **`ThrottlingException: Rate exceeded` when using CloudWatch.** The CloudWatch Logs APIs (`DescribeLogGroups`, `FilterLogEvents`) are limited to 5 transactions per second (TPS) per AWS account and per region; this limit is shared across all API callers in that account and region. If you run multiple integrations or data streams that collect CloudWatch logs from the same account and region, their workers share the same 5 TPS. Set `number_of_workers` to **5 or less** and `scan_frequency` to **5m or more**, regardless of how many log groups match `log_group_name_prefix`.
 
-- **High memory usage or out-of-memory (OOM) errors in S3 polling mode.** In bucket polling mode, the integration lists and processes objects in the bucket. For buckets containing large volumes of historical logs, this can cause high memory usage. A common cause of *unintended* polling is leaving a **[S3] Bucket ARN** (or other S3 polling source) set while you mean to use SQS-only collection: polling sources take precedence over **[SQS] Queue URL**. Clear unused S3 polling fields or set only the **[SQS] Queue URL**. Prefer SQS mode when possible. If you must use polling mode, limit which objects are processed with **Ignore Older Timespan** (`ignore_older`, for example `48h` or `30d`) and **Start Timestamp** (`start_timestamp`, `YYYY-MM-DDTHH:MM:SSZ`).
+- **High memory usage or out-of-memory (OOM) errors in S3 polling mode.** In bucket polling mode, the integration lists and processes objects in the bucket. For buckets containing large volumes of historical logs, this can cause high memory usage. *Unintended* polling usually means **[S3] Bucket ARN** (or another S3 polling source) is set while you mean to collect via **[SQS] Queue URL**—use only one path. Prefer SQS mode when possible. If you must use polling mode, limit which objects are processed with **Ignore Older Timespan** (`ignore_older`, for example `48h` or `30d`) and **Start Timestamp** (`start_timestamp`, `YYYY-MM-DDTHH:MM:SSZ`).
 
 - **`ListObjectsV2, context canceled` timeouts in S3 polling mode.** Increase the **[S3] Interval** to reduce listing frequency.
 
