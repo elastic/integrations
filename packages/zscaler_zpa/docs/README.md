@@ -352,6 +352,8 @@ The keys in this format are named like the data stream's fields, so they differ 
 | zscaler_zpa.app_connector_status.session.type | The type of session. | keyword |
 | zscaler_zpa.app_connector_status.timestamp.authentication | Timestamp in microseconds when the App Connector was authenticated. | date |
 | zscaler_zpa.app_connector_status.timestamp.unauthentication | Timestamp in microseconds when the App Connector was unauthenticated. | date |
+| zscaler_zpa.app_connector_status.total_bytes_rx | The total bytes received. | long |
+| zscaler_zpa.app_connector_status.total_bytes_tx | The total bytes transmitted. | long |
 | zscaler_zpa.app_connector_status.zen | The TLS session ID. | keyword |
 
 
@@ -396,14 +398,6 @@ An example event for `app_connector_status` looks as following:
     "host": {
         "cpu": {
             "usage": 0.01
-        },
-        "network": {
-            "egress": {
-                "bytes": 48931771
-            },
-            "ingress": {
-                "bytes": 10902554
-            }
         }
     },
     "input": {
@@ -488,6 +482,8 @@ An example event for `app_connector_status` looks as following:
             "timestamp": {
                 "authentication": "2019-06-27T05:05:23.348Z"
             },
+            "total_bytes_rx": 10902554,
+            "total_bytes_tx": 48931771,
             "zen": "US-NY-8179"
         }
     }
