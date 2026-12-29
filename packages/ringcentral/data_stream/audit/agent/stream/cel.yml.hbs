@@ -26,63 +26,72 @@ redact:
     - jwt
     - token.value
 program: |-
-  ((state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
-    state.token
-  :
-    request("POST", state.url.trim_right("/") + "/restapi/oauth/token").with({
-      "Header": {"Content-Type": ["application/x-www-form-urlencoded"], "Accept": ["application/json"], "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()]},
-      "Body": {"grant_type": ["urn:ietf:params:oauth:grant-type:jwt-bearer"], "assertion": [state.jwt]}.format_query(),
-    }).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
-      tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("50m"))})
+  (
+    (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+      state.token
     :
-      {"error": "POST /restapi/oauth/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
-    )).as(token, has(token.error) ?
+      request("POST", state.url.trim_right("/") + "/restapi/oauth/token", {"grant_type": ["urn:ietf:params:oauth:grant-type:jwt-bearer"], "assertion": [state.jwt]}.format_query()).with({"Header": {"Content-Type": ["application/x-www-form-urlencoded"], "Accept": ["application/json"], "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()]}}).do_request().as(tr, (tr.StatusCode >= 200 &&
+      tr.StatusCode < 300) ?
+        tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("50m"))})
+      :
+        {"error": "POST /restapi/oauth/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
+      )
+  ).as(token, has(token.error) ?
     state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
   :
-  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
-  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
-    request("POST", state.url.trim_right("/") + "/restapi/v1.0/account/~/audit-trail/search").with({
-      "Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Authorization": ["Bearer " + token.value]},
-      "Body": {
-        "eventTimeFrom": since,
-        "eventTimeTo": until,
-        "page": (state.?next_page.orValue(null) != null) ? int(state.next_page) : 1,
-        "perPage": int(state.page_size),
-      }.encode_json(),
-    }).do_request().as(resp, (resp.StatusCode == 200) ?
-      resp.Body.decode_json().as(body,
-        (body.?records.orValue([])).as(data,
-          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
-            (size(data) > 0 ? data.map(e, timestamp(e.eventTime)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
-              (size(body.?records.orValue([])) > 0 && ((state.?next_page.orValue(null) != null) ? int(state.next_page) : 1) < int(body.?paging.total.orValue(1000))).as(more, state.with({
-  "token": token,
-                "events": data.map(e, {"message": e.encode_json()}),
-                "want_more": more,
-                "next_page": more ? dyn(((state.?next_page.orValue(null) != null) ? int(state.next_page) : 1) + 1) : null,
-                "until": more ? until : null,
-                "pending_since": more ? newest : null,
-                "cursor": more ? state.?cursor.orValue({"since": since}) : (newest == "" ? state.?cursor.orValue({"since": since}) : {"since": newest}),
-              }))
+    state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+      ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+        request(
+          "POST",
+          state.url.trim_right("/") + "/restapi/v1.0/account/~/audit-trail/search",
+          {
+            "eventTimeFrom": since,
+            "eventTimeTo": until,
+            "page": (state.?next_page.orValue(null) != null) ? int(state.next_page) : 1,
+            "perPage": int(state.page_size),
+          }.encode_json()
+        ).with({"Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Authorization": ["Bearer " + token.value]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            body.?records.orValue([]).as(data,
+              ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+                ((size(data) > 0) ? data.map(e, timestamp(e.eventTime)).max().as(m, (prev == "" ||
+                m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                  (size(body.?records.orValue([])) > 0 && ((state.?next_page.orValue(null) != null) ? int(state.next_page) : 1) < int(body.?paging.total.orValue(1000))).as(more,
+                    state.with(
+                      {
+                        "token": token,
+                        "events": data.map(e, {"message": e.encode_json()}),
+                        "want_more": more,
+                        "next_page": more ? dyn(((state.?next_page.orValue(null) != null) ? int(state.next_page) : 1) + 1) : null,
+                        "until": more ? until : null,
+                        "pending_since": more ? newest : null,
+                        "cursor": more ? state.?cursor.orValue({"since": since}) : ((newest == "") ? state.?cursor.orValue({"since": since}) : {"since": newest}),
+                      }
+                    )
+                  )
+                )
+              )
             )
+          )
+        :
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "POST /audit-trail/search: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                },
+              },
+              "want_more": false,
+              "next_page": null,
+              "until": null,
+              "pending_since": null,
+            }
           )
         )
       )
-    :
-      state.with({
-        "events": {
-          "error": {
-            "code": string(resp.StatusCode),
-            "id": string(resp.Status),
-            "message": "POST /audit-trail/search: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
-          },
-        },
-        "want_more": false,
-        "next_page": null,
-        "until": null,
-        "pending_since": null,
-      })
     )
-  ))
   )
 tags:
 {{#if preserve_original_event}}
