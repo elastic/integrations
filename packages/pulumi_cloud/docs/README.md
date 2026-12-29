@@ -151,8 +151,8 @@ An example event for `audit` looks as following:
 | pulumi_cloud.audit.auth_failure | True if the event is a failed authentication. | boolean |
 | pulumi_cloud.audit.req_org_admin | True if the action needs the role of organization administrator. | boolean |
 | pulumi_cloud.audit.req_stack_admin | True if the action needs the rights of stack administrator. | boolean |
-| pulumi_cloud.audit.timestamp | Timestamp as reported by Pulumi. | long |
+| pulumi_cloud.audit.timestamp | Time of the event, in Unix seconds. | long |
 | pulumi_cloud.audit.token_id | Identifier of the access token used, if any. | keyword |
 | pulumi_cloud.audit.token_name | Name of the access token used, if any. | keyword |
-| pulumi_cloud.audit.user.avatar_url | Avatar url as reported by Pulumi. | keyword |
+| pulumi_cloud.audit.user.avatar_url | Address of the picture of the user. | keyword |
 
