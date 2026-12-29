@@ -1,0 +1,178 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{api_key}}
+  initial_interval: {{initial_interval}}
+redact:
+  fields:
+    - api_key
+program: |-
+  // Newest-first walk of GET /api/v1/evaluations/feedbacks/list. The cursor keeps
+  // last_updated, the highest updated_at fully collected. A walk starts at page 1
+  // and stops at the first item older than last_updated; items equal to it are
+  // read again and deduplicated by the pipeline. The position of an unfinished
+  // walk lives in cursor.next so a restart resumes it.
+  {
+    "page": int(state.?cursor.next.page.orValue(1)),
+    "collected": int(state.?cursor.next.collected.orValue(0)),
+    "page_size": int(state.?cursor.next.page_size.orValue(0)),
+    "first_id": state.?cursor.next.first_id.orValue(null),
+    "walk_max": int(state.?cursor.next.walk_max.orValue(0)),
+    // Lower bound of the walk: the saved watermark, or on the first run the
+    // initial interval before now.
+    "since": state.?cursor.last_updated.hasValue() ?
+      int(state.cursor.last_updated)
+    :
+      int(now) - int(duration(state.initial_interval).getSeconds()),
+  }.as(next,
+    state.with(
+      try(request(
+        "GET",
+        state.url.trim_right("/") + "/api/v1/evaluations/feedbacks/list?" + {
+          "order_by": ["updated_at"],
+          "direction": ["desc"],
+          "page": [string(next.page)],
+        }.format_query()
+      ).with(
+        {
+          "Header": {
+            "Authorization": ["Bearer " + state.api_key],
+          },
+        }
+      ).do_request()).as(resp,
+        (type(resp) == string) ?
+          {
+            "events": {
+              "error": {
+                "message": "GET /api/v1/evaluations/feedbacks/list: " + "request failed: " + ((size(resp) > 512) ? (resp.substring(0, 512) + "...") : resp),
+              },
+            },
+            "want_more": false,
+          }
+        :
+        (resp.StatusCode != 200) ?
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /api/v1/evaluations/feedbacks/list: " + (
+                  (size(resp.Body) == 0) ?
+                    (string(resp.Status) + " (" + string(resp.StatusCode) + ")")
+                  : (size(try(string(resp.Body))) > 512) ?
+                    (try(string(resp.Body)).substring(0, 512) + "...")
+                  :
+                    try(string(resp.Body))
+                ),
+              },
+            },
+            "want_more": false,
+          }
+        :
+          try(resp.Body.decode_json()).as(body,
+            (type(body) == map && type(body.?items.orValue(null)) == list) ?
+              body.items.filter(f, type(f) == map).as(items,
+                // t is the update time in whole seconds, or -1 when updated_at is
+                // missing, not a number, or outside 0 .. year 9999 (such items are
+                // always emitted and the pipeline tags them).
+                items.map(f, {
+                  "f": f,
+                  "t": f.?updated_at.orValue(null).as(u,
+                    (type(u) in [int, uint, double] && double(u) >= 0.0 && double(u) <= 253402300799.0) ? int(u) : -1
+                  ),
+                }).as(rows,
+                  rows.filter(r, r.t >= 0).map(r, r.t).as(times,
+                    {
+                      "events": (rows.filter(r, r.t < 0 || r.t >= next.since).size() > 0) ?
+                        dyn(rows.filter(r, r.t < 0 || r.t >= next.since).map(r, {"message": r.f.drop("snapshot").encode_json()}))
+                      :
+                        dyn([{"retry": true}]),
+                      // Another page is read while this one held items that are
+                      // not older than the watermark, was as full as page 1, did
+                      // not repeat the previous page, and the reported total is
+                      // not reached. A run reads at most 1000 pages (the page
+                      // number is a multiple of 1000); an unfinished walk keeps
+                      // its position in cursor.next and the next run resumes it.
+                      "more": size(items) > 0 && !(
+                        size(times) > 0 && times.min() < next.since
+                      ) && size(body.items) >= next.page_size && (
+                        next.page == 1 || items[0].?id.orValue(null) != next.first_id
+                      ) && (
+                        !(type(body.?total.orValue(null)) in [int, uint, double]) ||
+                        double(next.collected + size(body.items)) < double(body.total)
+                      ),
+                      "walk_max": (size(times) > 0) ? [next.walk_max, times.max()].max() : next.walk_max,
+                    }.as(
+                      out,
+                      {
+                        "events": out.events,
+                        "want_more": out.more && (next.page % 1000 != 0),
+                        "cursor": out.more ?
+                          dyn(
+                            {
+                              "next": {
+                                "page": next.page + 1,
+                                "collected": next.collected + size(body.items),
+                                "page_size": (next.page == 1) ? size(body.items) : next.page_size,
+                                "first_id": items[0].?id.orValue(null),
+                                "walk_max": out.walk_max,
+                              },
+                            }
+                          ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
+                        :
+                          // Walk finished: the watermark is the newest update time
+                          // seen, never in the future.
+                          {"last_updated": [next.since, [out.walk_max, int(now)].min()].max()},
+                      }
+                    )
+                  )
+                )
+              )
+            :
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /api/v1/evaluations/feedbacks/list: unexpected response body: " + (
+                      (size(try(string(resp.Body))) > 512) ?
+                        (try(string(resp.Body)).substring(0, 512) + "...")
+                      :
+                        try(string(resp.Body))
+                    ),
+                  },
+                },
+                "want_more": false,
+              }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

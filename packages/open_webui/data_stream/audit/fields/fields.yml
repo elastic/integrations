@@ -1,0 +1,73 @@
+- name: open_webui.audit
+  type: group
+  fields:
+    - name: audit_level
+      type: keyword
+      description: Audit level that Open WebUI logged the record at (METADATA, REQUEST or REQUEST_RESPONSE).
+    - name: chat_id
+      type: keyword
+      description: >-
+        Chat id from the chat completion request body of a chat that is not saved: a temporary chat (`temporary:` prefix, or the legacy `local:` prefix), a channel (`channel:`) or a folder (`folder:`). The chat id of a saved chat is in gen_ai.conversation.id.
+    - name: event
+      type: keyword
+      description: Kind of record from the extra object. `model_usage` for a model usage record.
+    - name: extra
+      type: flattened
+      ignore_above: 8191
+      description: Keys of the extra object that are not mapped to other fields.
+    - name: model_id
+      type: keyword
+      description: Model id of a record that is not an inference record. Inference records put it in gen_ai.request.model.
+    - name: request_id
+      type: keyword
+      description: Id (event.id) of the HTTP audit record that a model usage record belongs to.
+    - name: request_object
+      type: keyword
+      ignore_above: 8191
+      description: >-
+        Request body as logged by Open WebUI (REQUEST and REQUEST_RESPONSE audit levels). Secrets are redacted by Open WebUI and the body is truncated at 2048 bytes. May contain prompts.
+      multi_fields:
+        - name: text
+          type: match_only_text
+          default_field: false
+    - name: resource_id
+      type: keyword
+      description: Id of the resource that the request acts on, taken from the URL path.
+    - name: response_object
+      type: keyword
+      ignore_above: 8191
+      description: >-
+        Response body as logged by Open WebUI (REQUEST_RESPONSE audit level), truncated at 2048 bytes. Streamed chat completions are logged as server-sent event text. May contain model output.
+      multi_fields:
+        - name: text
+          type: match_only_text
+          default_field: false
+    - name: route
+      type: keyword
+      description: URL path of the request with ids replaced by placeholders, for example `/api/v1/users/{id}/update`.
+    - name: session_id
+      type: keyword
+      description: Open WebUI client session id from the chat completion request body.
+    - name: stream
+      type: boolean
+      description: Whether the chat completion request asked for a streamed response.
+    - name: task
+      type: keyword
+      description: Background task (for example `title_generation`) that made the model call of a model usage record.
+    - name: tool_ids
+      type: keyword
+      description: Ids of the Open WebUI tools enabled for the chat completion request.
+    - name: usage
+      type: group
+      fields:
+        - name: total_tokens
+          type: long
+          description: Total number of tokens used by the model call.
+- name: gen_ai.response.finish_reasons
+  type: keyword
+  description: >-
+    Array of reasons the model stopped generating tokens, corresponding to each generation received. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560).
+- name: gen_ai.request.stop_sequences
+  type: keyword
+  description: >-
+    List of sequences that the model will use to stop generating further tokens. Defined locally as keyword because ECS types it as nested without properties (elastic/ecs#2560).

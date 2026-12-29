@@ -1,0 +1,76 @@
+format_version: "3.6.5"
+name: open_webui
+title: Open WebUI
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: Collect audit and application logs, webhook events, model usage and token analytics, message feedback, and user and group inventory from Open WebUI with Elastic Agent.
+type: integration
+categories:
+  - security
+  - observability
+conditions:
+  kibana:
+    version: "^9.4.0"
+  elastic:
+    subscription: "basic"
+screenshots:
+  - src: /img/open_webui-security-audit.png
+    title: Open WebUI Security & Audit dashboard
+    size: 1600x3880
+    type: image/png
+  - src: /img/open_webui-genai-usage.png
+    title: Open WebUI GenAI Usage dashboard
+    size: 1600x3830
+    type: image/png
+  - src: /img/open_webui-inventory.png
+    title: Open WebUI Inventory dashboard
+    size: 1600x2110
+    type: image/png
+icons:
+  - src: /img/open_webui-logo.svg
+    title: Open WebUI logo
+    size: 32x32
+    type: image/svg+xml
+policy_templates:
+  - name: open_webui
+    title: Open WebUI
+    description: Collect audit and application logs, events, user and group inventory, feedback, and token usage from Open WebUI.
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        release: beta
+        organization: security
+        division: engineering
+        team: security-service-integrations
+    inputs:
+      - type: filestream
+        title: Collect Open WebUI logs from files
+        description: Collect the Open WebUI audit log and the application log (captured standard output) from files.
+      - type: http_endpoint
+        title: Collect Open WebUI events via webhook
+        description: Receive Open WebUI event webhooks with an HTTP endpoint.
+      - type: cel
+        title: Collect Open WebUI data via the REST API
+        description: Collect Open WebUI user and group inventory, message feedback, and token usage from the REST API.
+        vars:
+          - name: url
+            type: url
+            title: URL
+            description: Base URL of the Open WebUI instance, for example `https://openwebui.example.com`.
+            multi: false
+            required: true
+            show_user: true
+          - name: api_key
+            type: password
+            title: API Key
+            description: API key of an Open WebUI administrator account. Generate it in Settings > Account > API Keys.
+            multi: false
+            required: true
+            show_user: true
+            secret: true
+owner:
+  github: elastic/security-service-integrations
+  type: elastic

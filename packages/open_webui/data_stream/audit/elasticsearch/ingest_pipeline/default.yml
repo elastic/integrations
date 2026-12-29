@@ -1,0 +1,587 @@
+---
+description: >-
+  Parse Open WebUI audit log records (NDJSON written by the AuditLoggingMiddleware). Two
+  record kinds share the stream: HTTP request audit records and model usage records
+  (extra.event model_usage), which are linked to their parent HTTP record by
+  open_webui.audit.request_id.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: json_event_original
+      if: ctx.event?.original != null
+  - fail:
+      tag: fail_json_not_object
+      message: 'The audit record is not a JSON object.'
+      if: ctx.json != null && !(ctx.json instanceof Map)
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep. Store any object in extra below max_depth levels as a
+        JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.json instanceof Map
+      params:
+        max_depth: 20
+        fields:
+          - extra
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def f : params.fields) {
+          def v = ctx.json.get(f);
+          if (v != null && depth(v) > params.max_depth) {
+            ctx.json.put(f, cap(v, 1, params.max_depth));
+          }
+        }
+  - script:
+      tag: script_drop_empty_json_values
+      description: >-
+        Drop null and empty values from the record and from its user, usage and extra objects.
+        Open WebUI writes null for absent model_id, usage and response_status_code, an empty
+        string for bodies it does not capture, and {} for an unauthenticated user.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |
+        for (def key : ['user', 'usage', 'extra']) {
+          def v = ctx.json.get(key);
+          if (v instanceof Map) {
+            v.values().removeIf(x -> x == null || x == '');
+          }
+        }
+        ctx.json.values().removeIf(x -> x == null || x == '' || (x instanceof Map && x.isEmpty()));
+  - date:
+      field: json.timestamp
+      tag: date_json_timestamp
+      target_field: '@timestamp'
+      formats:
+        - UNIX
+      if: ctx.json?.timestamp instanceof Number && ctx.json.timestamp < 1e11
+      on_failure:
+        - remove:
+            field: json.timestamp
+            tag: remove_invalid_json_timestamp
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_date_json_timestamp_error
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - append:
+      field: tags
+      tag: append_invalid_json_timestamp_tag
+      description: The audit record timestamp is not a UNIX time in seconds, so @timestamp is left as the collection time.
+      value: open_webui_invalid_timestamp
+      allow_duplicates: false
+      if: ctx.json?.timestamp != null && !(ctx.json.timestamp instanceof Number && ctx.json.timestamp < 1e11)
+  - remove:
+      field: json.timestamp
+      tag: remove_unparsed_json_timestamp
+      ignore_missing: true
+      if: ctx.json?.timestamp != null && !(ctx.json.timestamp instanceof Number && ctx.json.timestamp < 1e11)
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - rename:
+      field: json.id
+      tag: rename_json_id
+      target_field: event.id
+      ignore_missing: true
+
+  # HTTP request
+  - uppercase:
+      field: json.verb
+      tag: uppercase_json_verb
+      target_field: http.request.method
+      ignore_missing: true
+  - rename:
+      field: json.response_status_code
+      tag: rename_json_response_status_code
+      target_field: http.response.status_code
+      ignore_missing: true
+  - rename:
+      field: json.request_uri
+      tag: rename_json_request_uri
+      target_field: url.original
+      ignore_missing: true
+  - uri_parts:
+      field: url.original
+      tag: uri_parts_url_original
+      target_field: url
+      keep_original: true
+      if: ctx.url?.original != null
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_url
+            value: open_webui_invalid_url
+            allow_duplicates: false
+
+  # Acting user
+  - rename:
+      field: json.user.id
+      tag: rename_json_user_id
+      target_field: user.id
+      ignore_missing: true
+      if: ctx.json?.user instanceof Map
+  - rename:
+      field: json.user.email
+      tag: rename_json_user_email
+      target_field: user.email
+      ignore_missing: true
+      if: ctx.json?.user instanceof Map
+  - set:
+      field: user.name
+      tag: set_user_name_from_email
+      description: Open WebUI users sign in with their email address, which is the login name.
+      copy_from: user.email
+      ignore_empty_value: true
+  - rename:
+      field: json.user.name
+      tag: rename_json_user_name
+      target_field: user.full_name
+      ignore_missing: true
+      if: ctx.json?.user instanceof Map
+  - append:
+      field: user.roles
+      tag: append_json_user_role
+      value: '{{{json.user.role}}}'
+      allow_duplicates: false
+      if: ctx.json?.user instanceof Map && ctx.json.user.role instanceof String
+
+  # Source
+  - rename:
+      field: json.source_ip
+      tag: rename_json_source_ip
+      target_field: source.address
+      ignore_missing: true
+  - convert:
+      field: source.address
+      tag: convert_source_address_to_ip
+      target_field: source.ip
+      type: ip
+      if: ctx.source?.address != null
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_source_ip
+            value: open_webui_invalid_source_ip
+            allow_duplicates: false
+  - geoip:
+      field: source.ip
+      tag: geoip_source_ip
+      target_field: source.geo
+      if: ctx.source?.ip != null
+      ignore_missing: true
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      tag: geoip_source_asn
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      if: ctx.source?.ip != null
+      ignore_missing: true
+  - rename:
+      field: source.as.asn
+      tag: rename_source_as_asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      field: source.as.organization_name
+      tag: rename_source_as_organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+  - rename:
+      field: json.user_agent
+      tag: rename_json_user_agent
+      target_field: user_agent.original
+      ignore_missing: true
+  - user_agent:
+      field: user_agent.original
+      tag: user_agent_original
+      ignore_missing: true
+
+  # Vendor fields
+  - rename:
+      field: json.audit_level
+      tag: rename_json_audit_level
+      target_field: open_webui.audit.audit_level
+      ignore_missing: true
+  - rename:
+      field: json.extra.event
+      tag: rename_json_extra_event
+      target_field: open_webui.audit.event
+      ignore_missing: true
+      if: ctx.json?.extra instanceof Map
+  - rename:
+      field: json.extra.request_id
+      tag: rename_json_extra_request_id
+      target_field: open_webui.audit.request_id
+      ignore_missing: true
+      if: ctx.json?.extra instanceof Map
+  - rename:
+      field: json.extra.task
+      tag: rename_json_extra_task
+      target_field: open_webui.audit.task
+      ignore_missing: true
+      if: ctx.json?.extra instanceof Map
+  - rename:
+      field: json.extra
+      tag: rename_json_extra
+      description: Keys of extra that the pipeline does not map are kept as they are.
+      target_field: open_webui.audit.extra
+      if: ctx.json?.extra instanceof Map && !ctx.json.extra.isEmpty()
+  - convert:
+      field: json.usage.input_tokens
+      tag: convert_json_usage_input_tokens
+      target_field: gen_ai.usage.input_tokens
+      type: long
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_usage_input_tokens
+            value: open_webui_invalid_usage
+            allow_duplicates: false
+  - convert:
+      field: json.usage.output_tokens
+      tag: convert_json_usage_output_tokens
+      target_field: gen_ai.usage.output_tokens
+      type: long
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_usage_output_tokens
+            value: open_webui_invalid_usage
+            allow_duplicates: false
+  - convert:
+      field: json.usage.total_tokens
+      tag: convert_json_usage_total_tokens
+      target_field: open_webui.audit.usage.total_tokens
+      type: long
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_usage_total_tokens
+            value: open_webui_invalid_usage
+            allow_duplicates: false
+  - rename:
+      field: json.request_object
+      tag: rename_json_request_object
+      target_field: open_webui.audit.request_object
+      ignore_missing: true
+  - rename:
+      field: json.response_object
+      tag: rename_json_response_object
+      target_field: open_webui.audit.response_object
+      ignore_missing: true
+
+  # Route, event.action and categorization
+  - pipeline:
+      name: '{{ IngestPipeline "route" }}'
+      tag: pipeline_route
+      if: ctx.url?.path != null
+  - script:
+      tag: script_fallback_event_action
+      description: A record whose URL cannot be parsed (tag open_webui_invalid_url) still gets the generic event.action.
+      lang: painless
+      if: ctx.event?.action == null && ctx.http?.request?.method instanceof String && ctx.http.request.method != ''
+      source: |
+        if (ctx.event == null) { ctx.event = new HashMap(); }
+        ctx.event.action = ctx.http.request.method.toLowerCase() + '-request';
+
+  # Outcome
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code < 400
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      value: failure
+      if: ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code >= 400
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_model_usage
+      description: Open WebUI writes a model usage record only for a model call that returned token usage.
+      value: success
+      if: ctx.event?.outcome == null && ctx.open_webui?.audit?.event == 'model_usage'
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_unknown
+      value: unknown
+      if: ctx.event?.outcome == null
+
+  # Request and response bodies (strings, truncated by Open WebUI at 2048 bytes)
+  - json:
+      field: open_webui.audit.request_object
+      tag: json_request_object
+      target_field: _temp.request
+      if: ctx.open_webui?.audit?.request_object instanceof String && ctx.open_webui.audit.request_object.startsWith('{')
+      on_failure:
+        - remove:
+            field: _temp.request
+            tag: remove_invalid_request_object
+            ignore_missing: true
+        - append:
+            field: tags
+            tag: append_request_object_invalid_json_tag
+            value: open_webui_request_object_invalid_json
+            allow_duplicates: false
+  - json:
+      field: open_webui.audit.response_object
+      tag: json_response_object
+      description: GenAI responses (which may be streamed) are decoded in the genai pipeline.
+      target_field: _temp.response
+      if: >-
+        ctx._temp?.genai_operation == null &&
+        ctx.open_webui?.audit?.response_object instanceof String &&
+        ctx.open_webui.audit.response_object.startsWith('{')
+      on_failure:
+        - remove:
+            field: _temp.response
+            tag: remove_invalid_response_object
+            ignore_missing: true
+        - append:
+            field: tags
+            tag: append_response_object_invalid_json_tag
+            value: open_webui_response_object_invalid_json
+            allow_duplicates: false
+
+  # Target user and group
+  - set:
+      field: user.target.id
+      tag: set_user_target_id_from_route
+      copy_from: open_webui.audit.resource_id
+      if: >-
+        ctx.open_webui?.audit?.resource_id != null && ctx.event?.action != null &&
+        (ctx.event.action.startsWith('user-') || ctx.event.action.startsWith('scim-user-'))
+  - set:
+      field: user.target.email
+      tag: set_user_target_email
+      copy_from: _temp.request.email
+      ignore_empty_value: true
+      if: ctx.event?.action == 'user-update' && ctx._temp?.request?.email instanceof String
+  - set:
+      field: user.target.full_name
+      tag: set_user_target_full_name
+      copy_from: _temp.request.name
+      ignore_empty_value: true
+      if: ctx.event?.action == 'user-update' && ctx._temp?.request?.name instanceof String
+  - append:
+      field: user.changes.roles
+      tag: append_user_changes_roles
+      description: The role that a user update sets on the target user.
+      value: '{{{_temp.request.role}}}'
+      if: ctx.event?.action == 'user-update' && ctx._temp?.request?.role instanceof String
+  - script:
+      tag: script_scim_user_target
+      description: Map the SCIM 2.0 User resource of a SCIM request (and of the response to a create) to user.target.
+      lang: painless
+      if: ctx.event?.action != null && ctx.event.action.startsWith('scim-user-')
+      source: |
+        if (!(ctx._temp instanceof Map)) {
+          return;
+        }
+        Map t = ctx.user != null && ctx.user.target instanceof Map ? ctx.user.target : new HashMap();
+        def response = ctx._temp.response;
+        if (t.id == null && response instanceof Map && response.id instanceof String) {
+          t.id = response.id;
+        }
+        for (def body : [ctx._temp.request, response]) {
+          if (!(body instanceof Map)) {
+            continue;
+          }
+          if (t.name == null && body.userName instanceof String) {
+            t.name = body.userName;
+          }
+          if (t.full_name == null && body.displayName instanceof String) {
+            t.full_name = body.displayName;
+          }
+          if (t.email == null && body.emails instanceof List) {
+            for (def e : body.emails) {
+              if (e instanceof Map && e.value instanceof String && (t.email == null || e.primary == true)) {
+                t.email = e.value;
+              }
+            }
+          }
+        }
+        if (!t.isEmpty()) {
+          if (ctx.user == null) {
+            ctx.user = new HashMap();
+          }
+          ctx.user.target = t;
+        }
+  - set:
+      field: group.id
+      tag: set_group_id_from_route
+      copy_from: open_webui.audit.resource_id
+      if: >-
+        ctx.open_webui?.audit?.resource_id != null && ctx.event?.action != null &&
+        (ctx.event.action.startsWith('group-') || ctx.event.action.startsWith('scim-group-'))
+  - set:
+      field: group.id
+      tag: set_group_id_from_response
+      copy_from: _temp.response.id
+      if: >-
+        ctx.group?.id == null && ctx._temp?.response?.id instanceof String &&
+        (ctx.event?.action == 'group-create' || ctx.event?.action == 'scim-group-create')
+  - set:
+      field: group.name
+      tag: set_group_name_from_request
+      copy_from: _temp.request.name
+      if: ctx._temp?.request?.name instanceof String && ctx.event?.action != null && ctx.event.action.startsWith('group-')
+  - set:
+      field: group.name
+      tag: set_group_name_from_scim_request
+      copy_from: _temp.request.displayName
+      if: ctx._temp?.request?.displayName instanceof String && ctx.event?.action != null && ctx.event.action.startsWith('scim-group-')
+
+  # GenAI
+  - rename:
+      field: json.model_id
+      tag: rename_json_model_id_to_gen_ai_request_model
+      target_field: gen_ai.request.model
+      if: ctx._temp?.genai_operation != null && ctx.json?.model_id instanceof String
+  - script:
+      tag: script_json_encode_model_id
+      description: A model_id that is not a string is stored as its JSON encoding.
+      lang: painless
+      if: ctx.json?.model_id != null && !(ctx.json.model_id instanceof String)
+      source: ctx.json.model_id = Json.dump(ctx.json.model_id);
+  - rename:
+      field: json.model_id
+      tag: rename_json_model_id
+      target_field: open_webui.audit.model_id
+      ignore_missing: true
+  - pipeline:
+      name: '{{ IngestPipeline "genai" }}'
+      tag: pipeline_genai
+      if: ctx._temp?.genai_operation != null
+
+  # Related
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.user
+      tag: append_user_target_id_to_related_user
+      value: '{{{user.target.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.id != null
+  - append:
+      field: related.user
+      tag: append_user_target_email_to_related_user
+      value: '{{{user.target.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.email != null
+  - append:
+      field: related.user
+      tag: append_user_target_name_to_related_user
+      value: '{{{user.target.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.name != null
+
+  # Cleanup
+  - remove:
+      field:
+        - json
+        - _temp
+      tag: remove_temporary_fields
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

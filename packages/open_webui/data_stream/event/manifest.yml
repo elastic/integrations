@@ -1,0 +1,88 @@
+title: Open WebUI events
+type: logs
+streams:
+  - input: http_endpoint
+    title: Open WebUI event webhooks
+    description: >-
+      Receive Open WebUI events (authentication, user, group, chat, model, configuration, and other activity) sent by an Open WebUI event webhook.
+    template_path: http_endpoint.yml.hbs
+    enabled: false
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: >-
+          Bind address for the HTTP listener. Use `0.0.0.0` to listen on all interfaces. Open WebUI must be able to reach this address.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: >-
+          Bind port for the HTTP listener. Each HTTP endpoint listener on an agent needs a unique combination of port and URL path.
+        multi: false
+        required: true
+        show_user: true
+        default: 9596
+      - name: url
+        type: text
+        title: Webhook URL Path
+        description: >-
+          URL path the listener accepts events on, for example `/open_webui/` followed by a long random string. Open WebUI cannot send an authentication header or signature with event webhooks, so this path is the shared secret: use at least 32 random characters, do not reuse it, and enter the full URL (including this path) in the Open WebUI webhook settings. Requests to any other path are rejected.
+        multi: false
+        required: true
+        show_user: true
+      - name: ssl
+        type: yaml
+        title: TLS
+        description: >-
+          TLS options for the listener. Enable TLS so the webhook URL path and the events are not sent in clear text. See the [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-server-config) for all options.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          #enabled: true
+          #certificate: "/etc/pki/server/cert.pem"
+          #key: "/etc/pki/server/cert.key"
+      - name: preserve_original_event
+        type: bool
+        title: Preserve Original Event
+        description: >-
+          Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - open_webui-event
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: enable_request_tracer
+        type: bool
+        title: Enable Request Tracing
+        description: >-
+          The request tracer logs incoming HTTP requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-http_endpoint.html#_tracer_enabled) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
+elasticsearch:
+  index_template:
+    mappings:
+      subobjects: false

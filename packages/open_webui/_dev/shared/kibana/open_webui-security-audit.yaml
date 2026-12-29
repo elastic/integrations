@@ -1,0 +1,365 @@
+dashboards:
+  - id: open_webui-security-audit
+    name: "[Logs Open WebUI] Security & Audit"
+    description: >-
+      Security and audit overview of Open WebUI: audit log activity, sign-in success and failure, user and configuration changes, webhook events and application errors.
+    minimum_kibana_version: "9.4.0"
+    settings:
+      margins: true
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        in:
+          - open_webui.audit
+          - open_webui.event
+          - open_webui.application
+    controls:
+      - type: options
+        label: Outcome
+        data_view: logs-*
+        field: event.outcome
+      - type: options
+        label: Category
+        data_view: logs-*
+        field: event.category
+      - type: options
+        label: User
+        data_view: logs-*
+        field: user.name
+      - type: options
+        label: Source IP
+        data_view: logs-*
+        field: source.ip
+    panels:
+      - title: Navigation
+        size: {w: 48, h: 2}
+        links:
+          layout: horizontal
+          items:
+            - label: Security & Audit
+              dashboard: open_webui-security-audit
+            - label: GenAI Usage
+              dashboard: open_webui-genai-usage
+            - label: Inventory
+              dashboard: open_webui-inventory
+      - title: Key metrics
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Audit events
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - STATS `Audit events` = COUNT(*)
+                primary:
+                  field: Audit events
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Sign-in failures
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.category == "authentication" AND event.outcome == "failure"
+                  - STATS `Sign-in failures` = COUNT(*)
+                primary:
+                  field: Sign-in failures
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Failed requests
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.outcome == "failure" AND event.category != "authentication"
+                  - STATS `Failed requests` = COUNT(*)
+                primary:
+                  field: Failed requests
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: User and config changes
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.category IN ("iam", "configuration") AND (event.type == "change" OR event.type == "creation" OR event.type == "deletion")
+                  - STATS `User and config changes` = COUNT(*)
+                primary:
+                  field: User and config changes
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Distinct source IPs
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - STATS `Distinct source IPs` = COUNT_DISTINCT(source.ip)
+                primary:
+                  field: Distinct source IPs
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Application errors
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE log.level IN ("error", "critical")
+                  - STATS `Application errors` = COUNT(*)
+                primary:
+                  field: Application errors
+                  format: {type: custom, pattern: '0,0.[00]a'}
+      - title: Trends over time
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Activity by source
+              size: {w: 48, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.audit-*, logs-open_webui.event-*, logs-open_webui.application-*
+                  - EVAL Source = REPLACE(data_stream.dataset, "open_webui.", "")
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
+                  - STATS Records = COUNT(*) BY time_bucket = BUCKET(@timestamp, 75, ?_tstart, ?_tend), Source
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Records
+                breakdown: {field: Source}
+                legend: {visible: show, position: bottom}
+            - title: Audit outcome over time
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
+                  - EVAL Outcome = COALESCE(event.outcome, "unknown")
+                  - STATS Events = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Outcome
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Events
+                breakdown: {field: Outcome}
+                legend: {visible: show, position: bottom}
+            - title: Application logs by level
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
+                  - EVAL Level = COALESCE(log.level, "unparsed")
+                  - STATS Records = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Level
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Records
+                breakdown: {field: Level}
+                legend: {visible: show, position: bottom}
+      - title: Breakdowns
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Audit event outcome
+              size: {w: 12, h: 17}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - EVAL Outcome = COALESCE(event.outcome, "unknown")
+                  - STATS Events = COUNT(*) BY Outcome
+                metrics:
+                  - field: Events
+                breakdowns:
+                  - field: Outcome
+                legend: {visible: show, position: bottom}
+            - title: Audit events by category
+              size: {w: 12, h: 17}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - EVAL Category = COALESCE(event.category, "other")
+                  - STATS Events = COUNT(*) BY Category
+                metrics:
+                  - field: Events
+                breakdowns:
+                  - field: Category
+                legend: {visible: hide}
+            - title: Top 10 audit actions
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.action IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Action
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Webhook events by action
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.event-*
+                  - WHERE event.action IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action, Category = event.category
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Action
+                  - field: Category
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Application HTTP status codes
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE http.response.status_code IS NOT NULL
+                  - STATS Requests = COUNT(*) BY Status = TO_STRING(http.response.status_code)
+                  - SORT Status ASC
+                dimension: {field: Status}
+                metrics:
+                  - field: Requests
+      - title: Authentication and administration
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Sign-in results by method
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.category == "authentication"
+                  - STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action
+                  - SORT Failures DESC, Attempts DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Action
+                metrics:
+                  - field: Attempts
+                  - field: Failures
+            - title: Top 10 sign-in failures by source IP and user
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.category == "authentication" AND event.outcome == "failure"
+                  - STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, "(unknown)")
+                  - SORT Failures DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Source IP
+                  - field: User
+                metrics:
+                  - field: Failures
+                  - field: Last seen
+            - title: User and configuration changes (latest 20)
+              size: {w: 48, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.category IN ("iam", "configuration") AND (event.type == "change" OR event.type == "creation" OR event.type == "deletion")
+                  - STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, "(unknown)"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, "-")
+                  - SORT `Last seen` DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: Action
+                  - field: Actor
+                  - field: Target
+                metrics:
+                  - field: Changes
+                  - field: Last seen
+            - title: Top 10 source IPs
+              size: {w: 12, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE source.ip IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY `Source IP` = source.ip
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Source IP
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Top 10 users by activity
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE user.name IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY User = user.name
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: User
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Top 10 source countries
+              size: {w: 12, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE source.geo.country_name IS NOT NULL
+                  - STATS Events = COUNT(*) BY Country = source.geo.country_name
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Country
+                metrics:
+                  - field: Events
+      - title: Application errors
+        size: {w: 48, h: 1}
+        section:
+          collapsed: true
+          panels:
+            - title: Top 20 error and warning messages
+              size: {w: 48, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE log.level IN ("error", "critical", "warning")
+                  - STATS Records = COUNT(*), `Last seen` = MAX(@timestamp) BY Level = log.level, Logger = COALESCE(log.logger, "-"), Message = message
+                  - SORT Records DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: Level
+                  - field: Logger
+                  - field: Message
+                metrics:
+                  - field: Records
+                  - field: Last seen

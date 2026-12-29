@@ -1,0 +1,588 @@
+---
+description: >-
+  Parse Open WebUI application log lines. With LOG_FORMAT=json Open WebUI writes one JSON object per
+  record (ts, level, msg, caller, optional extra and error). The captured stdout and stderr also
+  contain lines that are not JSON: loguru text records (the default LOG_FORMAT), uvicorn lines, banners,
+  pip and progress output and multi-line Python tracebacks. JSON records are parsed, every other line is
+  kept as the message and tagged open_webui_plain_text.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - rename:
+      field: stream
+      tag: rename_stream
+      target_field: open_webui.application.stream
+      ignore_missing: true
+      description: The container parser of Elastic Agent writes the output stream (stdout or stderr) of Docker json-file logs.
+      if: ctx.stream instanceof String
+  - remove:
+      field: stream
+      tag: remove_non_string_stream
+      ignore_missing: true
+      if: ctx.stream != null
+  - script:
+      tag: script_split_first_line
+      description: >-
+        A JSON record is one line. Elastic Agent joins continuation-like lines (indented text) to the
+        previous line, so a plain-text line that looks like a traceback continuation may have been joined
+        to a JSON record. Parse the first line only and keep the rest as a continuation.
+      lang: painless
+      if: ctx.event?.original instanceof String
+      source: |
+        String o = ctx.event.original;
+        String NL = "" + (char) 10;
+        int nl = o.indexOf(NL);
+        String first = nl >= 0 ? o.substring(0, nl) : o;
+        first = first.trim();
+        if (first.startsWith('{')) {
+          if (!(ctx._temp instanceof Map)) { ctx._temp = new HashMap(); }
+          ctx._temp.line = first;
+          if (nl >= 0 && o.substring(nl + 1).trim().length() > 0) {
+            ctx._temp.rest = o.substring(nl + 1);
+          }
+        }
+  - json:
+      field: _temp.line
+      tag: json_temp_line
+      target_field: json
+      if: ctx._temp?.line instanceof String
+      on_failure:
+        - remove:
+            field:
+              - json
+              - _temp.line
+              - _temp.rest
+            tag: remove_json_on_invalid_json
+            ignore_missing: true
+        - append:
+            field: tags
+            tag: append_invalid_json_tag
+            description: The line starts with a brace but is not valid JSON (for example a printed Python dict). It is kept as a plain-text line.
+            value: open_webui_invalid_json
+            allow_duplicates: false
+  - fail:
+      tag: fail_json_not_object
+      message: 'The application log record is not a JSON object.'
+      if: ctx.json != null && !(ctx.json instanceof Map)
+
+  # ---------------------------------------------------------------- JSON records
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep. Store any object in extra below max_depth levels as a
+        JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.json instanceof Map
+      params:
+        max_depth: 20
+        fields:
+          - extra
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def f : params.fields) {
+          def v = ctx.json.get(f);
+          if (v != null && depth(v) > params.max_depth) {
+            ctx.json.put(f, cap(v, 1, params.max_depth));
+          }
+        }
+  - script:
+      tag: script_validate_json_ts
+      description: >-
+        Accept only an ISO 8601 string that starts with a four-digit year from 1970 to 2100, for example
+        2026-12-23T15:17:26.444+00:00 (a space instead of the T is accepted and replaced). Anything else
+        (numbers, objects, other years, garbage) is not used as @timestamp.
+      lang: painless
+      if: ctx.json instanceof Map && ctx.json.ts != null
+      source: |
+        def ts = ctx.json.ts;
+        boolean ok = false;
+        if (ts instanceof String && ts.length() >= 19 && ts.length() <= 40) {
+          String s = ts;
+          ok = Character.isDigit(s.charAt(0)) && Character.isDigit(s.charAt(1)) &&
+               Character.isDigit(s.charAt(2)) && Character.isDigit(s.charAt(3)) &&
+               s.charAt(4) == (char) '-' &&
+               Integer.parseInt(s.substring(0, 4)) >= 1970 &&
+               Integer.parseInt(s.substring(0, 4)) <= 2100 &&
+               (s.charAt(10) == (char) 'T' || s.charAt(10) == (char) ' ');
+          if (ok && s.charAt(10) == (char) ' ') {
+            ts = s.substring(0, 10) + 'T' + s.substring(11);
+          }
+        }
+        if (ok) {
+          if (!(ctx._temp instanceof Map)) { ctx._temp = new HashMap(); }
+          ctx._temp.ts = ts;
+          ctx._temp.ts_format = 'ISO8601';
+        } else {
+          if (!(ctx.tags instanceof List)) { ctx.tags = new ArrayList(); }
+          if (!ctx.tags.contains('open_webui_invalid_timestamp')) {
+            ctx.tags.add('open_webui_invalid_timestamp');
+          }
+        }
+  - set:
+      field: _temp.level
+      tag: set_temp_level_from_json
+      copy_from: json.level
+      if: ctx.json instanceof Map && ctx.json.level instanceof String
+  - set:
+      field: message
+      tag: set_message_from_json_msg
+      copy_from: json.msg
+      if: ctx.json instanceof Map && ctx.json.msg instanceof String
+  - script:
+      tag: script_message_from_non_string_msg
+      description: A non-string msg is kept as its JSON text so that no data is lost.
+      lang: painless
+      if: ctx.json instanceof Map && ctx.json.msg != null && !(ctx.json.msg instanceof String)
+      source: |
+        ctx.message = Json.dump(ctx.json.msg);
+        if (!(ctx.tags instanceof List)) { ctx.tags = new ArrayList(); }
+        if (!ctx.tags.contains('open_webui_invalid_message')) {
+          ctx.tags.add('open_webui_invalid_message');
+        }
+  - grok:
+      field: json.caller
+      tag: grok_json_caller
+      description: >-
+        The loguru JSON sink writes caller as module:function:line. The standard-library JSON
+        formatter writes the logger name only.
+      patterns:
+        - '^(?<log.logger>[^:\s]+):(?<log.origin.function>[^:\s]+):%{INT:log.origin.file.line:int}$'
+        - '^%{GREEDYDATA:log.logger}$'
+      if: ctx.json instanceof Map && ctx.json.caller instanceof String && ctx.json.caller != ''
+      ignore_failure: true
+
+  # error: object (loguru sink) or string (standard-library formatter). error.message is deliberately not set:
+  # in this package it only reports an ingest pipeline failure (together with event.kind: pipeline_error). The
+  # text of an application exception is in open_webui.application.error_message (and in message, the log message).
+  - set:
+      field: error.type
+      tag: set_error_type_from_json
+      copy_from: json.error.type
+      ignore_empty_value: true
+      if: ctx.json?.error instanceof Map && ctx.json.error.type instanceof String
+  - set:
+      field: error.stack_trace
+      tag: set_error_stack_trace_from_json
+      copy_from: json.error.stacktrace
+      ignore_empty_value: true
+      if: ctx.json?.error instanceof Map && ctx.json.error.stacktrace instanceof String
+  - set:
+      field: error.stack_trace
+      tag: set_error_stack_trace_from_string_error
+      copy_from: json.error
+      ignore_empty_value: true
+      if: ctx.json?.error instanceof String
+  - set:
+      field: error.stack_trace
+      tag: set_error_stack_trace_from_plain_traceback
+      description: A Python traceback printed to stderr (not wrapped in a JSON record) is kept as the stack trace of the event.
+      copy_from: event.original
+      if: ctx.json == null && ctx.event?.original instanceof String && ctx.event.original.startsWith('Traceback (most recent call last):')
+  - script:
+      tag: script_error_type_from_stack_trace
+      description: >-
+        The last line of a Python traceback is `package.ExceptionType: message`. Use the exception type
+        for error.type when the record does not carry it.
+      lang: painless
+      if: ctx.error?.stack_trace instanceof String && ctx.error.type == null
+      source: |
+        String st = ctx.error.stack_trace.trim();
+        String NL = "" + (char) 10;
+        int nl = st.lastIndexOf(NL);
+        String last = nl >= 0 ? st.substring(nl + 1).trim() : st;
+        int c = last.indexOf(': ');
+        String t = c > 0 ? last.substring(0, c) : last;
+        if (t.length() == 0 || t.length() > 200 || t.indexOf(' ') >= 0) { return; }
+        ctx.error.type = t;
+  - script:
+      tag: script_error_message_application
+      description: >-
+        The text of the application exception goes to open_webui.application.error_message: the message of
+        the error object, or the text after `ExceptionType: ` on the last line of the Python traceback.
+        error.message is not used, it only reports ingest pipeline failures.
+      lang: painless
+      if: (ctx.json?.error instanceof Map && ctx.json.error.message instanceof String) || ctx.error?.stack_trace instanceof String
+      source: |
+        String text = null;
+        if (ctx.json?.error instanceof Map && ctx.json.error.message instanceof String) {
+          text = ctx.json.error.message.trim();
+        }
+        if ((text == null || text.isEmpty()) && ctx.error?.stack_trace instanceof String) {
+          String st = ctx.error.stack_trace.trim();
+          String NL = "" + (char) 10;
+          int nl = st.lastIndexOf(NL);
+          String last = nl >= 0 ? st.substring(nl + 1).trim() : st;
+          int c = last.indexOf(': ');
+          if (c > 0 && last.substring(0, c).indexOf(' ') < 0) {
+            text = last.substring(c + 2).trim();
+          }
+        }
+        if (text == null || text.isEmpty()) { return; }
+        if (text.length() > 2048) { text = text.substring(0, 2048); }
+        if (!(ctx.open_webui instanceof Map)) { ctx.open_webui = new HashMap(); }
+        if (!(ctx.open_webui.application instanceof Map)) { ctx.open_webui.application = new HashMap(); }
+        ctx.open_webui.application.error_message = text;
+  - append:
+      field: tags
+      tag: append_invalid_error_tag
+      value: open_webui_invalid_error
+      allow_duplicates: false
+      if: ctx.json != null && ctx.json.error != null && !(ctx.json.error instanceof Map) && !(ctx.json.error instanceof String)
+
+  # stack_info (standard-library formatter)
+  - set:
+      field: open_webui.application.stack_info
+      tag: set_stack_info
+      copy_from: json.stacktrace
+      ignore_empty_value: true
+      if: ctx.json instanceof Map && ctx.json.stacktrace instanceof String
+
+  # extra
+  - set:
+      field: trace.id
+      tag: set_trace_id
+      copy_from: json.extra.trace_id
+      ignore_empty_value: true
+      if: ctx.json?.extra instanceof Map && ctx.json.extra.trace_id instanceof String
+  - remove:
+      field: json.extra.trace_id
+      tag: remove_json_extra_trace_id
+      ignore_missing: true
+      if: ctx.json?.extra instanceof Map && ctx.trace?.id != null
+  - set:
+      field: span.id
+      tag: set_span_id
+      copy_from: json.extra.span_id
+      ignore_empty_value: true
+      if: ctx.json?.extra instanceof Map && ctx.json.extra.span_id instanceof String
+  - remove:
+      field: json.extra.span_id
+      tag: remove_json_extra_span_id
+      ignore_missing: true
+      if: ctx.json?.extra instanceof Map && ctx.span?.id != null
+  - rename:
+      field: json.extra
+      tag: rename_json_extra
+      description: Keys of extra that the pipeline does not map are kept as they are.
+      target_field: open_webui.application.extra
+      if: ctx.json?.extra instanceof Map && !ctx.json.extra.isEmpty()
+  - append:
+      field: tags
+      tag: append_invalid_extra_tag
+      description: extra is not an object, so it can not be stored in a flattened field.
+      value: open_webui_invalid_extra
+      allow_duplicates: false
+      if: ctx.json != null && ctx.json.extra != null && !(ctx.json.extra instanceof Map)
+
+  # ---------------------------------------------------------------- plain-text lines
+  - set:
+      field: message
+      tag: set_message_from_plain_text
+      copy_from: event.original
+      if: ctx.json == null && ctx.event?.original instanceof String
+  - gsub:
+      field: message
+      tag: gsub_message_trailing_newline
+      description: Docker json-file logs keep the line terminator in the log field.
+      pattern: '[\r\n]+\z'
+      replacement: ''
+      if: ctx.json == null && ctx.message instanceof String
+  - append:
+      field: tags
+      tag: append_plain_text_tag
+      value: open_webui_plain_text
+      allow_duplicates: false
+      if: ctx.json == null
+  - grok:
+      field: message
+      tag: grok_loguru_text
+      description: >-
+        Loguru text records, the default LOG_FORMAT:
+        `2026-12-23 15:17:26.444 | INFO     | open_webui.main:lifespan:476 - message`, optionally followed by
+        the exception on the next lines.
+      patterns:
+        - '(?m)^(?<_temp.ts>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}) \| %{WORD:_temp.level} *\| (?<log.logger>[^:\s]+):(?<log.origin.function>[^:\s]+):%{INT:log.origin.file.line:int} - %{GREEDYDATA:message}$'
+      if: ctx.json == null && ctx.message instanceof String && ctx.message.length() > 30 && ctx.message.charAt(4) == (char) '-' && ctx.message.contains(' | ')
+      ignore_failure: true
+  - set:
+      field: _temp.ts_format
+      tag: set_ts_format_loguru_text
+      value: 'yyyy-MM-dd HH:mm:ss.SSS'
+      if: ctx._temp?.ts instanceof String && ctx._temp.ts_format == null
+  - script:
+      tag: script_validate_loguru_ts
+      description: A loguru text timestamp outside 1970 to 2100 is not used as @timestamp.
+      lang: painless
+      if: ctx._temp?.ts instanceof String && ctx._temp.ts_format == 'yyyy-MM-dd HH:mm:ss.SSS'
+      source: |-
+        int year = Integer.parseInt(ctx._temp.ts.substring(0, 4));
+        if (year < 1970 || year > 2100) {
+          ctx._temp.remove('ts');
+          ctx._temp.remove('ts_format');
+          if (!(ctx.tags instanceof List)) { ctx.tags = new ArrayList(); }
+          if (!ctx.tags.contains('open_webui_invalid_timestamp')) { ctx.tags.add('open_webui_invalid_timestamp'); }
+        }
+  - grok:
+      field: message
+      tag: grok_uvicorn_level
+      description: 'Uvicorn lines are prefixed with the level, for example `INFO:     192.0.2.10:51000 - "GET / HTTP/1.1" 200 OK`.'
+      patterns:
+        - '(?m)\A(?<_temp.level>INFO|WARNING|ERROR|DEBUG|CRITICAL): +(?<message>.*)\z'
+      if: ctx.json == null && ctx._temp?.level == null && ctx.message instanceof String && (ctx.message.startsWith('INFO:') || ctx.message.startsWith('WARNING:') || ctx.message.startsWith('ERROR:') || ctx.message.startsWith('DEBUG:') || ctx.message.startsWith('CRITICAL:'))
+      ignore_failure: true
+
+  # ---------------------------------------------------------------- @timestamp
+  - set:
+      field: _temp.tz
+      tag: set_temp_tz
+      description: A loguru text timestamp has no time zone. Elastic Agent can add event.timezone (add_locale processor); the default is UTC, the time zone of the official container image.
+      copy_from: event.timezone
+      ignore_empty_value: true
+      if: ctx.event?.timezone instanceof String
+  - set:
+      field: _temp.tz
+      tag: set_temp_tz_default
+      value: UTC
+      if: ctx._temp?.tz == null
+  - date:
+      field: _temp.ts
+      tag: date_temp_ts_iso8601
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      timezone: '{{{_temp.tz}}}'
+      if: ctx._temp?.ts instanceof String && ctx._temp.ts_format == 'ISO8601'
+      on_failure:
+        - append:
+            field: tags
+            tag: append_date_iso8601_invalid_timestamp_tag
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - date:
+      field: _temp.ts
+      tag: date_temp_ts_loguru_text
+      target_field: '@timestamp'
+      formats:
+        - yyyy-MM-dd HH:mm:ss.SSS
+      timezone: '{{{_temp.tz}}}'
+      if: ctx._temp?.ts instanceof String && ctx._temp.ts_format == 'yyyy-MM-dd HH:mm:ss.SSS'
+      on_failure:
+        - append:
+            field: tags
+            tag: append_date_loguru_invalid_timestamp_tag
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+
+  # ---------------------------------------------------------------- ECS core
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - script:
+      tag: script_set_log_level
+      description: >-
+        log.level is only set for a known level name (Open WebUI writes `warn` and `fatal`; ECS log
+        levels follow the Python names). Any other value is kept as written in open_webui.application.level.
+      lang: painless
+      if: ctx._temp?.level instanceof String
+      source: |-
+        String raw = ctx._temp.level;
+        String l = raw.trim().toLowerCase(Locale.ROOT);
+        if (l == 'warn') { l = 'warning'; }
+        else if (l == 'fatal') { l = 'critical'; }
+        if (['trace', 'debug', 'info', 'success', 'warning', 'error', 'critical'].contains(l)) {
+          if (!(ctx.log instanceof Map)) { ctx.log = new HashMap(); }
+          ctx.log.level = l;
+        } else {
+          if (!(ctx.open_webui instanceof Map)) { ctx.open_webui = new HashMap(); }
+          if (!(ctx.open_webui.application instanceof Map)) { ctx.open_webui.application = new HashMap(); }
+          ctx.open_webui.application.level = raw.length() > 256 ? raw.substring(0, 256) : raw;
+        }
+  - set:
+      field: open_webui.application.continuation
+      tag: set_continuation
+      copy_from: _temp.rest
+      ignore_empty_value: true
+      if: ctx._temp?.rest instanceof String
+
+  # Access records of the web server (uvicorn): `192.0.2.10:51000 - "POST /api/v1/auths/signin HTTP/1.1" 200`
+  - grok:
+      field: message
+      tag: grok_access_record
+      description: Uvicorn access log line.
+      patterns:
+        - '\A\[?%{IP:source.ip}\]?:%{INT:source.port:int} - "%{WORD:http.request.method} %{NOTSPACE:url.original} HTTP/%{NUMBER:http.version}" %{INT:http.response.status_code:int}(?: [^\n]*)?\z'
+      if: ctx.message instanceof String && ctx.message.length() < 8192 && ctx.message.contains(' HTTP/')
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_unparsed_access_record
+            value: open_webui_unparsed_access_record
+            allow_duplicates: false
+  - set:
+      field: source.address
+      tag: set_source_address
+      copy_from: source.ip
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: append_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - uri_parts:
+      field: url.original
+      tag: uri_parts_url_original
+      target_field: url
+      keep_original: true
+      if: ctx.url?.original instanceof String
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_url
+            value: open_webui_invalid_url
+            allow_duplicates: false
+
+  # Categorization
+  - set:
+      field: event.category
+      tag: set_event_category_process
+      description: Application and server log records that do not describe an HTTP request.
+      value: [process]
+      if: ctx.http?.request?.method == null
+  - set:
+      field: event.type
+      tag: set_event_type_info
+      value: [info]
+      if: ctx.http?.request?.method == null
+  - set:
+      field: event.category
+      tag: set_event_category_web
+      value: [web]
+      if: ctx.http?.request?.method != null
+  - set:
+      field: event.type
+      tag: set_event_type_access
+      value: [access]
+      if: ctx.http?.request?.method != null
+  - append:
+      field: event.type
+      tag: append_event_type_error
+      value: error
+      if: ctx.http?.request?.method != null && ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code >= 500
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: ctx.http?.request?.method != null && ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code < 400
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      value: failure
+      if: ctx.http?.request?.method != null && ctx.http?.response?.status_code instanceof Number && ctx.http.response.status_code >= 400
+  - set:
+      field: event.category
+      tag: set_event_category_authentication
+      description: Sign-in and sign-out requests. A sign-in that fails (status 400 or higher) is an authentication failure.
+      value: [authentication]
+      if: ctx.http?.request?.method == 'POST' && (ctx.url?.path == '/api/v1/auths/signin' || ctx.url?.path == '/api/v1/auths/ldap' || ctx.url?.path == '/api/v1/auths/signout')
+  - set:
+      field: event.type
+      tag: set_event_type_start
+      value: [start]
+      if: ctx.http?.request?.method == 'POST' && (ctx.url?.path == '/api/v1/auths/signin' || ctx.url?.path == '/api/v1/auths/ldap')
+  - set:
+      field: event.action
+      tag: set_event_action_signin
+      value: signin
+      if: ctx.http?.request?.method == 'POST' && (ctx.url?.path == '/api/v1/auths/signin' || ctx.url?.path == '/api/v1/auths/ldap')
+  - set:
+      field: event.type
+      tag: set_event_type_end
+      value: [end]
+      if: ctx.http?.request?.method == 'POST' && ctx.url?.path == '/api/v1/auths/signout'
+  - set:
+      field: event.action
+      tag: set_event_action_signout
+      value: signout
+      if: ctx.http?.request?.method == 'POST' && ctx.url?.path == '/api/v1/auths/signout'
+
+  # Cleanup
+  - remove:
+      field:
+        - json
+        - _temp
+      tag: remove_temporary_fields
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_invalid_value
+      description: Keep the original line when a value of the record could not be used.
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.tags instanceof List && (ctx.tags.contains('open_webui_invalid_timestamp') || ctx.tags.contains('open_webui_invalid_json') || ctx.tags.contains('open_webui_invalid_message') || ctx.tags.contains('open_webui_invalid_error') || ctx.tags.contains('open_webui_invalid_extra'))
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

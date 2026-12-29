@@ -1,0 +1,45 @@
+paths:
+{{#each paths as |path|}}
+  - {{escape_string path}}
+{{/each}}
+{{#if exclude_files}}
+prospector.scanner.exclude_files:
+{{#each exclude_files as |pattern|}}
+  - {{escape_string pattern}}
+{{/each}}
+{{/if}}
+{{#if ignore_older}}
+ignore_older: {{escape_string ignore_older}}
+{{/if}}
+parsers:
+{{#if container_logs}}
+  - container:
+      stream: all
+      format: auto
+{{/if}}
+  # Join the continuation lines of a Python traceback to the line that starts it. JSON
+  # records and other plain-text lines never match, so they stay single-line events.
+  - multiline:
+      type: pattern
+      pattern: '^(\s+File "|\s{4,}\S|\s+\.\.\.|During handling of the above exception|The above exception was the direct cause|[A-Za-z_][A-Za-z0-9_.]*(Error|Exception)(:|$))'
+      negate: false
+      match: after
+      max_lines: 500
+      timeout: 5s
+{{#if condition}}
+condition: {{escape_string condition}}
+{{/if}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

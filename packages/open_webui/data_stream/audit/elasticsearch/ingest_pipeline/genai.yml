@@ -1,0 +1,467 @@
+---
+description: >-
+  Map Open WebUI inference records to ECS gen_ai fields: chat completion HTTP records (the
+  OpenAI-compatible or Ollama request body in request_object and the response, JSON or
+  streamed, in response_object) and model usage records (model and token usage). Token usage
+  comes only from the model usage records, so that the usage of a call is counted once.
+  gen_ai.provider.name is not set: Open WebUI routes a model to any configured backend and
+  the audit record does not say which one served it.
+processors:
+  - set:
+      field: gen_ai.operation.name
+      tag: set_gen_ai_operation_name
+      copy_from: _temp.genai_operation
+
+  # Request body
+  - script:
+      tag: script_gen_ai_request
+      description: >-
+        Map an OpenAI Chat Completions (or Ollama chat / generate) request body to the
+        gen_ai request fields and normalize its messages and tools into the OTel GenAI
+        message shape. Open WebUI clients may send sampling parameters at the top level or
+        in a params object (Ollama in options). System and developer messages stay in gen_ai.input.messages
+        because they are part of the chat history.
+      lang: painless
+      if: ctx._temp?.request instanceof Map
+      params:
+        doubles:
+          - temperature
+          - top_p
+          - top_k
+          - frequency_penalty
+          - presence_penalty
+        output_types:
+          text: text
+          json_object: json
+          json_schema: json
+      source: |
+        Object decode(def v) {
+          def d = v;
+          if (v instanceof String) {
+            try { d = Json.load(v); } catch (Exception e) { d = v; }
+          }
+          if (d == null || d instanceof Map || d instanceof List) { return d; }
+          return [['type': 'text', 'content': d.toString()]];
+        }
+        List textParts(def content) {
+          List out = new ArrayList();
+          if (content instanceof String) {
+            if (!content.isEmpty()) { out.add(['type': 'text', 'content': content]); }
+          } else if (content instanceof List) {
+            for (def c : content) {
+              if (!(c instanceof Map)) { continue; }
+              if (c.type == 'text' && c.text != null) {
+                out.add(['type': 'text', 'content': c.text]);
+              } else if (c.type != null) {
+                out.add(['type': c.type]);
+              }
+            }
+          }
+          return out;
+        }
+        Map toolCall(def tc) {
+          Map p = ['type': 'tool_call'];
+          if (tc.id != null) { p.id = tc.id; }
+          if (tc.function instanceof Map) {
+            if (tc.function.name != null) { p.name = tc.function.name; }
+            def a = decode(tc.function.arguments);
+            if (a != null) { p.arguments = a; }
+          }
+          return p;
+        }
+        def param(Map rb, String key) {
+          def v = rb.get(key);
+          if (v == null && rb.params instanceof Map) { v = rb.params.get(key); }
+          if (v == null && rb.options instanceof Map) { v = rb.options.get(key); }
+          return v;
+        }
+        Map rb = ctx._temp.request;
+        Map g = ctx.gen_ai instanceof Map ? ctx.gen_ai : new HashMap();
+        Map req = g.request instanceof Map ? g.request : new HashMap();
+        if (req.model == null && rb.model instanceof String && !rb.model.isEmpty()) {
+          req.model = rb.model;
+        }
+        def maxTokens = param(rb, 'max_completion_tokens');
+        if (maxTokens == null) { maxTokens = param(rb, 'max_tokens'); }
+        if (maxTokens == null) { maxTokens = param(rb, 'num_predict'); }
+        if (maxTokens instanceof Number) { req.max_tokens = ((Number) maxTokens).longValue(); }
+        for (def k : params.doubles) {
+          def v = param(rb, k);
+          if (v instanceof Number) {
+            double dv = ((Number) v).doubleValue();
+            if (!Double.isNaN(dv) && !Double.isInfinite(dv)) { req.put(k, dv); }
+          }
+        }
+        def seed = param(rb, 'seed');
+        if (seed instanceof Number) { req.seed = ((Number) seed).longValue(); }
+        def n = param(rb, 'n');
+        if (n instanceof Number) { req.choice = ['count': ((Number) n).longValue()]; }
+        def stop = param(rb, 'stop');
+        if (stop instanceof String && !stop.isEmpty()) {
+          req.stop_sequences = [stop];
+        } else if (stop instanceof List) {
+          List s = new ArrayList();
+          for (def x : stop) { if (x instanceof String) { s.add(x); } }
+          if (!s.isEmpty()) { req.stop_sequences = s; }
+        }
+        if (!req.isEmpty()) { g.request = req; }
+        def rf = param(rb, 'response_format');
+        if (rf instanceof Map && rf.type instanceof String && params.output_types.containsKey(rf.type)) {
+          g.output = ['type': params.output_types.get(rf.type)];
+        }
+
+        List input = new ArrayList();
+        if (rb.messages instanceof List) {
+          for (def m : rb.messages) {
+            if (!(m instanceof Map) || m.role == null) { continue; }
+            List parts;
+            if (m.role == 'tool') {
+              Map p = ['type': 'tool_call_response'];
+              if (m.tool_call_id != null) { p.id = m.tool_call_id; }
+              def r = decode(m.content);
+              if (r != null) { p.response = r; }
+              parts = [p];
+            } else {
+              parts = textParts(m.content);
+              if (m.tool_calls instanceof List) {
+                for (def tc : m.tool_calls) {
+                  if (tc instanceof Map) { parts.add(toolCall(tc)); }
+                }
+              }
+            }
+            input.add(['role': m.role, 'parts': parts]);
+          }
+        } else if (rb.prompt instanceof String && !rb.prompt.isEmpty() && ctx._temp.genai_operation != 'embeddings') {
+          input.add(['role': 'user', 'parts': [['type': 'text', 'content': rb.prompt]]]);
+          if (rb.system instanceof String && !rb.system.isEmpty()) {
+            g.system_instructions = [['type': 'text', 'content': rb.system]];
+          }
+        }
+        if (!input.isEmpty()) { g.input = ['messages': input]; }
+        if (g.system_instructions == null && rb.messages instanceof List && rb.system != null) {
+          // Anthropic Messages API: the system prompt is a top-level string or list of content blocks.
+          List sp = textParts(rb.system);
+          if (!sp.isEmpty()) { g.system_instructions = sp; }
+        }
+
+        List defs = new ArrayList();
+        if (rb.tools instanceof List) {
+          for (def t : rb.tools) {
+            if (!(t instanceof Map)) { continue; }
+            Map fn = t.function instanceof Map ? t.function : t;
+            if (fn.name == null) { continue; }
+            Map d = ['type': 'function', 'name': fn.name];
+            if (fn.description != null) { d.description = fn.description; }
+            if (fn.parameters != null) { d.parameters = fn.parameters; }
+            defs.add(d);
+          }
+        }
+        if (!defs.isEmpty()) { g.tool = ['definitions': defs]; }
+        if (!g.isEmpty()) { ctx.gen_ai = g; }
+
+  # Open WebUI request fields with no ECS field
+  - set:
+      field: open_webui.audit.stream
+      tag: set_open_webui_audit_stream
+      copy_from: _temp.request.stream
+      if: ctx._temp?.request?.stream instanceof Boolean
+  - set:
+      field: gen_ai.conversation.id
+      tag: set_gen_ai_conversation_id
+      description: >-
+        The chat_id of a saved chat (a UUID) names one conversation and is stable across its
+        requests. A chat that is not saved has an id with a prefix (temporary:, local:,
+        channel:, folder:), and a UUID never contains a colon.
+      copy_from: _temp.request.chat_id
+      if: >-
+        ctx._temp?.request?.chat_id instanceof String && !ctx._temp.request.chat_id.isEmpty() &&
+        !ctx._temp.request.chat_id.contains(':')
+  - set:
+      field: open_webui.audit.chat_id
+      tag: set_open_webui_audit_chat_id
+      description: The chat_id of a chat that is not saved (temporary, channel or folder chat) is not a conversation id.
+      copy_from: _temp.request.chat_id
+      if: ctx._temp?.request?.chat_id instanceof String && ctx._temp.request.chat_id.contains(':')
+  - set:
+      field: open_webui.audit.session_id
+      tag: set_open_webui_audit_session_id
+      copy_from: _temp.request.session_id
+      ignore_empty_value: true
+      if: ctx._temp?.request?.session_id instanceof String
+  - script:
+      tag: script_keep_string_tool_ids
+      description: Keep only the string items of tool_ids.
+      lang: painless
+      if: ctx._temp?.request?.tool_ids instanceof List
+      source: ctx._temp.request.tool_ids.removeIf(x -> !(x instanceof String));
+  - set:
+      field: open_webui.audit.tool_ids
+      tag: set_open_webui_audit_tool_ids
+      copy_from: _temp.request.tool_ids
+      if: ctx._temp?.request?.tool_ids instanceof List && !ctx._temp.request.tool_ids.isEmpty()
+
+  # Response body
+  - script:
+      tag: script_gen_ai_response
+      description: >-
+        Decode the response_object of an inference record: an OpenAI Chat Completions JSON
+        body, an Ollama chat or generate body, or a streamed response (OpenAI server-sent
+        events, or Ollama NDJSON chunks) whose deltas are joined per choice. The output
+        messages use the OTel finish_reason value; gen_ai.response.finish_reasons keeps the
+        provider value. The tool name, type and id arrays list the response's tool calls in
+        generation order. A response that Open WebUI truncated (2048 bytes) leaves the chunks
+        that are complete JSON and is tagged open_webui_response_object_invalid_json.
+      lang: painless
+      if: ctx.open_webui?.audit?.response_object instanceof String && ctx._temp?.genai_operation != 'embeddings'
+      params:
+        newline: "\n"
+        finish_reasons:
+          tool_calls: tool_call
+          function_call: tool_call
+          tool_use: tool_call
+          end_turn: stop
+          max_tokens: length
+          stop_sequence: stop
+      source: |
+        Object decode(def v) {
+          def d = v;
+          if (v instanceof String) {
+            try { d = Json.load(v); } catch (Exception e) { d = v; }
+          }
+          if (d == null || d instanceof Map || d instanceof List) { return d; }
+          return [['type': 'text', 'content': d.toString()]];
+        }
+        Map choice(Map agg, int idx) {
+          Map a = agg.get(idx);
+          if (a == null) {
+            a = ['role': null, 'content': '', 'finish': null, 'tools': new TreeMap()];
+            agg.put(idx, a);
+          }
+          return a;
+        }
+        void addToolCalls(Map a, def calls, boolean stream) {
+          if (!(calls instanceof List)) { return; }
+          for (def tc : calls) {
+            if (!(tc instanceof Map)) { continue; }
+            // Streamed deltas carry the call index; complete messages list each call once.
+            int ti = a.tools.size();
+            if (stream && tc.index instanceof Number) { ti = ((Number) tc.index).intValue(); }
+            Map t = a.tools.get(ti);
+            if (t == null) {
+              t = ['id': null, 'name': null, 'arguments': ''];
+              a.tools.put(ti, t);
+            }
+            if (tc.id instanceof String) { t.id = tc.id; }
+            if (tc.function instanceof Map) {
+              if (tc.function.name instanceof String) { t.name = tc.function.name; }
+              def args = tc.function.arguments;
+              if (args instanceof String) {
+                t.arguments = t.arguments + args;
+              } else if (args instanceof Map) {
+                t.arguments = args;
+              }
+            }
+          }
+        }
+        void addChunk(Map c, Map agg, Map meta, boolean stream) {
+          if (meta.id == null && c.id instanceof String) { meta.id = c.id; }
+          if (meta.model == null && c.model instanceof String) { meta.model = c.model; }
+          if (c.choices instanceof List) {
+            for (def ch : c.choices) {
+              if (!(ch instanceof Map)) { continue; }
+              int idx = ch.index instanceof Number ? ((Number) ch.index).intValue() : 0;
+              Map a = choice(agg, idx);
+              def msg = ch.message instanceof Map ? ch.message : ch.delta;
+              if (msg instanceof Map) {
+                if (msg.role instanceof String) { a.role = msg.role; }
+                if (msg.content instanceof String) { a.content = a.content + msg.content; }
+                addToolCalls(a, msg.tool_calls, stream);
+              }
+              if (ch.finish_reason instanceof String) { a.finish = ch.finish_reason; }
+            }
+          } else if (c.type == 'message' && c.content instanceof List) {
+            // Anthropic Messages API response: content blocks and stop_reason.
+            Map a = choice(agg, 0);
+            if (c.role instanceof String) { a.role = c.role; }
+            for (def b : c.content) {
+              if (!(b instanceof Map)) { continue; }
+              if (b.type == 'text' && b.text instanceof String) {
+                a.content = a.content + b.text;
+              } else if (b.type == 'tool_use') {
+                Map t = ['id': b.id instanceof String ? b.id : null, 'name': b.name instanceof String ? b.name : null, 'arguments': b.input instanceof Map ? b.input : ''];
+                a.tools.put(a.tools.size(), t);
+              }
+            }
+            if (c.stop_reason instanceof String) { a.finish = c.stop_reason; }
+          } else if (c.message instanceof Map || c.response instanceof String) {
+            Map a = choice(agg, 0);
+            if (c.message instanceof Map) {
+              if (c.message.role instanceof String) { a.role = c.message.role; }
+              if (c.message.content instanceof String) { a.content = a.content + c.message.content; }
+              addToolCalls(a, c.message.tool_calls, false);
+            } else {
+              a.content = a.content + c.response;
+            }
+            if (c.done_reason instanceof String) { a.finish = c.done_reason; }
+          }
+        }
+        String raw = ctx.open_webui.audit.response_object;
+        Map agg = new TreeMap();
+        Map meta = new HashMap();
+        boolean invalid = false;
+        String trimmed = raw.trim();
+        def whole = null;
+        if (trimmed.startsWith('{') && trimmed.indexOf(params.newline) < 0) {
+          try { whole = Json.load(trimmed); } catch (Exception e) { whole = null; }
+        }
+        if (whole instanceof Map) {
+          addChunk(whole, agg, meta, false);
+        } else {
+          // Streamed response: one chunk per line, with or without the SSE data: prefix.
+          for (String line : trimmed.splitOnToken(params.newline)) {
+            String l = line.trim();
+            if (l.startsWith('data:')) {
+              l = l.substring(5).trim();
+            }
+            if (l.isEmpty() || l == '[DONE]' || !l.startsWith('{')) { continue; }
+            def c = null;
+            try { c = Json.load(l); } catch (Exception e) { invalid = true; continue; }
+            if (c instanceof Map) { addChunk(c, agg, meta, true); }
+          }
+          if (invalid && agg.isEmpty() && meta.isEmpty() && trimmed.startsWith('{')) {
+            // A JSON body that spans several lines.
+            try { whole = Json.load(trimmed); } catch (Exception e) { whole = null; }
+            if (whole instanceof Map) {
+              invalid = false;
+              addChunk(whole, agg, meta, false);
+            }
+          }
+        }
+        if (invalid) {
+          if (!(ctx.tags instanceof List)) { ctx.tags = new ArrayList(); }
+          if (!ctx.tags.contains('open_webui_response_object_invalid_json')) {
+            ctx.tags.add('open_webui_response_object_invalid_json');
+          }
+        }
+        if (agg.isEmpty() && meta.isEmpty()) { return; }
+        Map g = ctx.gen_ai instanceof Map ? ctx.gen_ai : new HashMap();
+        Map resp = g.response instanceof Map ? g.response : new HashMap();
+        if (meta.id != null) { resp.id = meta.id; }
+        if (meta.model != null) { resp.model = meta.model; }
+        List output = new ArrayList();
+        List reasons = new ArrayList();
+        List toolNames = new ArrayList();
+        List toolIds = new ArrayList();
+        for (def a : agg.values()) {
+          List parts = new ArrayList();
+          if (!a.content.isEmpty()) { parts.add(['type': 'text', 'content': a.content]); }
+          for (def t : a.tools.values()) {
+            Map p = ['type': 'tool_call'];
+            if (t.id != null) { p.id = t.id; toolIds.add(t.id); }
+            if (t.name != null) { p.name = t.name; toolNames.add(t.name); }
+            def args = t.arguments instanceof String && t.arguments.isEmpty() ? null : decode(t.arguments);
+            if (args != null) { p.arguments = args; }
+            parts.add(p);
+          }
+          if (parts.isEmpty() && a.finish == null) { continue; }
+          Map om = ['role': a.role != null ? a.role : 'assistant', 'parts': parts];
+          if (a.finish != null) {
+            om.finish_reason = params.finish_reasons.getOrDefault(a.finish, a.finish);
+            reasons.add(a.finish);
+          }
+          output.add(om);
+        }
+        if (!reasons.isEmpty()) { resp.finish_reasons = reasons; }
+        if (!resp.isEmpty()) { g.response = resp; }
+        if (!output.isEmpty()) { g.output = g.output instanceof Map ? g.output : new HashMap(); g.output.messages = output; }
+        if (!toolNames.isEmpty()) {
+          // Chat Completions tools are client-side functions.
+          Map tool = g.tool instanceof Map ? g.tool : new HashMap();
+          tool.name = toolNames;
+          List types = new ArrayList();
+          for (def x : toolNames) { types.add('function'); }
+          tool.type = types;
+          if (toolIds.size() == toolNames.size()) { tool.call = ['id': toolIds]; }
+          g.tool = tool;
+        }
+        if (!g.isEmpty()) { ctx.gen_ai = g; }
+
+  # flattened safety
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep, which a deep tool schema or tool argument can reach. Store any object
+        below max_depth levels as a JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.gen_ai != null
+      params:
+        max_depth: 20
+        fields:
+          - [gen_ai, input, messages]
+          - [gen_ai, output, messages]
+          - [gen_ai, system_instructions]
+          - [gen_ai, tool, definitions]
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def path : params.fields) {
+          def parent = ctx;
+          for (int i = 0; i < path.size() - 1 && parent instanceof Map; i++) {
+            parent = parent.get(path.get(i));
+          }
+          if (!(parent instanceof Map)) { continue; }
+          String leaf = path.get(path.size() - 1);
+          def v = parent.get(leaf);
+          if (v != null && depth(v) > params.max_depth) {
+            parent.put(leaf, cap(v, 1, params.max_depth));
+          }
+        }
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message_genai
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure_genai
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_genai
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure_genai
+      value: preserve_original_event
+      allow_duplicates: false

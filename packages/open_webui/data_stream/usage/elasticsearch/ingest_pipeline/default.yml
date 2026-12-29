@@ -1,0 +1,333 @@
+---
+description: >-
+  Parse Open WebUI token usage records (one model or one user of one time window, from the admin
+  analytics API) into metric events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - fail:
+      tag: fail_json_not_object
+      message: 'The usage record is not a JSON object.'
+      if: ctx.json != null && !(ctx.json instanceof Map)
+  - script:
+      tag: script_stringify_big_numbers
+      description: >-
+        The fingerprint processor rejects integers beyond 64 bits (BigInteger). Store such a
+        number as a string, so the document still gets a deterministic ID.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        def fix(def v) {
+          if (v instanceof Map) {
+            for (def e : v.entrySet()) { e.setValue(fix(e.getValue())); }
+            return v;
+          }
+          if (v instanceof List) {
+            for (int i = 0; i < v.size(); i++) { v.set(i, fix(v.get(i))); }
+            return v;
+          }
+          if (v instanceof Number && !(v instanceof Long || v instanceof Integer || v instanceof Double || v instanceof Float)) {
+            return v.toString();
+          }
+          return v;
+        }
+        fix(ctx.json);
+
+  - fail:
+      tag: fail_json_invalid_scope
+      message: 'The usage record has no valid scope (model or user).'
+      if: ctx.json instanceof Map && !(ctx.json.scope == 'model' || ctx.json.scope == 'user')
+  - fail:
+      tag: fail_json_invalid_window
+      message: 'The usage record has no valid window_start and window_end.'
+      if: >-
+        ctx.json instanceof Map && !(ctx.json.window_start instanceof Number && ctx.json.window_end instanceof Number
+        && ctx.json.window_start >= 0 && ctx.json.window_end <= 253402300799L && ctx.json.window_start < ctx.json.window_end)
+
+  # Deduplication. The document ID is a hash of the window and the model or user, so a window
+  # that is collected again (after a restart in the middle of a run) is stored once.
+  - fingerprint:
+      tag: fingerprint_usage_dedup
+      fields:
+        - json.scope
+        - json.window_start
+        - json.window_end
+        - json.model_id
+        - json.user_id
+      target_field: _id
+      ignore_missing: true
+
+  - script:
+      tag: script_drop_empty_json_values
+      description: Drop null and empty values from the usage record.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).size() == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Categorization. A usage record is an aggregate measurement, not a single occurrence, so it
+  # is a metric. The data stream is a logs data stream (not time series): the records are
+  # per window and per model or user, and are searched like events.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: metric
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: web
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value: info
+      allow_duplicates: false
+  - set:
+      field: event.action
+      tag: set_event_action
+      value: token-usage
+
+  # Window. The event time is the start of the window; event.start and event.end are the bounds.
+  - date:
+      field: json.window_start
+      tag: date_json_window_start_to_timestamp
+      target_field: '@timestamp'
+      formats:
+        - UNIX
+  - set:
+      field: open_webui.usage.window.start
+      tag: set_open_webui_usage_window_start
+      copy_from: '@timestamp'
+  - set:
+      field: event.start
+      tag: set_event_start
+      copy_from: '@timestamp'
+  - date:
+      field: json.window_end
+      tag: date_json_window_end
+      target_field: open_webui.usage.window.end
+      formats:
+        - UNIX
+  - set:
+      field: event.end
+      tag: set_event_end
+      copy_from: open_webui.usage.window.end
+  - rename:
+      field: json.scope
+      tag: rename_json_scope
+      target_field: open_webui.usage.scope
+
+  # Counts. Values that are not numbers are tagged and left out.
+  - convert:
+      field: json.input_tokens
+      tag: convert_json_input_tokens
+      type: long
+      target_field: open_webui.usage.input_tokens
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_input_tokens
+            value: open_webui_invalid_tokens
+            allow_duplicates: false
+  - convert:
+      field: json.output_tokens
+      tag: convert_json_output_tokens
+      type: long
+      target_field: open_webui.usage.output_tokens
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_output_tokens
+            value: open_webui_invalid_tokens
+            allow_duplicates: false
+  - convert:
+      field: json.total_tokens
+      tag: convert_json_total_tokens
+      type: long
+      target_field: open_webui.usage.total_tokens
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_total_tokens
+            value: open_webui_invalid_tokens
+            allow_duplicates: false
+  - convert:
+      field: json.message_count
+      tag: convert_json_message_count
+      type: long
+      target_field: open_webui.usage.message_count
+      ignore_missing: true
+      if: ctx.json?.message_count != null
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_message_count
+            value: open_webui_invalid_tokens
+            allow_duplicates: false
+  - convert:
+      field: json.count
+      tag: convert_json_count
+      type: long
+      target_field: open_webui.usage.message_count
+      ignore_missing: true
+      if: ctx.json?.count != null
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_count
+            value: open_webui_invalid_tokens
+            allow_duplicates: false
+
+  - script:
+      tag: script_drop_negative_counts
+      description: A negative token or message count is not valid. Drop it and tag the document.
+      lang: painless
+      if: ctx.open_webui?.usage instanceof Map
+      source: |-
+        boolean found = false;
+        for (def k : ['input_tokens', 'output_tokens', 'total_tokens', 'message_count']) {
+          def v = ctx.open_webui.usage.get(k);
+          if (v instanceof Number && v < 0) {
+            ctx.open_webui.usage.remove(k);
+            found = true;
+          }
+        }
+        if (found) {
+          if (ctx.tags == null) { ctx.tags = new ArrayList(); }
+          if (!ctx.tags.contains('open_webui_invalid_tokens')) { ctx.tags.add('open_webui_invalid_tokens'); }
+        }
+
+  # GenAI. Token counts are bucket totals of the window; model scope documents carry the model.
+  - set:
+      field: gen_ai.usage.input_tokens
+      tag: set_gen_ai_usage_input_tokens
+      copy_from: open_webui.usage.input_tokens
+      ignore_empty_value: true
+  - set:
+      field: gen_ai.usage.output_tokens
+      tag: set_gen_ai_usage_output_tokens
+      copy_from: open_webui.usage.output_tokens
+      ignore_empty_value: true
+  - rename:
+      field: json.model_id
+      tag: rename_json_model_id
+      target_field: open_webui.usage.model_id
+      if: ctx.json?.model_id instanceof String
+  - set:
+      field: gen_ai.request.model
+      tag: set_gen_ai_request_model
+      copy_from: open_webui.usage.model_id
+      ignore_empty_value: true
+
+  # User, on user scope documents.
+  - rename:
+      field: json.user_id
+      tag: rename_json_user_id
+      target_field: user.id
+      if: ctx.json?.user_id instanceof String
+  - rename:
+      field: json.email
+      tag: rename_json_email
+      target_field: user.email
+      if: ctx.json?.email instanceof String
+  - set:
+      field: user.name
+      tag: set_user_name_from_email
+      description: Open WebUI users sign in with their email address, which is the login name.
+      copy_from: user.email
+      ignore_empty_value: true
+  - rename:
+      field: json.name
+      tag: rename_json_name
+      target_field: user.full_name
+      if: ctx.json?.name instanceof String
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

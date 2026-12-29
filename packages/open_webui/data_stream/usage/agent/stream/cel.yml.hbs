@@ -1,0 +1,239 @@
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{api_key}}
+  window_size: {{window_size}}
+  initial_interval: {{initial_interval}}
+  collection_delay: {{collection_delay}}
+  max_windows: {{max_windows_per_run}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  // Windowed collection of the Open WebUI admin analytics. cursor.window_end is
+  // the end of the last completed window; the next window is
+  // [window_end, window_end + window_size). The API bounds are inclusive epoch
+  // seconds, so the request uses end_date = window end - 1: no overlap, no gap.
+  // A window is only read once window end + collection_delay <= now. One window
+  // takes a tokens request (one document per model) and one or more
+  // users?metric=tokens requests (one document per user). cursor.next holds the
+  // position inside a run (phase, skip, windows done) and a run reads at most
+  // max_windows windows.
+  {
+    "size": int(duration(state.window_size).getSeconds()),
+    "delay": int(duration(state.collection_delay).getSeconds()),
+    "max_windows": int(state.max_windows),
+    "now": int(now),
+    "phase": state.?cursor.next.phase.orValue("tokens"),
+    "skip": int(state.?cursor.next.skip.orValue(0)),
+    "done": int(state.?cursor.next.windows_done.orValue(0)),
+    "page_size": int(state.page_size),
+  }.as(c,
+    {
+      // Before the first window completes there is no window_end; next.start
+      // pins the first window so it does not move with the clock.
+      "start": int(state.?cursor.window_end.orValue(
+        state.?cursor.next.start.orValue(
+          ((c.now - int(duration(state.initial_interval).getSeconds())) / c.size) * c.size
+        )
+      )),
+    }.as(w,
+      {
+        "start": w.start,
+        "end": w.start + c.size,
+      }.as(w,
+        (c.size <= 0 || w.end + c.delay > c.now) ?
+          state.with({
+            "events": [{"retry": true}],
+            "want_more": false,
+          })
+        :
+          state.with(
+            try(request(
+              "GET",
+              state.url.trim_right("/") + "/api/v1/analytics/" + (
+                (c.phase == "tokens") ?
+                  "tokens?" + {
+                    "start_date": [string(w.start)],
+                    "end_date": [string(w.end - 1)],
+                  }.format_query()
+                :
+                  "users?" + {
+                    "metric": ["tokens"],
+                    "start_date": [string(w.start)],
+                    "end_date": [string(w.end - 1)],
+                    "skip": [string(c.skip)],
+                    "limit": [string(c.page_size)],
+                  }.format_query()
+              )
+            ).with(
+              {
+                "Header": {
+                  "Authorization": ["Bearer " + state.api_key],
+                },
+              }
+            ).do_request()).as(resp,
+              (type(resp) == string) ?
+                {
+                  "events": {
+                    "error": {
+                      "message": "GET /api/v1/analytics/" + c.phase + ": " + "request failed: " + ((size(resp) > 512) ? (resp.substring(0, 512) + "...") : resp),
+                    },
+                  },
+                  "want_more": false,
+                }
+              :
+              (resp.StatusCode != 200) ?
+                {
+                  "events": {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "GET /api/v1/analytics/" + c.phase + ": " + (
+                        (resp.StatusCode == 404) ?
+                          "not found; the analytics API is only available when Open WebUI runs with ENABLE_ADMIN_ANALYTICS=true"
+                        : (resp.StatusCode == 403) ?
+                          "access denied; the API key must belong to an administrator, and admin analytics must be enabled (ENABLE_ADMIN_ANALYTICS=true)"
+                        : (resp.StatusCode == 401) ?
+                          "unauthorized; check the API key and that API keys are enabled in Open WebUI"
+                        : (size(resp.Body) == 0) ?
+                          (string(resp.Status) + " (" + string(resp.StatusCode) + ")")
+                        : (size(try(string(resp.Body))) > 512) ?
+                          (try(string(resp.Body)).substring(0, 512) + "...")
+                        :
+                          try(string(resp.Body))
+                      ),
+                    },
+                  },
+                  "want_more": false,
+                }
+              :
+                try(resp.Body.decode_json()).as(body,
+                  (type(body) == map && type(body.?models.orValue(null)) == list && c.phase == "tokens") ||
+                  (type(body) == map && type(body.?users.orValue(null)) == list && c.phase == "users") ?
+                    (
+                      (c.phase == "tokens") ? body.models : body.users
+                    ).filter(r, type(r) == map).as(rows,
+                      {
+                        "events": (size(rows) > 0) ?
+                          dyn(rows.map(r, {
+                            "message": r.with({
+                              "scope": (c.phase == "tokens") ? "model" : "user",
+                              "window_start": w.start,
+                              "window_end": w.end,
+                            }).encode_json(),
+                          }))
+                        :
+                          dyn([{"retry": true}]),
+                        // More users pages: the page was full, rows were
+                        // returned, the reported total is not reached, and the
+                        // page cap is not hit.
+                        "more_users": c.phase == "users" && size(body.users) >= c.page_size && (
+                          !(type(body.?total.orValue(null)) in [int, uint, double]) ||
+                          double(c.skip + size(body.users)) < double(body.total)
+                        ) && c.skip < 100000,
+                      }.as(out,
+                        (c.phase == "tokens") ?
+                          {
+                            "events": out.events,
+                            "want_more": true,
+                            "cursor": {
+                              ?"window_end": state.?cursor.window_end,
+                              "next": {
+                                "start": w.start,
+                                "phase": "users",
+                                "skip": 0,
+                                "windows_done": c.done,
+                              },
+                            },
+                          }
+                        : out.more_users ?
+                          {
+                            "events": out.events,
+                            "want_more": true,
+                            "cursor": {
+                              ?"window_end": state.?cursor.window_end,
+                              "next": {
+                                "start": w.start,
+                                "phase": "users",
+                                "skip": c.skip + size(body.users),
+                                "windows_done": c.done,
+                              },
+                            },
+                          }
+                        :
+                          // Window finished: commit its end and continue with the
+                          // next completed window while the run budget lasts.
+                          ((c.done + 1) < c.max_windows && (w.end + c.size + c.delay <= c.now)) ?
+                            {
+                              "events": out.events,
+                              "want_more": true,
+                              "cursor": {
+                                "window_end": w.end,
+                                "next": {
+                                  "start": w.end,
+                                  "phase": "tokens",
+                                  "skip": 0,
+                                  "windows_done": c.done + 1,
+                                },
+                              },
+                            }
+                          :
+                            {
+                              "events": out.events,
+                              "want_more": false,
+                              "cursor": {"window_end": w.end},
+                            }
+                      )
+                    )
+                  :
+                    {
+                      "events": {
+                        "error": {
+                          "code": string(resp.StatusCode),
+                          "id": string(resp.Status),
+                          "message": "GET /api/v1/analytics/" + c.phase + ": unexpected response body: " + (
+                            (size(try(string(resp.Body))) > 512) ?
+                              (try(string(resp.Body)).substring(0, 512) + "...")
+                            :
+                              try(string(resp.Body))
+                          ),
+                        },
+                      },
+                      "want_more": false,
+                    }
+                )
+            )
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

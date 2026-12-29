@@ -1,0 +1,640 @@
+---
+description: >-
+  Parse Open WebUI events received from an Open WebUI event webhook. The http_endpoint input
+  decodes the request body into json and, when preserve_original_event is enabled, keeps the
+  raw body in event.original.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - fail:
+      tag: fail_missing_json
+      message: The webhook request body was not decoded into the json field.
+      if: '!(ctx.json instanceof Map)'
+  - script:
+      tag: script_drop_null_json_values
+      description: Open WebUI writes null for an absent actor, subject or message, and for absent actor attributes.
+      lang: painless
+      source: |
+        for (def key : ['actor', 'subject']) {
+          def v = ctx.json.get(key);
+          if (v instanceof Map) {
+            v.values().removeIf(x -> x == null || x == '');
+          }
+        }
+        ctx.json.values().removeIf(x -> x == null || x == '' || (x instanceof Map && x.isEmpty()));
+  - script:
+      tag: script_stringify_big_created_at
+      description: An integer beyond 64 bits is not a valid time. Store it as a string, so that it is tagged as an invalid timestamp.
+      lang: painless
+      if: ctx.json.created_at instanceof Number && !(ctx.json.created_at instanceof Long || ctx.json.created_at instanceof Integer || ctx.json.created_at instanceof Double || ctx.json.created_at instanceof Float)
+      source: ctx.json.created_at = ctx.json.created_at.toString();
+  - script:
+      tag: script_drop_non_object_actor_subject
+      description: An actor or subject that is not an object cannot be mapped. Drop it and tag the document.
+      lang: painless
+      source: |-
+        for (def key : ['actor', 'subject']) {
+          def v = ctx.json.get(key);
+          if (v != null && !(v instanceof Map)) {
+            ctx.json.remove(key);
+            if (ctx.tags == null) { ctx.tags = new ArrayList(); }
+            String tag = 'open_webui_invalid_' + key;
+            if (!ctx.tags.contains(tag)) { ctx.tags.add(tag); }
+          }
+        }
+  # Event time is created_at in epoch seconds. A value of 1e11 or more is read as
+  # milliseconds. A value that is not a number, or is outside 1970 .. year 9999,
+  # leaves @timestamp at the ingest time and tags the document.
+  - date:
+      field: json.created_at
+      tag: date_json_created_at
+      target_field: '@timestamp'
+      formats:
+        - UNIX
+      if: ctx.json.created_at instanceof Number && ctx.json.created_at >= 0 && ctx.json.created_at < 100000000000L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp_date_failure
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - date:
+      field: json.created_at
+      tag: date_json_created_at_ms
+      target_field: '@timestamp'
+      formats:
+        - UNIX_MS
+      if: ctx.json.created_at instanceof Number && ctx.json.created_at >= 100000000000L && ctx.json.created_at <= 253402300799999L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp_ms_date_failure
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - append:
+      field: tags
+      tag: append_tag_invalid_timestamp
+      value: open_webui_invalid_timestamp
+      allow_duplicates: false
+      if: >-
+        ctx.json.created_at != null && !(ctx.json.created_at instanceof Number &&
+        ctx.json.created_at >= 0 && ctx.json.created_at <= 253402300799999L)
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - rename:
+      field: json.id
+      tag: rename_json_id
+      target_field: event.id
+      ignore_missing: true
+  - rename:
+      field: json.event
+      tag: rename_json_event
+      target_field: event.action
+      ignore_missing: true
+  - rename:
+      field: json.message
+      tag: rename_json_message
+      target_field: message
+      ignore_missing: true
+
+  # Event envelope
+  - rename:
+      field: json.resource
+      tag: rename_json_resource
+      target_field: open_webui.event.resource
+      ignore_missing: true
+  - rename:
+      field: json.operation
+      tag: rename_json_operation
+      target_field: open_webui.event.operation
+      ignore_missing: true
+  - rename:
+      field: json.source
+      tag: rename_json_source
+      target_field: open_webui.event.source
+      ignore_missing: true
+  - rename:
+      field: json.schema
+      tag: rename_json_schema
+      target_field: open_webui.event.schema
+      ignore_missing: true
+  - rename:
+      field: json.instance_id
+      tag: rename_json_instance_id
+      target_field: service.id
+      ignore_missing: true
+  - rename:
+      field: json.version
+      tag: rename_json_version
+      target_field: service.version
+      ignore_missing: true
+
+  # Actor
+  - rename:
+      field: json.actor.type
+      tag: rename_json_actor_type
+      target_field: open_webui.event.actor.type
+      ignore_missing: true
+  - date:
+      field: json.actor.created_at
+      tag: date_json_actor_created_at
+      target_field: open_webui.event.actor.created_at
+      formats:
+        - UNIX
+      if: ctx.json.actor?.created_at instanceof Number && ctx.json.actor.created_at >= 0 && ctx.json.actor.created_at < 100000000000L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp_actor_created_at_failure
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - date:
+      field: json.actor.created_at
+      tag: date_json_actor_created_at_ms
+      target_field: open_webui.event.actor.created_at
+      formats:
+        - UNIX_MS
+      if: ctx.json.actor?.created_at instanceof Number && ctx.json.actor.created_at >= 100000000000L && ctx.json.actor.created_at <= 253402300799999L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp_actor_created_at_ms_failure
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - append:
+      field: tags
+      tag: append_tag_invalid_timestamp_actor_created_at
+      value: open_webui_invalid_timestamp
+      allow_duplicates: false
+      if: >-
+        ctx.json.actor?.created_at != null && !(ctx.json.actor.created_at instanceof Number &&
+        ctx.json.actor.created_at >= 0 && ctx.json.actor.created_at <= 253402300799999L)
+  - date:
+      field: json.actor.updated_at
+      tag: date_json_actor_updated_at
+      target_field: open_webui.event.actor.updated_at
+      formats:
+        - UNIX
+      if: ctx.json.actor?.updated_at instanceof Number && ctx.json.actor.updated_at >= 0 && ctx.json.actor.updated_at < 100000000000L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp_actor_updated_at_failure
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - date:
+      field: json.actor.updated_at
+      tag: date_json_actor_updated_at_ms
+      target_field: open_webui.event.actor.updated_at
+      formats:
+        - UNIX_MS
+      if: ctx.json.actor?.updated_at instanceof Number && ctx.json.actor.updated_at >= 100000000000L && ctx.json.actor.updated_at <= 253402300799999L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp_actor_updated_at_ms_failure
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - append:
+      field: tags
+      tag: append_tag_invalid_timestamp_actor_updated_at
+      value: open_webui_invalid_timestamp
+      allow_duplicates: false
+      if: >-
+        ctx.json.actor?.updated_at != null && !(ctx.json.actor.updated_at instanceof Number &&
+        ctx.json.actor.updated_at >= 0 && ctx.json.actor.updated_at <= 253402300799999L)
+  - rename:
+      field: json.actor.id
+      tag: rename_json_actor_id
+      target_field: user.id
+      ignore_missing: true
+      if: ctx.open_webui?.event?.actor?.type == null || ctx.open_webui.event.actor.type == 'user'
+  - rename:
+      field: json.actor.email
+      tag: rename_json_actor_email
+      target_field: user.email
+      ignore_missing: true
+      if: ctx.open_webui?.event?.actor?.type == null || ctx.open_webui.event.actor.type == 'user'
+  - set:
+      field: user.name
+      tag: set_user_name_from_email
+      description: Open WebUI users sign in with their email address, which is the login name.
+      copy_from: user.email
+      ignore_empty_value: true
+  - rename:
+      field: json.actor.name
+      tag: rename_json_actor_name
+      target_field: user.full_name
+      ignore_missing: true
+      if: ctx.open_webui?.event?.actor?.type == null || ctx.open_webui.event.actor.type == 'user'
+  - append:
+      field: user.roles
+      tag: append_json_actor_role
+      value: '{{{json.actor.role}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.json.actor?.role instanceof String &&
+        (ctx.open_webui?.event?.actor?.type == null || ctx.open_webui.event.actor.type == 'user')
+  - rename:
+      field: json.actor.id
+      tag: rename_json_actor_id_non_user
+      description: An actor that is not a user (for example a system or API actor) is not mapped to user.
+      target_field: open_webui.event.actor.id
+      ignore_missing: true
+  - rename:
+      field: json.actor.name
+      tag: rename_json_actor_name_non_user
+      target_field: open_webui.event.actor.name
+      ignore_missing: true
+  - rename:
+      field: json.actor.email
+      tag: rename_json_actor_email_non_user
+      target_field: open_webui.event.actor.email
+      ignore_missing: true
+  - rename:
+      field: json.actor.role
+      tag: rename_json_actor_role_non_user
+      target_field: open_webui.event.actor.role
+      ignore_missing: true
+      if: ctx.open_webui?.event?.actor?.type != null && ctx.open_webui.event.actor.type != 'user'
+
+  # Subject
+  - rename:
+      field: json.subject.type
+      tag: rename_json_subject_type
+      target_field: open_webui.event.subject.type
+      ignore_missing: true
+  - rename:
+      field: json.subject.id
+      tag: rename_json_subject_id
+      target_field: open_webui.event.subject.id
+      ignore_missing: true
+  - set:
+      field: user.target.id
+      tag: set_user_target_id_from_subject
+      copy_from: open_webui.event.subject.id
+      if: ctx.open_webui?.event?.subject?.id != null && ctx.open_webui.event.subject.type == 'user'
+  - set:
+      field: group.id
+      tag: set_group_id_from_subject
+      copy_from: open_webui.event.subject.id
+      if: ctx.open_webui?.event?.subject?.id != null && ctx.open_webui.event.subject.type == 'group'
+
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep. Store any object in data below max_depth levels as a
+        JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.json instanceof Map
+      params:
+        max_depth: 20
+        fields:
+          - data
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def f : params.fields) {
+          def v = ctx.json.get(f);
+          if (v != null && depth(v) > params.max_depth) {
+            ctx.json.put(f, cap(v, 1, params.max_depth));
+          }
+        }
+
+  # Event data
+  - rename:
+      field: json.data
+      tag: rename_json_data
+      description: Event-specific attributes. Open WebUI truncates string values at 1000 characters.
+      target_field: open_webui.event.data
+      if: ctx.json.data instanceof Map
+  - set:
+      field: open_webui.event.auth_method
+      tag: set_open_webui_event_auth_method
+      copy_from: open_webui.event.data.auth_method
+      if: ctx.open_webui?.event?.data?.auth_method instanceof String
+  - append:
+      field: user.changes.roles
+      tag: append_user_changes_roles
+      description: The role that a role update sets on the target user.
+      value: '{{{open_webui.event.data.role}}}'
+      if: ctx.event?.action == 'user.role_updated' && ctx.open_webui?.event?.data?.role instanceof String
+  - append:
+      field: user.target.roles
+      tag: append_user_target_roles
+      description: The role of a user that is created or signs up.
+      value: '{{{open_webui.event.data.role}}}'
+      if: >-
+        (ctx.event?.action == 'user.created' || ctx.event?.action == 'auth.signed_up') &&
+        ctx.open_webui?.event?.data?.role instanceof String
+  - set:
+      field: group.name
+      tag: set_group_name_from_data
+      copy_from: open_webui.event.data.name
+      if: ctx.group?.id != null && ctx.open_webui?.event?.data?.name instanceof String
+
+  # GenAI
+  - set:
+      field: gen_ai.request.model
+      tag: set_gen_ai_request_model
+      copy_from: open_webui.event.data.model_id
+      if: ctx.open_webui?.event?.data?.model_id instanceof String && !ctx.open_webui.event.data.model_id.isEmpty()
+  - set:
+      field: gen_ai.conversation.id
+      tag: set_gen_ai_conversation_id
+      description: >-
+        The chat_id of a saved chat (a UUID) names one conversation. A chat that is not saved
+        has an id with a prefix (temporary:, local:, channel:, folder:), and a UUID never
+        contains a colon.
+      copy_from: open_webui.event.data.chat_id
+      if: >-
+        ctx.open_webui?.event?.data?.chat_id instanceof String && !ctx.open_webui.event.data.chat_id.isEmpty() &&
+        !ctx.open_webui.event.data.chat_id.contains(':')
+  - set:
+      field: gen_ai.operation.name
+      tag: set_gen_ai_operation_name
+      description: The completion or failure of a model response to a chat.
+      value: chat
+      if: ctx.event?.action == 'chat.response_completed' || ctx.event?.action == 'chat.response_failed'
+  - script:
+      tag: script_gen_ai_output_messages
+      description: >-
+        The message of chat.response_completed is the model output, truncated by Open WebUI at
+        1000 characters. It is moved to gen_ai.output.messages in the OTel message shape.
+      lang: painless
+      if: ctx.event?.action == 'chat.response_completed' && ctx.open_webui?.event?.data?.message instanceof String
+      source: |
+        String content = ctx.open_webui.event.data.remove('message');
+        Map part = new HashMap();
+        part.put('type', 'text');
+        part.put('content', content);
+        Map msg = new HashMap();
+        msg.put('role', 'assistant');
+        msg.put('parts', [part]);
+        if (ctx.gen_ai == null) {
+          ctx.gen_ai = new HashMap();
+        }
+        ctx.gen_ai.output = ['messages': [msg]];
+
+  # Categorization
+  - script:
+      tag: script_event_categorization
+      description: >-
+        Sets event.category and event.type from the event name. The category comes from the
+        longest prefix of the event name that has an entry in categories, else api. The type
+        comes from the last segment of the event name (the operation) and is info when the
+        category does not allow it.
+      lang: painless
+      if: ctx.event?.action instanceof String
+      params:
+        categories:
+          auth.logged_in: authentication
+          auth.logged_out: authentication
+          auth.mfa: authentication
+          auth.signed_up: iam
+          auth.password_changed: iam
+          auth.password_reset: iam
+          auth.sessions_revoked: iam
+          auth.api_key: iam
+          auth: authentication
+          user: iam
+          group: iam
+          team: iam
+          config: configuration
+          model: configuration
+          function: configuration
+          tool: configuration
+          skill: configuration
+          pipeline: configuration
+          prompt: configuration
+          file: file
+        extra_types:
+          user: user
+          group: group
+          team: group
+          auth.signed_up: user
+          auth.password_changed: user
+          auth.password_reset: user
+          auth.sessions_revoked: user
+          auth.api_key: user
+        types:
+          created: creation
+          signed_up: creation
+          uploaded: creation
+          added: creation
+          imported: creation
+          deleted: deletion
+          removed: deletion
+          logged_in: start
+          logged_out: end
+          opened: start
+          closed: end
+          updated: change
+          role_updated: change
+          member_added: change
+          member_removed: change
+          members_added: change
+          members_removed: change
+          enabled: change
+          disabled: change
+          enabling: change
+          disabling: change
+          archived: change
+          unarchived: change
+          restored: change
+          pinned: change
+          unpinned: change
+          shared: change
+          unshared: change
+          moved: change
+          renamed: change
+          password_changed: change
+          sessions_revoked: change
+          toggled: change
+          reset: change
+          exported: access
+          accessed: access
+          downloaded: access
+        allowed:
+          authentication: [start, end, info]
+          iam: [admin, change, creation, deletion, group, info, user]
+          configuration: [access, change, creation, deletion, info]
+          file: [access, change, creation, deletion, info]
+          api: [access, admin, allowed, change, creation, deletion, denied, end, info, start, user]
+      source: |
+        String action = ctx.event.action;
+        String category = null;
+        String extra = null;
+        String key = action;
+        while (true) {
+          if (category == null && params.categories.containsKey(key)) {
+            category = params.categories.get(key);
+          }
+          if (extra == null && params.extra_types.containsKey(key)) {
+            extra = params.extra_types.get(key);
+          }
+          int i = key.lastIndexOf('.');
+          if (i < 0) {
+            break;
+          }
+          key = key.substring(0, i);
+        }
+        if (category == null) {
+          category = 'api';
+        }
+        String op = action.substring(action.lastIndexOf('.') + 1);
+        String type = params.types.get(op);
+        List allowed = params.allowed.get(category);
+        if (type == null || !allowed.contains(type)) {
+          type = 'info';
+        }
+        ctx.event.category = [category];
+        List types = new ArrayList();
+        if (extra != null && allowed.contains(extra)) {
+          types.add(extra);
+        }
+        if (!types.contains(type)) {
+          types.add(type);
+        }
+        ctx.event.type = types;
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      description: Events that report a failed, denied or throttled attempt.
+      value: failure
+      if: >-
+        ctx.event?.action instanceof String &&
+        (ctx.event.action.endsWith('failed') || ctx.event.action.endsWith('throttled') ||
+        ctx.event.action.endsWith('denied') || ctx.event.action.endsWith('rejected') ||
+        ctx.event.action.endsWith('blocked'))
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      description: Open WebUI emits other events after the action has taken place.
+      value: success
+      if: ctx.event?.action != null && ctx.event?.outcome == null
+
+  # Related
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.user
+      tag: append_user_target_id_to_related_user
+      value: '{{{user.target.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.target?.id != null
+  - script:
+      tag: script_related_user_from_data
+      description: User ids from the event data (data.user_id, data.owner_id and data.user_ids).
+      lang: painless
+      if: ctx.open_webui?.event?.data instanceof Map
+      source: |
+        List ids = new ArrayList();
+        Map d = ctx.open_webui.event.data;
+        for (def k : ['user_id', 'owner_id']) {
+          def v = d.get(k);
+          if (v instanceof String && !v.isEmpty()) {
+            ids.add(v);
+          }
+        }
+        if (d.get('user_ids') instanceof List) {
+          for (def v : d.get('user_ids')) {
+            if (v instanceof String && !v.isEmpty()) {
+              ids.add(v);
+            }
+          }
+        }
+        if (ids.isEmpty()) {
+          return;
+        }
+        if (ctx.related == null) {
+          ctx.related = new HashMap();
+        }
+        List related = ctx.related.user instanceof List ? ctx.related.user : new ArrayList();
+        for (def v : ids) {
+          if (!related.contains(v)) {
+            related.add(v);
+          }
+        }
+        ctx.related.user = related;
+
+  # Cleanup
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+  - remove:
+      field: event.original
+      tag: remove_event_original
+      description: The input sets event.original only when preserve_original_event is enabled.
+      ignore_missing: true
+      if: ctx.tags == null || !(ctx.tags instanceof List && ctx.tags.contains('preserve_original_event'))
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

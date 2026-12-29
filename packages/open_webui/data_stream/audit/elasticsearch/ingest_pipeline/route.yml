@@ -1,0 +1,888 @@
+---
+description: >-
+  Derive the route template, event.action and the ECS categorization of an Open WebUI audit
+  record from its HTTP method and URL path.
+processors:
+  - script:
+      tag: script_route_categorization
+      description: >-
+        Build the route template from url.path: a UUID path segment, and the segment that
+        follows an id marker (id, command, oauth), become a placeholder, and the first of
+        those ids goes to open_webui.audit.resource_id. The key "METHOD template" is looked
+        up in the routes table, which gives event.action, event.category, event.type and the
+        GenAI operation of the route. The vocabulary is bounded: a top-level resource that is
+        not in top_level makes the route "/<prefix>/{other}" with event.action "<method>-request",
+        and a literal segment after a known resource that is not in segments becomes {other},
+        so probes such as /api/v1/chats/does-not-exist cannot add values to event.action or
+        open_webui.audit.route. A route that is not in the table gets
+        event.action "<entity>-<operations>": the entity is the singular of the first path
+        segment after /api/v1 or /api (users becomes user), the operations are the literal
+        segments that follow it (without id markers and the entity itself), and when the
+        last of them is not a known verb, an operation from the HTTP method is added
+        (DELETE delete, PUT and PATCH update, GET read, POST create on a collection and
+        update otherwise). Its category comes from the resources table (configuration for
+        any route with a config segment, api by default) and its type from the operation.
+      lang: painless
+      params:
+        id_markers:
+          id: '{id}'
+          command: '{id}'
+          oauth: '{provider}'
+          actions: '{id}'
+          webhooks: '{id}'
+        routes:
+          'POST /api/v1/auths/signin':
+            action: signin
+            category: [authentication]
+            type: [start]
+          'POST /api/v1/auths/ldap':
+            action: ldap-signin
+            category: [authentication]
+            type: [start]
+          'GET /oauth/{provider}/login':
+            action: oauth-login
+            category: [authentication]
+            type: [info]
+          'GET /oauth/{provider}/callback':
+            action: oauth-signin
+            category: [authentication]
+            type: [start]
+          'GET /oauth/{provider}/login/callback':
+            action: oauth-signin
+            category: [authentication]
+            type: [start]
+          'POST /oauth/{provider}/callback':
+            action: oauth-signin
+            category: [authentication]
+            type: [start]
+          'GET /api/v1/auths/signout':
+            action: signout
+            category: [authentication]
+            type: [end]
+          'POST /api/v1/auths/signout':
+            action: signout
+            category: [authentication]
+            type: [end]
+          'POST /api/v1/auths/mfa/verify':
+            action: mfa-verify
+            category: [authentication]
+            type: [info]
+          'POST /api/v1/auths/mfa/enable':
+            action: mfa-enable
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/mfa/disable':
+            action: mfa-disable
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/signup':
+            action: signup
+            category: [iam]
+            type: [user, creation]
+          'POST /api/v1/auths/add':
+            action: user-create
+            category: [iam]
+            type: [user, creation]
+          'POST /api/v1/auths/api_key':
+            action: api-key-create
+            category: [iam]
+            type: [user, creation]
+          'DELETE /api/v1/auths/api_key':
+            action: api-key-delete
+            category: [iam]
+            type: [user, deletion]
+          'POST /api/v1/auths/update/password':
+            action: password-change
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/update/profile':
+            action: profile-update
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/admin/config':
+            action: auth-config-update
+            category: [configuration]
+            type: [change]
+          'POST /api/v1/auths/admin/config/ldap':
+            action: ldap-config-update
+            category: [configuration]
+            type: [change]
+          'POST /api/v1/auths/admin/config/ldap/server':
+            action: ldap-server-update
+            category: [configuration]
+            type: [change]
+          'POST /api/v1/users/{id}/update':
+            action: user-update
+            category: [iam]
+            type: [user, change]
+          'DELETE /api/v1/users/{id}':
+            action: user-delete
+            category: [iam]
+            type: [user, deletion]
+          'POST /api/v1/users/default/permissions':
+            action: default-permissions-update
+            category: [iam, configuration]
+            type: [change]
+          'POST /api/v1/users/user/settings/update':
+            action: user-settings-update
+            category: [api]
+            type: [change]
+          'POST /api/v1/users/user/info/update':
+            action: user-info-update
+            category: [api]
+            type: [change]
+          'POST /api/v1/scim/v2/Users':
+            action: scim-user-create
+            category: [iam]
+            type: [user, creation]
+          'GET /api/v1/scim/v2/Users':
+            action: scim-user-read
+            category: [iam]
+            type: [user, info]
+          'PUT /api/v1/scim/v2/Users/{id}':
+            action: scim-user-update
+            category: [iam]
+            type: [user, change]
+          'PATCH /api/v1/scim/v2/Users/{id}':
+            action: scim-user-update
+            category: [iam]
+            type: [user, change]
+          'DELETE /api/v1/scim/v2/Users/{id}':
+            action: scim-user-delete
+            category: [iam]
+            type: [user, deletion]
+          'POST /api/v1/scim/v2/Groups':
+            action: scim-group-create
+            category: [iam]
+            type: [group, creation]
+          'PUT /api/v1/scim/v2/Groups/{id}':
+            action: scim-group-update
+            category: [iam]
+            type: [group, change]
+          'PATCH /api/v1/scim/v2/Groups/{id}':
+            action: scim-group-update
+            category: [iam]
+            type: [group, change]
+          'DELETE /api/v1/scim/v2/Groups/{id}':
+            action: scim-group-delete
+            category: [iam]
+            type: [group, deletion]
+          'POST /api/chat/completions':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /api/v1/chat/completions':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /openai/chat/completions':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /ollama/api/chat':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /ollama/api/generate':
+            action: text-completion
+            category: [api]
+            type: [access]
+            genai: text_completion
+          'POST /api/embeddings':
+            action: embeddings
+            category: [api]
+            type: [access]
+            genai: embeddings
+          'POST /openai/embeddings':
+            action: embeddings
+            category: [api]
+            type: [access]
+            genai: embeddings
+          'POST /ollama/api/embed':
+            action: embeddings
+            category: [api]
+            type: [access]
+            genai: embeddings
+          'POST /api/v1/embeddings':
+            action: embeddings
+            category: [api]
+            type: [access]
+            genai: embeddings
+          'POST /api/v1/messages':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /api/message':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /api/v1/messages/count_tokens':
+            action: count-tokens
+            category: [api]
+            type: [access]
+          'POST /api/events/webhooks':
+            action: webhook-create
+            category: [configuration]
+            type: [creation]
+          'PUT /api/events/webhooks/{id}':
+            action: webhook-update
+            category: [configuration]
+            type: [change]
+          'DELETE /api/events/webhooks/{id}':
+            action: webhook-delete
+            category: [configuration]
+            type: [deletion]
+          'POST /api/v1/evaluations/feedback':
+            action: feedback-create
+            category: [api]
+            type: [creation]
+          'POST /api/chat/completed':
+            action: chat-completed
+            category: [api]
+            type: [info]
+        resources:
+          auths:
+            entity: ''
+            category: authentication
+            type: [info]
+          users:
+            entity: user
+            category: iam
+            object: user
+          groups:
+            entity: group
+            category: iam
+            object: group
+          tools:
+            entity: tool
+            category: configuration
+          functions:
+            entity: function
+            category: configuration
+          models:
+            entity: model
+            category: configuration
+          configs:
+            entity: config
+            category: configuration
+          pipelines:
+            entity: pipeline
+            category: configuration
+          chats:
+            entity: chat
+          files:
+            entity: file
+          prompts:
+            entity: prompt
+          folders:
+            entity: folder
+          notes:
+            entity: note
+          channels:
+            entity: channel
+          memories:
+            entity: memory
+          evaluations:
+            entity: evaluation
+          images:
+            entity: image
+          tasks:
+            entity: task
+          utils:
+            entity: util
+        top_level:
+          'activity': true
+          'analytics': true
+          'apps': true
+          'artifacts': true
+          'audio': true
+          'auths': true
+          'automations': true
+          'cache': true
+          'calendars': true
+          'canvases': true
+          'changelog': true
+          'channels': true
+          'chat': true
+          'chats': true
+          'comments': true
+          'config': true
+          'configs': true
+          'embeddings': true
+          'evaluations': true
+          'events': true
+          'files': true
+          'folders': true
+          'functions': true
+          'groups': true
+          'health': true
+          'images': true
+          'knowledge': true
+          'machines': true
+          'manifest.json': true
+          'mcp': true
+          'memories': true
+          'message': true
+          'messages': true
+          'models': true
+          'notes': true
+          'notifications': true
+          'oauth': true
+          'ollama': true
+          'openai': true
+          'opensearch.xml': true
+          'pins': true
+          'pipelines': true
+          'prompts': true
+          'ready': true
+          'retrieval': true
+          'runs': true
+          'scim': true
+          'search': true
+          'skills': true
+          'static': true
+          'system_model': true
+          'tasks': true
+          'teams': true
+          'terminals': true
+          'tools': true
+          'usage': true
+          'users': true
+          'utils': true
+          'version': true
+          'videos': true
+          'webhooks': true
+          'ws': true
+        segments:
+          'Groups': true
+          'Users': true
+          'access': true
+          'actions': true
+          'active': true
+          'activity': true
+          'add': true
+          'admin': true
+          'all': true
+          'analytics': true
+          'api': true
+          'api_key': true
+          'apps': true
+          'archive': true
+          'archived': true
+          'artifacts': true
+          'assignees': true
+          'audio': true
+          'auth': true
+          'authorize': true
+          'auths': true
+          'auto': true
+          'automations': true
+          'backlinks': true
+          'banner': true
+          'banners': true
+          'base': true
+          'browser': true
+          'cache': true
+          'caldav': true
+          'calendars': true
+          'call': true
+          'callback': true
+          'cancel': true
+          'canvases': true
+          'catalog': true
+          'challenge': true
+          'changelog': true
+          'channels': true
+          'chat': true
+          'chats': true
+          'check': true
+          'children': true
+          'clone': true
+          'code_execution': true
+          'codes': true
+          'collections': true
+          'command': true
+          'comments': true
+          'compact': true
+          'completed': true
+          'completions': true
+          'config': true
+          'configs': true
+          'configure': true
+          'confirm': true
+          'connect': true
+          'connections': true
+          'connectors': true
+          'context': true
+          'count': true
+          'count_tokens': true
+          'create': true
+          'daily': true
+          'data': true
+          'db': true
+          'default': true
+          'defaults': true
+          'delete': true
+          'details': true
+          'diff': true
+          'disable': true
+          'discover': true
+          'edit': true
+          'embedding': true
+          'embeddings': true
+          'emoji': true
+          'enable': true
+          'enroll': true
+          'evaluations': true
+          'event': true
+          'events': true
+          'exchange': true
+          'external': true
+          'failed': true
+          'favicon.png': true
+          'feedback': true
+          'feedbacks': true
+          'file': true
+          'files': true
+          'folder': true
+          'folders': true
+          'follow_up': true
+          'fork': true
+          'functions': true
+          'generate': true
+          'generations': true
+          'global': true
+          'graph': true
+          'gravatar': true
+          'groups': true
+          'health': true
+          'history': true
+          'hooks': true
+          'id': true
+          'ids': true
+          'image': true
+          'image_prompt': true
+          'images': true
+          'inbox': true
+          'info': true
+          'install': true
+          'instance': true
+          'instances': true
+          'interactions': true
+          'interface': true
+          'items': true
+          'join': true
+          'joinable': true
+          'keypair': true
+          'knowledge': true
+          'ldap': true
+          'leaderboard': true
+          'library': true
+          'list': true
+          'load': true
+          'local': true
+          'login': true
+          'logs': true
+          'machines': true
+          'managed': true
+          'manifest': true
+          'manifest.json': true
+          'mcp': true
+          'members': true
+          'memories': true
+          'mentions': true
+          'message': true
+          'messages': true
+          'meta': true
+          'metadata': true
+          'mfa': true
+          'moa': true
+          'model': true
+          'models': true
+          'namespace': true
+          'new': true
+          'notes': true
+          'notifications': true
+          'oauth': true
+          'ollama': true
+          'open': true
+          'openai': true
+          'opensearch.xml': true
+          'options': true
+          'overview': true
+          'owners': true
+          'params': true
+          'password': true
+          'path': true
+          'paths': true
+          'pending': true
+          'permissions': true
+          'pin': true
+          'pinned': true
+          'pins': true
+          'pipelines': true
+          'preview': true
+          'probe': true
+          'process': true
+          'profile': true
+          'prompts': true
+          'publish': true
+          'queries': true
+          'query': true
+          'reactions': true
+          'read': true
+          'ready': true
+          'reauth': true
+          'recover': true
+          'recovery': true
+          'refresh': true
+          'refs': true
+          'regenerate': true
+          'reindex': true
+          'remove': true
+          'replace': true
+          'replies': true
+          'request': true
+          'requests': true
+          'resolve': true
+          'responses': true
+          'restore': true
+          'result': true
+          'resume': true
+          'retrieval': true
+          'retrieve-test': true
+          'revoke': true
+          'role': true
+          'router_models': true
+          'rsvp': true
+          'run': true
+          'runs': true
+          'scim': true
+          'search': true
+          'server': true
+          'sessions': true
+          'settings': true
+          'setup': true
+          'share': true
+          'shared': true
+          'signin': true
+          'signout': true
+          'signup': true
+          'skills': true
+          'snippet': true
+          'source': true
+          'spec': true
+          'specs': true
+          'sse': true
+          'ssh': true
+          'start': true
+          'state': true
+          'static': true
+          'stats': true
+          'status': true
+          'stop': true
+          'stores': true
+          'subagents': true
+          'subscribe': true
+          'suggestions': true
+          'summary': true
+          'sync': true
+          'system_model': true
+          'tags': true
+          'targets': true
+          'tasks': true
+          'teams': true
+          'templates': true
+          'terminals': true
+          'test': true
+          'thread': true
+          'title': true
+          'toggle': true
+          'token': true
+          'tokens': true
+          'tools': true
+          'trace': true
+          'unload': true
+          'unread': true
+          'update': true
+          'updates': true
+          'upgrade': true
+          'url': true
+          'usage': true
+          'user': true
+          'users': true
+          'utils': true
+          'v1': true
+          'v2': true
+          'valves': true
+          'variables': true
+          'vector': true
+          'verify': true
+          'version': true
+          'videos': true
+          'view': true
+          'visibility': true
+          'voices': true
+          'waiting': true
+          'webhook': true
+          'webhooks': true
+          'ws': true
+        verbs:
+          create: creation
+          upload: creation
+          clone: creation
+          add: change
+          update: change
+          remove: change
+          toggle: change
+          import: change
+          reset: change
+          restore: change
+          revoke: change
+          share: change
+          archive: change
+          unarchive: change
+          pin: change
+          sync: change
+          enable: change
+          disable: change
+          setup: change
+          verify: info
+          export: access
+          delete: deletion
+          read: access
+          completion: access
+        aliases:
+          new: create
+          completions: completion
+      source: |
+        boolean isUuid(String s) {
+          // A UUID, optionally followed by a file extension (for example a published calendar feed <uuid>.ics),
+          // or an email address: identifiers that must not become part of event.action.
+          if (s.contains('@')) {
+            return true;
+          }
+          return s.length() >= 36 && s.length() <= 48 && s.charAt(8) == (char) '-' && s.charAt(13) == (char) '-'
+            && s.charAt(18) == (char) '-' && s.charAt(23) == (char) '-' && (s.length() == 36 || s.charAt(36) == (char) '.');
+        }
+        String method = '';
+        if (ctx.http != null && ctx.http.request != null && ctx.http.request.method instanceof String) {
+          method = ctx.http.request.method;
+        }
+        List tpl = new ArrayList();
+        String rid = null;
+        String pending = null;
+        for (String s : ctx.url.path.splitOnToken('/')) {
+          if (s.isEmpty()) {
+            continue;
+          }
+          if (pending != null) {
+            tpl.add(pending);
+            if (pending == '{id}' && rid == null) {
+              rid = s;
+            }
+            pending = null;
+          } else if (isUuid(s)) {
+            tpl.add('{id}');
+            if (rid == null) {
+              rid = s;
+            }
+          } else {
+            tpl.add(s);
+            if (params.id_markers.containsKey(s) && (s != 'oauth' || tpl.size() == 1)) {
+              pending = params.id_markers.get(s);
+            }
+          }
+        }
+        String fallbackAction = method.isEmpty() ? 'request' : method.toLowerCase() + '-request';
+        if (tpl.isEmpty()) {
+          if (ctx.event == null) { ctx.event = new HashMap(); }
+          ctx.event.action = fallbackAction;
+          return;
+        }
+        for (int i = 0; i + 2 < tpl.size(); i++) {
+          String res0 = tpl.get(i);
+          String seg = tpl.get(i + 1);
+          if ((res0 != 'users' && res0 != 'groups') || seg.startsWith('{')) { continue; }
+          if (seg == 'user' || seg == 'group' || params.id_markers.containsKey(seg) || params.verbs.containsKey(seg) || params.aliases.containsKey(seg)) { continue; }
+          String nxt = params.aliases.getOrDefault(tpl.get(i + 2), tpl.get(i + 2));
+          if (params.verbs.containsKey(nxt)) {
+            tpl.set(i + 1, '{id}');
+            if (rid == null) { rid = seg; }
+          }
+        }
+        if (method == 'DELETE' && tpl.size() >= 2 && tpl.get(tpl.size() - 2) == 'users' && !tpl.get(tpl.size() - 1).startsWith('{')) {
+          // A user id that is not a UUID (for example an email address) must not become part of event.action.
+          if (rid == null) { rid = tpl.get(tpl.size() - 1); }
+          tpl.set(tpl.size() - 1, '{id}');
+        }
+        // Bound the vocabulary: an unknown top-level resource and unknown literal segments after it
+        // become the placeholder {other}, so a probe such as /api/v1/chats/does-not-exist or /api/v1/x-<random>
+        // cannot add values to open_webui.audit.route or event.action.
+        int s0 = 0;
+        if (tpl.get(0) == 'api') {
+          s0 = 1;
+        }
+        if (tpl.size() > s0 && tpl.get(s0) == 'v1') {
+          s0++;
+        }
+        boolean unknownTop = false;
+        if (tpl.size() > s0) {
+          String top = tpl.get(s0);
+          if (top.startsWith('{') || !params.top_level.containsKey(top)) {
+            unknownTop = true;
+            while (tpl.size() > s0) {
+              tpl.remove(tpl.size() - 1);
+            }
+            tpl.add('{other}');
+          } else {
+            for (int i = s0 + 1; i < tpl.size(); i++) {
+              String t = tpl.get(i);
+              if (!t.startsWith('{') && !params.segments.containsKey(t)) {
+                tpl.set(i, '{other}');
+              }
+            }
+          }
+        }
+        String template = '/' + String.join('/', tpl);
+        Map ow = ctx.open_webui instanceof Map ? ctx.open_webui : new HashMap();
+        Map audit = ow.audit instanceof Map ? ow.audit : new HashMap();
+        audit.route = template;
+        if (rid != null) {
+          audit.resource_id = rid;
+        }
+        ow.audit = audit;
+        ctx.open_webui = ow;
+
+        String action = null;
+        List category = null;
+        List type = null;
+        String genai = null;
+        def route = params.routes.get(method + ' ' + template);
+        if (unknownTop) {
+          action = fallbackAction;
+          category = ['api'];
+          type = ['info'];
+        } else if (route != null) {
+          action = route.action;
+          category = new ArrayList(route.category);
+          type = new ArrayList(route.type);
+          genai = route.genai;
+        } else {
+          int start = 0;
+          if (tpl.get(0) == 'api') {
+            start = 1;
+          }
+          if (tpl.size() > start && tpl.get(start) == 'v1') {
+            start++;
+          }
+          if (tpl.size() <= start) {
+            if (ctx.event == null) { ctx.event = new HashMap(); }
+            ctx.event.action = fallbackAction;
+            return;
+          }
+          String res = tpl.get(start);
+          def r = params.resources.get(res);
+          String entity = r != null ? r.entity : res;
+          String cat = r != null && r.category != null ? r.category : 'api';
+          boolean hasId = false;
+          List ops = new ArrayList();
+          for (int i = start + 1; i < tpl.size(); i++) {
+            String t = tpl.get(i);
+            if (t.startsWith('{')) {
+              hasId = true;
+              continue;
+            }
+            if (t == 'config') {
+              cat = 'configuration';
+            }
+            if (params.id_markers.containsKey(t) || t == entity) {
+              continue;
+            }
+            ops.add(params.aliases.getOrDefault(t, t));
+          }
+          if (ops.isEmpty() || !params.verbs.containsKey(ops.get(ops.size() - 1))) {
+            if (method == 'DELETE') {
+              ops.add('delete');
+            } else if (method == 'PUT' || method == 'PATCH') {
+              ops.add('update');
+            } else if (method == 'GET') {
+              ops.add('read');
+            } else if (method == 'POST') {
+              ops.add(ops.isEmpty() && !hasId ? 'create' : 'update');
+            }
+          }
+          String opType = ops.isEmpty() ? 'info' : params.verbs.getOrDefault(ops.get(ops.size() - 1), 'info');
+          String joined = String.join('-', ops);
+          action = entity.isEmpty() ? joined : (joined.isEmpty() ? entity : entity + '-' + joined);
+          category = [cat];
+          if (r != null && r.type != null) {
+            type = new ArrayList(r.type);
+          } else {
+            if (cat == 'iam' && opType == 'access') {
+              opType = 'info';
+            }
+            type = new ArrayList();
+            if (cat == 'iam' && r != null && r.object != null) {
+              type.add(r.object);
+            }
+            type.add(opType);
+          }
+          if (template.endsWith('/completions')) {
+            genai = 'chat';
+          }
+        }
+
+        if (audit.event == 'model_usage') {
+          action = 'model-usage';
+          category = ['api'];
+          type = ['info'];
+          if (genai == null) {
+            genai = 'chat';
+          }
+        }
+        if (ctx.event == null) {
+          ctx.event = new HashMap();
+        }
+        if (action != null && !action.isEmpty()) {
+          ctx.event.action = action;
+        }
+        ctx.event.category = category;
+        ctx.event.type = type;
+        if (genai != null) {
+          if (ctx._temp == null) {
+            ctx._temp = new HashMap();
+          }
+          ctx._temp.genai_operation = genai;
+        }
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message_route
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure_route
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_route
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure_route
+      value: preserve_original_event
+      allow_duplicates: false

@@ -1,0 +1,74 @@
+services:
+  open_webui-audit:
+    image: alpine
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+      - ${SERVICE_LOGS_DIR}:/var/log
+    command: /bin/sh -c "cp /sample_logs/* /var/log/"
+  open_webui-application:
+    image: alpine
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+      - ${SERVICE_LOGS_DIR}:/var/log
+    command: /bin/sh -c "cp /sample_logs/open_webui-application*.log /var/log/"
+  open_webui-user:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: open_webui-user
+    ports:
+      - 8090
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: '8090'
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/files/config-user.yml
+  open_webui-group:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: open_webui-group
+    ports:
+      - 8090
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: '8090'
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/files/config-group.yml
+  open_webui-feedback:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: open_webui-feedback
+    ports:
+      - 8090
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: '8090'
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/files/config-feedback.yml
+  open_webui-usage:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: open_webui-usage
+    ports:
+      - 8090
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: '8090'
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/files/config-usage.yml
+  open_webui-event:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    environment:
+      - STREAM_PROTOCOL=webhook
+      - STREAM_WEBHOOK_PROBE=false
+      - STREAM_ADDR=http://elastic-agent:9596/open_webui/3c9e1f7a5b2d4e8f9a6c0b1d2e3f4a5b
+    command: log --start-signal=SIGHUP --delay=5s /sample_logs/open_webui-event.log

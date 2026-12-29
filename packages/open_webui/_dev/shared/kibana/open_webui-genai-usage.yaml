@@ -1,0 +1,286 @@
+dashboards:
+  - id: open_webui-genai-usage
+    name: "[Logs Open WebUI] GenAI Usage"
+    description: >-
+      Generative AI usage in Open WebUI: model requests and conversations from the audit log, token consumption from the usage analytics and user feedback ratings.
+    minimum_kibana_version: "9.4.0"
+    settings:
+      margins: true
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        in:
+          - open_webui.audit
+          - open_webui.usage
+          - open_webui.feedback
+    controls:
+      - type: options
+        label: Model
+        data_view: logs-*
+        field: gen_ai.request.model
+    panels:
+      - title: Navigation
+        size: {w: 48, h: 2}
+        links:
+          layout: horizontal
+          items:
+            - label: Security & Audit
+              dashboard: open_webui-security-audit
+            - label: GenAI Usage
+              dashboard: open_webui-genai-usage
+            - label: Inventory
+              dashboard: open_webui-inventory
+      - title: Key metrics
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Model requests
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL
+                  - STATS `Model requests` = COUNT(*)
+                primary:
+                  field: Model requests
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Conversations
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - STATS Conversations = COUNT_DISTINCT(gen_ai.conversation.id)
+                primary:
+                  field: Conversations
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Active users
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE gen_ai.request.model IS NOT NULL
+                  - STATS `Active users` = COUNT_DISTINCT(user.name)
+                primary:
+                  field: Active users
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Input tokens
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE open_webui.usage.scope == "model"
+                  - STATS `Input tokens` = SUM(open_webui.usage.input_tokens)
+                primary:
+                  field: Input tokens
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Output tokens
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE open_webui.usage.scope == "model"
+                  - STATS `Output tokens` = SUM(open_webui.usage.output_tokens)
+                primary:
+                  field: Output tokens
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Positive feedback
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.feedback-*
+                  - WHERE open_webui.feedback.rating IN (1, -1)
+                  - STATS Rated = COUNT(*), Positive = SUM(CASE(open_webui.feedback.rating == 1, 1, 0))
+                  - EVAL `Positive feedback` = TO_DOUBLE(Positive) / Rated
+                primary:
+                  field: Positive feedback
+                  format: {type: percent, decimals: 0}
+      - title: Trends over time
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Model requests by model
+              size: {w: 24, h: 12}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL
+                  - STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Model = gen_ai.request.model
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Requests
+                breakdown: {field: Model}
+                legend: {visible: show, position: right}
+            - title: Tokens over time
+              size: {w: 24, h: 12}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND open_webui.usage.scope == "model"
+                  - STATS Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend)
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Input
+                  - field: Output
+                legend: {visible: show, position: bottom}
+            - title: Model requests by operation
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND gen_ai.operation.name IS NOT NULL
+                  - STATS Requests = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Operation = gen_ai.operation.name
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Requests
+                breakdown: {field: Operation}
+                legend: {visible: show, position: bottom}
+            - title: Feedback ratings over time
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.feedback-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart AND open_webui.feedback.rating IN (1, -1)
+                  - EVAL Rating = CASE(open_webui.feedback.rating == 1, "Positive", "Negative")
+                  - STATS Ratings = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Rating
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Ratings
+                breakdown: {field: Rating}
+                legend: {visible: show, position: bottom}
+      - title: Models
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Requests by model
+              size: {w: 20, h: 16}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL
+                  - STATS Requests = COUNT(*) BY Model = gen_ai.request.model
+                  - SORT Requests DESC
+                  - LIMIT 10
+                metrics:
+                  - field: Requests
+                breakdowns:
+                  - field: Model
+                legend: {visible: show, position: right}
+            - title: Top 10 models by token usage
+              size: {w: 28, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE open_webui.usage.scope == "model" AND open_webui.usage.model_id IS NOT NULL
+                  - STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY Model = open_webui.usage.model_id
+                  - SORT Total DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Model
+                metrics:
+                  - field: Messages
+                  - field: Input
+                  - field: Output
+                  - field: Total
+            - title: Top 10 models by feedback
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.feedback-*
+                  - WHERE open_webui.feedback.rating IN (1, -1) AND open_webui.feedback.model_id IS NOT NULL
+                  - STATS Ratings = COUNT(*), Positive = SUM(CASE(open_webui.feedback.rating == 1, 1, 0)), Negative = SUM(CASE(open_webui.feedback.rating == -1, 1, 0)) BY Model = open_webui.feedback.model_id
+                  - EVAL `Positive share` = TO_DOUBLE(Positive) / Ratings
+                  - SORT Ratings DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Model
+                metrics:
+                  - field: Ratings
+                  - field: Positive
+                  - field: Negative
+                  - field: Positive share
+                    format: {type: percent, decimals: 0}
+      - title: Users
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Top 10 users by model requests
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE gen_ai.request.model IS NOT NULL AND gen_ai.operation.name IS NOT NULL AND user.name IS NOT NULL
+                  - STATS Requests = COUNT(*), Models = COUNT_DISTINCT(gen_ai.request.model), Conversations = COUNT_DISTINCT(gen_ai.conversation.id) BY User = user.name
+                  - SORT Requests DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: User
+                metrics:
+                  - field: Requests
+                  - field: Models
+                  - field: Conversations
+            - title: Top 10 users by token usage
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE open_webui.usage.scope == "user"
+                  - STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY User = COALESCE(user.name, user.email, user.id, "(unknown)")
+                  - SORT Total DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: User
+                metrics:
+                  - field: Messages
+                  - field: Input
+                  - field: Output
+                  - field: Total
+            - title: Latest 20 feedback reasons
+              size: {w: 48, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.feedback-*
+                  - WHERE open_webui.feedback.rating IN (1, -1)
+                  - EVAL Rating = CASE(open_webui.feedback.rating == 1, "Positive", "Negative")
+                  - STATS Ratings = COUNT(*), `Last rated` = MAX(@timestamp) BY Rating, Reason = COALESCE(open_webui.feedback.reason, "(none)"), Model = COALESCE(open_webui.feedback.model_id, "(unknown)")
+                  - SORT `Last rated` DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: Rating
+                  - field: Reason
+                  - field: Model
+                metrics:
+                  - field: Ratings
+                  - field: Last rated

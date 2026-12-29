@@ -1,0 +1,356 @@
+---
+description: >-
+  Parse Open WebUI group inventory records (one group object of GET /api/v1/groups/ per
+  document) into group entity snapshots.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - fail:
+      tag: fail_json_not_object
+      message: 'The group record is not a JSON object.'
+      if: ctx.json != null && !(ctx.json instanceof Map)
+  - fail:
+      tag: fail_json_id_not_string
+      message: 'The group record has no string id.'
+      if: ctx.json instanceof Map && !(ctx.json.id instanceof String)
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep. Store any object in data, meta or permissions below max_depth levels as a
+        JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.json instanceof Map
+      params:
+        max_depth: 20
+        fields:
+          - data
+          - meta
+          - permissions
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def f : params.fields) {
+          def v = ctx.json.get(f);
+          if (v != null && depth(v) > params.max_depth) {
+            ctx.json.put(f, cap(v, 1, params.max_depth));
+          }
+        }
+
+  # Deduplication. Every collection lists all groups again.
+  - date:
+      field: '@timestamp'
+      tag: date_collection_day
+      description: The UTC day of the collection time set by the input, for the document ID below.
+      target_field: _tmp.collection_day
+      formats:
+        - ISO8601
+      timezone: UTC
+      output_format: yyyy-MM-dd
+      if: ctx['@timestamp'] != null
+  - script:
+      tag: script_stringify_big_numbers
+      description: >-
+        The fingerprint processor rejects integers beyond 64 bits (BigInteger). Store such a
+        number as a string, so the document still gets a deterministic ID.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        def fix(def v) {
+          if (v instanceof Map) {
+            for (def e : v.entrySet()) { e.setValue(fix(e.getValue())); }
+            return v;
+          }
+          if (v instanceof List) {
+            for (int i = 0; i < v.size(); i++) { v.set(i, fix(v.get(i))); }
+            return v;
+          }
+          if (v instanceof Number && !(v instanceof Long || v instanceof Integer || v instanceof Double || v instanceof Float)) {
+            return v.toString();
+          }
+          return v;
+        }
+        fix(ctx.json);
+
+  - fingerprint:
+      tag: fingerprint_group_dedup
+      description: >-
+        The document ID is a hash of the whole group record and the UTC day it was
+        collected. An unchanged group is indexed once per day, so the entity stays
+        observed, while repeated collections and restarts within the day are
+        deduplicated. Any change to the group, including a membership
+        count change, is indexed again.
+      fields:
+        - json
+        - _tmp.collection_day
+      target_field: _id
+      ignore_missing: true
+
+  - script:
+      tag: script_drop_empty_json_values
+      description: Drop null and empty values from the group record.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).size() == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Categorization. @timestamp is the collection time set by the input.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: asset
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: iam
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value:
+        - group
+        - info
+      allow_duplicates: false
+
+  # Group identity.
+  - rename:
+      field: json.id
+      tag: rename_json_id
+      target_field: group.id
+      ignore_missing: true
+  - rename:
+      field: json.name
+      tag: rename_json_name
+      target_field: group.name
+      if: ctx.json?.name instanceof String
+  - rename:
+      field: json.description
+      tag: rename_json_description
+      target_field: open_webui.group.description
+      if: ctx.json?.description instanceof String
+  - rename:
+      field: json.user_id
+      tag: rename_json_user_id
+      target_field: open_webui.group.created_by
+      if: ctx.json?.user_id instanceof String
+  - rename:
+      field: json.parent_group_id
+      tag: rename_json_parent_group_id
+      target_field: open_webui.group.parent_group_id
+      if: ctx.json?.parent_group_id instanceof String
+  - convert:
+      field: json.member_count
+      tag: convert_json_member_count
+      type: long
+      target_field: open_webui.group.member_count
+      ignore_missing: true
+      if: >-
+        (ctx.json?.member_count instanceof Number && ctx.json.member_count >= 0 && ctx.json.member_count < 9000000000000000000L && ctx.json.member_count.longValue() == ctx.json.member_count.doubleValue()) ||
+        (ctx.json?.member_count instanceof String && /^[0-9]{1,15}$/.matcher(ctx.json.member_count).matches())
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_convert_json_member_count
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - append:
+      field: tags
+      tag: append_tag_invalid_member_count
+      value: open_webui_invalid_member_count
+      allow_duplicates: false
+      if: >-
+        ctx.json?.member_count != null && !((ctx.json.member_count instanceof Number && ctx.json.member_count >= 0 && ctx.json.member_count < 9000000000000000000L && ctx.json.member_count.longValue() == ctx.json.member_count.doubleValue()) ||
+        (ctx.json.member_count instanceof String && /^[0-9]{1,15}$/.matcher(ctx.json.member_count).matches()))
+  - rename:
+      field: json.data
+      tag: rename_json_data
+      target_field: open_webui.group.data
+      if: ctx.json?.data instanceof Map
+  - rename:
+      field: json.meta
+      tag: rename_json_meta
+      target_field: open_webui.group.meta
+      if: ctx.json?.meta instanceof Map
+  - rename:
+      field: json.permissions
+      tag: rename_json_permissions
+      target_field: open_webui.group.permissions
+      if: ctx.json?.permissions instanceof Map
+
+  # Group dates (epoch seconds).
+  - date:
+      field: json.created_at
+      tag: date_json_created_at
+      target_field: open_webui.group.created_at
+      formats:
+        - UNIX
+      if: ctx.json?.created_at instanceof Number && ctx.json.created_at >= 0 && ctx.json.created_at <= 253402300799L
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_created_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.updated_at
+      tag: date_json_updated_at
+      target_field: open_webui.group.updated_at
+      formats:
+        - UNIX
+      if: ctx.json?.updated_at instanceof Number && ctx.json.updated_at >= 0 && ctx.json.updated_at <= 253402300799L
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_updated_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+
+  - append:
+      field: tags
+      tag: append_tag_invalid_timestamp
+      description: A date that is not a number of seconds between 1970 and year 9999 is not mapped.
+      value: open_webui_invalid_timestamp
+      allow_duplicates: false
+      if: >-
+        (ctx.json?.created_at != null && !(ctx.json.created_at instanceof Number && ctx.json.created_at >= 0 && ctx.json.created_at <= 253402300799L)) ||
+        (ctx.json?.updated_at != null && !(ctx.json.updated_at instanceof Number && ctx.json.updated_at >= 0 && ctx.json.updated_at <= 253402300799L))
+
+  # Entity fields.
+  - set:
+      field: entity.id
+      tag: set_entity_id
+      copy_from: group.id
+      ignore_empty_value: true
+  - set:
+      field: entity.name
+      tag: set_entity_name
+      copy_from: group.name
+      ignore_empty_value: true
+  - set:
+      field: entity.sub_type
+      tag: set_entity_sub_type
+      value: open_webui_group
+  - set:
+      field: entity.source
+      tag: set_entity_source
+      value: open_webui
+  - set:
+      field: entity.last_seen_timestamp
+      tag: set_entity_last_seen_timestamp
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+
+  # Related fields.
+  - append:
+      field: related.user
+      tag: append_created_by_to_related_user
+      value: '{{{open_webui.group.created_by}}}'
+      allow_duplicates: false
+      if: ctx.open_webui?.group?.created_by != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

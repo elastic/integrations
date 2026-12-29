@@ -1,0 +1,58 @@
+rules:
+  - path: /api/v1/analytics/tokens
+    methods: ["GET"]
+    query_params:
+      start_date: "{s:.*}"
+      end_date: "{e:.*}"
+    request_headers:
+      Authorization:
+        - "Bearer test-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: "{\"models\":[{\"model_id\":\"llama3.1:8b\",\"input_tokens\":300,\"output_tokens\":90,\"total_tokens\":390,\"message_count\":1},{\"model_id\":\"stub-gpt\",\"input_tokens\":120,\"output_tokens\":45,\"total_tokens\":165,\"message_count\":1}],\"total_input_tokens\":420,\"total_output_tokens\":135,\"total_tokens\":555}"
+  - path: /api/v1/analytics/users
+    methods: ["GET"]
+    query_params:
+      metric: "tokens"
+      start_date: "{s:.*}"
+      end_date: "{e:.*}"
+      skip: "0"
+      limit: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: "{\"users\":[{\"user_id\":\"00000000-0000-0000-0000-000000000065\",\"name\":\"Alice Admin\",\"email\":\"alice@example.com\",\"count\":2,\"input_tokens\":420,\"output_tokens\":135,\"total_tokens\":555},{\"user_id\":\"00000000-0000-0000-0000-000000000066\",\"name\":\"Bob Builder\",\"email\":\"bob@example.com\",\"count\":1,\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120}],\"total\":3}"
+  - path: /api/v1/analytics/users
+    methods: ["GET"]
+    query_params:
+      metric: "tokens"
+      start_date: "{s:.*}"
+      end_date: "{e:.*}"
+      skip: "2"
+      limit: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-api-key"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: "{\"users\":[{\"user_id\":\"00000000-0000-0000-0000-000000000067\",\"name\":null,\"email\":null,\"count\":1,\"input_tokens\":10,\"output_tokens\":5,\"total_tokens\":15}],\"total\":3}"
+  - path: /api/v1/analytics/{rest:.*}
+    methods: ["GET"]
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"detail": "Access prohibited"}
