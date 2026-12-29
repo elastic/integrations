@@ -146,8 +146,11 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | anthropic.audit.action | Action as reported in the activity payload. | keyword |
 | anthropic.audit.actor.admin_api_key_id | Admin API key ID for admin API key actors. | keyword |
 | anthropic.audit.actor.api_key_id | API key ID for API actors. | keyword |
+| anthropic.audit.actor.audience | Token audiences for federated identity actors. | keyword |
 | anthropic.audit.actor.directory_id | Directory ID for SCIM directory sync actors. | keyword |
 | anthropic.audit.actor.idp_connection_type | IdP connection type for SCIM directory sync actors. | keyword |
+| anthropic.audit.actor.issuer | Token issuer for federated identity actors. | keyword |
+| anthropic.audit.actor.subject | Token subject for federated identity actors. | keyword |
 | anthropic.audit.actor.type | Actor type that indicates which other actor fields are present (for example, `user_actor`, `api_actor`, or `admin_api_key_actor`). | keyword |
 | anthropic.audit.actor.workos_event_id | WorkOS event ID for SCIM directory sync actors. | keyword |
 | anthropic.audit.added_seats | Added seats as reported in the activity payload. | long |
@@ -160,7 +163,7 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | anthropic.audit.api_key_name | Api key name as reported in the activity payload. | keyword |
 | anthropic.audit.approved | Approved as reported in the activity payload. | boolean |
 | anthropic.audit.artifact_type | Artifact MIME type on Claude artifact activities. | keyword |
-| anthropic.audit.audience | Audience as reported in the activity payload. | flattened |
+| anthropic.audit.audience | Audience as reported in the activity payload. When the activity sends a string (for example `org_library_submission_resolved` or `ccr_agent_proxy_anthropic_oidc_token_minted`), it is stored as `audience.value`. | flattened |
 | anthropic.audit.auth_method | Auth method as reported in the activity payload. | keyword |
 | anthropic.audit.baa_content_hash | Baa content hash as reported in the activity payload. | keyword |
 | anthropic.audit.baa_version_label | Baa version label as reported in the activity payload. | keyword |
@@ -295,6 +298,9 @@ The `audit` data stream collects compliance activity events from the Anthropic C
 | anthropic.audit.spend_limit_id | Spend limit id as reported in the activity payload. | keyword |
 | anthropic.audit.spend_limit_increase_request_id | Spend limit increase request id as reported in the activity payload. | keyword |
 | anthropic.audit.status | Status as reported in the activity payload. | keyword |
+| anthropic.audit.status_details.detail | Free-text detail for the outcome, which can include token header values and error text. | keyword |
+| anthropic.audit.status_details.outcome | Whether the authentication or token exchange succeeded or was denied. | keyword |
+| anthropic.audit.status_details.reason | Short reason code for the outcome. | keyword |
 | anthropic.audit.sync_destinations | Sync destinations as reported in the activity payload. | keyword |
 | anthropic.audit.taint | Taint as reported in the activity payload. | keyword |
 | anthropic.audit.target_amount | Target amount as reported in the activity payload. | long |

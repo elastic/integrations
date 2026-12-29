@@ -2134,6 +2134,127 @@ processors:
             tag: append_convert_metadata_max_retries_error
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - script:
+      description: >-
+        With general_settings.use_x_forwarded_for enabled, LiteLLM stores the whole X-Forwarded-For header: a
+        comma-separated list when the request passed through more than one proxy, whose entries can carry a port
+        (IP:port, [IPv6]:port) or be a placeholder such as "unknown". Keep the addresses only, so that the IP
+        conversions do not fail: metadata.requester_ip_address keeps every address and requester_ip_address,
+        which is copied to client.ip, keeps the first one, the original client. An entry that is not an
+        address is dropped.
+      tag: script_normalize_requester_ip_address
+      lang: painless
+      if: >-
+        ctx.lite_llm?.spend_tracking?.requester_ip_address instanceof String ||
+        ctx.lite_llm?.spend_tracking?.metadata?.requester_ip_address instanceof String
+      source: |-
+        boolean isIPv4(String s) {
+          String[] parts = s.splitOnToken('.');
+          if (parts.length != 4) {
+            return false;
+          }
+          for (String part : parts) {
+            if (part.length() == 0 || part.length() > 3 || (part.length() > 1 && part.charAt(0) == (char) '0')) {
+              return false;
+            }
+            for (int i = 0; i < part.length(); i++) {
+              if (!Character.isDigit(part.charAt(i))) {
+                return false;
+              }
+            }
+            if (Integer.parseInt(part) > 255) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean isHexGroup(String g) {
+          if (g.length() == 0 || g.length() > 4) {
+            return false;
+          }
+          for (int i = 0; i < g.length(); i++) {
+            char c = g.charAt(i);
+            if (!(Character.isDigit(c) || (c >= (char) 'a' && c <= (char) 'f') || (c >= (char) 'A' && c <= (char) 'F'))) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean isIPv6(String s) {
+          int compressed = s.indexOf('::');
+          if (s.indexOf(':') < 0 || (compressed >= 0 && s.indexOf('::', compressed + 1) >= 0)) {
+            return false;
+          }
+          List halves = compressed >= 0 ? [s.substring(0, compressed), s.substring(compressed + 2)] : [s];
+          int groups = 0;
+          for (int h = 0; h < halves.size(); h++) {
+            String half = halves[h];
+            if (half == '') {
+              continue;
+            }
+            String[] parts = half.splitOnToken(':');
+            for (int i = 0; i < parts.length; i++) {
+              boolean last = h == halves.size() - 1 && i == parts.length - 1;
+              if (last && parts[i].indexOf('.') >= 0) {
+                if (!isIPv4(parts[i])) {
+                  return false;
+                }
+                groups += 2;
+              } else if (isHexGroup(parts[i])) {
+                groups += 1;
+              } else {
+                return false;
+              }
+            }
+          }
+          return compressed >= 0 ? groups <= 7 : groups == 8;
+        }
+        List addresses(String value) {
+          List out = [];
+          for (String part : value.splitOnToken(',')) {
+            String token = part.trim();
+            if (token.startsWith('[')) {
+              int close = token.indexOf(']');
+              token = close > 0 ? token.substring(1, close) : '';
+            } else if (token.indexOf(':') > 0 && token.indexOf(':') == token.lastIndexOf(':')) {
+              token = token.substring(0, token.indexOf(':'));
+            }
+            if ((isIPv4(token) || isIPv6(token)) && !out.contains(token)) {
+              out.add(token);
+            }
+          }
+          return out;
+        }
+        def spend = ctx.lite_llm.spend_tracking;
+        if (spend.requester_ip_address instanceof String) {
+          List chain = addresses(spend.requester_ip_address);
+          if (chain.isEmpty()) {
+            spend.remove('requester_ip_address');
+          } else {
+            spend.requester_ip_address = chain[0];
+          }
+          if (chain.size() > 1) {
+            if (!(spend.metadata instanceof Map)) {
+              spend.metadata = [:];
+            }
+            if (spend.metadata.requester_ip_address == null || spend.metadata.requester_ip_address instanceof String) {
+              spend.metadata.requester_ip_address = chain;
+            }
+          }
+        }
+        if (spend.metadata instanceof Map && spend.metadata.requester_ip_address instanceof String) {
+          List chain = addresses(spend.metadata.requester_ip_address);
+          if (chain.isEmpty()) {
+            spend.metadata.remove('requester_ip_address');
+          } else {
+            spend.metadata.requester_ip_address = chain.size() == 1 ? chain[0] : chain;
+          }
+        }
+      on_failure:
+        - append:
+            tag: append_script_normalize_requester_ip_address_error
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - convert:
       field: lite_llm.spend_tracking.metadata.requester_ip_address
       tag: convert_metadata_requester_ip_address_to_ip
@@ -2233,6 +2354,15 @@ processors:
       tag: set_client_ip_from_spend_tracking_requester_ip_address
       copy_from: lite_llm.spend_tracking.requester_ip_address
       ignore_empty_value: true
+  - rename:
+      field: lite_llm.spend_tracking.metadata.user_agent
+      tag: rename_metadata_user_agent_to_user_agent_original
+      target_field: user_agent.original
+      if: ctx.lite_llm?.spend_tracking?.metadata?.user_agent instanceof String && ctx.lite_llm.spend_tracking.metadata.user_agent != ''
+  - user_agent:
+      field: user_agent.original
+      tag: user_agent_parse_user_agent_original
+      ignore_missing: true
   - geoip:
       field: client.ip
       tag: geoip_client_ip
@@ -2263,6 +2393,17 @@ processors:
       if: ctx.lite_llm?.spend_tracking?.requester_ip_address != null
       value: '{{{lite_llm.spend_tracking.requester_ip_address}}}'
       allow_duplicates: false
+  - foreach:
+      field: lite_llm.spend_tracking.metadata.requester_ip_address
+      tag: foreach_metadata_requester_ip_address_into_related_ip
+      if: ctx.lite_llm?.spend_tracking?.metadata?.requester_ip_address instanceof List
+      description: Every address of a multi-hop X-Forwarded-For chain.
+      processor:
+        append:
+          field: related.ip
+          tag: append_metadata_requester_ip_address_into_related_ip
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
   - set:
       field: gen_ai.output.messages
       tag: set_gen_ai_output_messages_from_spend_tracking_response
