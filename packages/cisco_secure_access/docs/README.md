@@ -52,22 +52,22 @@ Log files usually appear in the bucket within two hours.
 ### Configure
 1. In Kibana, go to **Management > Integrations** and search for **Cisco Secure Access**.
 2. Click **Add Cisco Secure Access**.
-3. Choose a collection method for the AWS S3 input. Set exactly one of **Bucket ARN** (S3 bucket list polling) or **Queue URL** on each data stream (SQS). If both are set, the input does not start.
+3. Choose a collection method for the AWS S3 input. Set exactly one of **[S3] Bucket ARN** (S3 bucket list polling) or **[SQS] Queue URL** on each data stream (SQS). If both are set, the input does not start.
 4. Configure the integration using the combination that matches your Cisco Secure Access storage and collection method:
 
    **Cisco-managed bucket — S3 bucket list polling** (only supported method)
-   - Set **Bucket ARN** (for example `arn:aws:s3:::cisco-managed-us-west-1`), **Bucket Region** (for example `us-west-1`), **Access Key ID**, and **Secret Access Key** from Log Management.
-   - On the DNS data stream, set **Bucket List Prefix** to the organization folder from the Data Path followed by `/dnslogs`, for example `1234567_0123456789abcdef0123456789abcdef01234567/dnslogs`.
-   - Leave **Queue URL** empty.
+   - Set **[S3] Bucket ARN** (for example `arn:aws:s3:::cisco-managed-us-west-1`), **[S3] Bucket Region** (for example `us-west-1`), **Access Key ID**, and **Secret Access Key** from Log Management.
+   - On the DNS data stream, set **[S3] Bucket List Prefix** to the organization folder from the Data Path followed by `/dnslogs`, for example `1234567_0123456789abcdef0123456789abcdef01234567/dnslogs`.
+   - Leave **[SQS] Queue URL** empty.
 
    **Customer-owned bucket — S3 bucket list polling**
-   - Set **Bucket ARN** to your bucket, **Bucket Region**, and AWS credentials or a **Role ARN**.
-   - Leave **Queue URL** empty and leave **Bucket List Prefix** at its default, `dnslogs`.
-   - Adjust **Bucket List Interval** if needed.
+   - Set **[S3] Bucket ARN** to your bucket, **[S3] Bucket Region**, and AWS credentials or a **Role ARN**.
+   - Leave **[SQS] Queue URL** empty and leave **[S3] Bucket List Prefix** at its default, `dnslogs`.
+   - Adjust **[S3] Bucket List Interval** if needed.
 
    **Customer-owned bucket — SQS**
-   - Leave **Bucket ARN** empty.
-   - Set **Queue URL** on the DNS data stream. **Bucket List Prefix** is not used.
+   - Leave **[S3] Bucket ARN** empty.
+   - Set **[SQS] Queue URL** on the DNS data stream. **[S3] Bucket List Prefix** is not used. The default file selector still accepts only object keys under `dnslogs/`.
    - Provide AWS credentials or a **Role ARN** if the agent does not have an instance profile.
 
 5. Save the integration and assign it to an agent policy.
@@ -81,9 +81,9 @@ Run only one Elastic Agent against a Cisco-managed bucket when using S3 bucket l
 ## Troubleshooting
 - No data is being collected from a Cisco-managed bucket: Cisco-managed access keys expire after 90 days. Cisco keeps writing logs, but reads fail until you regenerate the keys under **Admin > Log Management** and update the integration.
 - DNS rows are missing after a schema upgrade or after enabling optional log headers: the integration accepts both 16-column DNS rows (v10 through v16) and 17-column rows (v17 and later) and skips a header row. Confirm logging is enabled on the Access Policy rules.
-- Bucket List Prefix returns no objects: On the DNS data stream, use `dnslogs` for a customer-owned bucket. For Cisco-managed S3, use the organization folder from the Data Path followed by `/dnslogs`, with no leading or trailing slash and without the bucket name.
-- Cisco-managed S3 suspends downloads: Cisco writes objects every ten minutes. Increase **Bucket List Interval** (the input default is 120s) so the agent lists the bucket less often.
-- The DNS data stream receives no SQS messages: Set the S3 event notification prefix to `dnslogs/` and point **Queue URL** at that queue.
+- **[S3] Bucket List Prefix** returns no objects: On the DNS data stream, use `dnslogs` for a customer-owned bucket. For Cisco-managed S3, use the organization folder from the Data Path followed by `/dnslogs`, with no leading or trailing slash and without the bucket name.
+- Cisco-managed S3 suspends downloads: Cisco writes objects every ten minutes. Increase **[S3] Bucket List Interval** (the input default is 120s) so the agent lists the bucket less often.
+- The DNS data stream receives no SQS messages: Set the S3 event notification prefix to `dnslogs/` and point **[SQS] Queue URL** at that queue. The default file selector ignores object keys outside `dnslogs/`.
 
 ## Performance and scaling
 For more information on architectures that can be used for scaling this integration, check the [Ingest Architectures](https://www.elastic.co/docs/manage-data/ingest/ingest-reference-architectures) documentation.
