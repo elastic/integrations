@@ -37,7 +37,7 @@ program: |-
         (body.?items.orValue([])).as(data,
           ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
             (size(data) > 0 ? data.map(e, timestamp(e.time.matches("(Z|[+-][0-9]{2}:?[0-9]{2})$") ? e.time : (e.time + "Z"))).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
-              (size(body.?items.orValue([])) > 0 && (!has(body.count) || ((state.?next_page.orValue(null) != null) ? int(state.next_page) : 0) + size(body.items) < int(body.count))).as(more, state.with({
+              (size(body.?items.orValue([])) > 0 && (body.?count.orValue(null) == null || ((state.?next_page.orValue(null) != null) ? int(state.next_page) : 0) + size(body.items) < int(body.count))).as(more, state.with({
                 "events": data.map(e, {"message": e.encode_json()}),
                 "want_more": more,
                 "next_page": more ? dyn(((state.?next_page.orValue(null) != null) ? int(state.next_page) : 0) + size(body.items)) : null,
