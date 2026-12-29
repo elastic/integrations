@@ -333,20 +333,20 @@ The keys in this format are named like the data stream's fields, so they differ 
 | zscaler_zpa.app_connector_status.def_route_gw | The IP address of the gateway to default route. | ip |
 | zscaler_zpa.app_connector_status.host_start_time | Time in seconds at which host was started. | date |
 | zscaler_zpa.app_connector_status.interface.name | The name of the interface to default route. | keyword |
-| zscaler_zpa.app_connector_status.interface.received.bytes | The bytes received on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.received.discards | The discards received on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.received.errors | The errors received on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.received.packets | The packets received on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.transmitted.bytes | The bytes transmitted on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.transmitted.discards | The discards transmitted on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.transmitted.errors | The errors transmitted on the interface. | double |
-| zscaler_zpa.app_connector_status.interface.transmitted.packets | The packets transmitted on the interface. | double |
+| zscaler_zpa.app_connector_status.interface.received.bytes | The bytes received on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.received.discards | The discards received on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.received.errors | The errors received on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.received.packets | The packets received on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.transmitted.bytes | The bytes transmitted on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.transmitted.discards | The discards transmitted on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.transmitted.errors | The errors transmitted on the interface. | long |
+| zscaler_zpa.app_connector_status.interface.transmitted.packets | The packets transmitted on the interface. | long |
 | zscaler_zpa.app_connector_status.memory.utilization | The memory utilization in %. | double |
 | zscaler_zpa.app_connector_status.micro_tenant_id | The Microtenant ID of the App Connector. | keyword |
-| zscaler_zpa.app_connector_status.num_of_interfaces | The number of interfaces on the App Connector host. | double |
+| zscaler_zpa.app_connector_status.num_of_interfaces | The number of interfaces on the App Connector host. | long |
 | zscaler_zpa.app_connector_status.primary_dns_resolver | The IP address of the primary DNS resolver. | ip |
 | zscaler_zpa.app_connector_status.private_ip | The private IP address of the App Connector. | ip |
-| zscaler_zpa.app_connector_status.service.count | The number of services (combinations of domains/IP addresses and TCP/UDP ports) being monitored by the App Connector. | double |
+| zscaler_zpa.app_connector_status.service.count | The number of services (combinations of domains/IP addresses and TCP/UDP ports) being monitored by the App Connector. | long |
 | zscaler_zpa.app_connector_status.session.id | The TLS session ID. | keyword |
 | zscaler_zpa.app_connector_status.session.status | The status of the session. | keyword |
 | zscaler_zpa.app_connector_status.session.type | The type of session. | keyword |
