@@ -29,12 +29,8 @@ program: |-
     (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
       state.token
     :
-      request("POST", state.auth_url.trim_right("/") + "/v2/token").with(
-        {
-          "Header": {"Content-Type": ["application/json"], "Accept": ["application/json"]},
-          "Body": {"grant_type": "client_credentials", "client_id": state.client_id, "client_secret": state.client_secret}.encode_json(),
-        }
-      ).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+      request("POST", state.auth_url.trim_right("/") + "/v2/token", {"grant_type": "client_credentials", "client_id": state.client_id, "client_secret": state.client_secret}.encode_json()).with({"Header": {"Content-Type": ["application/json"], "Accept": ["application/json"]}}).do_request().as(tr, (tr.StatusCode >= 200 &&
+      tr.StatusCode < 300) ?
         tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("15m"))})
       :
         {"error": "POST /v2/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
