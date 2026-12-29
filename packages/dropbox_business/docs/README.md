@@ -178,21 +178,21 @@ An example event for `event` looks as following:
 | data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
 | data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
-| dropbox_business.event.actor.tag | Tag as reported by Dropbox. | keyword |
-| dropbox_business.event.actor.user.tag | Tag as reported by Dropbox. | keyword |
-| dropbox_business.event.actor.user.team_member_id | Team member id as reported by Dropbox. | keyword |
+| dropbox_business.event.actor.tag | Type of the actor, such as user, admin, app or reseller. | keyword |
+| dropbox_business.event.actor.user.tag | Type of the user account, such as team_member or non_team_member. | keyword |
+| dropbox_business.event.actor.user.team_member_id | Identifier of the actor in the team. | keyword |
 | dropbox_business.event.assets | Files and folders concerned by the event. | flattened |
-| dropbox_business.event.context | Context as reported by Dropbox. | flattened |
+| dropbox_business.event.context | Context of the event: the team, or the member on whose behalf the action was made. | flattened |
 | dropbox_business.event.details | Details of the event, which depend on its type. | flattened |
 | dropbox_business.event.event_category.tag | Category of the event, such as logins or sharing. | keyword |
 | dropbox_business.event.involve_non_team_member | True if a person outside the team takes part in the event. | boolean |
-| dropbox_business.event.origin.access_method.end_user.session_id | Session id as reported by Dropbox. | keyword |
-| dropbox_business.event.origin.access_method.end_user.tag | Tag as reported by Dropbox. | keyword |
-| dropbox_business.event.origin.access_method.tag | Tag as reported by Dropbox. | keyword |
-| dropbox_business.event.origin.geo_location.city | City as reported by Dropbox. | keyword |
-| dropbox_business.event.origin.geo_location.country | Country as reported by Dropbox. | keyword |
-| dropbox_business.event.origin.geo_location.region | Region as reported by Dropbox. | keyword |
-| dropbox_business.event.timestamp | Timestamp as reported by Dropbox. | date |
+| dropbox_business.event.origin.access_method.end_user.session_id | Identifier of the session. | keyword |
+| dropbox_business.event.origin.access_method.end_user.tag | Type of the session, such as web, desktop or mobile. | keyword |
+| dropbox_business.event.origin.access_method.tag | How the actor reached Dropbox, such as end_user, api or admin_console. | keyword |
+| dropbox_business.event.origin.geo_location.city | City that Dropbox deduces from the address. | keyword |
+| dropbox_business.event.origin.geo_location.country | Country code that Dropbox deduces from the address. | keyword |
+| dropbox_business.event.origin.geo_location.region | Region that Dropbox deduces from the address. | keyword |
+| dropbox_business.event.timestamp | Time of the event. | date |
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
