@@ -399,7 +399,7 @@ An example event for `app_connector_status` looks as following:
     },
     "host": {
         "cpu": {
-            "usage": 1
+            "usage": 0.01
         },
         "network": {
             "egress": {

@@ -104,11 +104,29 @@ processors:
       if: ctx.client?.nat?.ip != null
       allow_duplicates: false
       ignore_failure: true
-  - rename:
-      tag: rename_json_CPUUtilization_to_host_cpu_usage_0af34c3a
+  - convert:
+      tag: convert_json_CPUUtilization_to_double
       field: json.CPUUtilization
-      target_field: host.cpu.usage
+      type: double
       ignore_missing: true
+      if: ctx.json?.CPUUtilization != ''
+      on_failure:
+        - remove:
+            tag: remove_json_CPUUtilization_on_failure
+            field: json.CPUUtilization
+        - append:
+            tag: append_error_message_convert_json_CPUUtilization_to_double
+            field: error.message
+            value: '{{{_ingest.on_failure_message}}}'
+  - script:
+      tag: script_set_host_cpu_usage_from_json_cpu_utilization
+      description: Sets host.cpu.usage from the CPU utilization percentage, scaled to the range 0 to 1.
+      lang: painless
+      if: ctx.json?.CPUUtilization instanceof Number
+      source: |-
+        ctx.host = ctx.host ?: [:];
+        ctx.host.cpu = ctx.host.cpu ?: [:];
+        ctx.host.cpu.usage = ctx.json.CPUUtilization / 100.0;
   - convert:
       tag: convert_json_TotalBytesTx_to_host_network_egress_bytes_4404fa05
       field: json.TotalBytesTx
@@ -421,6 +439,7 @@ processors:
       tag: remove_fcf812a2
       field:
         - json.LogTimestamp
+        - json.CPUUtilization
         - json.Latitude
         - json.Longitude
         - json.DefRouteGW
