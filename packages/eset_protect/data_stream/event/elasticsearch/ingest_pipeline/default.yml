@@ -499,16 +499,18 @@ processors:
       target_field: eset_protect.event.handled
       type: string
       ignore_missing: true
-  - set:
-      field: eset_protect.event.is_handled
-      tag: set_is_handled_to_true_d4e315a5
-      value: true
-      if: ctx.eset_protect?.event?.handled != "1"
-  - set:
-      field: eset_protect.event.is_handled
-      tag: set_is_handled_to_false_10c2d540
-      value: false
-      if: ctx.eset_protect?.event?.handled != "0"
+  - convert:
+      field: eset_protect.event.handled
+      tag: convert_handled_to_is_handled_boolean_42f97503
+      target_field: eset_protect.event.is_handled
+      type: boolean
+      ignore_missing: true
+      if: ctx.eset_protect?.event?.handled != ''
+      on_failure:
+        - append:
+            tag: append_error_message_75d15893
+            field: error.message
+            value: "Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}"
   - rename:
       field: json.hash
       tag: rename_hash_14171d41
@@ -519,15 +521,31 @@ processors:
       tag: set_file_hash_sha1_from_eset_protect_event_hash_3cf5d687
       copy_from: eset_protect.event.hash
       ignore_empty_value: true
-      if: ctx.eset_protect?.event?.type == 'BlockedFiles_Event' || 'file'.equalsIgnoreCase(ctx.json?.object_type)
+      if: (ctx.eset_protect?.event?.type == 'BlockedFiles_Event' || 'file'.equalsIgnoreCase(ctx.json?.object_type)) && ctx.eset_protect?.event?.hash != null && ctx.eset_protect.event.hash.length() == 40
   - lowercase:
       field: file.hash.sha1
       tag: lowercase_file_hash_sha1_60cf757f
       ignore_missing: true
   - set:
+      field: file.hash.sha256
+      tag: set_file_hash_sha256_from_eset_protect_event_hash_7a1d2e94
+      copy_from: eset_protect.event.hash
+      ignore_empty_value: true
+      if: (ctx.eset_protect?.event?.type == 'BlockedFiles_Event' || 'file'.equalsIgnoreCase(ctx.json?.object_type)) && ctx.eset_protect?.event?.hash != null && ctx.eset_protect.event.hash.length() == 64
+  - lowercase:
+      field: file.hash.sha256
+      tag: lowercase_file_hash_sha256_9c3f6b21
+      ignore_missing: true
+  - set:
       field: threat.indicator.file.hash.sha1
       tag: set_threat_indicator_file_hash_sha1_1bee1243
       copy_from: file.hash.sha1
+      ignore_empty_value: true
+      if: ctx.eset_protect?.event?.type == 'BlockedFiles_Event' || 'file'.equalsIgnoreCase(ctx.json?.object_type)
+  - set:
+      field: threat.indicator.file.hash.sha256
+      tag: set_threat_indicator_file_hash_sha256_5e8a4f02
+      copy_from: file.hash.sha256
       ignore_empty_value: true
       if: ctx.eset_protect?.event?.type == 'BlockedFiles_Event' || 'file'.equalsIgnoreCase(ctx.json?.object_type)
   - append:

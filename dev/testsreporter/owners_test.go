@@ -53,7 +53,7 @@ func createDefaultPackagesTree(t *testing.T) (string, string) {
 			"cisco_umbrella":           "cisco_umbrella",
 		},
 		[]string{
-			"/packages/fortinet_fortigate @elastic/integration-experience",
+			"/packages/fortinet_fortigate @elastic/security-service-integrations",
 			"/packages/elastic_package_registry @elastic/ecosystem",
 			"/packages/sql_input @elastic/obs-signals-integrations-team",
 			"/packages/cisco_umbrella @elastic/security-service-integrations",

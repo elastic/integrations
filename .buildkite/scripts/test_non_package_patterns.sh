@@ -57,6 +57,7 @@ NON_PACKAGE_PATHS=(
     ".buildkite/scripts/test_check_changelog_entries.sh"
     ".buildkite/scripts/test_helpers.sh"
     ".buildkite/scripts/test_non_package_patterns.sh"
+    ".buildkite/scripts/test_select_shard_packages.sh"
     ".buildkite/scripts/test_trigger_backport.sh"
     ".github/dependabot.yml"
     ".github/stale.yml"
@@ -64,6 +65,7 @@ NON_PACKAGE_PATHS=(
     ".github/CODEOWNERS"
     ".github/ISSUE_TEMPLATE/bug_report.md"
     ".github/PULL_REQUEST_TEMPLATE.md"
+    ".github/copilot-instructions.md"
     ".gitignore"
     ".mergify.yml"
     "catalog-info.yaml"
@@ -80,6 +82,9 @@ NON_PACKAGE_PATHS=(
     "docs/some/nested/page.md"
     "CODE_OF_CONDUCT.md"
     "CONTRIBUTING.md"
+    "CLAUDE.md"
+    "AGENTS.md"
+    "AI.md"
     "README.md"
 )
 

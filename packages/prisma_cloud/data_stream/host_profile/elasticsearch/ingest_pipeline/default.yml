@@ -52,6 +52,19 @@ processors:
             tag: append_error_message_f3d9ca7e
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - fingerprint:
+      fields:
+        - json._id
+        - json.hash
+        - json.time
+      tag: fingerprint_host_profile_to_id_7d4a2e55
+      target_field: _id
+      ignore_missing: true
+      description: >-
+        Deduplicate host profiles across polling cycles using a document _id keyed on the
+        profile identity (_id/hostname), hash, and last-modified time. The documentation does
+        not make it predictable whether the hash changes when a profile is updated, so the
+        last-modified time is also used to ensure an updated profile generates a new _id.
   - rename:
       field: json.accountID
       tag: rename_prisma_cloud_host_profile_accountID_208dbbfb

@@ -33,6 +33,16 @@ processors:
       ignore_missing: true
       description: The `message` field is no longer required if the document has an `event.original` field.
       if: ctx.event?.original != null
+  - fingerprint:
+      fields:
+        - event.original
+      tag: fingerprint_event_original_to_id_3c9e71a4
+      target_field: _id
+      ignore_missing: true
+      description: >-
+        Each poll of a report starts at the greatest risingValue already seen,
+        inclusive, so events at that boundary are collected again. A stable
+        document ID prevents them from being indexed twice.
   - json:
       field: event.original
       tag: json_event_original_a68ecd77
@@ -42,14 +52,37 @@ processors:
             tag: append_error_message_cea45f41
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: json.reportId
+      tag: rename_reportId_5d0b2e87
+      target_field: proofpoint_itm.report.report_id
+      ignore_missing: true
   - set:
       field: event.kind
       tag: set_event_kind_ab1166ce
       value: alert
-  - append:
-      field: event.category
-      tag: append_event_category_54723e68
-      value: session
+      if: ctx.proofpoint_itm?.report?.report_id == 'alert_v0'
+  - set:
+      field: event.kind
+      tag: set_event_kind_event_9a4f02c6
+      value: event
+      override: false
+  - script:
+      tag: script_set_event_category_e27b8d15
+      lang: painless
+      description: Sets `event.category` from the report the event was collected from.
+      params:
+        categories:
+          audit_configuration_v0: configuration
+          audit_logins_v0: authentication
+          system_events_v0: host
+          user_command_activity_with_output_v0: process
+          user_command_output_stream_v0: process
+          user_dba_activity_v0: database
+          user_file_activity_v0: file
+      source: |-
+        String category = params.categories.get(ctx.proofpoint_itm?.report?.report_id);
+        ctx.event.category = [category == null ? 'session' : category];
   - append:
       field: event.type
       tag: append_event_type_5eab37e6

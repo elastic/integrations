@@ -47,7 +47,12 @@ processors:
         SYSLOG_END: "(?:(:|\\s)\\s+)"
         # exactly match the syntax for firepower management logs
         PROCESS_HOST: "(?:%{PROCESS:process.name}:\\s%{SYSLOGHOST:host.name})"
-        HOST_PROCESS: "(?:%{SYSLOGHOST:host.hostname}:?\\s+)?(?:%{PROCESS:process.name}?(?:\\[%{POSINT:process.pid:long}\\])?)?"
+        HOST_PROCESS: "(?:%{SYSLOGHOST:host.hostname}:?\\s+)?(?:%{PROCESS:process.name}?(?:\\[(?:%{POSINT:process.pid:long}|%{BRACKET_DATE:_temp_.bracket_date})\\])?)?"
+        # Same shapes as FTD_DATE, with their own capture names so a leading timestamp is not captured twice.
+        # ISO needs the "T" separator here: the date processor does not accept a space.
+        BRACKET_DATE: "(?:%{BRACKET_ISO}|%{BRACKET_ASA})"
+        BRACKET_ISO: "%{YEAR}-%{MONTHNUM}-%{MONTHDAY}T%{HOUR}:?%{MINUTE}(?::?%{SECOND})?%{ISO8601_TIMEZONE:_temp_.bracket_tz}?"
+        BRACKET_ASA: "(?:%{DAY} )?%{MONTH}  *%{MONTHDAY}(?: %{YEAR})? %{TIME}(?: %{TZ:_temp_.bracket_tz})?"
   - grok:
       field: _temp_.full_message
       tag: grok_extra_timestamp
@@ -58,6 +63,24 @@ processors:
       pattern_definitions:
         ASA_DATE: "(?:%{DAY} )?%{MONTH}  *%{MONTHDAY}(?: %{YEAR})? %{TIME}(?: %{TZ:_temp_.tz})?"
         TZ: "[A-Z]{1,7}([+-]\\d{1,2}|[+-]\\d{2}:\\d{2})?"
+  # A timestamp in the process brackets is the last resort: it is used only when neither the header
+  # nor the message starts with a timestamp, and then its offset goes with it.
+  - set:
+      tag: set__temp__tz_bracket
+      field: _temp_.tz
+      copy_from: _temp_.bracket_tz
+      if: ctx._temp_?.raw_date == null && ctx._temp_?.bracket_date != null && ctx._temp_?.bracket_tz != null
+  - set:
+      tag: set__temp__raw_date_bracket
+      field: _temp_.raw_date
+      copy_from: _temp_.bracket_date
+      if: ctx._temp_?.raw_date == null && ctx._temp_?.bracket_date != null
+  - remove:
+      tag: remove__temp__bracket
+      field:
+        - _temp_.bracket_date
+        - _temp_.bracket_tz
+      ignore_missing: true
   - script:
       lang: painless
       tag: script_log_syslog
@@ -272,8 +295,8 @@ processors:
       field: "message"
       description: "106010"
       patterns:
-      - "Deny %{NOTSPACE:network.direction} ((protocol %{POSINT:network.iana_number})|%{NOTSPACE:network.transport}) src %{NOTSPACE:_temp_.cisco.source_interface}:%{NOTSPACE:source.address}/%{POSINT:source.port} (%{DATA})?dst %{NOTSPACE:_temp_.cisco.destination_interface}:%{NOTSPACE:destination.address}/%{POSINT:destination.port}(%{GREEDYDATA})?"
-      - "Deny %{NOTSPACE:network.direction} ((protocol %{POSINT:network.iana_number})|%{NOTSPACE:network.transport}) src %{NOTSPACE:_temp_.cisco.source_interface}:%{NOTSPACE:source.address}(/%{POSINT:source.port})? (%{DATA})?dst %{NOTSPACE:_temp_.cisco.destination_interface}:%{NOTSPACE:destination.address}(/%{POSINT:destination.port})?(%{GREEDYDATA})?"
+      - "Deny %{NOTSPACE:network.direction} ((protocol %{NONNEGINT:network.iana_number})|%{NOTSPACE:network.transport}) src %{NOTSPACE:_temp_.cisco.source_interface}:%{NOTSPACE:source.address}/%{POSINT:source.port} (%{DATA})?dst %{NOTSPACE:_temp_.cisco.destination_interface}:%{NOTSPACE:destination.address}/%{POSINT:destination.port}(%{GREEDYDATA})?"
+      - "Deny %{NOTSPACE:network.direction} ((protocol %{NONNEGINT:network.iana_number})|%{NOTSPACE:network.transport}) src %{NOTSPACE:_temp_.cisco.source_interface}:%{NOTSPACE:source.address}(/%{POSINT:source.port})? (%{DATA})?dst %{NOTSPACE:_temp_.cisco.destination_interface}:%{NOTSPACE:destination.address}(/%{POSINT:destination.port})?(%{GREEDYDATA})?"
   - dissect:
       if: "ctx._temp_.cisco.message_id == '106012'"
       tag: parse_106012
@@ -357,7 +380,7 @@ processors:
       field: "message"
       description: "106023"
       patterns:
-        - "^Deny ((protocol %{POSINT:network.iana_number})|%{NOTSPACE:network.transport}) src %{DATA:_temp_.cisco.source_interface}:%{IPORHOST:source.address}(/%{NUMBER:source.port})?\\s*(\\(%{CISCO_USER_OR_SGT_SRC}\\) )?dst %{DATA:_temp_.cisco.destination_interface}:%{IPORHOST:destination.address}(/%{NUMBER:destination.port})?[(\\s]+%{DATA}by access-group \"%{NOTSPACE:_temp_.cisco.list_id}?\""
+        - "^Deny ((protocol %{NONNEGINT:network.iana_number})|%{NOTSPACE:network.transport}) src %{DATA:_temp_.cisco.source_interface}:%{IPORHOST:source.address}(/%{NUMBER:source.port})?\\s*(\\(%{CISCO_USER_OR_SGT_SRC}\\) )?dst %{DATA:_temp_.cisco.destination_interface}:%{IPORHOST:destination.address}(/%{NUMBER:destination.port})?[(\\s]+%{DATA}by access-group \"%{NOTSPACE:_temp_.cisco.list_id}?\""
       pattern_definitions:
         HOSTNAME: "\\b(?:[0-9A-Za-z][0-9A-Za-z\\-_]{0,62})(?:\\.(?:[0-9A-Za-z][0-9A-Za-z\\-_]{0,62}))*(\\.?|\\b)"
         IPORHOST: "(?:%{IP}|%{HOSTNAME})"
@@ -1420,6 +1443,15 @@ processors:
       field: "message"
       patterns:
         - "Local:%{IPORHOST:source.address}:%{NUMBER:source.port} Remote:%{IPORHOST:destination.address}:%{NUMBER:destination.port} Username:%{DATA:user.name} %{GREEDYDATA:event.reason}"
+  # 750006 and 750007 report IKEv2 SA state changes with the same
+  # Local/Remote/Username layout as 750002 and 750003.
+  - grok:
+      if: '["750006", "750007"].contains(ctx._temp_.cisco.message_id)'
+      tag: parse_750006-750007
+      description: "750006, 750007"
+      field: "message"
+      patterns:
+        - "Local:%{IPORHOST:source.address}:%{NUMBER:source.port} Remote:%{IPORHOST:destination.address}:%{NUMBER:destination.port} Username:%{DATA:user.name} %{GREEDYDATA:event.reason}"
   - grok:
       if: '["713905", "713904", "713906", "713902", "713901"].contains(ctx._temp_.cisco.message_id)'
       tag: parse_713901-713906
@@ -2112,15 +2144,6 @@ processors:
         CISCO_SGT: (, *(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME}|%{CISCO_SGT_TAG}))|(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME})
         CISCO_SGT_TAG: (%{NUMBER:_temp_.cisco.source_user_security_group_tag})
         CISCO_SGT_NAME: (%{WORD:_temp_.cisco.source_user_security_group_tag_name})
-  # Parse Source without User only containing SGT
-  - grok:
-      field: "_temp_.cisco.source_sgt"
-      tag: "grok_cisco_source_sgt"
-      if: 'ctx?._temp_?.cisco?.source_sgt != null'
-      patterns:
-        - '%{CISCO_SGT}'
-      pattern_definitions:
-        CISCO_SGT: (, *)?(%{NUMBER:_temp_.cisco.source_user_security_group_tag})?:?%{WORD:_temp_.cisco.source_user_security_group_tag_name}?
   - convert:
       field: _temp_.cisco.source_user_security_group_tag
       tag: convert_source_user_security_group_tag
@@ -2140,15 +2163,6 @@ processors:
         CISCO_SGT: (, *(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME}|%{CISCO_SGT_TAG}))|(%{CISCO_SGT_TAG}:%{CISCO_SGT_NAME})
         CISCO_SGT_TAG: (%{NUMBER:_temp_.cisco.destination_user_security_group_tag})
         CISCO_SGT_NAME: (%{WORD:_temp_.cisco.destination_user_security_group_tag_name})
-  # Parse Destination without User only containing SGT
-  - grok:
-      field: "_temp_.cisco.destination_sgt"
-      tag: "grok_cisco_destination_sgt"
-      if: 'ctx?._temp_?.cisco?.destination_sgt != null'
-      patterns:
-        - '%{CISCO_SGT}'
-      pattern_definitions:
-        CISCO_SGT: (, *)?(%{NUMBER:_temp_.cisco.destination_user_security_group_tag})?:?%{WORD:_temp_.cisco.destination_user_security_group_tag_name}?
   - convert:
       field: _temp_.cisco.destination_user_security_group_tag
       tag: convert_destination_user_security_group_tag
@@ -2187,7 +2201,6 @@ processors:
       patterns:
         - (%{CISCO_DOMAIN})?%{CISCO_USER_EMAIL:source.user.email}
         - (%{CISCO_DOMAIN})?%{CISCO_USER}
-        - \*+
       pattern_definitions:
         USERNAME: "[^@$]+"
         CISCO_USER_EMAIL: "%{CISCO_USER}@%{HOSTNAME:source.user.domain}"
@@ -2242,6 +2255,7 @@ processors:
       tag: script_process_iana_number
       lang: painless
       params:
+        hopopt: 0
         icmp: 1
         igmp: 2
         ipv4: 4
@@ -3291,6 +3305,14 @@ processors:
         "750003":
           type: [connection, start]
           outcome: failure
+        "750006":
+          type: [connection, start]
+          outcome: success
+          action: sa-created
+        "750007":
+          type: [connection, end]
+          outcome: success
+          action: sa-deleted
         "805001":
           type: [connection, start]
           outcome: success
@@ -3502,6 +3524,8 @@ processors:
       ignore_failure: true
   - community_id:
       tag: community_id_99f56bc8
+      if: ctx.network?.iana_number != '0'
+      description: Elasticsearch 8.11 does not compute a community ID for IANA protocol 0 (HOPOPT) while 9.x does, so skip it to get the same output on every supported stack.
       ignore_missing: true
       ignore_failure: true
   - remove:
