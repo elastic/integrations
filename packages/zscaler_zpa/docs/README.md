@@ -330,6 +330,7 @@ The keys in this format are named like the data stream's fields, so they differ 
 | zscaler_zpa.app_connector_status.connector.group | The App Connector group name. | keyword |
 | zscaler_zpa.app_connector_status.connector.name | The App Connector name. | keyword |
 | zscaler_zpa.app_connector_status.connector_start_time | Time in seconds at which App Connector was started. | date |
+| zscaler_zpa.app_connector_status.def_route_gw | The IP address of the gateway to default route. | ip |
 | zscaler_zpa.app_connector_status.host_start_time | Time in seconds at which host was started. | date |
 | zscaler_zpa.app_connector_status.interface.name | The name of the interface to default route. | keyword |
 | zscaler_zpa.app_connector_status.interface.received.bytes | The bytes received on the interface. | double |
@@ -365,11 +366,6 @@ An example event for `app_connector_status` looks as following:
         "name": "elastic-agent-19106",
         "type": "filebeat",
         "version": "8.13.0"
-    },
-    "client": {
-        "nat": {
-            "ip": "10.0.0.1"
-        }
     },
     "data_stream": {
         "dataset": "zscaler_zpa.app_connector_status",
@@ -457,6 +453,7 @@ An example event for `app_connector_status` looks as following:
                 "name": "Some App Connector"
             },
             "connector_start_time": "2019-04-22T08:00:05.000Z",
+            "def_route_gw": "10.0.0.1",
             "host_start_time": "2017-12-14T05:39:55.000Z",
             "interface": {
                 "name": "eth0",

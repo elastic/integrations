@@ -83,9 +83,9 @@ processors:
             field: error.message
             value: '{{{_ingest.on_failure_message}}}'
   - convert:
-      tag: convert_json_DefRouteGW_to_client_nat_ip_efbc8a57
+      tag: convert_json_DefRouteGW_to_zscaler_zpa_app_connector_status_def_route_gw
       field: json.DefRouteGW
-      target_field: client.nat.ip
+      target_field: zscaler_zpa.app_connector_status.def_route_gw
       type: ip
       ignore_missing: true
       if: ctx.json?.DefRouteGW != ''
@@ -98,10 +98,10 @@ processors:
             field: error.message
             value: '{{{_ingest.on_failure_message}}}'
   - append:
-      tag: append_related_ip_fe7a129e
+      tag: append_related_ip_def_route_gw
       field: related.ip
-      value: '{{{client.nat.ip}}}'
-      if: ctx.client?.nat?.ip != null
+      value: '{{{zscaler_zpa.app_connector_status.def_route_gw}}}'
+      if: ctx.zscaler_zpa?.app_connector_status?.def_route_gw != null
       allow_duplicates: false
       ignore_failure: true
   - convert:
