@@ -152,9 +152,9 @@ An example event for `warning_list` looks as following:
 {
     "@timestamp": "2026-12-18T07:31:14.000Z",
     "agent": {
-        "ephemeral_id": "55859c28-fdfe-4ca9-892e-eb48d9907bb7",
-        "id": "08705eb9-1c14-4628-8627-2c171df804b2",
-        "name": "elastic-agent-79228",
+        "ephemeral_id": "f2fe7f9f-2444-40b4-82ca-40a338b84767",
+        "id": "75f03375-95f7-4887-b9fc-5dc2ee9f7fc0",
+        "name": "elastic-agent-39051",
         "type": "filebeat",
         "version": "9.6.0"
     },
@@ -168,14 +168,14 @@ An example event for `warning_list` looks as following:
     },
     "data_stream": {
         "dataset": "ti_certpl.warning_list",
-        "namespace": "26205",
+        "namespace": "92329",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "08705eb9-1c14-4628-8627-2c171df804b2",
+        "id": "75f03375-95f7-4887-b9fc-5dc2ee9f7fc0",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -186,10 +186,10 @@ An example event for `warning_list` looks as following:
             "threat"
         ],
         "dataset": "ti_certpl.warning_list",
-        "ingested": "2026-12-18T09:19:43Z",
+        "ingested": "2026-12-30T06:39:10Z",
         "kind": "enrichment",
         "module": "ti_certpl",
-        "original": "{\"RegisterPositionId\": 753899, \"DomainAddress\": \"ww-servicesz-go-ve.com\", \"ActionTime\": \"2026-12-18T07:31:14+00:00\", \"ActionType\": \"block\"}",
+        "original": "{\"RegisterPositionId\": 753899, \"DomainAddress\": \"synthetic-one.com\", \"ActionTime\": \"2026-12-18T07:31:14+00:00\", \"ActionType\": \"block\"}",
         "type": [
             "indicator"
         ]
@@ -218,12 +218,12 @@ An example event for `warning_list` looks as following:
                 "tlp": "CLEAR",
                 "tlp_version": "2.0"
             },
-            "name": "ww-servicesz-go-ve.com",
+            "name": "synthetic-one.com",
             "provider": "CERT Polska",
             "type": "domain-name",
             "url": {
-                "domain": "ww-servicesz-go-ve.com",
-                "registered_domain": "ww-servicesz-go-ve.com",
+                "domain": "synthetic-one.com",
+                "registered_domain": "synthetic-one.com",
                 "top_level_domain": "com"
             }
         }
