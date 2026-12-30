@@ -239,14 +239,14 @@ processors:
     field: email.from.address
     value: '{{{filewall.email.sender}}}'
     allow_duplicates: false
-    if: ctx.filewall?.email?.sender != null && ctx.filewall.email.sender != ''
-    tag: append_email_from_address
+    if: ctx.filewall?.email?.sender != null && ctx.filewall?.email?.sender != ''
+    tag: append_email_from_address_77ac1422
 - append:
     field: email.to.address
     value: '{{{filewall.email.recipient}}}'
     allow_duplicates: false
-    if: ctx.filewall?.email?.recipient != null && ctx.filewall.email.recipient != ''
-    tag: append_email_to_address
+    if: ctx.filewall?.email?.recipient != null && ctx.filewall?.email?.recipient != ''
+    tag: append_email_to_address_ce8454f5
 - set:
     field: email.message_id
     copy_from: filewall.email.internet_message_id
@@ -356,15 +356,15 @@ processors:
     tag: fingerprint_filewall_email_event_id_filewall_email_release_t_9d21e6ab
 - append:
     field: related.user
-    value: '{{{filewall.email.sender}}}'
+    value: '{{{email.from.address}}}'
     allow_duplicates: false
-    if: ctx.filewall?.email?.sender != null && ctx.filewall.email.sender != ''
+    if: ctx.email?.from?.address != null
     tag: append_related_user_342a6b2c
 - append:
     field: related.user
-    value: '{{{filewall.email.recipient}}}'
+    value: '{{{email.to.address}}}'
     allow_duplicates: false
-    if: ctx.filewall?.email?.recipient != null && ctx.filewall.email.recipient != ''
+    if: ctx.email?.to?.address != null
     tag: append_related_user_afa2b456
 - remove:
     field:
