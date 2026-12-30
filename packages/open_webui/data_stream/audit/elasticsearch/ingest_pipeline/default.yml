@@ -397,7 +397,7 @@ processors:
       field: open_webui.audit.request_object
       tag: json_request_object
       target_field: _temp.request
-      if: ctx.open_webui?.audit?.request_object instanceof String && ctx.open_webui.audit.request_object.startsWith('{')
+      if: ctx.open_webui?.audit?.request_object instanceof String && ctx.open_webui.audit.request_object.trim().startsWith('{')
       on_failure:
         - remove:
             field: _temp.request
@@ -416,7 +416,7 @@ processors:
       if: >-
         ctx._temp?.genai_operation == null &&
         ctx.open_webui?.audit?.response_object instanceof String &&
-        ctx.open_webui.audit.response_object.startsWith('{')
+        ctx.open_webui.audit.response_object.trim().startsWith('{')
       on_failure:
         - remove:
             field: _temp.response

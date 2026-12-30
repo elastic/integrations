@@ -303,9 +303,14 @@ processors:
         tagged open_webui_response_object_invalid_json. Open WebUI writes no model usage record
         for its direct proxy routes (/openai/*, /ollama/*), so the token usage that the
         response itself reports is mapped there; the other routes get tokens from the model
-        usage records and would count them twice.
+        usage records and would count them twice. An embeddings response is not indexed as
+        output (the vectors are dropped); only its model, id and token counts are mapped
+        (Ollama prompt_eval_count, OpenAI usage). The counts follow the vectors in the body, so a
+        truncated response usually loses them, and a regex recovers any count that is still there.
+        A Chat Completions refusal (message.refusal or delta.refusal, content null) and an audio
+        transcript become output text, and a legacy function_call becomes a tool call.
       lang: painless
-      if: ctx.open_webui?.audit?.response_object instanceof String && ctx._temp?.genai_operation != 'embeddings'
+      if: ctx.open_webui?.audit?.response_object instanceof String
       params:
         newline: "\n"
         finish_reasons:
@@ -319,6 +324,7 @@ processors:
           max_output_tokens: length
           failed: error
           cancelled: error
+          refusal: content_filter
         direct_prefixes:
           - /openai/
           - /ollama/
@@ -372,6 +378,13 @@ processors:
               addArguments(t, tc.function.arguments);
             }
           }
+        }
+        void addLegacyCall(Map a, def fc) {
+          // Legacy Chat Completions function_call: one call per message, its arguments streamed in pieces.
+          if (!(fc instanceof Map)) { return; }
+          Map t = toolAt(a, 0);
+          if (fc.name instanceof String) { t.name = fc.name; }
+          addArguments(t, fc.arguments);
         }
         void addReasoning(Map a, def m) {
           // OpenAI-compatible servers send reasoning_content (or reasoning), Ollama sends thinking.
@@ -476,6 +489,11 @@ processors:
           if (meta.id == null && c.id instanceof String) { meta.id = c.id; }
           if (meta.model == null && c.model instanceof String) { meta.model = c.model; }
           addUsage(meta, c.usage);
+          if (c.embeddings instanceof List && c.prompt_eval_count instanceof Number) {
+            // Ollama /api/embed: the token count of the input, no done flag.
+            meta.input = ((Number) c.prompt_eval_count).longValue();
+            return;
+          }
           if (c.choices instanceof List) {
             for (def ch : c.choices) {
               if (!(ch instanceof Map)) { continue; }
@@ -485,8 +503,12 @@ processors:
               if (msg instanceof Map) {
                 if (msg.role instanceof String) { a.role = msg.role; }
                 if (msg.content instanceof String) { a.content = a.content + msg.content; }
+                // A refusal has null content; the refusal text is the answer.
+                if (msg.refusal instanceof String) { a.content = a.content + msg.refusal; }
+                if (msg.audio instanceof Map && msg.audio.transcript instanceof String) { a.content = a.content + msg.audio.transcript; }
                 addReasoning(a, msg);
                 addToolCalls(a, msg.tool_calls, stream);
+                addLegacyCall(a, msg.function_call);
               }
               // Text completions (/v1/completions, also streamed) return the text in choices[].text.
               if (ch.text instanceof String) { a.content = a.content + ch.text; }
@@ -558,6 +580,8 @@ processors:
               addToolCalls(a, c.message.tool_calls, false);
             } else {
               a.content = a.content + c.response;
+              // /api/generate reports reasoning in a top-level thinking field.
+              addReasoning(a, c);
             }
             if (c.done_reason instanceof String) { a.finish = c.done_reason; }
             if (c.done == true) {
@@ -567,6 +591,17 @@ processors:
               if (c.eval_count instanceof Number) { meta.output = ((Number) c.eval_count).longValue(); }
             }
           }
+        }
+        Long numberAfter(String s, String key) {
+          // The integer that follows "key": in a body that is not valid JSON.
+          int k = s.indexOf('"' + key + '"');
+          if (k < 0) { return null; }
+          int i = k + key.length() + 2;
+          while (i < s.length() && (s.charAt(i) == (char) ' ' || s.charAt(i) == (char) ':')) { i++; }
+          int j = i;
+          while (j < s.length() && s.charAt(j) >= (char) '0' && s.charAt(j) <= (char) '9') { j++; }
+          if (j == i || j - i > 15) { return null; }
+          return Long.parseLong(s.substring(i, j));
         }
         String raw = ctx.open_webui.audit.response_object;
         Map agg = new TreeMap();
@@ -607,6 +642,20 @@ processors:
           if (!whole1 && !invalid && meta.terminal != true && !(agg.isEmpty() && meta.isEmpty())) {
             invalid = true;
           }
+        }
+        if (invalid && ctx._temp?.genai_operation == 'embeddings') {
+          // A truncated embeddings body: recover a token count that is still readable.
+          Long pe = numberAfter(trimmed, 'prompt_eval_count');
+          Long pt = numberAfter(trimmed, 'prompt_tokens');
+          Long tt = numberAfter(trimmed, 'total_tokens');
+          if (meta.input == null && pe != null) { meta.input = pe; }
+          if (meta.input == null && pt != null) { meta.input = pt; }
+          if (meta.total == null && tt != null) { meta.total = tt; }
+        }
+        if (ctx._temp?.genai_operation == 'embeddings') {
+          // An embeddings call generates no text and no output tokens: keep only the model, id and input tokens.
+          agg.clear();
+          meta.remove('output');
         }
         if (invalid) {
           if (!(ctx.tags instanceof List)) { ctx.tags = new ArrayList(); }
