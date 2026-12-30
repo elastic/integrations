@@ -601,6 +601,10 @@ processors:
           int j = i;
           while (j < s.length() && s.charAt(j) >= (char) '0' && s.charAt(j) <= (char) '9') { j++; }
           if (j == i || j - i > 15) { return null; }
+          // A digit run that reaches the end of the body may be cut short, and one followed by . or e is not an integer.
+          if (j >= s.length()) { return null; }
+          char nx = s.charAt(j);
+          if (nx != (char) ',' && nx != (char) '}' && nx != (char) ']' && !Character.isWhitespace(nx)) { return null; }
           return Long.parseLong(s.substring(i, j));
         }
         String raw = ctx.open_webui.audit.response_object;
