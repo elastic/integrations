@@ -148,8 +148,8 @@ An example event for `email` looks as following:
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         ],
         "user": [
-            "[\"invoice@billing.example.net\"]",
-            "[\"jane@example.com\"]"
+            "invoice@billing.example.net",
+            "jane@example.com"
         ]
     },
     "rule": {
