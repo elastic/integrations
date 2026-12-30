@@ -4279,11 +4279,11 @@ An example event for `mcp_portal` looks as following:
 {
     "@timestamp": "2026-10-20T10:00:00.000Z",
     "agent": {
-        "ephemeral_id": "31a926f5-3dc7-407c-902b-a1e514b7bf8e",
-        "id": "2eecd886-812f-4724-86a6-d6ce36985905",
-        "name": "elastic-agent-73570",
+        "ephemeral_id": "0ab5267a-8666-4160-9fec-2cf9bab053d3",
+        "id": "f5a564ca-6a67-4e94-9fb4-5f52a7eed15e",
+        "name": "elastic-agent-64205",
         "type": "filebeat",
-        "version": "9.5.2"
+        "version": "8.17.1"
     },
     "cloudflare_logpush": {
         "mcp_portal_logs": {
@@ -4305,7 +4305,7 @@ An example event for `mcp_portal` looks as following:
     },
     "data_stream": {
         "dataset": "cloudflare_logpush.mcp_portal_logs",
-        "namespace": "19018",
+        "namespace": "74993",
         "type": "logs"
     },
     "destination": {
@@ -4315,9 +4315,9 @@ An example event for `mcp_portal` looks as following:
         "version": "9.3.0"
     },
     "elastic_agent": {
-        "id": "2eecd886-812f-4724-86a6-d6ce36985905",
+        "id": "f5a564ca-6a67-4e94-9fb4-5f52a7eed15e",
         "snapshot": false,
-        "version": "9.5.2"
+        "version": "8.17.1"
     },
     "event": {
         "action": "tools/call",
@@ -4327,9 +4327,8 @@ An example event for `mcp_portal` looks as following:
         ],
         "dataset": "cloudflare_logpush.mcp_portal_logs",
         "duration": 142000000,
-        "ingested": "2026-11-03T09:23:58Z",
+        "ingested": "2026-12-30T05:45:09Z",
         "kind": "event",
-        "module": "cloudflare_logpush",
         "original": "{\"ClientCountry\":\"US\",\"ClientIP\":\"192.0.2.10\",\"ColoCode\":\"DFW\",\"Datetime\":\"2026-10-20T10:00:00Z\",\"Method\":\"tools/call\",\"PortalAUD\":\"4f1c8e2a9b7d3e6f0a5c1b8d2e7f9a3c4b6d8e0f1a2c3b4d5e6f7a8b9c0d1e2f\",\"PortalID\":\"9b2f4c1e-7a3d-4e5f-8b6c-1d2e3f4a5b6c\",\"ServerAUD\":\"7e3a1c5b9d2f4e6a8c0b1d3f5e7a9c2b4d6f8e0a1c3b5d7f9e2a4c6b8d0f1e3a\",\"ServerID\":\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\",\"ServerResponseDurationMs\":142,\"ServerURL\":\"https://mcp-server-1.example.com/mcp\",\"SessionID\":\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\",\"Success\":true,\"ToolCallName\":\"search_documents\",\"UserEmail\":\"alice.johnson@example.com\",\"UserID\":\"5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a\"}",
         "outcome": "success",
         "type": [
@@ -4397,6 +4396,7 @@ An example event for `mcp_portal` looks as following:
 | azure.storage.blob.content_type | The content type of the Azure Blob Storage blob object | keyword |
 | azure.storage.blob.name | The name of the Azure Blob Storage blob object | keyword |
 | azure.storage.container.name | The name of the Azure Blob Storage container | keyword |
+| cloudflare_logpush.mcp_portal_logs.code_mode_enabled | Whether the MCP request used Code Mode. | boolean |
 | cloudflare_logpush.mcp_portal_logs.colo.code | The IATA airport code of the Cloudflare data center that processed the request (for example, DFW). | keyword |
 | cloudflare_logpush.mcp_portal_logs.error | The error message returned when the MCP request failed. | keyword |
 | cloudflare_logpush.mcp_portal_logs.error.text | Multi-field of `cloudflare_logpush.mcp_portal_logs.error`. | match_only_text |
