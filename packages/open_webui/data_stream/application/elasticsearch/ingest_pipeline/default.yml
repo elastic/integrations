@@ -439,6 +439,15 @@ processors:
           ctx.open_webui.application.level = raw.length() > 256 ? raw.substring(0, 256) : raw;
         }
   - set:
+      field: log.level
+      tag: set_log_level_plain_traceback
+      description: >-
+        A Python traceback printed to stderr has no level of its own (it is not wrapped in a log record).
+        It reports an unhandled exception, so it gets the fallback level `error` unless a level is already set.
+      value: error
+      override: false
+      if: ctx.json == null && ctx.error?.stack_trace instanceof String && ctx.event?.original instanceof String && ctx.event.original.startsWith('Traceback (most recent call last):')
+  - set:
       field: open_webui.application.continuation
       tag: set_continuation
       copy_from: _temp.rest

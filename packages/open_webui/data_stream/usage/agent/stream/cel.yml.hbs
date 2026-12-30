@@ -63,9 +63,21 @@ program: |-
         "end": w.start + c.size,
       }.as(w,
         (c.size <= 0 || w.end + c.delay > c.now) ?
+          // The window is not complete yet. Save its start (before the first
+          // window completes, nothing else pins it) so the next poll waits for
+          // the same window instead of one that moved with the clock.
           state.with({
             "events": [{"retry": true}],
             "want_more": false,
+            "cursor": {
+              ?"window_end": state.?cursor.window_end,
+              "next": {
+                "start": w.start,
+                "phase": c.phase,
+                "skip": c.skip,
+                "windows_done": c.done,
+              },
+            },
           })
         :
           state.with(
@@ -147,12 +159,21 @@ program: |-
                         :
                           dyn([{"retry": true}]),
                         // More users pages: the page was full, rows were
-                        // returned, the reported total is not reached, and the
-                        // page cap is not hit.
+                        // returned and the reported total is not reached. Without
+                        // a numeric total the end of the list is unknown, so the
+                        // window ends after 100,000 users (a server that ignores
+                        // skip would otherwise be read forever).
                         "more_users": c.phase == "users" && size(body.users) >= c.page_size && (
-                          !(type(body.?total.orValue(null)) in [int, uint, double]) ||
-                          double(c.skip + size(body.users)) < double(body.total)
-                        ) && c.skip < 100000,
+                          (type(body.?total.orValue(null)) in [int, uint, double]) ?
+                            double(c.skip + size(body.users)) < double(body.total)
+                          :
+                            c.skip < 100000
+                        ),
+                        // Per-run safety limit: a run reads at most 200 pages of
+                        // users. When it is reached the position stays in
+                        // cursor.next (window_end is not advanced) and the next
+                        // run continues with the same window.
+                        "run_limit": c.phase == "users" && c.page_size > 0 && ((c.skip + size(body.users)) / c.page_size) % 200 == 0,
                       }.as(out,
                         (c.phase == "tokens") ?
                           {
@@ -171,7 +192,7 @@ program: |-
                         : out.more_users ?
                           {
                             "events": out.events,
-                            "want_more": true,
+                            "want_more": !out.run_limit,
                             "cursor": {
                               ?"window_end": state.?cursor.window_end,
                               "next": {

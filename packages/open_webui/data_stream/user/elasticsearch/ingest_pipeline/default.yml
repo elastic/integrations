@@ -103,6 +103,29 @@ processors:
       tag: remove_json_personal_profile_fields
       description: Personal profile details are not needed for identity monitoring and are not indexed.
       ignore_missing: true
+  - script:
+      tag: script_stringify_big_numbers
+      description: >-
+        The fingerprint processor rejects integers beyond 64 bits (BigInteger). Store such a
+        number as a string, so the document still gets a deterministic ID.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        def fix(def v) {
+          if (v instanceof Map) {
+            for (def e : v.entrySet()) { e.setValue(fix(e.getValue())); }
+            return v;
+          }
+          if (v instanceof List) {
+            for (int i = 0; i < v.size(); i++) { v.set(i, fix(v.get(i))); }
+            return v;
+          }
+          if (v instanceof Number && !(v instanceof Long || v instanceof Integer || v instanceof Double || v instanceof Float)) {
+            return v.toString();
+          }
+          return v;
+        }
+        fix(ctx.json);
   - fingerprint:
       tag: fingerprint_user_dedup
       description: >-

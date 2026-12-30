@@ -121,7 +121,7 @@ Open WebUI can send each event (for example `auth.logged_in`, `user.role_updated
 
 1. In Kibana, enable **Collect Open WebUI events via webhook** and set:
    - **Listen Address** and **Listen Port**: the address and port the agent listens on, for example `0.0.0.0` and `9596`.
-   - **Webhook URL Path**: a hard-to-guess path, for example `/open_webui/` followed by at least 32 random characters. Open WebUI can't send authentication headers or signatures with webhooks, so this path is the shared secret. Enable TLS (**SSL Configuration**) and restrict network access to the port.
+   - **Webhook URL Path**: a hard-to-guess path, for example `/open_webui/` followed by at least 32 random characters. Open WebUI can't send authentication headers or signatures with webhooks, so this path is the shared secret. The integration stores it as a Fleet secret, so it isn't shown in the policy or the integration form after you save it. Enable TLS (**SSL Configuration**) and restrict network access to the port.
 2. In Open WebUI, go to **Admin Panel > Settings > Webhooks** (or call `POST /api/events/webhooks`) and add a webhook with the URL of the agent endpoint, for example `https://elastic-agent.example.com:9596/open_webui/<secret>`, and the events to send (`*` for all events, or patterns such as `auth.*`).
 3. Open WebUI refuses webhook URLs that resolve to private or loopback IP addresses. If the agent is on a private network, set `ENABLE_LOCAL_WEB_FETCH=true` on the Open WebUI server.
 
