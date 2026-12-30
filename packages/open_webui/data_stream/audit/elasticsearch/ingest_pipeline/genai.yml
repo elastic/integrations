@@ -413,9 +413,16 @@ processors:
                 if (it.call_id instanceof String) { t.id = it.call_id; }
                 if (it.name instanceof String) { t.name = it.name; }
                 addArguments(t, it.arguments);
-              } else if (it.type == 'reasoning' && it.summary instanceof List) {
-                for (def s : it.summary) {
-                  if (s instanceof Map && s.text instanceof String) { a.reasoning = a.reasoning + s.text; }
+              } else if (it.type == 'reasoning') {
+                if (it.summary instanceof List) {
+                  for (def s : it.summary) {
+                    if (s instanceof Map && s.text instanceof String) { a.reasoning = a.reasoning + s.text; }
+                  }
+                }
+                if (a.reasoning.isEmpty() && it.content instanceof List) {
+                  for (def s : it.content) {
+                    if (s instanceof Map && s.type == 'reasoning_text' && s.text instanceof String) { a.reasoning = a.reasoning + s.text; }
+                  }
                 }
               }
             }
@@ -448,6 +455,10 @@ processors:
             } else if (c.type == 'response.output_text.delta' && c.delta instanceof String) {
               Map a = choice(agg, 0);
               a.content = a.content + c.delta;
+            } else if ((c.type == 'response.reasoning_summary_text.delta' || c.type == 'response.reasoning_text.delta') && c.delta instanceof String) {
+              // Reasoning that was received before a stream that is cut off keeps its place next to the text.
+              Map a = choice(agg, 0);
+              a.reasoning = a.reasoning + c.delta;
             } else if (c.type == 'response.output_item.added' && c.item instanceof Map && c.item.type == 'function_call') {
               Map t = toolAt(choice(agg, 0), c.output_index instanceof Number ? ((Number) c.output_index).intValue() : 0);
               if (c.item.call_id instanceof String) { t.id = c.item.call_id; }

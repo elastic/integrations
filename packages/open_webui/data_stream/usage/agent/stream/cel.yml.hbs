@@ -32,11 +32,14 @@ program: |-
   // takes a tokens request (one document per model) and one or more
   // users?metric=tokens requests (one document per user). cursor.next holds the
   // position inside a run (phase, skip, windows done) and a run reads at most
-  // max_windows windows.
+  // max_windows windows (limited to 1..300).
   {
     "size": int(duration(state.window_size).getSeconds()),
     "delay": int(duration(state.collection_delay).getSeconds()),
-    "max_windows": int(state.max_windows),
+    // At most 300 windows per run, whatever the setting: a window takes at least two
+    // requests and the input stops a run after 1000 executions (the next run then
+    // continues, one interval later), so a larger value only delays the catch-up.
+    "max_windows": (int(state.max_windows) > 300) ? 300 : (int(state.max_windows) < 1) ? 1 : int(state.max_windows),
     "now": int(now),
     "phase": state.?cursor.next.phase.orValue("tokens"),
     "skip": int(state.?cursor.next.skip.orValue(0)),
