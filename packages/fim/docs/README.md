@@ -29,6 +29,18 @@ Policies created before version 1.19.0 store `sha1` in the `hash_types` setting 
 
 Hashes are reported in the `file.hash.<algorithm>` fields, so events collected after changing the algorithm have a different hash field from older events. Changing the algorithms of an existing policy also makes the integration report each monitored file once, with the `config_change` action.
 
+## SELinux labels
+
+On SELinux systems each file carries a label such as `system_u:object_r:bin_t:s0`. From version 2.0.0 the integration reports it as an object, in the `file.selinux.user`, `file.selinux.role`, `file.selinux.domain`, `file.selinux.level` and `file.selinux.category` fields. Earlier versions left the field undeclared, so Elasticsearch mapped it as a single keyword holding the whole label.
+
+Install version 2.0.0 or later before upgrading Elastic Agent. This version accepts the label in either form: agents that send it already split, and agents that send it whole, which the integration splits for them. Upgrading in the other order loses data, because an agent that sends the split form to a policy on an earlier version of this integration has its events for labelled files rejected and dropped, with a `document_parsing_exception` naming `file.selinux`.
+
+Changing the type of an existing field means documents indexed before the upgrade keep the old shape, so until the data stream's older backing indices age out a search spans both. Queries written with the query DSL, and aggregations, still run across the two, but each shape answers only to its own field names: `file.selinux` matches only the documents indexed before the upgrade, and the `file.selinux.*` subfields only those indexed after it. To cover both, name each of them, for example in the `should` clauses of a `bool` query. An `exists` query on `file.selinux` matches either shape. Kibana reports `file.selinux` as a conflicting field, and ES|QL cannot read it at all, returning null for documents of either shape; it offers a cast to `keyword` and then rejects it.
+
+The label is split into at most five parts, so a level that carries categories, such as `s0:c12,c34`, becomes `level: s0` and `category: c12,c34`. This matches how the `auditd` and `auditd_manager` integrations split the contexts they report. If you split the label yourself with `rename` and `dissect` processors to work around the old behaviour, remove them when you upgrade: they now move the object rather than a string, which leaves `file.selinux.*` empty.
+
+A label the integration cannot split is kept whole in `file.selinux_label`, and `error.message` says why it could not be split. The rest of the event is indexed as usual.
+
 An example event for `event` looks as following:
 
 ```json
@@ -155,6 +167,7 @@ An example event for `event` looks as following:
 | file.created | File creation time. Note that not all filesystems store the creation time. | date |
 | file.ctime | Last time the file attributes or metadata changed. Note that changes to the file content will update `mtime`. This implies `ctime` will be adjusted at the same time, since `mtime` is an attribute of the file. | date |
 | file.drive_letter | Drive letter where the file is located. This field is only relevant on Windows. The value should be uppercase, and not include the colon. | keyword |
+| file.extended_attributes | Extended file attributes. Contains NTFS Extended Attributes (EAs) on Windows systems. Extended Attributes are name-value pairs that can be attached to files and directories to store additional metadata beyond standard file attributes. The object contains key-value pairs where keys are EA names and values are their corresponding values. This field is only populated on Windows and only when the file has extended attributes. | flattened |
 | file.extension | File extension, excluding the leading dot. Note that when the file name has multiple extensions (example.tar.gz), only the last one should be captured ("gz", not "tar.gz"). | keyword |
 | file.fork_name | A fork is additional data associated with a filesystem object. On Linux, a resource fork is used to store additional data with a filesystem object. A file always has at least one fork for the data portion, and additional forks may exist. On NTFS, this is analogous to an Alternate Data Stream (ADS), and the default data stream for a file is just called $DATA. Zone.Identifier is commonly used by Windows to track contents downloaded from the Internet. An ADS is typically of the form: `C:\path\to\filename.extension:some_fork_name`, and `some_fork_name` is the value that should populate `fork_name`. `filename.extension` should populate `file.name`, and `extension` should populate `file.extension`. The full path, `file.path`, will include the fork name. | keyword |
 | file.gid | Primary group ID (GID) of the file. | keyword |
@@ -171,6 +184,13 @@ An example event for `event` looks as following:
 | file.owner | File owner's username. | keyword |
 | file.path | Full path to the file, including the file name. It should include the drive letter, when appropriate. | keyword |
 | file.path.text | Multi-field of `file.path`. | match_only_text |
+| file.posix_acl_access | The POSIX access control list of the file, rendered as the text form used by getfacl. Each entry is a separate value. Populated only when the file has a system.posix_acl_access extended attribute, which in practice means only on Linux. | keyword |
+| file.selinux.category | The object's SELinux category or compartments. | keyword |
+| file.selinux.domain | The object's SELinux domain or type. | keyword |
+| file.selinux.level | The object's SELinux level. | keyword |
+| file.selinux.role | The object's SELinux role. | keyword |
+| file.selinux.user | The owner of the object. | keyword |
+| file.selinux_label | The SELinux label of the file as the agent sent it. Set only when the label could not be split into `file.selinux`, in which case `error.message` says why. | keyword |
 | file.setgid | Set if the file has the `setgid` bit set. Omitted otherwise. | boolean |
 | file.setuid | Set if the file has the `setuid` bit set. Omitted otherwise. | boolean |
 | file.size | File size in bytes. Only relevant when `file.type` is "file". | long |

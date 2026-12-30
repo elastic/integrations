@@ -1,0 +1,26 @@
+---
+description: >-
+  Prepares documents from the Shodan host latest-state transform for its
+  destination index.
+processors:
+- remove:
+    tag: remove_transform_source_marker
+    field: labels.is_ioc_transform_source
+    ignore_missing: true
+    description: >-
+      The source marks documents is_ioc_transform_source "true" while the
+      destination maps it as constant "false"; drop the copied value so the
+      destination's own constant applies.
+on_failure:
+- append:
+    field: error.message
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+      failed with message '{{{ _ingest.on_failure_message }}}'
+    allow_duplicates: false
+- set:
+    field: event.kind
+    tag: set_pipeline_error_to_event_kind
+    value: pipeline_error

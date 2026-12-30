@@ -1,7 +1,7 @@
 format_version: 3.5.4
 name: microsoft_intune
 title: Microsoft Intune
-version: 0.5.0
+version: 0.6.0
 description: Collect logs from Microsoft Intune with Elastic Agent.
 type: integration
 categories:
@@ -9,7 +9,7 @@ categories:
   - azure
 conditions:
   kibana:
-    version: "^8.19.10 || ~9.1.10 || ~9.2.4 || ^9.3.0"
+    version: "^8.19.24 || ~9.4.9 || ^9.5.6"
   elastic:
     subscription: basic
 screenshots:
@@ -157,7 +157,7 @@ vars:
       - text: v2
         value: v2
     description: >
-      The processor version that the input should use. When unset, the agent's built-in default applies (v1 before 9.3, v2 from 9.3). Overridden to v2 when the transport is AMQP-over-WebSockets or the authentication type is Client Secret.
+      The processor version that the input should use. When unset, the agent's built-in default applies (v1 before 9.3, v2 from 9.3). Overridden to v2 when the transport is AMQP-over-WebSockets, when the authentication type is Client Secret, or when Proxy URL or Disable proxy is set.
 
       Switching from v1 to v2 changes the checkpoint storage path. Existing v1 checkpoints are migrated automatically on first v2 start, but going back to v1 afterwards resumes from stale v1 checkpoints and can cause duplicate events. Users on sovereign clouds (GovCloud, China) must also set **Authority Host** to the correct login endpoint, because v2 derives the storage endpoint suffix from it rather than from **Resource Manager Endpoint**.
 
@@ -174,9 +174,30 @@ vars:
       - text: AMQP-over-WebSockets
         value: websocket
     description: >
-      The transport protocol used to connect to Event Hubs. AMQP uses port 5671. AMQP-over-WebSockets uses port 443, which enables proxy support via the HTTPS_PROXY environment variable.
+      The transport protocol used to connect to Event Hubs. AMQP uses port 5671. AMQP-over-WebSockets uses port 443, which lets a proxy handle the traffic. Use **Proxy URL** or the `HTTPS_PROXY` environment variable to select the proxy.
 
       Selecting AMQP-over-WebSockets forces the processor version to v2 regardless of the Processor version setting, because the WebSocket transport is only supported by the v2 processor. Requires Elastic Agent 8.19.10, 9.1.10, 9.2.4, or later.
+
+  - name: proxy_url
+    type: text
+    title: Proxy URL
+    multi: false
+    required: false
+    show_user: false
+    description: >
+      The URL of the HTTP proxy to use for outbound connections, for example `http://proxy.example.com:3128`. It is used by the AMQP-over-WebSockets connection to Event Hubs, by Blob Storage checkpoint requests, and by Microsoft Entra ID token requests. When it is not set, the `HTTPS_PROXY` and `NO_PROXY` environment variables of the Elastic Agent process apply.
+
+      With the AMQP transport, the Event Hubs connection on port 5671 does not use the proxy, so set **Event Hubs transport protocol** to AMQP-over-WebSockets. Setting a proxy forces the processor version to v2. Requires Elastic Agent 8.19.24, 9.4.9, 9.5.6, or later.
+
+  - name: proxy_disable
+    type: bool
+    title: Disable proxy
+    multi: false
+    required: false
+    show_user: false
+    default: false
+    description: >
+      Ignore all proxy settings, including **Proxy URL** and the `HTTPS_PROXY` environment variable. Setting this forces the processor version to v2. Requires Elastic Agent 8.19.24, 9.4.9, 9.5.6, or later.
 
   - name: processor_start_position
     type: select

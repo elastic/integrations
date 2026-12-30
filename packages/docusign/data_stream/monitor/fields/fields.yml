@@ -1,0 +1,105 @@
+- name: docusign.monitor
+  type: group
+  fields:
+    - name: account_id
+      type: keyword
+      description: ID of the DocuSign account the event belongs to.
+    - name: action
+      type: keyword
+      description: Action performed on the object, for example `Login` or `Sent`.
+    - name: affected_user_is_member_of_domain
+      type: boolean
+      description: Whether the affected user (`user.target.id`) is a member of a claimed domain of the organization.
+    - name: alert
+      type: group
+      fields:
+        - name: associated_event_ids
+          type: keyword
+          description: IDs of the Monitor events that triggered the alert.
+        - name: severity
+          type: keyword
+          description: Severity of the alert, as reported by DocuSign.
+    - name: browser
+      type: keyword
+      description: Browser summary reported by DocuSign. Only kept when `userAgentClientInfo` is absent.
+    - name: city
+      type: keyword
+      description: Top-level city of the event, kept only when it differs from the IP address location.
+    - name: country
+      type: keyword
+      description: Top-level country of the event, kept only when it differs from the IP address location.
+    - name: data
+      type: flattened
+      description: Object- and action-specific event data. Well-known keys are moved to dedicated fields.
+    - name: device
+      type: keyword
+      description: Device summary reported by DocuSign. Only kept when `userAgentClientInfo` is absent.
+    - name: envelope_id
+      type: keyword
+      description: ID of the envelope the event relates to.
+    - name: field
+      type: keyword
+      description: Field of the object that the action relates to.
+    - name: integrator_key
+      type: keyword
+      description: Integration key (OAuth client ID) of the application that performed the action.
+    - name: is_user_member_of_domain
+      type: boolean
+      description: Whether the user is a member of a claimed domain of the organization.
+    - name: latitude
+      type: double
+      description: Top-level latitude of the event, kept only when it differs from the IP address location.
+    - name: longitude
+      type: double
+      description: Top-level longitude of the event, kept only when it differs from the IP address location.
+    - name: object
+      type: keyword
+      description: Type of object the event relates to, for example `User`, `Envelope`, `Document` or `Alert`.
+    - name: os
+      type: keyword
+      description: Operating system summary reported by DocuSign. Only kept when `userAgentClientInfo` is absent.
+    - name: property
+      type: keyword
+      description: Property of the object that the action relates to, for example `Password` or `2FA`.
+    - name: proxy_level
+      type: keyword
+      description: Anonymity level of the proxy the request came through.
+    - name: proxy_status
+      type: keyword
+      description: Whether the request came through a proxy.
+    - name: proxy_type
+      type: keyword
+      description: Type of proxy the request came through, for example `VPN`.
+    - name: referenced_user_id
+      type: keyword
+      description: ID of a user referenced by the event.
+    - name: referenced_user_is_member_of_domain
+      type: boolean
+      description: Whether the referenced user is a member of a claimed domain of the organization.
+    - name: result
+      type: keyword
+      description: Result of the action, as reported by DocuSign.
+    - name: site
+      type: keyword
+      description: DocuSign site (data centre) of the account, for example `NA3`.
+    - name: source
+      type: keyword
+      description: Channel the action came from, as reported by DocuSign.
+    - name: state
+      type: keyword
+      description: Top-level state of the event, kept only when it differs from the IP address location.
+    - name: unmapped
+      type: flattened
+      description: Fields of the event that have no dedicated field, and timestamps, IP addresses and booleans that could not be converted, under their original names.
+    - name: user_agent
+      type: group
+      fields:
+        - name: device
+          type: group
+          fields:
+            - name: brand
+              type: keyword
+              description: Brand of the client device.
+            - name: model
+              type: keyword
+              description: Model of the client device.
