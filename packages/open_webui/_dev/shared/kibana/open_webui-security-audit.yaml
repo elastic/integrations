@@ -2,7 +2,7 @@ dashboards:
   - id: open_webui-security-audit
     name: "[Logs Open WebUI] Security & Audit"
     description: >-
-      Security and audit overview of Open WebUI: audit log activity, sign-in success and failure, user and configuration changes, webhook events and application errors.
+      Security and audit overview of Open WebUI from the audit log: activity, sign-in success and failure, failed requests, user and configuration changes, and top source IPs, users and countries.
     minimum_kibana_version: "9.4.0"
     settings:
       margins: true
@@ -14,8 +14,6 @@ dashboards:
       - field: data_stream.dataset
         in:
           - open_webui.audit
-          - open_webui.event
-          - open_webui.application
     controls:
       - type: options
         label: Outcome
@@ -45,6 +43,8 @@ dashboards:
               dashboard: open_webui-genai-usage
             - label: Inventory
               dashboard: open_webui-inventory
+            - label: Application & Webhooks
+              dashboard: open_webui-application
       - title: Key metrics
         size: {w: 48, h: 1}
         section:
@@ -52,7 +52,7 @@ dashboards:
           panels:
             - title: Audit events
               hide_title: true
-              size: {w: 8, h: 5}
+              size: {w: 10, h: 5}
               esql:
                 type: metric
                 query:
@@ -63,7 +63,7 @@ dashboards:
                   format: {type: custom, pattern: '0,0.[00]a'}
             - title: Sign-in failures
               hide_title: true
-              size: {w: 8, h: 5}
+              size: {w: 10, h: 5}
               esql:
                 type: metric
                 query:
@@ -75,7 +75,7 @@ dashboards:
                   format: {type: custom, pattern: '0,0.[00]a'}
             - title: Failed requests
               hide_title: true
-              size: {w: 8, h: 5}
+              size: {w: 10, h: 5}
               esql:
                 type: metric
                 query:
@@ -87,7 +87,7 @@ dashboards:
                   format: {type: custom, pattern: '0,0.[00]a'}
             - title: User and config changes
               hide_title: true
-              size: {w: 8, h: 5}
+              size: {w: 10, h: 5}
               esql:
                 type: metric
                 query:
@@ -108,40 +108,13 @@ dashboards:
                 primary:
                   field: Distinct source IPs
                   format: {type: custom, pattern: '0,0.[00]a'}
-            - title: Application errors
-              hide_title: true
-              size: {w: 8, h: 5}
-              esql:
-                type: metric
-                query:
-                  - FROM logs-open_webui.application-*
-                  - WHERE log.level IN ("error", "critical")
-                  - STATS `Application errors` = COUNT(*)
-                primary:
-                  field: Application errors
-                  format: {type: custom, pattern: '0,0.[00]a'}
       - title: Trends over time
         size: {w: 48, h: 1}
         section:
           collapsed: false
           panels:
-            - title: Activity by source
-              size: {w: 48, h: 10}
-              esql:
-                type: bar
-                query:
-                  - FROM logs-open_webui.audit-*, logs-open_webui.event-*, logs-open_webui.application-*
-                  - EVAL Source = REPLACE(data_stream.dataset, "open_webui.", "")
-                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
-                  - STATS Records = COUNT(*) BY time_bucket = BUCKET(@timestamp, 75, ?_tstart, ?_tend), Source
-                  - SORT time_bucket ASC
-                dimension: {field: time_bucket, data_type: date}
-                metrics:
-                  - field: Records
-                breakdown: {field: Source}
-                legend: {visible: show, position: bottom}
             - title: Audit outcome over time
-              size: {w: 24, h: 10}
+              size: {w: 48, h: 10}
               esql:
                 type: bar
                 query:
@@ -154,21 +127,6 @@ dashboards:
                 metrics:
                   - field: Events
                 breakdown: {field: Outcome}
-                legend: {visible: show, position: bottom}
-            - title: Application logs by level
-              size: {w: 24, h: 10}
-              esql:
-                type: bar
-                query:
-                  - FROM logs-open_webui.application-*
-                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
-                  - EVAL Level = COALESCE(log.level, "unparsed")
-                  - STATS Records = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Level
-                  - SORT time_bucket ASC
-                dimension: {field: time_bucket, data_type: date}
-                metrics:
-                  - field: Records
-                breakdown: {field: Level}
                 legend: {visible: show, position: bottom}
       - title: Breakdowns
         size: {w: 48, h: 1}
@@ -216,34 +174,6 @@ dashboards:
                 metrics:
                   - field: Events
                   - field: Failures
-            - title: Webhook events by action
-              size: {w: 24, h: 16}
-              esql:
-                type: datatable
-                query:
-                  - FROM logs-open_webui.event-*
-                  - WHERE event.action IS NOT NULL
-                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action, Category = event.category
-                  - SORT Events DESC
-                  - LIMIT 10
-                breakdowns:
-                  - field: Action
-                  - field: Category
-                metrics:
-                  - field: Events
-                  - field: Failures
-            - title: Application HTTP status codes
-              size: {w: 24, h: 10}
-              esql:
-                type: bar
-                query:
-                  - FROM logs-open_webui.application-*
-                  - WHERE http.response.status_code IS NOT NULL
-                  - STATS Requests = COUNT(*) BY Status = TO_STRING(http.response.status_code)
-                  - SORT Status ASC
-                dimension: {field: Status}
-                metrics:
-                  - field: Requests
       - title: Authentication and administration
         size: {w: 48, h: 1}
         section:
@@ -341,25 +271,3 @@ dashboards:
                   - field: Country
                 metrics:
                   - field: Events
-      - title: Application errors
-        size: {w: 48, h: 1}
-        section:
-          collapsed: true
-          panels:
-            - title: Top 20 error and warning messages
-              size: {w: 48, h: 29}
-              esql:
-                type: datatable
-                query:
-                  - FROM logs-open_webui.application-*
-                  - WHERE log.level IN ("error", "critical", "warning")
-                  - STATS Records = COUNT(*), `Last seen` = MAX(@timestamp) BY Level = log.level, Logger = COALESCE(log.logger, "-"), Message = message
-                  - SORT Records DESC
-                  - LIMIT 20
-                breakdowns:
-                  - field: Level
-                  - field: Logger
-                  - field: Message
-                metrics:
-                  - field: Records
-                  - field: Last seen

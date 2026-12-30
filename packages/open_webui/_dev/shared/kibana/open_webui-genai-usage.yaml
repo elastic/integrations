@@ -33,6 +33,8 @@ dashboards:
               dashboard: open_webui-genai-usage
             - label: Inventory
               dashboard: open_webui-inventory
+            - label: Application & Webhooks
+              dashboard: open_webui-application
       - title: Key metrics
         size: {w: 48, h: 1}
         section:
@@ -249,23 +251,6 @@ dashboards:
                   - field: Requests
                   - field: Models
                   - field: Conversations
-            - title: Top 10 users by token usage
-              size: {w: 48, h: 16}
-              esql:
-                type: datatable
-                query:
-                  - FROM logs-open_webui.usage-*
-                  - WHERE open_webui.usage.scope == "user"
-                  - STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY User = COALESCE(user.name, user.email, user.id, "(unknown)")
-                  - SORT Total DESC
-                  - LIMIT 10
-                breakdowns:
-                  - field: User
-                metrics:
-                  - field: Messages
-                  - field: Input
-                  - field: Output
-                  - field: Total
             - title: Latest 20 feedback reasons
               size: {w: 48, h: 29}
               esql:

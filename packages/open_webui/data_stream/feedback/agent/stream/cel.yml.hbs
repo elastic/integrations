@@ -26,7 +26,9 @@ program: |-
   // 60 seconds (a record can become visible late, for example when replicas of the
   // server have slightly different clocks); items inside the margin are read again
   // and deduplicated by the pipeline. The position of an unfinished walk lives in
-  // cursor.next so a restart resumes it.
+  // cursor.next so a restart resumes it. The cutoff of the first walk (the initial
+  // interval before the moment it started) is saved there too and reused until
+  // the walk finishes.
   // Pages are offsets into a list that changes while it is read. A deleted
   // feedback moves every later one up by a position, so the first feedback of the
   // next page would be skipped. The reported total falls when that happens: the
@@ -48,17 +50,20 @@ program: |-
     "instance": try(state.url.parse_url()).as(u,
       (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
     ),
-    // The saved watermark, or on the first run the initial interval before now.
-    "base": state.?cursor.last_updated.hasValue() ?
-      int(state.cursor.last_updated)
-    :
-      int(now) - int(duration(state.initial_interval).getSeconds()),
-    // Lower bound of the walk: the watermark minus the safety margin.
-    "since": state.?cursor.last_updated.hasValue() ?
-      int(state.cursor.last_updated) - 60
-    :
-      int(now) - int(duration(state.initial_interval).getSeconds()),
+    // Cutoff of the initial walk (no watermark yet): the initial interval before
+    // the time the walk started. It is saved in cursor.next.cutoff and reused on
+    // every page, pause and restart, so it does not move with the clock.
+    "cutoff": int(state.?cursor.next.cutoff.orValue(
+      int(now) - int(duration(state.initial_interval).getSeconds())
+    )),
   }.as(next,
+    next.with({
+      // The saved watermark, or on the first run the initial cutoff.
+      "base": state.?cursor.last_updated.hasValue() ? int(state.cursor.last_updated) : next.cutoff,
+      // Lower bound of the walk: the watermark minus the safety margin.
+      "since": state.?cursor.last_updated.hasValue() ? int(state.cursor.last_updated) - 60 : next.cutoff,
+    })
+  ).as(next,
     state.with(
       try(request(
         "GET",
@@ -178,6 +183,7 @@ program: |-
                                     "total": out.total,
                                     "rewinds": next.rewinds + 1,
                                     "dirty": next.dirty,
+                                    "cutoff": next.cutoff,
                                   },
                                 }
                               ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
@@ -193,6 +199,7 @@ program: |-
                                     "total": out.total,
                                     "rewinds": next.rewinds,
                                     "dirty": next.dirty || out.shrunk,
+                                    "cutoff": next.cutoff,
                                   },
                                 }
                               ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})

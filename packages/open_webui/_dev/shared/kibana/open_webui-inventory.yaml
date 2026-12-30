@@ -2,7 +2,7 @@ dashboards:
   - id: open_webui-inventory
     name: "[Logs Open WebUI] Inventory"
     description: >-
-      Open WebUI user and group inventory: users by role, account status, sign-in providers and group membership. Each user and group is counted once, using its most recent snapshot in the selected time range.
+      Open WebUI user and group inventory: users by role, account status, sign-in providers and group membership, plus token usage per user across all models. Each user and group is counted once, using its most recent snapshot in the selected time range.
     minimum_kibana_version: "9.4.0"
     settings:
       margins: true
@@ -15,6 +15,7 @@ dashboards:
         in:
           - open_webui.user
           - open_webui.group
+          - open_webui.usage
     panels:
       - title: Navigation
         size: {w: 48, h: 2}
@@ -27,6 +28,8 @@ dashboards:
               dashboard: open_webui-genai-usage
             - label: Inventory
               dashboard: open_webui-inventory
+            - label: Application & Webhooks
+              dashboard: open_webui-application
       - title: Key metrics
         size: {w: 48, h: 1}
         section:
@@ -104,8 +107,8 @@ dashboards:
                 type: pie
                 query:
                   - FROM logs-open_webui.user-*
-                  - STATS Provider = LAST(open_webui.user.oauth_providers, @timestamp) BY user.id
-                  - EVAL Provider = COALESCE(Provider, "local")
+                  - EVAL Provider = COALESCE(open_webui.user.oauth_providers, "local")
+                  - STATS Provider = LAST(Provider, @timestamp) BY user.id
                   - STATS Users = COUNT(*) BY Provider
                   - SORT Users DESC
                   - LIMIT 10
@@ -120,9 +123,8 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.user-*
-                  - EVAL Name = COALESCE(user.name, user.email, user.id)
-                  - STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id
-                  - EVAL Provider = COALESCE(Provider, "local")
+                  - EVAL Name = COALESCE(user.name, user.email, user.id), Provider = COALESCE(open_webui.user.oauth_providers, "local")
+                  - STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(Provider, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id
                   - SORT Created DESC
                   - LIMIT 20
                 breakdowns:
@@ -180,3 +182,25 @@ dashboards:
                 breakdowns:
                   - field: Group
                 legend: {visible: hide}
+      - title: Token usage
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Top 10 users by token usage (all models)
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE open_webui.usage.scope == "user"
+                  - STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY User = COALESCE(user.name, user.email, user.id, "(unknown)")
+                  - SORT Total DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: User
+                metrics:
+                  - field: Messages
+                  - field: Input
+                  - field: Output
+                  - field: Total

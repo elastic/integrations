@@ -44,10 +44,12 @@ parsers:
       match: before
       max_lines: 500
       timeout: 2s
-  # 3. A traceback that starts with the link line belongs to the chain before it.
+  # 3. A traceback that starts with the link line belongs to the chain before it. Blank lines
+  #    that step 2 joined in front of the link line do not prevent the match (leading whitespace
+  #    is allowed).
   - multiline:
       type: pattern
-      pattern: '^(During handling of the above exception, another exception occurred|The above exception was the direct cause of the following exception):'
+      pattern: '^\s*(During handling of the above exception, another exception occurred|The above exception was the direct cause of the following exception):'
       negate: false
       match: after
       max_lines: 500

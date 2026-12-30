@@ -1,7 +1,7 @@
 {
     "attributes": {
         "title": "[Logs Open WebUI] Inventory",
-        "description": "Open WebUI user and group inventory: users by role, account status, sign-in providers and group membership. Each user and group is counted once, using its most recent snapshot in the selected time range.",
+        "description": "Open WebUI user and group inventory: users by role, account status, sign-in providers and group membership, plus token usage per user across all models. Each user and group is counted once, using its most recent snapshot in the selected time range.",
         "panelsJSON": [
             {
                 "panelIndex": "91144e9b-fac7-b44d-0b1d-8339201b83cb",
@@ -39,6 +39,13 @@
                                 "label": "Inventory",
                                 "type": "dashboardLink",
                                 "destinationRefName": "link_e40ae822-52ed-1a81-c51f-f3606295d626_dashboard"
+                            },
+                            {
+                                "id": "4ec8a1fc-c381-9e3f-c3a0-59af0e6d9b71",
+                                "order": 3,
+                                "label": "Application & Webhooks",
+                                "type": "dashboardLink",
+                                "destinationRefName": "link_4ec8a1fc-c381-9e3f-c3a0-59af0e6d9b71_dashboard"
                             }
                         ]
                     }
@@ -619,7 +626,7 @@
                             "visualization": {
                                 "layers": [
                                     {
-                                        "layerId": "1ee513ab-c4d9-a89d-f3ce-2ae05ca86281",
+                                        "layerId": "f9a4ba51-5be9-98aa-27a8-ad2c358088c4",
                                         "layerType": "data",
                                         "colorMapping": {
                                             "assignments": [],
@@ -655,15 +662,15 @@
                                 "shape": "pie"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.user-*\n| STATS Provider = LAST(open_webui.user.oauth_providers, @timestamp) BY user.id\n| EVAL Provider = COALESCE(Provider, \"local\")\n| STATS Users = COUNT(*) BY Provider\n| SORT Users DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.user-*\n| EVAL Provider = COALESCE(open_webui.user.oauth_providers, \"local\")\n| STATS Provider = LAST(Provider, @timestamp) BY user.id\n| STATS Users = COUNT(*) BY Provider\n| SORT Users DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "1ee513ab-c4d9-a89d-f3ce-2ae05ca86281": {
+                                        "f9a4ba51-5be9-98aa-27a8-ad2c358088c4": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.user-*\n| STATS Provider = LAST(open_webui.user.oauth_providers, @timestamp) BY user.id\n| EVAL Provider = COALESCE(Provider, \"local\")\n| STATS Users = COUNT(*) BY Provider\n| SORT Users DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.user-*\n| EVAL Provider = COALESCE(open_webui.user.oauth_providers, \"local\")\n| STATS Provider = LAST(Provider, @timestamp) BY user.id\n| STATS Users = COUNT(*) BY Provider\n| SORT Users DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -768,19 +775,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "64acd9d7-a7e3-763e-a48c-a2e9bcdbc89d",
+                                "layerId": "36180963-7510-e936-bdcc-2fef22f5276f",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.user-*\n| EVAL Name = COALESCE(user.name, user.email, user.id)\n| STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id\n| EVAL Provider = COALESCE(Provider, \"local\")\n| SORT Created DESC\n| LIMIT 20"
+                                "esql": "FROM logs-open_webui.user-*\n| EVAL Name = COALESCE(user.name, user.email, user.id), Provider = COALESCE(open_webui.user.oauth_providers, \"local\")\n| STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(Provider, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id\n| SORT Created DESC\n| LIMIT 20"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "64acd9d7-a7e3-763e-a48c-a2e9bcdbc89d": {
+                                        "36180963-7510-e936-bdcc-2fef22f5276f": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.user-*\n| EVAL Name = COALESCE(user.name, user.email, user.id)\n| STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(open_webui.user.oauth_providers, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id\n| EVAL Provider = COALESCE(Provider, \"local\")\n| SORT Created DESC\n| LIMIT 20"
+                                                "esql": "FROM logs-open_webui.user-*\n| EVAL Name = COALESCE(user.name, user.email, user.id), Provider = COALESCE(open_webui.user.oauth_providers, \"local\")\n| STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(Provider, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id\n| SORT Created DESC\n| LIMIT 20"
                                             },
                                             "columns": [
                                                 {
@@ -1262,6 +1269,194 @@
                         "language": "kuery"
                     }
                 }
+            },
+            {
+                "panelIndex": "ab637261-a4b8-f430-e18e-8d7993162052",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 16,
+                    "i": "ab637261-a4b8-f430-e18e-8d7993162052",
+                    "sectionId": "c19d68c3-cef9-70ba-1bb1-befdd553e9fc"
+                },
+                "type": "lens",
+                "embeddableConfig": {
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "attributes": {
+                        "title": "Top 10 users by token usage (all models)",
+                        "visualizationType": "lnsDatatable",
+                        "type": "lens",
+                        "references": [],
+                        "state": {
+                            "visualization": {
+                                "columns": [
+                                    {
+                                        "columnId": "67b3664c-c64e-77f1-389c-5baa59f9d408",
+                                        "isTransposed": false,
+                                        "isMetric": false
+                                    },
+                                    {
+                                        "columnId": "b2a3c9ab-08eb-2527-fb6b-48e1978573e5",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "a66425db-3e97-1960-d46f-d064f7268e1e",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "c5c77c7f-7a24-1f9b-4775-7d6054dc7e29",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    },
+                                    {
+                                        "columnId": "ddff4df9-e0d2-2cc2-cad0-730300fc57f6",
+                                        "isTransposed": false,
+                                        "isMetric": true
+                                    }
+                                ],
+                                "layerId": "43a73a3b-5d6f-41e3-b4cf-63dbae1b03ec",
+                                "layerType": "data"
+                            },
+                            "query": {
+                                "esql": "FROM logs-open_webui.usage-*\n| WHERE open_webui.usage.scope == \"user\"\n| STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY User = COALESCE(user.name, user.email, user.id, \"(unknown)\")\n| SORT Total DESC\n| LIMIT 10"
+                            },
+                            "filters": [],
+                            "datasourceStates": {
+                                "textBased": {
+                                    "layers": {
+                                        "43a73a3b-5d6f-41e3-b4cf-63dbae1b03ec": {
+                                            "query": {
+                                                "esql": "FROM logs-open_webui.usage-*\n| WHERE open_webui.usage.scope == \"user\"\n| STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY User = COALESCE(user.name, user.email, user.id, \"(unknown)\")\n| SORT Total DESC\n| LIMIT 10"
+                                            },
+                                            "columns": [
+                                                {
+                                                    "fieldName": "User",
+                                                    "columnId": "67b3664c-c64e-77f1-389c-5baa59f9d408",
+                                                    "label": "User",
+                                                    "customLabel": false
+                                                },
+                                                {
+                                                    "fieldName": "Messages",
+                                                    "columnId": "b2a3c9ab-08eb-2527-fb6b-48e1978573e5",
+                                                    "label": "Messages",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Input",
+                                                    "columnId": "a66425db-3e97-1960-d46f-d064f7268e1e",
+                                                    "label": "Input",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Output",
+                                                    "columnId": "c5c77c7f-7a24-1f9b-4775-7d6054dc7e29",
+                                                    "label": "Output",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Total",
+                                                    "columnId": "ddff4df9-e0d2-2cc2-cad0-730300fc57f6",
+                                                    "label": "Total",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                }
+                                            ],
+                                            "allColumns": [
+                                                {
+                                                    "fieldName": "User",
+                                                    "columnId": "67b3664c-c64e-77f1-389c-5baa59f9d408",
+                                                    "label": "User",
+                                                    "customLabel": false
+                                                },
+                                                {
+                                                    "fieldName": "Messages",
+                                                    "columnId": "b2a3c9ab-08eb-2527-fb6b-48e1978573e5",
+                                                    "label": "Messages",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Input",
+                                                    "columnId": "a66425db-3e97-1960-d46f-d064f7268e1e",
+                                                    "label": "Input",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Output",
+                                                    "columnId": "c5c77c7f-7a24-1f9b-4775-7d6054dc7e29",
+                                                    "label": "Output",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                },
+                                                {
+                                                    "fieldName": "Total",
+                                                    "columnId": "ddff4df9-e0d2-2cc2-cad0-730300fc57f6",
+                                                    "label": "Total",
+                                                    "customLabel": false,
+                                                    "meta": {
+                                                        "type": "number",
+                                                        "esType": "long"
+                                                    },
+                                                    "inMetricDimension": true
+                                                }
+                                            ],
+                                            "timeField": "@timestamp"
+                                        }
+                                    }
+                                }
+                            },
+                            "internalReferences": [],
+                            "adHocDataViews": {}
+                        }
+                    },
+                    "syncTooltips": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "filters": [],
+                    "query": {
+                        "query": "",
+                        "language": "kuery"
+                    }
+                }
             }
         ],
         "sections": [
@@ -1288,6 +1483,14 @@
                     "y": 4,
                     "i": "312b2c29-993c-37f4-8508-e1802e02e965"
                 }
+            },
+            {
+                "title": "Token usage",
+                "collapsed": false,
+                "gridData": {
+                    "y": 5,
+                    "i": "c19d68c3-cef9-70ba-1bb1-befdd553e9fc"
+                }
             }
         ],
         "optionsJSON": {
@@ -1313,7 +1516,8 @@
                             "field": "data_stream.dataset",
                             "params": [
                                 "open_webui.user",
-                                "open_webui.group"
+                                "open_webui.group",
+                                "open_webui.usage"
                             ]
                         },
                         "query": {
@@ -1328,6 +1532,11 @@
                                     {
                                         "match_phrase": {
                                             "data_stream.dataset": "open_webui.group"
+                                        }
+                                    },
+                                    {
+                                        "match_phrase": {
+                                            "data_stream.dataset": "open_webui.usage"
                                         }
                                     }
                                 ]
@@ -1376,6 +1585,11 @@
             "type": "dashboard",
             "id": "open_webui-inventory",
             "name": "91144e9b-fac7-b44d-0b1d-8339201b83cb:link_e40ae822-52ed-1a81-c51f-f3606295d626_dashboard"
+        },
+        {
+            "type": "dashboard",
+            "id": "open_webui-application",
+            "name": "91144e9b-fac7-b44d-0b1d-8339201b83cb:link_4ec8a1fc-c381-9e3f-c3a0-59af0e6d9b71_dashboard"
         }
     ],
     "type": "dashboard",
