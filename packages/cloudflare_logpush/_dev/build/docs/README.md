@@ -2,7 +2,7 @@
 
 ## Overview
 
-The [Cloudflare Logpush](https://developers.cloudflare.com/logs/logpush/) integration allows you to monitor Access Request, Audit, Audit Logs v2, CASB, Device Posture, DEX Application Tests, DEX Device State Events, DLP Forensic Copies, DNS, DNS Firewall, Email Security Alerts, Firewall Event, Gateway DNS, Gateway HTTP, Gateway Network, HTTP Request, IPsec Logs, Magic IDS, NEL Report, Network Analytics, Page Shield, Sinkhole HTTP, Spectrum Event, SSH Logs, Turnstile Events, WARP Config Changes, WARP Toggle Changes, WebSocket Analytics, Zaraz Events, Zero Trust Network Session, and Workers Trace Events logs.
+The [Cloudflare Logpush](https://developers.cloudflare.com/logs/logpush/) integration allows you to monitor Access Request, Audit, Audit Logs v2, CASB, Device Posture, DEX Application Tests, DEX Device State Events, DLP Forensic Copies, DNS, DNS Firewall, Email Security Alerts, Firewall Event, Gateway DNS, Gateway HTTP, Gateway Network, HTTP Request, IPsec Logs, Magic IDS, Magic Network Monitoring Flow, NEL Report, Network Analytics, Page Shield, Sinkhole HTTP, Spectrum Event, SSH Logs, Turnstile Events, WARP Config Changes, WARP Toggle Changes, WebSocket Analytics, Zaraz Events, Zero Trust Network Session, and Workers Trace Events logs.
 
 Cloudflare is a content delivery network and DDoS mitigation company. Cloudflare provides a network designed to make everything you connect to the Internet secure, private, fast, and reliable; secure your websites, APIs, and Internet applications; protect corporate networks, employees, and devices; and write and deploy code that runs on the network edge.
 
@@ -62,6 +62,7 @@ The Cloudflare Logpush integration collects logs for the following Cloudflare [d
 - `http_request`: HTTP/HTTPS request logs served at the Cloudflare edge. See [HTTP Requests schema](https://developers.cloudflare.com/logs/reference/log-fields/zone/http_requests/).
 - `ipsec_logs`: IPsec tunnel logs (IKE handshake and connection messages). See [IPsec Logs schema](https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/account/ipsec_logs/).
 - `magic_ids`: Magic Network Monitoring IDS detection logs. See [Magic IDS Detections schema](https://developers.cloudflare.com/logs/reference/log-fields/account/magic_ids_detections/).
+- `mnm_flow_logs`: Magic Network Monitoring flow logs (NetFlow, sFlow, IPFIX and AWS VPC flow samples) from routers, switches and cloud VPCs, including source and destination addresses, ports, AS numbers, protocol, traffic volume and matching rule IDs. See [Magic Network Monitoring Flow Logs schema](https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/account/mnm_flow_logs/).
 - `nel_report`: Network Error Logging (NEL) reports collected from end-user browsers. See [NEL Reports schema](https://developers.cloudflare.com/logs/reference/log-fields/zone/nel_reports/).
 - `network_analytics`: Network Analytics (Magic Transit / Magic WAN packet-sampled flow) logs. See [Network Analytics Logs schema](https://developers.cloudflare.com/logs/reference/log-fields/account/network_analytics_logs/).
 - `page_shield_events`: Page Shield events reporting changes to scripts and connections observed on protected zones. See [Page Shield Events schema](https://developers.cloudflare.com/logs/reference/log-fields/zone/page_shield_events/).
@@ -83,6 +84,7 @@ Integrating Cloudflare Logpush with Elastic provides centralized visibility acro
 - Auditing administrative activity on the Cloudflare account (`audit`, `audit_logs_v2`).
 - Troubleshooting DNS and client-side performance issues (`dns`, `dns_firewall`, `nel_report`, `workers_trace`).
 - Troubleshooting IPsec tunnel connectivity and handshake issues (`ipsec_logs`).
+- Monitoring network traffic flows from on-premises routers, switches and cloud VPCs (`mnm_flow_logs`).
 - Monitoring Turnstile bot-challenge activity and siteverify failures (`turnstile_events`).
 - Auditing third-party tools, tags, and analytics requests loaded through Cloudflare Zaraz (`zaraz_events`).
 
@@ -101,7 +103,7 @@ To use this integration, you must be able to create and manage [Cloudflare Logpu
 Creating and managing Logpush jobs requires an API token or user role with the `Logs Write` permission (or a role that includes it, such as **Super Administrator**, **Administrator**, or **Log Share** with edit permissions). Refer to [Cloudflare Logpush permissions](https://developers.cloudflare.com/logs/logpush/permissions/) for details.
 
 - **Zone-scoped datasets** (for example, `http_requests`, `firewall_events`, `dns_logs`, `spectrum_events`, `nel_reports`, `page_shield_events`, `zaraz_events`) require a **zone-scoped token**.
-- **Account-scoped datasets** (for example, `audit_logs`, `audit_logs_v2`, `access_requests`, `casb_findings`, `device_posture_results`, `dlp_forensic_copies`, `email_security_alerts`, `gateway_*`, `dns_firewall_logs`, `ipsec_logs`, `magic_ids_detections`, `network_analytics_logs`, `sinkhole_http_logs`, `ssh_logs`, `turnstile_events`, `workers_trace_events`, `zero_trust_network_sessions`) require an **account-scoped token**.
+- **Account-scoped datasets** (for example, `audit_logs`, `audit_logs_v2`, `access_requests`, `casb_findings`, `device_posture_results`, `dlp_forensic_copies`, `email_security_alerts`, `gateway_*`, `dns_firewall_logs`, `ipsec_logs`, `magic_ids_detections`, `mnm_flow_logs`, `network_analytics_logs`, `sinkhole_http_logs`, `ssh_logs`, `turnstile_events`, `workers_trace_events`, `zero_trust_network_sessions`) require an **account-scoped token**.
 - `websocket_analytics` is available at both scopes. Use a zone-scoped job and token to collect one zone's WebSocket connections, or an account-scoped job and token to collect them for the whole account.
 - Zero Trust datasets (Access, Gateway, DEX) additionally require `Zero Trust: PII Read`.
 
@@ -151,6 +153,7 @@ Configure one of the following delivery pipelines before enabling the integratio
   | HTTP Request               | http_request            |
   | IPsec Logs                 | ipsec_logs              |
   | Magic IDS                  | magic_ids               |
+  | MNM Flow Logs              | mnm_flow_logs           |
   | NEL Report                 | nel_report              |
   | Network Analytics          | network_analytics_logs  |
   | Page Shield Events         | page_shield_events      |
@@ -487,6 +490,16 @@ This is the `magic_ids` dataset.
 {{event "magic_ids"}}
 
 {{fields "magic_ids"}}
+
+#### mnm_flow_logs
+
+This is the `mnm_flow_logs` dataset.
+
+##### Example
+
+{{event "mnm_flow_logs"}}
+
+{{fields "mnm_flow_logs"}}
 
 #### nel_report
 
