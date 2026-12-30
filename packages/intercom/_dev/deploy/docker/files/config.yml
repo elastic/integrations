@@ -1,0 +1,28 @@
+rules:
+- path: /admins/activity_logs/search
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Bearer test-access-token
+  request_body: /.*"page":2.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"type\": \"activity_log.list\",\n  \"pages\": {\n    \"type\": \"pages\",\n    \"next\": null,\n    \"page\": 2,\n    \"per_page\": 2,\n    \"total_pages\": 2\n  },\n  \"activity_logs\": [\n    {\n      \"id\": \"b12d89d1-922f-4bec-b532-247bb581fd11\",\n      \"performed_by\": {\n        \"type\": \"admin\",\n        \"id\": \"991267247\",\n        \"email\": \"jane@example.com\",\n        \"ip\": \"203.0.113.10\"\n      },\n      \"metadata\": null,\n      \"created_at\": 1796119200,\n      \"activity_type\": \"admin_login_success\",\n      \"activity_description\": \"Jane Doe signed in.\"\n    }\n  ]\n}"
+- path: /admins/activity_logs/search
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Bearer test-access-token
+  request_body: /.*"page":1.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"type\": \"activity_log.list\",\n  \"pages\": {\n    \"type\": \"pages\",\n    \"next\": \"https://api.intercom.io/admins/activity_logs/search?page=2&per_page=2\",\n    \"page\": 1,\n    \"per_page\": 2,\n    \"total_pages\": 2\n  },\n  \"activity_logs\": [\n    {\n      \"id\": \"b12d89d1-922f-4bec-b532-247bb581fd13\",\n      \"performed_by\": {\n        \"type\": \"admin\",\n        \"id\": \"991267247\",\n        \"email\": \"jane@example.com\",\n        \"ip\": \"203.0.113.10\"\n      },\n      \"metadata\": {\n        \"admin\": {\n          \"id\": 12,\n          \"first_name\": \"Sam\"\n        }\n      },\n      \"created_at\": 1796119620,\n      \"activity_type\": \"admin_deletion\",\n      \"activity_description\": \"Jane Doe removed Sam Lee.\"\n    },\n    {\n      \"id\": \"b12d89d1-922f-4bec-b532-247bb581fd12\",\n      \"performed_by\": {\n        \"type\": \"admin\",\n        \"id\": \"991267247\",\n        \"email\": \"jane@example.com\",\n        \"ip\":\
+      \ \"203.0.113.10\"\n      },\n      \"metadata\": {\n        \"before\": \"Before\",\n        \"after\": \"After\"\n      },\n      \"created_at\": 1796119500,\n      \"activity_type\": \"app_name_change\",\n      \"activity_description\": \"Jane Doe changed the name of the workspace.\"\n    }\n  ]\n}"

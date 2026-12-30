@@ -1,0 +1,90 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  access_token: {{escape_string access_token}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - access_token
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+    ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+      request(
+        "POST",
+        state.url.trim_right("/") + "/admins/activity_logs/search",
+        {
+          "created_at_after": int(timestamp(since)),
+          "created_at_before": int(timestamp(until)),
+          "page": (state.?next_page.orValue(null) != null) ? int(state.next_page) : 1,
+          "per_page": int(state.page_size),
+        }.encode_json()
+      ).with({"Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Intercom-Version": ["2.15"], "Authorization": ["Bearer " + state.access_token]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          body.?activity_logs.orValue([]).filter(e, e != null).as(data,
+            ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+              ((size(data) > 0) ? data.map(e, timestamp("1970-01-01T00:00:00Z") + duration(string(int(e.created_at)) + "s")).max().as(m, (prev == "" ||
+              m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                (int(body.?pages.page.orValue(1)) < int(body.?pages.total_pages.orValue(1))).as(more,
+                  state.with(
+                    {
+                      "events": data.map(e, {"message": e.encode_json()}),
+                      "want_more": more,
+                      "next_page": more ? dyn(int(body.pages.page) + 1) : null,
+                      "until": more ? until : null,
+                      "pending_since": more ? newest : null,
+                      "cursor": more ? state.?cursor.orValue({"since": since}) : ((newest == "") ? state.?cursor.orValue({"since": since}) : {"since": newest}),
+                    }
+                  )
+                )
+              )
+            )
+          )
+        )
+      :
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "POST /admins/activity_logs/search: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+              },
+            },
+            "want_more": false,
+            "next_page": null,
+            "until": null,
+            "pending_since": null,
+          }
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
