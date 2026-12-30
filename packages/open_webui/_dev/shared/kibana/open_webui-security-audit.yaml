@@ -71,7 +71,7 @@ dashboards:
                 type: metric
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE MV_CONTAINS(event.category, "authentication") AND event.outcome == "failure"
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND MV_CONTAINS(event.type, "start") AND event.action IN ("signin", "ldap-signin", "oauth-signin") AND event.outcome == "failure"
                   - STATS `Sign-in failures` = COUNT(*)
                 primary:
                   field: Sign-in failures
@@ -188,7 +188,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE MV_CONTAINS(event.category, "authentication")
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND MV_CONTAINS(event.type, "start") AND event.action IN ("signin", "ldap-signin", "oauth-signin")
                   - STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action
                   - SORT Failures DESC, Attempts DESC
                   - LIMIT 10
@@ -203,7 +203,7 @@ dashboards:
                 type: datatable
                 query:
                   - FROM logs-open_webui.audit-*
-                  - WHERE MV_CONTAINS(event.category, "authentication") AND event.outcome == "failure"
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND MV_CONTAINS(event.type, "start") AND event.action IN ("signin", "ldap-signin", "oauth-signin") AND event.outcome == "failure"
                   - STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, "(unknown)")
                   - SORT Failures DESC
                   - LIMIT 10

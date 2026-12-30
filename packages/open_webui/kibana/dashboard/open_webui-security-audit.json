@@ -181,22 +181,22 @@
                         "references": [],
                         "state": {
                             "visualization": {
-                                "layerId": "0bdcd3d3-502a-9e1e-bac1-71b1dd243e21",
+                                "layerId": "bea3e5f9-8374-5423-4c1c-c435be6874bb",
                                 "layerType": "data",
                                 "metricAccessor": "eddc8190-615f-398d-6f2a-189bb9c8c98b",
                                 "showBar": false,
                                 "applyColorTo": "background"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND MV_CONTAINS(event.type, \"start\") AND event.action IN (\"signin\", \"ldap-signin\", \"oauth-signin\") AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "0bdcd3d3-502a-9e1e-bac1-71b1dd243e21": {
+                                        "bea3e5f9-8374-5423-4c1c-c435be6874bb": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND MV_CONTAINS(event.type, \"start\") AND event.action IN (\"signin\", \"ldap-signin\", \"oauth-signin\") AND event.outcome == \"failure\"\n| STATS `Sign-in failures` = COUNT(*)"
                                             },
                                             "columns": [
                                                 {
@@ -1160,19 +1160,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "de21d9aa-00a5-4711-9730-a6e9fa231b6d",
+                                "layerId": "2592633d-cf4b-a8d6-c54c-82cb5ae4275f",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\")\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND MV_CONTAINS(event.type, \"start\") AND event.action IN (\"signin\", \"ldap-signin\", \"oauth-signin\")\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "de21d9aa-00a5-4711-9730-a6e9fa231b6d": {
+                                        "2592633d-cf4b-a8d6-c54c-82cb5ae4275f": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\")\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND MV_CONTAINS(event.type, \"start\") AND event.action IN (\"signin\", \"ldap-signin\", \"oauth-signin\")\n| STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == \"failure\", 1, 0)) BY Action = event.action\n| SORT Failures DESC, Attempts DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
@@ -1299,19 +1299,19 @@
                                         "isMetric": true
                                     }
                                 ],
-                                "layerId": "2d97b584-4fbd-2501-f9fb-682de110f7af",
+                                "layerId": "cd1dd041-925b-41ed-7d82-b58a5d124faf",
                                 "layerType": "data"
                             },
                             "query": {
-                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
+                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND MV_CONTAINS(event.type, \"start\") AND event.action IN (\"signin\", \"ldap-signin\", \"oauth-signin\") AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
                             },
                             "filters": [],
                             "datasourceStates": {
                                 "textBased": {
                                     "layers": {
-                                        "2d97b584-4fbd-2501-f9fb-682de110f7af": {
+                                        "cd1dd041-925b-41ed-7d82-b58a5d124faf": {
                                             "query": {
-                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
+                                                "esql": "FROM logs-open_webui.audit-*\n| WHERE MV_CONTAINS(event.category, \"authentication\") AND MV_CONTAINS(event.type, \"start\") AND event.action IN (\"signin\", \"ldap-signin\", \"oauth-signin\") AND event.outcome == \"failure\"\n| STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, \"(unknown)\")\n| SORT Failures DESC\n| LIMIT 10"
                                             },
                                             "columns": [
                                                 {
