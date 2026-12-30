@@ -1,0 +1,224 @@
+---
+description: Map Luminar STIX 2.1 context objects (SDOs, SCOs and relationships) to ECS where ECS has a matching field.
+processors:
+  ################
+  # threat-actor #
+  ################
+  - set:
+      tag: set_threat_group_id
+      field: threat.group.id
+      copy_from: luminar.id
+      if: ctx.luminar?.type == 'threat-actor' || ctx.luminar?.type == 'intrusion-set'
+  - set:
+      tag: set_threat_group_name
+      field: threat.group.name
+      copy_from: luminar.name
+      if: (ctx.luminar?.type == 'threat-actor' || ctx.luminar?.type == 'intrusion-set') && ctx.luminar?.name != null
+  - set:
+      tag: set_threat_group_alias
+      field: threat.group.alias
+      copy_from: luminar.aliases
+      if: (ctx.luminar?.type == 'threat-actor' || ctx.luminar?.type == 'intrusion-set') && ctx.luminar?.aliases != null
+
+  ###################
+  # malware / tool  #
+  ###################
+  - set:
+      tag: set_threat_software_id
+      field: threat.software.id
+      copy_from: luminar.id
+      if: ctx.luminar?.type == 'malware' || ctx.luminar?.type == 'tool'
+  - set:
+      tag: set_threat_software_name
+      field: threat.software.name
+      copy_from: luminar.name
+      if: (ctx.luminar?.type == 'malware' || ctx.luminar?.type == 'tool') && ctx.luminar?.name != null
+  - set:
+      tag: set_threat_software_alias
+      field: threat.software.alias
+      copy_from: luminar.aliases
+      if: (ctx.luminar?.type == 'malware' || ctx.luminar?.type == 'tool') && ctx.luminar?.aliases != null
+  - set:
+      tag: set_threat_software_type_malware
+      field: threat.software.type
+      value: Malware
+      if: ctx.luminar?.type == 'malware'
+  - set:
+      tag: set_threat_software_type_tool
+      field: threat.software.type
+      value: Tool
+      if: ctx.luminar?.type == 'tool'
+
+  #################
+  # vulnerability #
+  #################
+  - set:
+      tag: set_vulnerability_event_category
+      field: event.category
+      value: [vulnerability]
+      if: ctx.luminar?.type == 'vulnerability'
+  - set:
+      tag: set_vulnerability_event_type
+      field: event.type
+      value: [info]
+      if: ctx.luminar?.type == 'vulnerability'
+  - script:
+      tag: script_vulnerability
+      lang: painless
+      description: Map vulnerability objects (CVEs) and their CVSS data to ECS vulnerability fields.
+      if: ctx.luminar?.type == 'vulnerability'
+      source: |
+        Map v = new HashMap();
+        String name = ctx.luminar.name;
+        if (name != null) {
+          v.id = name;
+          if (name.startsWith('CVE-')) {
+            v.enumeration = 'CVE';
+          }
+        }
+        if (ctx.luminar.description != null) {
+          v.description = ctx.luminar.description;
+        }
+        if (ctx.luminar.external_references instanceof List) {
+          for (def ref : ctx.luminar.external_references) {
+            if (ref instanceof Map && ref.url != null) {
+              v.reference = ref.url;
+              break;
+            }
+          }
+        }
+        def cvss = ctx.luminar.extensions?.x_cvss;
+        if (cvss instanceof Map) {
+          for (String ver : ['V4_0', 'V3_1', 'V3_0', 'V2_0']) {
+            def c = cvss.get(ver);
+            if (c instanceof Map && c.baseScore != null) {
+              Map score = new HashMap();
+              score.base = Float.parseFloat(c.baseScore.toString());
+              score.version = ver.substring(1).replace('_', '.');
+              v.score = score;
+              if (c.baseSeverity != null) {
+                String s = c.baseSeverity.toString().toLowerCase();
+                v.severity = s.substring(0, 1).toUpperCase() + s.substring(1);
+              }
+              v.classification = 'CVSS';
+              break;
+            }
+          }
+        }
+        if (v.size() > 0) {
+          ctx.vulnerability = v;
+        }
+
+  ################
+  # user-account #
+  ################
+  - set:
+      tag: set_user_id
+      field: user.id
+      copy_from: luminar.user_id
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.user_id != null
+  - set:
+      tag: set_user_name
+      field: user.name
+      copy_from: luminar.account_login
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.account_login != null
+  - set:
+      tag: set_user_email
+      field: user.email
+      copy_from: luminar.account_login
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.account_login instanceof String && ctx.luminar.account_login.contains('@')
+  - set:
+      tag: set_user_full_name
+      field: user.full_name
+      copy_from: luminar.display_name
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.display_name != null && ctx.luminar.display_name != ctx.luminar.account_login
+  - append:
+      tag: append_related_user
+      field: related.user
+      value: '{{{luminar.account_login}}}'
+      allow_duplicates: false
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.account_login != null
+
+  ############
+  # incident #
+  ############
+  - convert:
+      tag: convert_incident_threat_score
+      field: luminar.extensions.luminar_threat_score
+      target_field: event.risk_score
+      type: float
+      ignore_missing: true
+      if: ctx.luminar?.type == 'incident'
+
+  ###########################
+  # observables (SCO) #
+  ###########################
+  - append:
+      tag: append_related_ip
+      field: related.ip
+      value: '{{{luminar.value}}}'
+      allow_duplicates: false
+      if: (ctx.luminar?.type == 'ipv4-addr' || ctx.luminar?.type == 'ipv6-addr') && ctx.luminar?.value != null
+  - append:
+      tag: append_related_hosts
+      field: related.hosts
+      value: '{{{luminar.value}}}'
+      allow_duplicates: false
+      if: ctx.luminar?.type == 'domain-name' && ctx.luminar?.value != null
+
+  #################
+  # relationships #
+  #################
+  - rename:
+      tag: rename_resolved_source
+      field: _resolved.source
+      target_field: luminar.source_object
+      ignore_missing: true
+  - rename:
+      tag: rename_resolved_target
+      field: _resolved.target
+      target_field: luminar.target_object
+      ignore_missing: true
+  - remove:
+      tag: remove_resolved
+      field: _resolved
+      ignore_missing: true
+  - script:
+      tag: script_relationship_pattern
+      lang: painless
+      description: >-
+        Fill in the endpoint types from the STIX references when the agent could not resolve them,
+        and summarize the relationship as "<source type> <relationship type> <target type>".
+      if: ctx.luminar?.type == 'relationship' && ctx.luminar.source_ref instanceof String && ctx.luminar.target_ref instanceof String
+      source: |
+        String[] ends = new String[] {'source', 'target'};
+        for (String end : ends) {
+          String ref = ctx.luminar[end + '_ref'];
+          String key = end + '_object';
+          if (!(ctx.luminar[key] instanceof Map)) {
+            ctx.luminar[key] = new HashMap();
+          }
+          if (ctx.luminar[key].type == null || ctx.luminar[key].type == '') {
+            int sep = ref.indexOf('--');
+            if (sep > 0) {
+              ctx.luminar[key].type = ref.substring(0, sep);
+            }
+          }
+        }
+        ctx.luminar.relationship_pattern = ctx.luminar.source_object.type + ' ' + ctx.luminar.relationship_type + ' ' + ctx.luminar.target_object.type;
+  - set:
+      tag: set_user_name_from_relationship
+      field: user.name
+      copy_from: luminar.source_object.name
+      if: ctx.luminar?.type == 'relationship' && ctx.luminar?.source_object?.type == 'user-account' && ctx.luminar.source_object.name != null
+  - set:
+      tag: set_user_email_from_relationship
+      field: user.email
+      copy_from: luminar.source_object.name
+      if: ctx.luminar?.type == 'relationship' && ctx.luminar?.source_object?.type == 'user-account' && ctx.luminar.source_object.name instanceof String && ctx.luminar.source_object.name.contains('@')
+  - append:
+      tag: append_related_user_from_relationship
+      field: related.user
+      value: '{{{luminar.source_object.name}}}'
+      allow_duplicates: false
+      if: ctx.luminar?.type == 'relationship' && ctx.luminar?.source_object?.type == 'user-account' && ctx.luminar.source_object.name != null

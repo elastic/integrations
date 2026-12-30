@@ -1,0 +1,299 @@
+config_version: 2
+interval: {{interval}}
+resource.url: {{url}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: {{url}}/externalApi/v2/realm/{{account_id}}/token
+  scopes:
+    - externalAPI/stix.readonly
+fields_under_root: true
+fields:
+  _conf:
+    retention_duration: {{retention_duration}}
+state:
+  collection_alias: leakedrecords
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+  exclude_types: []
+  redact_credentials: {{redact_credentials}}
+redact:
+  fields: ~
+program: |
+  // The start of this run: the last TAXII date added seen, or on the first run the initial
+  // interval. Every result below stores it in the cursor, so a first run that fails is retried
+  // from the same boundary instead of a later one.
+  state.?cursor.added_after.orValue(
+    (now - duration(state.initial_interval)).format("2006-01-02T15:04:05.000000Z")
+  ).as(start, state.with(
+    (
+      // Resolve the collection by its alias once and keep it in state.
+      has(state.collection_url) && state.collection_url != "" ?
+        {"collection_url": state.collection_url}
+      :
+        get(state.url.trim_right("/") + "/externalApi/taxii/collections/").as(resp,
+          resp.StatusCode == 200 ?
+            bytes(resp.Body).decode_json().as(body,
+              body.?collections.orValue([]).filter(c, c.?alias.orValue("") == state.collection_alias).as(found,
+                found.size() > 0 ?
+                  {
+                    "collection_url": state.url.trim_right("/") + "/externalApi/taxii/collections/" + found[0].id + "/objects/",
+                  }
+                :
+                  {
+                    "events": {
+                      "error": {
+                        "message": "Luminar TAXII collection with alias '" + state.collection_alias + "' was not found or is not readable by this client.",
+                      },
+                    },
+                    "cursor": {"added_after": start},
+                    "want_more": false,
+                  }
+              )
+            )
+          :
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /externalApi/taxii/collections/: " + (
+                    size(resp.Body) != 0 ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                  ),
+                },
+              },
+              "cursor": {"added_after": start},
+              "want_more": false,
+            }
+        )
+    ).as(coll,
+      has(coll.events) ?
+        coll
+      :
+        request(
+          "GET",
+          coll.collection_url + "?" + (
+            state.?next.orValue("") != "" ?
+              // Continue paging within this run.
+              {
+                "next": [state.next],
+                "limit": [string(state.page_size > 1000 ? 1000 : (state.page_size < 1 ? 1 : state.page_size))],
+              }
+            :
+              // Start a run.
+              {
+                "added_after": [start],
+                "limit": [string(state.page_size > 1000 ? 1000 : (state.page_size < 1 ? 1 : state.page_size))],
+              }
+          ).format_query()
+        ).with({
+          "Header": {
+            "Accept": ["application/taxii+json;version=2.1"],
+          },
+        }).do_request().as(resp,
+          resp.StatusCode == 200 ?
+            bytes(resp.Body).decode_json().as(body,
+              body.?objects.orValue([]).filter(o, !(o.?type.orValue("") in state.exclude_types)).map(o,
+                // Redact leaked passwords on the agent so they never leave the host.
+                state.redact_credentials && o.?type.orValue("") == "user-account" && has(o.credential) ?
+                  o.with({"credential": "REDACTED"})
+                :
+                  o
+              ).as(objs,
+                zip(objs.map(o, o.id), objs).as(page,
+                  // Relationship endpoints that are not in this page, deduplicated.
+                  objs.filter(o, o.?type.orValue("") == "relationship").map(r,
+                    [r.source_ref, r.target_ref]
+                  ).flatten().filter(id, !(id in page)).as(ids,
+                    zip(ids, ids).keys()
+                  )
+                ).as(missing,
+                  // Fetch them with the TAXII match[id] filter, 100 IDs per request.
+                  // A page holds at most 1000 objects, so it references at most 2000 IDs.
+                  [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900].filter(i,
+                    i < size(missing)
+                  ).map(i,
+                    request(
+                      "GET",
+                      coll.collection_url + "?" + {
+                        "match[id]": [front(tail(missing, i), 100).join(",")],
+                        // At most one object (the latest version) per ID, so 100 IDs fit in one page.
+                        "match[version]": ["last"],
+                        "limit": ["100"],
+                      }.format_query()
+                    ).with({
+                      "Header": {
+                        "Accept": ["application/taxii+json;version=2.1"],
+                      },
+                    }).do_request().as(r,
+                      r.StatusCode == 200 ?
+                        bytes(r.Body).decode_json().as(b,
+                          b.?more.orValue(false) || b.?next.orValue("") != "" ?
+                            // match[id] results are paginated. limit is at least the number of IDs and
+                            // match[version]=last returns one object per ID, so a further page means the
+                            // server capped the page size; do not publish relationships with missing ends.
+                            {
+                              "error": dyn({
+                                "code": string(r.StatusCode),
+                                "id": "incomplete lookup",
+                                "message": "GET " + coll.collection_url + " (relationship endpoint lookup): the server returned " +
+                                  string(size(b.?objects.orValue([]))) + " of up to 100 requested objects and has more pages",
+                              }),
+                            }
+                          :
+                            {"objects": b.?objects.orValue([])}
+                        )
+                      : r.StatusCode == 404 ?
+                        // TAXII answers 404 when none of the requested objects exist.
+                        {"objects": dyn([])}
+                      :
+                        {
+                          "error": dyn({
+                            "code": string(r.StatusCode),
+                            "id": string(r.Status),
+                            "message": "GET " + coll.collection_url + " (relationship endpoint lookup): " + (
+                              size(r.Body) != 0 ?
+                                string(r.Body)
+                              :
+                                string(r.Status) + " (" + string(r.StatusCode) + ")"
+                            ),
+                          }),
+                        }
+                    )
+                  )
+                ).as(lookups,
+                  lookups.filter(l, has(l.error)).as(failed,
+                    size(failed) > 0 ?
+                      // Do not publish relationships with missing endpoints: keep next and cursor
+                      // unchanged so this page is collected again on the next run.
+                      {
+                        "events": {"error": failed[0].error},
+                        "collection_url": coll.collection_url,
+                        "cursor": {"added_after": start},
+                        "want_more": false,
+                      }
+                    :
+                      // Summary of each object that a relationship may refer to. Luminar's custom
+                      // properties sit in property-extensions; merge them as the ingest pipeline does.
+                      (objs + lookups.map(l, l.objects).flatten()).as(all,
+                        zip(
+                          all.map(o, o.id),
+                          all.map(o,
+                            o.?extensions.orValue({}).values().as(exts,
+                              zip(
+                                exts.map(e, e.keys()).flatten(),
+                                exts.map(e, e.keys().map(k, e[k])).flatten()
+                              )
+                            ).as(x,
+                              {
+                                "type": o.?type.orValue(""),
+                                ?"name": o.?name.hasValue() ? o.?name
+                                  : o.?account_login.hasValue() ? o.?account_login
+                                  : o.?value.hasValue() ? o.?value
+                                  : o.?path.hasValue() ? o.?path
+                                  : o.?country,
+                                ?"created": o.?created,
+                                ?"valid_from": o.?valid_from,
+                                ?"valid_until": o.?valid_until,
+                                ?"url": x.?url,
+                                ?"source": x.?source,
+                                ?"monitoring_plan_terms": x.?monitoring_plan_terms,
+                                ?"credential_is_fresh": x.?credential_is_fresh,
+                                ?"threat_score": x.?luminar_threat_score,
+                                ?"collection_date": x.?collection_date,
+                              }
+                            )
+                          )
+                        )
+                      ).as(ref,
+                        {
+                          "events": objs.map(o,
+                            o.?type.orValue("") == "relationship" ?
+                              {
+                                "message": o.encode_json(),
+                                "_resolved": {
+                                  ?"source": ref[?o.source_ref],
+                                  ?"target": ref[?o.target_ref],
+                                },
+                              }
+                            :
+                              {"message": o.encode_json()}
+                          ),
+                          "collection_url": coll.collection_url,
+                          "next": body.?next.orValue(""),
+                          "want_more": body.?more.orValue(false) && body.?next.orValue("") != "",
+                          // Go canonicalizes header keys, so X-TAXII-Date-Added-Last becomes X-Taxii-Date-Added-Last.
+                          "cursor": resp.Header[?"X-Taxii-Date-Added-Last"].orValue([]).as(h,
+                            h.size() > 0 ?
+                              {"added_after": h[0]}
+                            :
+                              {"added_after": start}
+                          ),
+                        }
+                      )
+                  )
+                )
+              )
+            )
+          : resp.StatusCode == 410 && state.?next.orValue("") != "" ?
+            // The pagination token expired (it lives for a few minutes);
+            // restart paging from the cursor.
+            {
+              "events": [],
+              "collection_url": coll.collection_url,
+              "next": "",
+              "cursor": {"added_after": start},
+              "want_more": true,
+            }
+          :
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET " + coll.collection_url + ": " + (
+                    size(resp.Body) != 0 ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                  ),
+                },
+              },
+              "collection_url": coll.collection_url,
+              "next": "",
+              "cursor": {"added_after": start},
+              "want_more": false,
+            }
+        )
+    )
+  ))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

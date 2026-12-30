@@ -1,0 +1,227 @@
+- name: luminar
+  type: group
+  description: Luminar STIX 2.1 object properties.
+  fields:
+  - name: id
+    type: keyword
+    description: STIX identifier of the object.
+  - name: type
+    type: keyword
+    description: STIX type of the object, for example indicator, malware, threat-actor, report, vulnerability, relationship, incident or user-account.
+  - name: created
+    type: date
+    description: Time the object was created.
+  - name: modified
+    type: date
+    description: Time the object was last modified.
+  - name: revoked
+    type: boolean
+    description: True if the producer has revoked the object (STIX revoked). Revoked objects are no longer considered valid.
+  - name: name
+    type: keyword
+    description: Name of the object.
+  - name: description
+    type: match_only_text
+    description: Description of the object.
+  - name: labels
+    type: keyword
+    description: Labels (terms) describing the object.
+  - name: confidence
+    type: long
+    description: Confidence (0-100) that the producer has in the correctness of the data.
+  - name: created_by_ref
+    type: keyword
+    description: STIX identifier of the identity that created the object.
+  - name: external_references
+    type: group
+    description: External references for the object.
+    fields:
+    - name: source_name
+      type: keyword
+      description: Name of the source of the external reference, for example cve or mitre-attack.
+    - name: external_id
+      type: keyword
+      description: Identifier of the object in the external source.
+    - name: url
+      type: keyword
+      description: URL of the external reference.
+    - name: description
+      type: keyword
+      description: Description of the external reference.
+  - name: aliases
+    type: keyword
+    description: Alternative names of a malware, threat actor or campaign.
+  - name: ioc_expiration_date
+    type: date
+    description: Time after which the indicator is removed from the latest index. Taken from valid_until, or computed from the IOC Expiration Duration setting.
+  - name: ioc_expiration_duration
+    type: keyword
+    description: IOC Expiration Duration setting used to compute ioc_expiration_date.
+  - name: ioc_expiration_reason
+    type: keyword
+    description: How ioc_expiration_date was determined.
+  - name: is_family
+    type: boolean
+    description: Whether the malware object represents a malware family rather than an instance.
+  - name: malware_types
+    type: keyword
+    description: Types of the malware.
+  - name: capabilities
+    type: keyword
+    description: Capabilities of the malware.
+  - name: sample_refs
+    type: keyword
+    description: STIX identifiers of file or artifact samples of the malware.
+  - name: threat_actor_types
+    type: keyword
+    description: Types of the threat actor, for example criminal or nation-state.
+  - name: published
+    type: date
+    description: Time the report was published.
+  - name: report_types
+    type: keyword
+    description: Primary subjects of the report.
+  - name: object_refs
+    type: keyword
+    description: STIX identifiers of the objects referred to by the report.
+  - name: identity_class
+    type: keyword
+    description: Type of entity the identity describes, for example organization or class.
+  - name: country
+    type: keyword
+    description: Country of the location.
+  - name: region
+    type: keyword
+    description: Region of the location.
+  - name: version
+    type: keyword
+    description: Version of the software.
+  - name: relationship_type
+    type: keyword
+    description: Type of the relationship, for example indicates, uses, targets or related-to.
+  - name: source_ref
+    type: keyword
+    description: STIX identifier of the source object of the relationship.
+  - name: target_ref
+    type: keyword
+    description: STIX identifier of the target object of the relationship.
+  - name: relationship_pattern
+    type: keyword
+    description: Relationship summarized as "<source type> <relationship type> <target type>", for example "threat-actor uses malware".
+  - name: source_object
+    type: group
+    description: Summary of the source object of a relationship, resolved by the agent from the same page or with a TAXII match[id] request.
+    fields:
+    - name: type
+      type: keyword
+      description: STIX type of the source object.
+    - name: name
+      type: keyword
+      description: Name of the source object (account login for user accounts, value for observables).
+    - name: created
+      type: date
+      description: Time the source object was created.
+    - name: url
+      type: keyword
+      description: Login URL of a leaked user account.
+    - name: source
+      type: keyword
+      description: Source of a leaked user account, for example telegram or leaksites.
+    - name: monitoring_plan_terms
+      type: keyword
+      description: Monitored assets a leaked user account matched.
+    - name: credential_is_fresh
+      type: boolean
+      description: Whether the leaked credential had not been seen before.
+    - name: threat_score
+      type: long
+      description: Luminar threat score of a leaked records incident.
+    - name: collection_date
+      type: date
+      description: Time Luminar collected the source object.
+  - name: target_object
+    type: group
+    description: Summary of the target object of a relationship, resolved by the agent from the same page or with a TAXII match[id] request.
+    fields:
+    - name: type
+      type: keyword
+      description: STIX type of the target object.
+    - name: name
+      type: keyword
+      description: Name of the target object (account login for user accounts, value for observables).
+    - name: created
+      type: date
+      description: Time the target object was created.
+    - name: url
+      type: keyword
+      description: Login URL of a leaked user account.
+    - name: source
+      type: keyword
+      description: Source of a leaked user account, for example telegram or leaksites.
+    - name: monitoring_plan_terms
+      type: keyword
+      description: Monitored assets a leaked user account matched.
+    - name: credential_is_fresh
+      type: boolean
+      description: Whether the leaked credential had not been seen before.
+    - name: threat_score
+      type: long
+      description: Luminar threat score of a leaked records incident.
+    - name: collection_date
+      type: date
+      description: Time Luminar collected the target object.
+  - name: account_login
+    type: keyword
+    description: Login of the leaked user account.
+  - name: display_name
+    type: keyword
+    description: Display name of the leaked user account.
+  - name: user_id
+    type: keyword
+    description: Identifier of the leaked user account.
+  - name: account_type
+    type: keyword
+    description: Type of the leaked user account.
+  - name: credential
+    type: keyword
+    description: Leaked password of the user account. `REDACTED` unless the Redact Leaked Credentials setting is disabled.
+  - name: value
+    type: keyword
+    description: Value of an IP address or domain name observable.
+  - name: path
+    type: keyword
+    description: Path of a directory observable.
+  - name: parent_directory_ref
+    type: keyword
+    description: STIX identifier of the directory that contains a file observable.
+  - name: extensions
+    type: group
+    description: Luminar custom properties from STIX property-extensions.
+    fields:
+    - name: collection_date
+      type: date
+      description: Time Luminar collected the object.
+    - name: luminar_patching_priority_score
+      type: float
+      description: Luminar patching priority score of the vulnerability.
+    - name: luminar_threat_score
+      type: long
+      description: Luminar threat score of the leaked records incident.
+    - name: computer_name
+      type: keyword
+      description: Name of the infected computer the credentials were stolen from.
+    - name: credential_is_fresh
+      type: boolean
+      description: Whether the leaked credential has not been seen before.
+    - name: monitoring_plan_terms
+      type: keyword
+      description: Monitored assets (for example domains) the leaked credential matched.
+    - name: source
+      type: keyword
+      description: Source of the leaked credential, for example telegram or leaksites.
+    - name: status
+      type: keyword
+      description: Status of the leaked credential.
+    - name: url
+      type: keyword
+      description: Login URL the leaked credential is for.

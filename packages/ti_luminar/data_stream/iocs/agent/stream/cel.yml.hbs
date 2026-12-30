@@ -1,0 +1,176 @@
+config_version: 2
+interval: {{interval}}
+resource.url: {{url}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+auth.oauth2:
+  client.id: {{client_id}}
+  client.secret: {{client_secret}}
+  token_url: {{url}}/externalApi/v2/realm/{{account_id}}/token
+  scopes:
+    - externalAPI/stix.readonly
+fields_under_root: true
+fields:
+  _conf:
+    ioc_expiration_duration: {{ioc_expiration_duration}}
+state:
+  collection_alias: iocs
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+  exclude_types:
+    - relationship
+    - software
+    - identity
+    - location
+redact:
+  fields: ~
+program: |
+  // The start of this run: the last TAXII date added seen, or on the first run the initial
+  // interval. Every result below stores it in the cursor, so a first run that fails is retried
+  // from the same boundary instead of a later one.
+  state.?cursor.added_after.orValue(
+    (now - duration(state.initial_interval)).format("2006-01-02T15:04:05.000000Z")
+  ).as(start, state.with(
+    (
+      // Resolve the collection by its alias once and keep it in state.
+      has(state.collection_url) && state.collection_url != "" ?
+        {"collection_url": state.collection_url}
+      :
+        get(state.url.trim_right("/") + "/externalApi/taxii/collections/").as(resp,
+          resp.StatusCode == 200 ?
+            bytes(resp.Body).decode_json().as(body,
+              body.?collections.orValue([]).filter(c, c.?alias.orValue("") == state.collection_alias).as(found,
+                found.size() > 0 ?
+                  {
+                    "collection_url": state.url.trim_right("/") + "/externalApi/taxii/collections/" + found[0].id + "/objects/",
+                  }
+                :
+                  {
+                    "events": {
+                      "error": {
+                        "message": "Luminar TAXII collection with alias '" + state.collection_alias + "' was not found or is not readable by this client.",
+                      },
+                    },
+                    "cursor": {"added_after": start},
+                    "want_more": false,
+                  }
+              )
+            )
+          :
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /externalApi/taxii/collections/: " + (
+                    size(resp.Body) != 0 ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                  ),
+                },
+              },
+              "cursor": {"added_after": start},
+              "want_more": false,
+            }
+        )
+    ).as(coll,
+      has(coll.events) ?
+        coll
+      :
+        request(
+          "GET",
+          coll.collection_url + "?" + (
+            state.?next.orValue("") != "" ?
+              // Continue paging within this run.
+              {
+                "next": [state.next],
+                "limit": [string(state.page_size > 1000 ? 1000 : (state.page_size < 1 ? 1 : state.page_size))],
+              }
+            :
+              // Start a run.
+              {
+                "added_after": [start],
+                "limit": [string(state.page_size > 1000 ? 1000 : (state.page_size < 1 ? 1 : state.page_size))],
+              }
+          ).format_query()
+        ).with({
+          "Header": {
+            "Accept": ["application/taxii+json;version=2.1"],
+          },
+        }).do_request().as(resp,
+          resp.StatusCode == 200 ?
+            bytes(resp.Body).decode_json().as(body,
+              body.?objects.orValue([]).filter(o, !(o.?type.orValue("") in state.exclude_types)).as(objs,
+                {
+                  "events": objs.map(o, {"message": o.encode_json()}),
+                  "collection_url": coll.collection_url,
+                  "next": body.?next.orValue(""),
+                  "want_more": body.?more.orValue(false) && body.?next.orValue("") != "",
+                  // Go canonicalizes header keys, so X-TAXII-Date-Added-Last becomes X-Taxii-Date-Added-Last.
+                  "cursor": resp.Header[?"X-Taxii-Date-Added-Last"].orValue([]).as(h,
+                    h.size() > 0 ?
+                      {"added_after": h[0]}
+                    :
+                      {"added_after": start}
+                  ),
+                }
+              )
+            )
+          : resp.StatusCode == 410 && state.?next.orValue("") != "" ?
+            // The pagination token expired (it lives for a few minutes);
+            // restart paging from the cursor.
+            {
+              "events": [],
+              "collection_url": coll.collection_url,
+              "next": "",
+              "cursor": {"added_after": start},
+              "want_more": true,
+            }
+          :
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET " + coll.collection_url + ": " + (
+                    size(resp.Body) != 0 ?
+                      string(resp.Body)
+                    :
+                      string(resp.Status) + " (" + string(resp.StatusCode) + ")"
+                  ),
+                },
+              },
+              "collection_url": coll.collection_url,
+              "next": "",
+              "cursor": {"added_after": start},
+              "want_more": false,
+            }
+        )
+    )
+  ))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
