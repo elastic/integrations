@@ -34,7 +34,11 @@ program: |-
   // next page would be skipped. The reported total falls when that happens: the
   // walk then goes back to the page before the shift and reads it again (at most
   // 5 times per walk). When the total keeps falling after that, the walk ends
-  // without moving last_updated, so the next walk repeats the range.
+  // without moving last_updated, so the next walk repeats the range. A page that
+  // repeats the previous one while the total grew (new feedbacks pushed the
+  // previous page down) is read past: nothing is skipped by an insert. A repeat
+  // without growth (server ignores the page number) ends the walk the same way,
+  // without moving last_updated.
   {
     "page": int(state.?cursor.next.page.orValue(1)),
     "collected": int(state.?cursor.next.collected.orValue(0)),
@@ -135,7 +139,8 @@ program: |-
                       "more": size(items) > 0 && !(
                         size(times) > 0 && times.min() < next.since
                       ) && size(body.items) >= next.page_size && (
-                        next.page == 1 || items[0].?id.orValue(null) != next.first_id
+                        next.page == 1 || items[0].?id.orValue(null) != next.first_id ||
+                        (next.prev_total >= 0.0 && type(body.?total.orValue(null)) in [int, uint, double] && double(body.total) > next.prev_total)
                       ) && (
                         !(type(body.?total.orValue(null)) in [int, uint, double]) ||
                         double(next.collected + size(body.items)) < double(body.total)
@@ -151,6 +156,12 @@ program: |-
                       out.with(
                         {
                           "shrunk": next.page > 1 && next.page_size > 0 && next.prev_total >= 0.0 && out.total >= 0.0 && out.total < next.prev_total,
+                          // The page repeats the previous one and the total did not
+                          // grow: the server does not honour the page number, so the
+                          // walk cannot make progress and counts as unfinished. When
+                          // the total grew, new feedbacks pushed the previous page down
+                          // (nothing is skipped) and the walk goes on to the next page.
+                          "stuck": next.page > 1 && size(items) > 0 && items[0].?id.orValue(null) == next.first_id && !(next.prev_total >= 0.0 && out.total > next.prev_total),
                         }
                       ).as(
                         out,
@@ -207,7 +218,7 @@ program: |-
                               // Walk finished: the watermark is the newest update time
                               // seen, never in the future. It does not move when the walk
                               // lost its place more often than it could repair.
-                              {"last_updated": (next.dirty || out.shrunk) ? next.base : [next.base, [out.walk_max, int(now)].min()].max()},
+                              {"last_updated": (next.dirty || out.shrunk || out.stuck) ? next.base : [next.base, [out.walk_max, int(now)].min()].max()},
                           }
                         )
                       )
