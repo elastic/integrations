@@ -87,12 +87,16 @@ An example event for `email` looks as following:
         ],
         "direction": "inbound",
         "from": {
-            "address": "invoice@billing.example.net"
+            "address": [
+                "invoice@billing.example.net"
+            ]
         },
         "message_id": "<e-1@billing.example.net>",
         "subject": "Overdue invoice",
         "to": {
-            "address": "jane@example.com"
+            "address": [
+                "jane@example.com"
+            ]
         }
     },
     "event": {

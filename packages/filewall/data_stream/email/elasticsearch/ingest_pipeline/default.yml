@@ -71,7 +71,7 @@ processors:
 - date:
     field: filewall.email.timestamp
     target_field: '@timestamp'
-    formats: &id001
+    formats:
     - yyyy-MM-dd HH:mm:ss
     - ISO8601
     if: ctx.filewall?.email?.timestamp != null
@@ -235,46 +235,18 @@ processors:
         field: error.message
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
         tag: append_error_convert_email_subject_654c9b7e_feb79236
-- set:
+- append:
     field: email.from.address
-    copy_from: filewall.email.sender
-    ignore_empty_value: true
-    if: ctx.filewall?.email?.sender != null
-    tag: set_email_from_address_78ca7016
-- convert:
-    field: email.from.address
-    type: string
-    ignore_missing: true
-    tag: convert_email_from_address_36730ada
-    on_failure:
-    - remove:
-        field: email.from.address
-        ignore_missing: true
-        tag: remove_bad_email_from_address_4baa55c7
-    - append:
-        field: error.message
-        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-        tag: append_error_convert_email_from_address_36730ada_4f56b46c
-- set:
+    value: '{{{filewall.email.sender}}}'
+    allow_duplicates: false
+    if: ctx.filewall?.email?.sender != null && ctx.filewall.email.sender != ''
+    tag: append_email_from_address
+- append:
     field: email.to.address
-    copy_from: filewall.email.recipient
-    ignore_empty_value: true
-    if: ctx.filewall?.email?.recipient != null
-    tag: set_email_to_address_ba5e1e1a
-- convert:
-    field: email.to.address
-    type: string
-    ignore_missing: true
-    tag: convert_email_to_address_bf46f1ba
-    on_failure:
-    - remove:
-        field: email.to.address
-        ignore_missing: true
-        tag: remove_bad_email_to_address_6819521a
-    - append:
-        field: error.message
-        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-        tag: append_error_convert_email_to_address_bf46f1ba_0160180d
+    value: '{{{filewall.email.recipient}}}'
+    allow_duplicates: false
+    if: ctx.filewall?.email?.recipient != null && ctx.filewall.email.recipient != ''
+    tag: append_email_to_address
 - set:
     field: email.message_id
     copy_from: filewall.email.internet_message_id
@@ -298,7 +270,9 @@ processors:
 - date:
     field: filewall.email.release_timestamp
     target_field: filewall.email.release_timestamp
-    formats: *id001
+    formats:
+    - yyyy-MM-dd HH:mm:ss
+    - ISO8601
     if: ctx.filewall?.email?.release_timestamp != null && ctx.filewall.email.release_timestamp != ''
     on_failure:
     - remove:
@@ -382,15 +356,15 @@ processors:
     tag: fingerprint_filewall_email_event_id_filewall_email_release_t_9d21e6ab
 - append:
     field: related.user
-    value: '{{{email.from.address}}}'
+    value: '{{{filewall.email.sender}}}'
     allow_duplicates: false
-    if: ctx.email?.from?.address != null
+    if: ctx.filewall?.email?.sender != null && ctx.filewall.email.sender != ''
     tag: append_related_user_342a6b2c
 - append:
     field: related.user
-    value: '{{{email.to.address}}}'
+    value: '{{{filewall.email.recipient}}}'
     allow_duplicates: false
-    if: ctx.email?.to?.address != null
+    if: ctx.filewall?.email?.recipient != null && ctx.filewall.email.recipient != ''
     tag: append_related_user_afa2b456
 - remove:
     field:
