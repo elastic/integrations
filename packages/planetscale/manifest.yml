@@ -1,0 +1,87 @@
+format_version: 3.6.5
+name: planetscale
+title: PlanetScale
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect organization audit logs from PlanetScale with Elastic Agent.
+type: integration
+categories:
+- security
+- cloud
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/planetscale-logo.svg
+  title: PlanetScale logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: planetscale
+  title: PlanetScale
+  description: Collect organization audit logs from PlanetScale with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect PlanetScale data via API
+    description: Collecting organization audit logs through the PlanetScale API.
+    vars:
+    - name: url
+      type: text
+      title: PlanetScale URL
+      description: API base URL.
+      multi: false
+      required: true
+      show_user: true
+      default: https://api.planetscale.com
+    - name: service_token
+      type: password
+      title: Service Token
+      description: Service token with the access `read_audit_logs`. For an older token, enter `<id>:<token>`.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: organization
+      type: text
+      title: Organization
+      description: Short name of the PlanetScale organization.
+      multi: false
+      required: true
+      show_user: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
