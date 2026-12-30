@@ -1,0 +1,69 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_token: {{escape_string api_token}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_token
+program: |-
+  request(
+    "GET",
+    state.url.trim_right("/") + "/api/bit9platform/v1/event?" + {
+      "q": [has(state.?cursor.last_id) ? ("id>" + state.cursor.last_id) : ("receivedTimestamp>-" + state.initial_interval)],
+      "sort": ["id"],
+      "limit": [string(int(state.page_size))],
+    }.format_query()
+  ).with({"Header": {"Accept": ["application/json"], "X-Auth-Token": [state.api_token]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+    resp.Body.decode_json().as(body,
+      state.with(
+        {
+          "events": body.map(e, {"message": e.encode_json()}),
+          "want_more": size(body) > 0 && size(body) >= int(state.page_size),
+          ?"cursor": (size(body) > 0) ? optional.of({"last_id": string(int(body[size(body) - 1].id))}) : (state.?cursor),
+        }
+      )
+    )
+  :
+    state.with(
+      {
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/bit9platform/v1/event: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+          },
+        },
+        "want_more": false,
+      }
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

@@ -1,0 +1,79 @@
+format_version: 3.6.5
+name: carbon_black_app_control
+title: Carbon Black App Control
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect events from Carbon Black App Control with Elastic Agent.
+type: integration
+categories:
+- security
+- edr_xdr
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/carbon_black_app_control-logo.svg
+  title: Carbon Black App Control logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: carbon_black_app_control
+  title: Carbon Black App Control
+  description: Collect events from Carbon Black App Control with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect Carbon Black App Control events via API
+    description: Collecting events through the App Control REST API.
+    vars:
+    - name: url
+      type: text
+      title: App Control Server URL
+      description: URL of the App Control console, for example `https://appcontrol.example.com`.
+      multi: false
+      required: true
+      show_user: true
+    - name: api_token
+      type: password
+      title: API Token
+      description: API token of a console user who has the **View events** permission.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
