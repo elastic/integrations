@@ -407,21 +407,21 @@
                                                             {
                                                                 "input": {
                                                                     "language": "kuery",
-                                                                    "query": "gen_ai.request.id : * and not  gen_ai.guardrail_id : * "
+                                                                    "query": "aws_bedrock.invocation.schema_type : * and not aws_bedrock.invocation.guardrail.id : * "
                                                                 },
                                                                 "label": "Without guardrail interventions"
                                                             },
                                                             {
                                                                 "input": {
                                                                     "language": "kuery",
-                                                                    "query": "gen_ai.guardrail_id : * and (gen_ai.compliance.violation_detected : false or not gen_ai.compliance.violation_detected : *)\n"
+                                                                    "query": "aws_bedrock.invocation.guardrail.id : * and (aws_bedrock.invocation.guardrail.compliance.violation_detected : false or not aws_bedrock.invocation.guardrail.compliance.violation_detected : *)\n"
                                                                 },
                                                                 "label": "With guardrail interventions (without violations)"
                                                             },
                                                             {
                                                                 "input": {
                                                                     "language": "kuery",
-                                                                    "query": "gen_ai.guardrail_id : * and gen_ai.compliance.violation_detected : true "
+                                                                    "query": "aws_bedrock.invocation.guardrail.id : * and aws_bedrock.invocation.guardrail.compliance.violation_detected : true "
                                                                 },
                                                                 "label": "With guardrail interventions (with violations)"
                                                             }
@@ -1494,14 +1494,14 @@
                 "embeddableConfig": {
                     "attributes": {
                         "columns": [
-                            "gen_ai.prompt",
+                            "aws_bedrock.invocation.input.body_text",
                             "aws_bedrock.invocation.output.completion_text",
-                            "gen_ai.compliance.violation_detected",
-                            "gen_ai.compliance.violation_code",
-                            "gen_ai.policy.match_detail.action",
-                            "gen_ai.policy.match_detail.threshold",
-                            "gen_ai.policy.match_detail.score",
-                            "gen_ai.guardrail_id"
+                            "aws_bedrock.invocation.guardrail.compliance.violation_detected",
+                            "aws_bedrock.invocation.guardrail.compliance.violation_code",
+                            "aws_bedrock.invocation.guardrail.policy.match_detail.action",
+                            "aws_bedrock.invocation.guardrail.policy.match_detail.threshold",
+                            "aws_bedrock.invocation.guardrail.policy.match_detail.score",
+                            "aws_bedrock.invocation.guardrail.id"
                         ],
                         "description": "",
                         "grid": {},
@@ -1531,14 +1531,14 @@
                                                         "alias": null,
                                                         "disabled": false,
                                                         "index": "logs-*",
-                                                        "key": "gen_ai.guardrail_id",
+                                                        "key": "aws_bedrock.invocation.guardrail.id",
                                                         "negate": false,
                                                         "type": "exists",
                                                         "value": "exists"
                                                     },
                                                     "query": {
                                                         "exists": {
-                                                            "field": "gen_ai.guardrail_id"
+                                                            "field": "aws_bedrock.invocation.guardrail.id"
                                                         }
                                                     }
                                                 },
