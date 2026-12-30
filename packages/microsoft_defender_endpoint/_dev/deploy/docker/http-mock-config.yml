@@ -376,8 +376,89 @@ rules:
                 "relatedFileInfo": null,
                 "commands": [],
                 "troubleshootInfo": null
+              },
+              {
+                "id": "463a2b40-1234-5678-abcd-f4238efcdb66",
+                "type": "LiveResponse",
+                "title": null,
+                "requestor": "carol@example.com",
+                "requestorComment": "Automated Active Malware Remediation",
+                "status": "TimeOut",
+                "machineId": "de693d7abcdefabcdefabcdef01f40b5bf2da1d8",
+                "computerDnsName": "c-lab-24",
+                "creationDateTimeUtc": "2026-11-17T13:38:50.3366903Z",
+                "lastUpdateDateTimeUtc": "2026-11-24T13:38:49.828357Z",
+                "cancellationRequestor": null,
+                "cancellationComment": null,
+                "cancellationDateTimeUtc": null,
+                "errorHResult": -2145844840,
+                "scope": null,
+                "externalId": null,
+                "requestSource": "Portal",
+                "relatedFileInfo": null,
+                "commands": [
+                  {
+                    "index": 0,
+                    "startTime": "2026-11-17T13:40:00.1234567Z",
+                    "endTime": "2026-11-17T13:45:00.7654321Z",
+                    "commandStatus": "Completed",
+                    "errors": [],
+                    "command": {
+                      "type": "RunScript",
+                      "params": [
+                        {
+                          "key": "ScriptName",
+                          "value": "removeThreat.ps1"
+                        },
+                        {
+                          "key": "Args",
+                          "value": "-Force"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "index": 1,
+                    "startTime": "2026-11-17T13:46:00.0000000Z",
+                    "endTime": null,
+                    "commandStatus": "Failed",
+                    "errors": [
+                      "File not found",
+                      "Access denied"
+                    ],
+                    "command": {
+                      "type": "GetFile",
+                      "params": [
+                        {
+                          "key": "FileName",
+                          "value": "result.json"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "troubleshootInfo": null
               }
             ]
+          }
+          `}}
+  - path: /api/machineactions
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - 'Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6Ilg1ZVhrN'
+    query_params:
+      $filter: "{lastUpdateDateTimeUtc gt .*}"
+      $top: 2
+      $orderby: "lastUpdateDateTimeUtc asc"
+      $skip: 6
+    responses:
+      - status_code: 200
+        body: |-
+          {{ minify_json `
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#MachineActions",
+            "value": []
           }
           `}}
   - path: /api/machines
