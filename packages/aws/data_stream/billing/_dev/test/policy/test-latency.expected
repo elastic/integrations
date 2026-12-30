@@ -1,0 +1,44 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws
+      name: test-latency-aws
+      streams:
+        - access_key_id: ${SECRET_0}
+          cost_explorer_config.group_by_dimension_keys:
+            - AZ
+            - INSTANCE_TYPE
+            - SERVICE
+            - LINKED_ACCOUNT
+          cost_explorer_config.group_by_tag_keys:
+            - aws:createdBy
+          data_stream:
+            dataset: aws.billing
+          default_region: us-east-1
+          include_linked_accounts: true
+          latency: 10m
+          metricsets:
+            - billing
+          period: 24h
+          secret_access_key: ${SECRET_1}
+      type: aws/metrics
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-aws.billing-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
