@@ -1,0 +1,77 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws
+      name: test-identity-federation-aws
+      streams:
+        - data_stream:
+            dataset: aws.kinesis
+          default_region: us-east-1
+          include_linked_accounts: true
+          metrics:
+            - name:
+                - GetRecords.Bytes
+                - GetRecords.IteratorAgeMilliseconds
+                - GetRecords.Latency
+                - GetRecords.Records
+                - GetRecords.Success
+                - IncomingBytes
+                - IncomingRecords
+                - PutRecord.Bytes
+                - PutRecord.Latency
+                - PutRecord.Success
+                - PutRecords.Bytes
+                - PutRecords.Latency
+                - PutRecords.Success
+                - ReadProvisionedThroughputExceeded
+                - SubscribeToShard.RateExceeded
+                - SubscribeToShard.Success
+                - SubscribeToShardEvent.Bytes
+                - SubscribeToShardEvent.MillisBehindLatest
+                - SubscribeToShardEvent.Success
+                - WriteProvisionedThroughputExceeded
+                - OutgoingBytes
+                - OutgoingRecords
+                - IteratorAgeMilliseconds
+              namespace: AWS/Kinesis
+              resource_type: kinesis
+              statistic:
+                - Average
+            - name:
+                - GetRecords.Records
+                - GetRecords.Success
+                - PutRecords.TotalRecords
+                - PutRecords.SuccessfulRecords
+                - PutRecords.FailedRecords
+                - PutRecords.ThrottledRecords
+                - SubscribeToShardEvent.Records
+                - OutgoingRecords
+              namespace: AWS/Kinesis
+              resource_type: kinesis
+              statistic:
+                - Sum
+          metricsets:
+            - cloudwatch
+          period: 5m
+          role_arn: arn:aws:iam::123456789012:role/ElasticAgentlessReadOnly
+          tags_filter: null
+          use_cloud_connectors: true
+      type: aws/metrics
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - metrics-aws.kinesis-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []
