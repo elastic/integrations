@@ -222,12 +222,37 @@ processors:
       copy_from: json.error
       ignore_empty_value: true
       if: ctx.json?.error instanceof String
-  - set:
-      field: error.stack_trace
-      tag: set_error_stack_trace_from_plain_traceback
-      description: A Python traceback printed to stderr (not wrapped in a JSON record) is kept as the stack trace of the event.
-      copy_from: event.original
-      if: ctx.json == null && ctx.event?.original instanceof String && ctx.event.original.startsWith('Traceback (most recent call last):')
+  - script:
+      tag: script_plain_traceback
+      description: >-
+        A Python traceback printed to stderr (not wrapped in a JSON record) is kept as the stack trace of the
+        event. Elastic Agent joins the traceback of an exception to the message line that uvicorn writes in
+        front of it (`Exception in ASGI application`, optionally prefixed with `ERROR:`) and, for a chained
+        exception, to the tracebacks it was raised from. The event is one error: the header line is kept in
+        _temp.traceback_header and the stack trace starts at the first traceback line.
+      lang: painless
+      if: ctx.json == null && ctx.event?.original instanceof String && ctx.error?.stack_trace == null
+      source: |
+        String o = ctx.event.original;
+        String NL = "" + (char) 10;
+        String T1 = 'Traceback (most recent call last):';
+        String T2 = '  + Exception Group Traceback (most recent call last):';
+        int start = -1;
+        if (o.startsWith(T1) || o.startsWith(T2)) {
+          start = 0;
+        } else {
+          int nl = o.indexOf(NL);
+          if (nl > 0 && nl < 200 && (o.startsWith(T1, nl + 1) || o.startsWith(T2, nl + 1))) {
+            start = nl + 1;
+            if (!(ctx._temp instanceof Map)) { ctx._temp = new HashMap(); }
+            ctx._temp.traceback_header = o.substring(0, nl).trim();
+          }
+        }
+        if (start < 0) { return; }
+        if (!(ctx.error instanceof Map)) { ctx.error = new HashMap(); }
+        ctx.error.stack_trace = o.substring(start);
+        if (!(ctx._temp instanceof Map)) { ctx._temp = new HashMap(); }
+        ctx._temp.plain_traceback = true;
   - script:
       tag: script_error_type_from_stack_trace
       description: >-
@@ -238,8 +263,18 @@ processors:
       source: |
         String st = ctx.error.stack_trace.trim();
         String NL = "" + (char) 10;
-        int nl = st.lastIndexOf(NL);
-        String last = nl >= 0 ? st.substring(nl + 1).trim() : st;
+        String last = null;
+        if (st.startsWith('+ Exception Group Traceback')) {
+          // The last line of an exception group is a frame of the innermost exception. The group itself is the
+          // first line that starts with `  | ` followed by text that is not a stack frame: `  | ExceptionGroup: ...`.
+          for (String l : st.splitOnToken(NL)) {
+            if (l.startsWith('  | ') && l.length() > 4 && l.charAt(4) != (char) 32) { last = l.substring(4).trim(); break; }
+          }
+        }
+        if (last == null) {
+          int nl = st.lastIndexOf(NL);
+          last = nl >= 0 ? st.substring(nl + 1).trim() : st;
+        }
         int c = last.indexOf(': ');
         String t = c > 0 ? last.substring(0, c) : last;
         if (t.length() == 0 || t.length() > 200 || t.indexOf(' ') >= 0) { return; }
@@ -260,8 +295,16 @@ processors:
         if ((text == null || text.isEmpty()) && ctx.error?.stack_trace instanceof String) {
           String st = ctx.error.stack_trace.trim();
           String NL = "" + (char) 10;
-          int nl = st.lastIndexOf(NL);
-          String last = nl >= 0 ? st.substring(nl + 1).trim() : st;
+          String last = null;
+          if (st.startsWith('+ Exception Group Traceback')) {
+            for (String l : st.splitOnToken(NL)) {
+              if (l.startsWith('  | ') && l.length() > 4 && l.charAt(4) != (char) 32) { last = l.substring(4).trim(); break; }
+            }
+          }
+          if (last == null) {
+            int nl = st.lastIndexOf(NL);
+            last = nl >= 0 ? st.substring(nl + 1).trim() : st;
+          }
           int c = last.indexOf(': ');
           if (c > 0 && last.substring(0, c).indexOf(' ') < 0) {
             text = last.substring(c + 2).trim();
@@ -337,6 +380,15 @@ processors:
       pattern: '[\r\n]+\z'
       replacement: ''
       if: ctx.json == null && ctx.message instanceof String
+  - set:
+      field: message
+      tag: set_message_from_traceback_header
+      description: >-
+        An error that uvicorn reports has a message line (`Exception in ASGI application`) in front of its
+        traceback. That line is the message, the traceback is in error.stack_trace.
+      copy_from: _temp.traceback_header
+      ignore_empty_value: true
+      if: ctx.json == null && ctx._temp?.traceback_header instanceof String
   - append:
       field: tags
       tag: append_plain_text_tag
@@ -456,7 +508,7 @@ processors:
         It reports an unhandled exception, so it gets the fallback level `error` unless a level is already set.
       value: error
       override: false
-      if: ctx.json == null && ctx.error?.stack_trace instanceof String && ctx.event?.original instanceof String && ctx.event.original.startsWith('Traceback (most recent call last):')
+      if: ctx.json == null && ctx._temp?.plain_traceback == true && ctx.error?.stack_trace instanceof String
   - set:
       field: open_webui.application.continuation
       tag: set_continuation

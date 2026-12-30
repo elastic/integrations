@@ -107,15 +107,23 @@ processors:
         }
         fix(ctx.json);
 
-  # Deduplication. The document ID is a hash of the instance, the feedback id and its update time, so a
-  # feedback that is read again (the walk re-reads items equal to the cursor, and a
-  # restart repeats a page) is indexed once, while an edited feedback is a new document.
+  # Deduplication. The document ID is a hash of the instance, the feedback id, its update time and its
+  # content, so a feedback that is read again (the walk keeps a safety margin and a restart repeats
+  # a page) is indexed once. An edited feedback is a new document. The update time has a resolution of
+  # one second: an edit in the same second as the version that was already collected differs in
+  # content only, which is why the content is part of the ID. The user object that the API joins to the
+  # record is left out, renaming a user does not make a new feedback version.
   - fingerprint:
       tag: fingerprint_feedback_dedup
       fields:
         - json.id
         - json.updated_at
         - json.instance
+        - json.type
+        - json.version
+        - json.user_id
+        - json.data
+        - json.meta
       target_field: _id
       ignore_missing: true
 

@@ -22,25 +22,40 @@ redact:
 program: |-
   // Newest-first walk of GET /api/v1/evaluations/feedbacks/list. The cursor keeps
   // last_updated, the highest updated_at fully collected. A walk starts at page 1
-  // and stops at the first item older than last_updated; items equal to it are
-  // read again and deduplicated by the pipeline. The position of an unfinished
-  // walk lives in cursor.next so a restart resumes it.
+  // and stops at the first item older than last_updated minus a safety margin of
+  // 60 seconds (a record can become visible late, for example when replicas of the
+  // server have slightly different clocks); items inside the margin are read again
+  // and deduplicated by the pipeline. The position of an unfinished walk lives in
+  // cursor.next so a restart resumes it.
+  // Pages are offsets into a list that changes while it is read. A deleted
+  // feedback moves every later one up by a position, so the first feedback of the
+  // next page would be skipped. The reported total falls when that happens: the
+  // walk then goes back to the page before the shift and reads it again (at most
+  // 5 times per walk). When the total keeps falling after that, the walk ends
+  // without moving last_updated, so the next walk repeats the range.
   {
     "page": int(state.?cursor.next.page.orValue(1)),
     "collected": int(state.?cursor.next.collected.orValue(0)),
     "page_size": int(state.?cursor.next.page_size.orValue(0)),
     "first_id": state.?cursor.next.first_id.orValue(null),
     "walk_max": int(state.?cursor.next.walk_max.orValue(0)),
+    "prev_total": double(state.?cursor.next.total.orValue(-1)),
+    "rewinds": int(state.?cursor.next.rewinds.orValue(0)),
+    "dirty": bool(state.?cursor.next.dirty.orValue(false)),
     // Address of the collected instance (host, port and path of the configured
     // URL, without credentials), added to every record so that records of
     // different instances never share a document ID.
     "instance": try(state.url.parse_url()).as(u,
       (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
     ),
-    // Lower bound of the walk: the saved watermark, or on the first run the
-    // initial interval before now.
-    "since": state.?cursor.last_updated.hasValue() ?
+    // The saved watermark, or on the first run the initial interval before now.
+    "base": state.?cursor.last_updated.hasValue() ?
       int(state.cursor.last_updated)
+    :
+      int(now) - int(duration(state.initial_interval).getSeconds()),
+    // Lower bound of the walk: the watermark minus the safety margin.
+    "since": state.?cursor.last_updated.hasValue() ?
+      int(state.cursor.last_updated) - 60
     :
       int(now) - int(duration(state.initial_interval).getSeconds()),
   }.as(next,
@@ -121,28 +136,74 @@ program: |-
                         double(next.collected + size(body.items)) < double(body.total)
                       ),
                       "walk_max": (size(times) > 0) ? [next.walk_max, times.max()].max() : next.walk_max,
+                      // The total as a number, -1 when it is missing or not a number.
+                      "total": (type(body.?total.orValue(null)) in [int, uint, double]) ? double(body.total) : -1.0,
                     }.as(
                       out,
-                      {
-                        "events": out.events,
-                        "want_more": out.more && (next.page % 1000 != 0),
-                        "cursor": out.more ?
-                          dyn(
-                            {
-                              "next": {
-                                "page": next.page + 1,
-                                "collected": next.collected + size(body.items),
-                                "page_size": (next.page == 1) ? size(body.items) : next.page_size,
-                                "first_id": items[0].?id.orValue(null),
-                                "walk_max": out.walk_max,
-                              },
-                            }
-                          ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
-                        :
-                          // Walk finished: the watermark is the newest update time
-                          // seen, never in the future.
-                          {"last_updated": [next.since, [out.walk_max, int(now)].min()].max()},
-                      }
+                      // The total fell since the previous page: feedbacks were deleted, so
+                      // the first feedbacks of this page moved up into the previous page.
+                      // back is the number of pages to go back (at least 1, at most to page 1).
+                      out.with(
+                        {
+                          "shrunk": next.page > 1 && next.page_size > 0 && next.prev_total >= 0.0 && out.total >= 0.0 && out.total < next.prev_total,
+                        }
+                      ).as(
+                        out,
+                        out.with(
+                          {
+                            "back": out.shrunk ?
+                              (
+                                (double(next.page - 1) * double(next.page_size) <= next.prev_total - out.total) ?
+                                  next.page - 1
+                                :
+                                  int((next.prev_total - out.total + double(next.page_size) - 1.0) / double(next.page_size))
+                              )
+                            :
+                              0,
+                          }
+                        ).as(
+                          out,
+                          {
+                            "events": out.events,
+                            "want_more": (out.shrunk && next.rewinds < 5) ? true : (out.more && (next.page % 1000 != 0)),
+                            "cursor": (out.shrunk && next.rewinds < 5) ?
+                              dyn(
+                                {
+                                  "next": {
+                                    "page": next.page - out.back,
+                                    "collected": (next.page - out.back - 1) * next.page_size,
+                                    "page_size": next.page_size,
+                                    "first_id": null,
+                                    "walk_max": out.walk_max,
+                                    "total": out.total,
+                                    "rewinds": next.rewinds + 1,
+                                    "dirty": next.dirty,
+                                  },
+                                }
+                              ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
+                            : out.more ?
+                              dyn(
+                                {
+                                  "next": {
+                                    "page": next.page + 1,
+                                    "collected": next.collected + size(body.items),
+                                    "page_size": (next.page == 1) ? size(body.items) : next.page_size,
+                                    "first_id": items[0].?id.orValue(null),
+                                    "walk_max": out.walk_max,
+                                    "total": out.total,
+                                    "rewinds": next.rewinds,
+                                    "dirty": next.dirty || out.shrunk,
+                                  },
+                                }
+                              ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
+                            :
+                              // Walk finished: the watermark is the newest update time
+                              // seen, never in the future. It does not move when the walk
+                              // lost its place more often than it could repair.
+                              {"last_updated": (next.dirty || out.shrunk) ? next.base : [next.base, [out.walk_max, int(now)].min()].max()},
+                          }
+                        )
+                      )
                     )
                   )
                 )
