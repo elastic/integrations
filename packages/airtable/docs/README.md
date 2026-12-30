@@ -1,0 +1,185 @@
+# Airtable Integration
+
+The Airtable integration collects the **audit log** of an Airtable enterprise account: bases, collaborators, sharing links, users, tokens and settings, from the [Audit Log Events API](https://airtable.com/developers/web/api/audit-log-events).
+
+## What you can do with it
+
+- Find who opened a base to people outside the company.
+- Alert when somebody becomes an enterprise administrator.
+- Audit changes to the sharing and export restrictions.
+
+## Data streams
+
+- **`audit`**: Audit log events of the Airtable enterprise account.
+
+## Requirements
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+
+## Setup
+
+The audit log needs Airtable on the **Enterprise Scale** plan.
+
+1. As an enterprise administrator, create a **personal access token** with the scope `enterprise.auditLogs:read`.
+2. Copy the identifier of the enterprise account. It starts with `ent`.
+3. Fill in both.
+
+### Enable the integration in Elastic
+
+1. In Kibana go to **Management > Integrations**.
+2. Search for **Airtable** and select it.
+3. Click **Add Airtable**.
+4. Fill in the settings described above.
+5. Click **Save and continue**.
+
+### Proxy
+
+If the Elastic Agent reaches the internet through a proxy, set **Proxy URL** under the advanced settings (for example `http://user:password@proxy.example.com:3128`). Every API request of the integration, including token requests, goes through it.
+
+## Troubleshooting
+
+- Airtable keeps the audit log for 180 days.
+- An HTTP 401 or 403 error means that the token is wrong, or that it cannot read the audit events.
+- If documents have `event.kind: pipeline_error`, the `error.message` field describes the parsing problem.
+
+## Reference
+
+### Audit events
+
+Audit log events of the Airtable enterprise account.
+
+An example event for `audit` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T10:00:00.000Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.4.0"
+    },
+    "airtable": {
+        "audit": {
+            "actor": {
+                "type": "user"
+            },
+            "context": {
+                "action_id": "actxr1mLqZz1T35FA1",
+                "base_id": "appLkNDICXNqxSDhG",
+                "enterprise_account_id": "entUBq2RGdihxl3vU",
+                "workspace_id": "wspmhESAta6clCCwF"
+            },
+            "model_id": "appLkNDICXNqxSDhG",
+            "model_type": "base",
+            "origin": {
+                "session_id": "sesE3ulSADiRNhqAv",
+                "source": "client"
+            },
+            "payload": {
+                "name": "My Base"
+            },
+            "payload_version": "1.0",
+            "timestamp": "2026-12-01T10:00:00.000Z"
+        }
+    },
+    "data_stream": {
+        "dataset": "airtable.audit",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.4.0"
+    },
+    "event": {
+        "action": "createBase",
+        "category": [
+            "configuration"
+        ],
+        "dataset": "airtable.audit",
+        "id": "01FYFFDE39BDDBC0HWK51R1GPF",
+        "kind": "event",
+        "module": "airtable",
+        "type": [
+            "creation"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "related": {
+        "ip": [
+            "203.0.113.10"
+        ],
+        "user": [
+            "usrL2PNC5o3H4lBEi",
+            "Jane Doe",
+            "jane@example.com"
+        ]
+    },
+    "source": {
+        "as": {
+            "number": 64502,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
+            "location": {
+                "lat": 40.41639,
+                "lon": -3.7025
+            },
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
+        },
+        "ip": "203.0.113.10"
+    },
+    "tags": [
+        "forwarded",
+        "airtable-audit"
+    ],
+    "user": {
+        "email": "jane@example.com",
+        "id": "usrL2PNC5o3H4lBEi",
+        "name": "Jane Doe"
+    },
+    "user_agent": {
+        "original": "Mozilla/5.0"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| airtable.audit.actor.type | Type as reported by Airtable. | keyword |
+| airtable.audit.context.action_id | Action id as reported by Airtable. | keyword |
+| airtable.audit.context.base_id | Base id as reported by Airtable. | keyword |
+| airtable.audit.context.enterprise_account_id | Enterprise account id as reported by Airtable. | keyword |
+| airtable.audit.context.workspace_id | Workspace id as reported by Airtable. | keyword |
+| airtable.audit.model_id | Identifier of the object concerned. | keyword |
+| airtable.audit.model_type | Type of the object concerned, such as base, user or workspace. | keyword |
+| airtable.audit.origin.session_id | Session id as reported by Airtable. | keyword |
+| airtable.audit.origin.source | Where the request comes from. | keyword |
+| airtable.audit.payload | Details of the event. They depend on the action. | flattened |
+| airtable.audit.payload_version | Payload version as reported by Airtable. | keyword |
+| airtable.audit.timestamp | Timestamp as reported by Airtable. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+
