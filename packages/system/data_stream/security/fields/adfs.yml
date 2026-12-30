@@ -1,13 +1,17 @@
 - name: winlog.adfs
   type: group
   description: >-
-    Selected fields from AD FS Security audit events 1200-1210.
-    The XML remains in winlog.event_data.param2. winlog.user identifies
-    the audit-emitting service account, not necessarily the signing-in user.
+    Selected fields from AD FS Security audit events (provider AD FS Auditing): the 1200-1210 XML
+    audits, whose XML remains in winlog.event_data.param2, and the classic audits 299, 307, 324,
+    403-406, 410-413, 418, 501, 510, 512, 515, 516, 1022-1024, 1026-1028 and 1033, mapped from their positional
+    parameters.
+    winlog.user identifies the audit-emitting service account, not necessarily the signing-in user.
   fields:
     - name: activity_id
       type: keyword
-      description: Activity ID from winlog.event_data.param1. One activity may contain multiple sign-in attempts.
+      description: >-
+        AD FS activity ID of the request. The audits of one sign-in share it, and one activity may contain
+        multiple sign-in attempts.
     - name: audit_type
       type: keyword
       description: AuditType from the AD FS XML, such as FreshCredentials or AppToken.
@@ -22,10 +26,13 @@
       description: ErrorCode from the AD FS XML, if present and not N/A.
     - name: user_id
       type: keyword
-      description: Original UserId in the AD FS XML (UPN, DOMAIN\user, or another identifier).
+      description: >-
+        Original account identifier written by AD FS (UPN, DOMAIN\user, or another identifier): UserId of the
+        XML audits, the account of the classic audits (for 307 the account that changed the configuration, for
+        324 and 413 the caller, for 411 the account in the exception).
     - name: relying_party
       type: keyword
-      description: Relying party to which the audit relates.
+      description: Relying party to which the audit relates (for OAuth audits, the requested resource).
     - name: claims_provider
       type: keyword
       description: Claims provider of the audited request.
@@ -43,7 +50,7 @@
       description: Authentication protocol from the request component.
     - name: oauth_client_id
       type: keyword
-      description: OAuth client ID from the AD FS audit, when available.
+      description: OAuth client ID (client identifier) from the AD FS audit, when available.
     - name: oauth_grant
       type: keyword
       description: OAuth grant from the AD FS audit, when available.
@@ -52,7 +59,7 @@
       description: Intranet or extranet location as evaluated by AD FS.
     - name: endpoint
       type: keyword
-      description: AD FS endpoint path from the audited request.
+      description: AD FS endpoint path from the audited request (for HTTP request audit 403, the URL absolute path).
     - name: user_agent
       type: keyword
       ignore_above: 4096
@@ -65,22 +72,26 @@
         address; source.ip is set to the first candidate when valid.
     - name: current_bad_password_count
       type: long
-      description: CurrentBadPasswordCount reported by AD FS extranet lockout event 1210, when present and numeric.
+      description: >-
+        Bad password count reported by AD FS extranet lockout events (CurrentBadPasswordCount of 1210, the bad
+        password count of 512 and 516), when present and numeric.
     - name: config_bad_password_count
       type: long
       description: ConfigBadPasswordCount (configured extranet lockout threshold) reported by event 1210, when present and numeric.
     - name: last_bad_attempt
       type: keyword
       description: >-
-        LastBadAttempt reported by event 1210, as written by AD FS (UTC, formatted with the
-        AD FS server culture, for example 12/16/2026 10:11:20).
+        Time of the last bad password attempt reported by events 1210, 512 and 516, as written by AD FS
+        (formatted with the AD FS server culture, for example 12/16/2026 10:11:20).
     - name: lockout_window
       type: keyword
       description: LockoutWindowConfig (extranet observation window, for example 00:05:00) reported by event 1210.
     - name: forwarded_ip_address
       type: keyword
       ignore_above: 4096
-      description: ForwardedIpAddress from the AD FS request component (client address forwarded by the AD FS proxy).
+      description: >-
+        Client address forwarded by the AD FS proxy or by Exchange Online: ForwardedIpAddress of the XML audits,
+        the x-ms-forwarded-client-ip claim of audit 501 (comma-separated when the claim has several values).
     - name: proxy_ip_address
       type: keyword
       ignore_above: 4096
@@ -91,12 +102,124 @@
       description: NetworkIpAddress from the AD FS request component, if present.
     - name: proxy_server
       type: keyword
-      description: ProxyServer from the AD FS request component (name of the AD FS proxy / Web Application Proxy that relayed the request).
+      description: >-
+        Name of the AD FS proxy / Web Application Proxy that relayed the request (ProxyServer of the XML audits,
+        proxy DNS name of HTTP request audit 403).
     - name: server
       type: keyword
       description: >-
         Server from the AD FS request component. For token and credential audits this is the
-        AD FS issuer identifier; for password changes (1204/1205) it is the domain controller used.
+        AD FS issuer identifier; for password changes (1204/1205, 405/406) it is the domain controller used.
     - name: signed_in_relying_parties
       type: keyword
       description: Relying parties the user was signed in to, from the SignOutAuditComponent of event 1206.
+    - name: instance_id
+      type: keyword
+      description: >-
+        Instance ID of a classic AD FS audit. Audits 501 and 510 with the same instance ID carry the caller identity
+        and further details (for 307, the change details in 510). Audit 500 (issued claims) is not normalized; its
+        instance ID stays in winlog.event_data.param1.
+    - name: token_type
+      type: keyword
+      description: Type of the validated or authenticated token (audits 411, 412, 1028).
+    - name: error_message
+      type: keyword
+      ignore_above: 4096
+      description: Error message of a failed audit (411 without the account prefix, 406 error details).
+    - name: caller_identity
+      type: keyword
+      description: Caller identity of an HTTP request (audit 403), if any.
+    - name: certificate_identity
+      type: keyword
+      description: Client certificate identity of an HTTP request (audit 403), if any.
+    - name: through_proxy
+      type: boolean
+      description: Whether the HTTP request (audit 403) came through an AD FS proxy / Web Application Proxy.
+    - name: device_identity
+      type: keyword
+      description: Device identity of the request (audits 406, 413, 1022-1024 and 1026), if any.
+    - name: oauth_redirect_uri
+      type: keyword
+      ignore_above: 4096
+      description: Client redirect URI of an OAuth request (audits 1022-1024, 1026 and 1027).
+    - name: oauth_authorization_code_id
+      type: keyword
+      description: >-
+        Identifier of the OAuth authorization code (not the code itself), shared by audits 1022, 1023, 1024 and
+        1027 of the same authorization code flow.
+    - name: id_token_subject
+      type: keyword
+      description: Subject of an issued ID token (audit 1033).
+    - name: certificate_subject
+      type: keyword
+      description: Subject of the proxy trust certificate (audit 418).
+    - name: old_certificate_thumbprint
+      type: keyword
+      description: Thumbprint of the previous proxy trust certificate (audit 418).
+    - name: new_certificate_thumbprint
+      type: keyword
+      description: Thumbprint of the new proxy trust certificate (audit 418).
+    - name: configuration_operation
+      type: keyword
+      description: >-
+        Configuration change operation described by audit 510 (creation, modification or deletion of a
+        configuration object). Join with audit 307 on instance_id for the account that made the change.
+    - name: configuration_object_type
+      type: keyword
+      description: >-
+        Type of the changed configuration object from audit 510, for example IssuanceScope (relying party trust or
+        application), OAuthPermission or ServiceSettings.
+    - name: configuration_object_id
+      type: keyword
+      description: ID of the changed configuration object from audit 510.
+    - name: configuration_object_name
+      type: keyword
+      description: Name of the changed configuration object from audit 510, when AD FS writes it.
+    - name: client_request_id
+      type: keyword
+      description: client-request-id of the request (audit 410 header, audit 501 claim).
+    - name: client_application
+      type: keyword
+      description: >-
+        x-ms-client-application (audit 410 header, audit 501 claim). Set by Exchange Online for legacy
+        authentication, for example Microsoft.Exchange.ActiveSync.
+    - name: proxy_client_ip_address
+      type: keyword
+      ignore_above: 4096
+      description: >-
+        X-MS-ADFS-Proxy-Client-IP header of audit 410: the address of the client's connection to the AD FS proxy.
+    - name: client_ip_address
+      type: keyword
+      ignore_above: 4096
+      description: >-
+        Address of the connection AD FS received, not necessarily the client: the x-ms-client-ip claim of audit 501
+        (the AD FS proxy, or the Exchange Online server for Exchange Online legacy authentication), the Client IP of
+        audit 403 for a request through the AD FS proxy, and the Client IP of audits 1023, 1026 and 1027.
+    - name: authentication_methods
+      type: keyword
+      description: >-
+        authnmethodsreferences claims of audit 501, all authentication methods used to authenticate the user.
+        http://schemas.microsoft.com/claims/multipleauthn indicates MFA and also sets mfa_performed.
+    - name: authentication_providers
+      type: keyword
+      description: authnmethodsproviders claims of audit 501, for example FormsAuthentication.
+    - name: inside_corporate_network
+      type: boolean
+      description: >-
+        insidecorporatenetwork claim of audit 501: true when the request reached AD FS directly rather than through
+        the AD FS proxy. It also sets network_location (Intranet or Extranet).
+    - name: familiar_location
+      type: boolean
+      description: Extranet smart lockout familiarlocation claim of audit 501.
+    - name: account_throttled
+      type: boolean
+      description: Extranet smart lockout accountthrottled claim of audit 501.
+    - name: risk_score
+      type: keyword
+      description: AD FS riskscore claim of audit 501, for example notevaluated.
+    - name: oauth_client_type
+      type: keyword
+      description: apptype claim of audit 501 (OAuth client type, for example Confidential or Public).
+    - name: oauth_scopes
+      type: keyword
+      description: OAuth scopes (scope claims of audit 501, ScopeNames of an OAuth permission granted in audit 510).
