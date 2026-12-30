@@ -1,0 +1,44 @@
+rules:
+- path: /api/v1/auth/login
+  methods:
+  - GET
+  request_headers:
+    X-ApiKey:
+    - test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"token\": \"tok-abc123\"\n}"
+- path: /api/v1/org/test-organization/audit
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  query_params:
+    pageToken: '1'
+    pageSize: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditRecords\": [\n    {\n      \"id\": \"6a1292de-2fae-4107-a5ec-2374d3b2ec33\",\n      \"organizationId\": \"test-organization\",\n      \"userId\": \"4302d7d2-2d58-4b38-8051-34f0d73b7d87\",\n      \"userName\": \"Jane Doe\",\n      \"userEmail\": \"jane@example.com\",\n      \"payload\": \"{}\",\n      \"userIPAddr\": \"\",\n      \"timestamp\": 1796119620000,\n      \"userActivityType\": null,\n      \"organizationActivityType\": \"ORG_USER_INVITE_REMINDER_SENT\"\n    }\n  ],\n  \"nextPageToken\": \"-1\",\n  \"totalCount\": 3\n}"
+- path: /api/v1/org/test-organization/audit
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  query_params:
+    pageToken: '0'
+    pageSize: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditRecords\": [\n    {\n      \"id\": \"6a1292de-2fae-4107-a5ec-2374d3b2ec31\",\n      \"organizationId\": \"test-organization\",\n      \"userId\": \"4302d7d2-2d58-4b38-8051-34f0d73b7d87\",\n      \"userName\": \"Jane Doe\",\n      \"userEmail\": \"jane@example.com\",\n      \"payload\": \"{\\\"scanId\\\":\\\"c4e3884b\\\",\\\"appName\\\":\\\"Shop\\\",\\\"envName\\\":\\\"Preprod\\\"}\",\n      \"userIPAddr\": \"\",\n      \"timestamp\": 1796119200000,\n      \"userActivityType\": \"SCAN_COMPLETED\"\n    },\n    {\n      \"id\": \"6a1292de-2fae-4107-a5ec-2374d3b2ec32\",\n      \"organizationId\": \"test-organization\",\n      \"userId\": \"4302d7d2-2d58-4b38-8051-34f0d73b7d87\",\n      \"userName\": \"Jane Doe\",\n      \"userEmail\": \"jane@example.com\",\n      \"payload\": \"{\\\"scanId\\\":\\\"c4e3884c\\\",\\\"appName\\\":\\\"Shop\\\",\\\"envName\\\":\\\"Production\\\"}\",\n      \"userIPAddr\": \"\",\n      \"timestamp\": 1796119500000,\n      \"userActivityType\"\
+      : \"SCAN_COMPLETED\"\n    }\n  ],\n  \"nextPageToken\": \"1\",\n  \"totalCount\": 3\n}"
