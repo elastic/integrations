@@ -152,9 +152,9 @@ An example event for `warning_list` looks as following:
 {
     "@timestamp": "2026-12-18T07:31:14.000Z",
     "agent": {
-        "ephemeral_id": "f2fe7f9f-2444-40b4-82ca-40a338b84767",
-        "id": "75f03375-95f7-4887-b9fc-5dc2ee9f7fc0",
-        "name": "elastic-agent-39051",
+        "ephemeral_id": "d89f1e48-e5d9-4e92-8bf0-e0bc6b61d1ca",
+        "id": "7f8f5b8c-47b4-4b4e-b18d-11544e374ad3",
+        "name": "elastic-agent-64819",
         "type": "filebeat",
         "version": "9.6.0"
     },
@@ -168,14 +168,14 @@ An example event for `warning_list` looks as following:
     },
     "data_stream": {
         "dataset": "ti_certpl.warning_list",
-        "namespace": "92329",
+        "namespace": "24885",
         "type": "logs"
     },
     "ecs": {
         "version": "8.17.0"
     },
     "elastic_agent": {
-        "id": "75f03375-95f7-4887-b9fc-5dc2ee9f7fc0",
+        "id": "7f8f5b8c-47b4-4b4e-b18d-11544e374ad3",
         "snapshot": false,
         "version": "9.6.0"
     },
@@ -186,10 +186,10 @@ An example event for `warning_list` looks as following:
             "threat"
         ],
         "dataset": "ti_certpl.warning_list",
-        "ingested": "2026-12-30T06:39:10Z",
+        "ingested": "2026-12-30T07:03:41Z",
         "kind": "enrichment",
         "module": "ti_certpl",
-        "original": "{\"RegisterPositionId\": 753899, \"DomainAddress\": \"synthetic-one.com\", \"ActionTime\": \"2026-12-18T07:31:14+00:00\", \"ActionType\": \"block\"}",
+        "original": "{\"RegisterPositionId\": 753899, \"DomainAddress\": \"host-1.example.com\", \"ActionTime\": \"2026-12-18T07:31:14+00:00\", \"ActionType\": \"block\"}",
         "type": [
             "indicator"
         ]
@@ -218,12 +218,13 @@ An example event for `warning_list` looks as following:
                 "tlp": "CLEAR",
                 "tlp_version": "2.0"
             },
-            "name": "synthetic-one.com",
+            "name": "host-1.example.com",
             "provider": "CERT Polska",
             "type": "domain-name",
             "url": {
-                "domain": "synthetic-one.com",
-                "registered_domain": "synthetic-one.com",
+                "domain": "host-1.example.com",
+                "registered_domain": "example.com",
+                "subdomain": "host-1",
                 "top_level_domain": "com"
             }
         }
