@@ -54,25 +54,59 @@ dashboards:
                 primary:
                   field: Application errors
                   format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Application warnings
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE log.level == "warning"
+                  - STATS `Application warnings` = COUNT(*)
+                primary:
+                  field: Application warnings
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Application log records
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.application-*
+                  - STATS `Application log records` = COUNT(*)
+                primary:
+                  field: Application log records
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Webhook events
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.event-*
+                  - STATS `Webhook events` = COUNT(*)
+                primary:
+                  field: Webhook events
+                  format: {type: custom, pattern: '0,0.[00]a'}
       - title: Trends over time
         size: {w: 48, h: 1}
         section:
           collapsed: false
           panels:
-            - title: Activity by source
+            - title: Webhook events over time
               size: {w: 24, h: 10}
               esql:
                 type: bar
                 query:
-                  - FROM logs-open_webui.event-*, logs-open_webui.application-*
-                  - EVAL Source = REPLACE(data_stream.dataset, "open_webui.", "")
+                  - FROM logs-open_webui.event-*
                   - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
-                  - STATS Records = COUNT(*) BY time_bucket = BUCKET(@timestamp, 75, ?_tstart, ?_tend), Source
+                  - EVAL Category = COALESCE(event.category, "unknown")
+                  - STATS Events = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Category
                   - SORT time_bucket ASC
                 dimension: {field: time_bucket, data_type: date}
                 metrics:
-                  - field: Records
-                breakdown: {field: Source}
+                  - field: Events
+                breakdown: {field: Category}
                 legend: {visible: show, position: bottom}
             - title: Application logs by level
               size: {w: 24, h: 10}
@@ -125,7 +159,7 @@ dashboards:
       - title: Application errors
         size: {w: 48, h: 1}
         section:
-          collapsed: true
+          collapsed: false
           panels:
             - title: Top 20 error and warning messages
               size: {w: 48, h: 29}

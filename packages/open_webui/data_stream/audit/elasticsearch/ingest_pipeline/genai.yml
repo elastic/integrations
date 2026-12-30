@@ -104,6 +104,8 @@ processors:
         def n = param(rb, 'n');
         if (n instanceof Number) { req.choice = ['count': ((Number) n).longValue()]; }
         def stop = param(rb, 'stop');
+        // Anthropic Messages API requests carry stop_sequences instead of stop.
+        if (stop == null) { stop = param(rb, 'stop_sequences'); }
         if (stop instanceof String && !stop.isEmpty()) {
           req.stop_sequences = [stop];
         } else if (stop instanceof List) {
@@ -207,8 +209,15 @@ processors:
           if (rb.instructions instanceof String && !rb.instructions.isEmpty()) {
             g.system_instructions = [['type': 'text', 'content': rb.instructions]];
           }
-        } else if (rb.prompt instanceof String && !rb.prompt.isEmpty() && ctx._temp.genai_operation != 'embeddings') {
-          input.add(['role': 'user', 'parts': [['type': 'text', 'content': rb.prompt]]]);
+        } else if (rb.prompt != null && ctx._temp.genai_operation != 'embeddings' && (rb.prompt instanceof String ? !rb.prompt.isEmpty() : rb.prompt instanceof List)) {
+          // The legacy completions API accepts a prompt string or a list of prompt strings.
+          if (rb.prompt instanceof String) {
+            input.add(['role': 'user', 'parts': [['type': 'text', 'content': rb.prompt]]]);
+          } else {
+            for (def pr : rb.prompt) {
+              if (pr instanceof String && !pr.isEmpty()) { input.add(['role': 'user', 'parts': [['type': 'text', 'content': pr]]]); }
+            }
+          }
           if (rb.system instanceof String && !rb.system.isEmpty()) {
             g.system_instructions = [['type': 'text', 'content': rb.system]];
           }
@@ -228,7 +237,9 @@ processors:
             if (fn.name == null) { continue; }
             Map d = ['type': 'function', 'name': fn.name];
             if (fn.description != null) { d.description = fn.description; }
+            // Anthropic Messages API tools describe their schema in input_schema.
             if (fn.parameters != null) { d.parameters = fn.parameters; }
+            else if (fn.input_schema != null) { d.parameters = fn.input_schema; }
             defs.add(d);
           }
         }
@@ -466,6 +477,8 @@ processors:
                 addReasoning(a, msg);
                 addToolCalls(a, msg.tool_calls, stream);
               }
+              // Text completions (/v1/completions, also streamed) return the text in choices[].text.
+              if (ch.text instanceof String) { a.content = a.content + ch.text; }
               if (ch.finish_reason instanceof String) { a.finish = ch.finish_reason; }
             }
           } else if (c.type == 'message' && c.content instanceof List) {
