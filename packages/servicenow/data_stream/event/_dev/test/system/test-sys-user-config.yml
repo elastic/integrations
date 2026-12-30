@@ -1,0 +1,21 @@
+deployer: docker
+input: cel
+service: servicenow
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    username: xxxx
+    password: xxxx
+    initial_interval: 24h
+    interval: 5m
+    table_name: sys_user
+    batch_size: 2
+    query: active=true
+    lookup_references: true
+    date_format_preference: ddMM
+assert:
+  # 2 users + 1 sys_user.manager document per user whose manager the lookup found.
+  hit_count: 4
+  fields_present:
+    - user.entity.relationships.supervises.user.id
+    - user.entity.relationships.supervises.user.email

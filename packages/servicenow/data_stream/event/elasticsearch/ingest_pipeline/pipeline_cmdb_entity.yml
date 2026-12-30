@@ -1,0 +1,361 @@
+---
+description: >-
+  Pipeline for the host, service and relationship identity of CMDB rows, called from default.yml for
+  the rows that script_cmdb_entity_kind_lookup_7c2e9a41 classified (_temp.entity_kind).
+processors:
+  # CMDB entity identity. _temp.entity_kind comes from script_cmdb_entity_kind_lookup_7c2e9a41.
+  # The CI's sys_id and name identify a host (host.*) or a service (service.*); entity fields
+  # are written only when the id exists. Root entity.id is not used.
+  - set:
+      field: _temp.last_seen
+      tag: set_temp_last_seen_from_last_discovered_value_3f8a1c20
+      copy_from: servicenow.event.last_discovered.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' || ctx._temp?.entity_kind == 'service'
+  - set:
+      field: _temp.last_seen
+      tag: set_temp_last_seen_from_last_discovered_display_value_5b0d9e61
+      copy_from: servicenow.event.last_discovered.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' || ctx._temp?.entity_kind == 'service'
+  - set:
+      field: _temp.last_seen
+      tag: set_temp_last_seen_from_sys_updated_on_value_8e4c27b3
+      copy_from: servicenow.event.sys_updated_on.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' || ctx._temp?.entity_kind == 'service'
+  - set:
+      field: _temp.last_seen
+      tag: set_temp_last_seen_from_sys_updated_on_display_value_a17f5d94
+      copy_from: servicenow.event.sys_updated_on.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' || ctx._temp?.entity_kind == 'service'
+  # Host CIs.
+  - set:
+      field: host.id
+      tag: set_host_id_from_sys_id_value_2c9e4b17
+      copy_from: servicenow.event.sys_id.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.id
+      tag: set_host_id_from_sys_id_display_value_6d31f0a8
+      copy_from: servicenow.event.sys_id.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.name
+      tag: set_host_name_from_name_value_94b7e2c5
+      copy_from: servicenow.event.name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.name
+      tag: set_host_name_from_name_display_value_e05a6c39
+      copy_from: servicenow.event.name.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.entity.id
+      tag: set_host_entity_id_from_host_id_47d1a9e2
+      copy_from: host.id
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx.host?.id != null
+  - set:
+      field: host.entity.name
+      tag: set_host_entity_name_from_host_name_b8e03f16
+      copy_from: host.name
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx.host?.entity?.id != null && ctx.host?.name != null
+  - set:
+      field: host.entity.type
+      tag: set_host_entity_type_0f6c82d4
+      value: [host]
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx.host?.entity?.id != null
+  - set:
+      field: host.entity.sub_type
+      tag: set_host_entity_sub_type_from_sys_class_name_value_c3a95e70
+      copy_from: servicenow.event.sys_class_name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx.host?.entity?.id != null
+  - set:
+      field: host.entity.source
+      tag: set_host_entity_source_5e27b1c8
+      value: servicenow
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx.host?.entity?.id != null
+  - set:
+      field: host.entity.last_seen_timestamp
+      tag: set_host_entity_last_seen_timestamp_from_temp_last_seen_19fd4a6b
+      copy_from: _temp.last_seen
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx.host?.entity?.id != null && ctx._temp?.last_seen != null
+  - set:
+      field: host.domain
+      tag: set_host_domain_from_os_domain_value_7a4f0d35
+      copy_from: servicenow.event.os_domain.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.domain
+      tag: set_host_domain_from_os_domain_display_value_d2b86e14
+      copy_from: servicenow.event.os_domain.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.domain
+      tag: set_host_domain_from_dns_domain_value_61e9c7a0
+      copy_from: servicenow.event.dns_domain.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.domain
+      tag: set_host_domain_from_dns_domain_display_value_f8c05b92
+      copy_from: servicenow.event.dns_domain.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'host'
+  - set:
+      field: host.os.type
+      tag: set_host_os_type_from_class_0b5f3e87
+      copy_from: _temp.host_os_type
+      override: false
+      if: ctx._temp?.entity_kind == 'host' && ctx._temp?.host_os_type != null
+  # Service, application and database CIs. No host identity on these documents.
+  - set:
+      field: service.id
+      tag: set_service_id_from_sys_id_value_a6c4f803
+      copy_from: servicenow.event.sys_id.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.id
+      tag: set_service_id_from_sys_id_display_value_3d0e7b5a
+      copy_from: servicenow.event.sys_id.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.name
+      tag: set_service_name_from_name_value_c9a2185e
+      copy_from: servicenow.event.name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.name
+      tag: set_service_name_from_name_display_value_17f6b3d0
+      copy_from: servicenow.event.name.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.entity.id
+      tag: set_service_entity_id_from_service_id_e4d7a291
+      copy_from: service.id
+      override: false
+      if: ctx._temp?.entity_kind == 'service' && ctx.service?.id != null
+  - set:
+      field: service.entity.name
+      tag: set_service_entity_name_from_service_name_58b1c6e3
+      copy_from: service.name
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service' && ctx.service?.entity?.id != null && ctx.service?.name != null
+  - set:
+      field: service.entity.type
+      tag: set_service_entity_type_from_temp_entity_type_b2f94d07
+      copy_from: _temp.entity_type
+      override: false
+      if: ctx._temp?.entity_kind == 'service' && ctx.service?.entity?.id != null && ctx._temp?.entity_type != null
+  - set:
+      field: service.entity.sub_type
+      tag: set_service_entity_sub_type_from_sys_class_name_value_7e1c08a5
+      copy_from: servicenow.event.sys_class_name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service' && ctx.service?.entity?.id != null
+  - set:
+      field: service.entity.source
+      tag: set_service_entity_source_0a93e5bd
+      value: servicenow
+      override: false
+      if: ctx._temp?.entity_kind == 'service' && ctx.service?.entity?.id != null
+  - set:
+      field: service.entity.last_seen_timestamp
+      tag: set_service_entity_last_seen_timestamp_from_temp_last_seen_f61d2c84
+      copy_from: _temp.last_seen
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service' && ctx.service?.entity?.id != null && ctx._temp?.last_seen != null
+  - set:
+      field: service.version
+      tag: set_service_version_from_version_value_95c3e7a1
+      copy_from: servicenow.event.version.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.version
+      tag: set_service_version_from_version_display_value_2b8f60d4
+      copy_from: servicenow.event.version.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.state
+      tag: set_service_state_from_operational_status_display_value_d84a1f29
+      copy_from: servicenow.event.operational_status.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.environment
+      tag: set_service_environment_from_environment_display_value_39d5b1f6
+      copy_from: servicenow.event.environment.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.environment
+      tag: set_service_environment_from_environment_value_c07e4a58
+      copy_from: servicenow.event.environment.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.environment
+      tag: set_service_environment_from_used_for_display_value_e2f07c95
+      copy_from: servicenow.event.used_for.display_value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.environment
+      tag: set_service_environment_from_used_for_value_8a6e3d12
+      copy_from: servicenow.event.used_for.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  - set:
+      field: service.type
+      tag: set_service_type_from_sys_class_name_value_4c9b2e70
+      copy_from: servicenow.event.sys_class_name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'service'
+  # Parent-table rows whose class is not in the lookup: no identity, only the class.
+  - set:
+      field: entity.sub_type
+      tag: set_entity_sub_type_from_sys_class_name_value_b51d8f36
+      copy_from: servicenow.event.sys_class_name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.entity_kind == 'other'
+  # cmdb_rel_ci rows: the relationship is stated about the parent CI, as a host (host.*) or a
+  # service (service.*), and references the child CI. _temp.relationship comes from
+  # script_cmdb_entity_kind_lookup_7c2e9a41; without it the row gets no identity. No entity id,
+  # type, source or last_seen_timestamp: an edge row is not the CI's own record.
+  - set:
+      field: host.id
+      tag: set_host_id_from_parent_value_4b5c5e14
+      copy_from: servicenow.event.parent.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.relationship?.parent_kind == 'host'
+  - set:
+      field: host.name
+      tag: set_host_name_from_temp_lookup_parent_name_value_18c6c595
+      copy_from: _temp.lookup.parent.name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.relationship?.parent_kind == 'host'
+  - set:
+      field: service.id
+      tag: set_service_id_from_parent_value_675b4699
+      copy_from: servicenow.event.parent.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.relationship?.parent_kind == 'service'
+  - set:
+      field: service.name
+      tag: set_service_name_from_temp_lookup_parent_name_value_29b9db9e
+      copy_from: _temp.lookup.parent.name.value
+      ignore_empty_value: true
+      override: false
+      if: ctx._temp?.relationship?.parent_kind == 'service'
+  - append:
+      field: '{{{_temp.relationship.parent_kind}}}.entity.relationships.{{{_temp.relationship.name}}}.host.id'
+      tag: append_relationship_host_id_from_child_value_c974607a
+      value: '{{{servicenow.event.child.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx._temp?.relationship?.child_kind == 'host' &&
+        ctx.servicenow?.event?.child?.value instanceof String && ctx.servicenow.event.child.value != ''
+  - append:
+      field: '{{{_temp.relationship.parent_kind}}}.entity.relationships.{{{_temp.relationship.name}}}.host.name'
+      tag: append_relationship_host_name_from_temp_lookup_child_name_value_a5ef82f2
+      value: '{{{_temp.lookup.child.name.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx._temp?.relationship?.child_kind == 'host' &&
+        ctx._temp.lookup?.child?.name?.value instanceof String && ctx._temp.lookup.child.name.value != ''
+  - append:
+      field: '{{{_temp.relationship.parent_kind}}}.entity.relationships.{{{_temp.relationship.name}}}.service.name'
+      tag: append_relationship_service_name_from_temp_lookup_child_name_value_da276b1f
+      value: '{{{_temp.lookup.child.name.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx._temp?.relationship?.child_kind == 'service' &&
+        ctx._temp.lookup?.child?.name?.value instanceof String && ctx._temp.lookup.child.name.value != ''
+  - append:
+      field: '{{{_temp.relationship.parent_kind}}}.entity.relationships.{{{_temp.relationship.name}}}.entity.id'
+      tag: append_relationship_entity_id_from_child_value_a4e304f2
+      description: >-
+        The child's sys_id, when the child is neither a host nor a service, was not looked up,
+        or is a service whose looked-up name is missing or empty (service children are
+        referenced by name only).
+      value: '{{{servicenow.event.child.value}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.servicenow?.event?.child?.value instanceof String && ctx.servicenow.event.child.value != '' && (
+          ctx._temp?.relationship?.child_kind == 'other' || (
+            ctx._temp?.relationship?.child_kind == 'service' &&
+            !(ctx._temp.lookup?.child?.name?.value instanceof String && ctx._temp.lookup.child.name.value != '')
+          )
+        )
+on_failure:
+  - append:
+      tag: append_error_message_cmdb_entity_3a7c91e2
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag
+        }}}'
+        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message
+        }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_cmdb_entity_8f2d4b16
+      value: pipeline_error
+  - append:
+      tag: append_tags_cmdb_entity_c61e05a9
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

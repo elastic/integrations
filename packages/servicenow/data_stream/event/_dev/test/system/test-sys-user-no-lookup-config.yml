@@ -1,0 +1,18 @@
+deployer: docker
+input: cel
+service: servicenow
+data_stream:
+  vars:
+    url: http://{{Hostname}}:{{Port}}
+    username: xxxx
+    password: xxxx
+    initial_interval: 24h
+    interval: 5m
+    table_name: sys_user
+    batch_size: 2
+    query: active=true
+    # With the lookup off: no lookups, no sys_user.manager documents.
+    lookup_references: false
+    date_format_preference: ddMM
+assert:
+  hit_count: 2

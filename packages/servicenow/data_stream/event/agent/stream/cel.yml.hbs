@@ -54,6 +54,7 @@ state:
   initial_interval: {{initial_interval}}
   timestamp_field: {{timestamp_field}}
   query: {{query}}
+  lookup_references: {{lookup_references}}
 regexp:
   next_link: '<([^,]*)>;rel="next"'
   content: 'text/html'
@@ -78,11 +79,88 @@ program: |
           optional.none()
       ).as(next_page,
         bytes(resp.Body).decode_json().as(body, {
+          // Reference lookups (lookup_references): fetch the
+          // users or CIs that the page's rows reference. Rows get them as
+          // "_lookup", keyed by reference column, except sys_user rows: their
+          // manager lookup only feeds the sys_user.manager events below. With
+          // the option off, or for other tables, no entry matches: no requests.
+          "sys_user_has_role": {"columns": ["user"], "table": "sys_user", "fields": "sys_id,email,user_name"},
+          "sys_user_grmember": {"columns": ["user"], "table": "sys_user", "fields": "sys_id,email,user_name"},
+          "sys_user": {"columns": ["manager"], "table": "sys_user", "fields": "sys_id,email,user_name"},
+          "cmdb_rel_ci": {"columns": ["parent", "child"], "table": "cmdb_ci", "fields": "sys_id,sys_class_name,name"},
+        }[?(state.?lookup_references.orValue(false) ? state.table_name : "")].optMap(l,
+          // Records by sys_id. Distinct sys_ids (keys() sorts them) go 100 per
+          // request to keep URLs short. CEL has no range(): chunk k starts at
+          // 100*k, k being the rank of one of the first ceil(n/100) ids.
+          // Table API: sysparm_query=<col_name><operator><value>; sysparm_fields
+          // "Comma-separated list of fields to return in the response".
+          // https://www.servicenow.com/docs/r/xanadu/api-reference/rest-apis/c_TableAPI.html
+          // Encoded query strings: "To use condition by an IN operator, use the
+          // syntax: fieldINvalue1,value2,value3".
+          // https://www.servicenow.com/docs/access?context=c_EncodedQueryStrings&version=xanadu&pubname=xanadu-platform-user-interface&ft:locale=en-US
+          body.?result.orValue([]).map(r,
+            l.columns.map(c, r[?c].?value.orValue(""))
+          ).flatten().filter(id, id != "").as(ids, ids.zip(ids).keys()).as(ids,
+            front(ids, (size(ids) + 99) / 100).as(leads,
+              leads.map(e, front(tail(ids, 100 * size(leads.filter(x, x < e))), 100))
+            )
+          ).map(chunk, try(get(state.url.trim_right("/") + "/api/now/table/" + l.table + "?" + {
+            "sysparm_display_value": ["all"],
+            "sysparm_exclude_reference_link": ["true"],
+            "sysparm_fields": [l.fields],
+            "sysparm_limit": [string(size(chunk))],
+            "sysparm_query": ["sys_idIN" + chunk.join(",")],
+          }.format_query()).as(lresp,
+            // Each request gives its records or an error. try() turns a failed
+            // request or an undecodable body into {"error": <message>}.
+            (lresp.StatusCode == 200 && !lresp.Header[?"Content-Type"][?0].orValue("").re_match("content")) ?
+              {"records": lresp.Body.decode_json().result.map(rec, {"id": rec.sys_id.value, "record": rec}), "error": ""}
+            :
+              {"records": [], "error": "HTTP " + string(lresp.StatusCode)}
+          ), "error")).as(results, l.with({
+            "found": results.map(r, r.?records.orValue([])).flatten().as(entries,
+              entries.map(e, e.id).zip(entries.map(e, e.record))
+            ),
+            "errors": results.map(r, r.?error.orValue("")).filter(m, m != ""),
+            "requests": size(results),
+          }))
+        ).as(lookup, {
           "events": body.?result.orValue([]).map(evt, evt.with({
-            "table_name": state.table_name
+            "table_name": state.table_name,
+            ?"_lookup": lookup.optFlatMap(l, l.columns.filter(c,
+              state.table_name != "sys_user" && evt[?c].?value.orValue("") in l.found
+            ).as(cols,
+              optional.ofNonZeroValue(cols.zip(cols.map(c, l.found[evt[c].value])))
+            )),
           }).as(modEvt, {
             "message": modEvt.encode_json()
-          })),
+          })) + lookup.optMap(l,
+            // sys_user: one extra event per user whose manager the lookup found,
+            // holding the manager and the user's identity. The cursor ignores it.
+            body.?result.orValue([]).filter(evt,
+              state.table_name == "sys_user" && evt[?"manager"].?value.orValue("") in l.found
+            ).map(evt, {
+              "message": {
+                "table_name": "sys_user.manager",
+                "manager": evt.manager,
+                "_lookup": {"manager": l.found[evt.manager.value]},
+                "_report": {
+                  ?"sys_id": evt[?"sys_id"],
+                  ?"email": evt[?"email"],
+                  ?"user_name": evt[?"user_name"],
+                },
+              }.encode_json(),
+            }) + (
+              // Failed lookup requests: the rows are sent without the records,
+              // and one error event per page reports the failures.
+              size(l.errors) == 0 ? [] : [{
+                "error": dyn({
+                  "message": "lookup_references: " + string(size(l.errors)) + " of " + string(l.requests) +
+                    " requests to " + l.table + " failed, the first with: " + l.errors[0],
+                }),
+              }]
+            )
+          ).orValue([]),
           "cursor": {
             "last_event": (body.?result.orValue([]).map(r,
               state.timestamp_field in r && has(r[state.timestamp_field].value),
@@ -92,7 +170,7 @@ program: |
           },
           "want_more": next_page.hasValue() && body.?result.orValue([]).size() != 0,
           "timestamp_field": state.timestamp_field,
-        })
+        }))
       )
     :
       {
