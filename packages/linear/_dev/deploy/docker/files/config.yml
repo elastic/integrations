@@ -1,0 +1,28 @@
+rules:
+- path: /graphql
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - test-api-key
+  request_body: /.*"after":"abc".*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"auditEntries\": {\n      \"nodes\": [\n        {\n          \"id\": \"0c9f7a3e-1111-4222-8333-000000000001\",\n          \"type\": \"login\",\n          \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n          \"ip\": \"203.0.113.10\",\n          \"countryCode\": \"FR\",\n          \"actorId\": \"7d1f0c55-aaaa-4bbb-8ccc-000000000001\",\n          \"actor\": {\n            \"name\": \"Jane Doe\",\n            \"email\": \"jane@example.com\"\n          },\n          \"metadata\": {},\n          \"requestInformation\": {\n            \"userAgent\": \"Mozilla/5.0\"\n          }\n        }\n      ],\n      \"pageInfo\": {\n        \"hasNextPage\": false,\n        \"endCursor\": \"zzz\"\n      }\n    }\n  }\n}"
+- path: /graphql
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - test-api-key
+  request_body: /.*"after":null.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"auditEntries\": {\n      \"nodes\": [\n        {\n          \"id\": \"0c9f7a3e-1111-4222-8333-000000000003\",\n          \"type\": \"login\",\n          \"createdAt\": \"2026-12-01T10:07:00.000Z\",\n          \"ip\": \"198.51.100.20\",\n          \"countryCode\": \"US\",\n          \"actorId\": \"7d1f0c55-aaaa-4bbb-8ccc-000000000001\",\n          \"actor\": {\n            \"name\": \"Jane Doe\",\n            \"email\": \"jane@example.com\"\n          },\n          \"metadata\": {},\n          \"requestInformation\": {\n            \"userAgent\": \"Mozilla/5.0\"\n          }\n        },\n        {\n          \"id\": \"0c9f7a3e-1111-4222-8333-000000000002\",\n          \"type\": \"login\",\n          \"createdAt\": \"2026-12-01T10:05:00.000Z\",\n          \"ip\": \"203.0.113.10\",\n          \"countryCode\": \"FR\",\n          \"actorId\": \"7d1f0c55-aaaa-4bbb-8ccc-000000000001\",\n          \"actor\": {\n            \"name\": \"Jane Doe\",\n            \"\
+      email\": \"jane@example.com\"\n          },\n          \"metadata\": {\n            \"service\": \"google\"\n          },\n          \"requestInformation\": {\n            \"userAgent\": \"Mozilla/5.0\"\n          }\n        }\n      ],\n      \"pageInfo\": {\n        \"hasNextPage\": true,\n        \"endCursor\": \"abc\"\n      }\n    }\n  }\n}"
