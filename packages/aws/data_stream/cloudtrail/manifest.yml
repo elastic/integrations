@@ -7,27 +7,56 @@ streams:
     description: Collect AWS CloudTrail logs using s3 input
     vars:
       - name: collect_s3_logs
-        required: true
-        show_user: true
-        title: Collect logs via S3 Bucket
-        description: To Collect logs via S3 bucket enable the toggle switch. By default, it will collect logs via SQS Queue.
         type: bool
+        title: Collect logs via S3 Bucket
         multi: false
+        required: false
+        show_user: false
         default: false
+        description: >-
+          Deprecated. Prefer choosing SQS or S3 polling from the configured source fields. When `false` (default), SQS
+          uses `queue_url`; when `true`, S3 bucket polling uses `bucket_arn`, `access_point_arn`, or
+          `non_aws_bucket_name`. Existing policies retain their saved value and continue to behave as before.
       - name: bucket_arn
         type: text
         title: "[S3] Bucket ARN"
         multi: false
         required: false
         show_user: true
-        description: Mandatory if the "Collect logs via S3 Bucket" switch is on. It is a required parameter for collecting logs via the AWS S3 Bucket unless you set an Access Point ARN. In case both configurations are added, this one takes precedence.
+        description: >-
+          AWS S3 bucket ARN to poll. Do not set together with `queue_url`. Among S3 polling sources, takes precedence over
+          Access Point ARN and Non-AWS Bucket Name.
       - name: access_point_arn
         type: text
         title: "[S3] Access Point ARN"
         multi: false
         required: false
         show_user: true
-        description: Mandatory if the "Collect logs via S3 Bucket" switch is on. It is a required parameter for collecting logs via the AWS S3 Bucket unless you set a Bucket ARN.
+        description: >-
+          AWS S3 Access Point ARN to poll. Use when collecting via S3 listing (not SQS). Do not set together with
+          `queue_url`. Ignored if `bucket_arn` is set.
+      - name: non_aws_bucket_name
+        type: text
+        title: "[S3] Non-AWS Bucket Name"
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Name of the S3-compatible bucket to poll. Required for third-party S3 services when `bucket_arn` and
+          `access_point_arn` are not set. Requires `endpoint` and `region`, and typically access key credentials.
+          Pair with `non_aws_backup_to_bucket_name` when backing up processed objects. Do not set together with
+          `queue_url`.
+      - name: path_style
+        type: text
+        title: "[S3] Path Style"
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          When set to `true`, the bucket name is used as a path in the API call instead of a subdomain
+          (`https://s3.<region>.<provider>.com/<bucket-name>`). Supported with third-party S3 providers and with
+          SQS/`queue_url`. Do not use with AWS `bucket_arn` / `access_point_arn` polling; AWS does not support path
+          style for those sources.
       - name: start_timestamp
         type: text
         title: "[S3] Start Timestamp"
@@ -42,13 +71,55 @@ streams:
         required: false
         show_user: false
         description: If set, ignore S3 objects whose Last-Modified time is before the ignore older timespan. Timespan is checked from the current time to S3 object's Last-Modified time. Accepts a duration like `48h`, `2h30m`.
+      - name: backup_to_bucket_arn
+        type: text
+        title: "[S3] Backup Bucket ARN"
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          ARN of the AWS S3 bucket where fully processed objects are copied. Use with S3 bucket polling
+          (`bucket_arn` or `access_point_arn`). For a non-AWS source, use `non_aws_backup_to_bucket_name` instead.
+      - name: backup_to_bucket_prefix
+        type: text
+        title: "[S3] Backup Bucket Prefix"
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Prefix to prepend to the object key when copying processed files to the backup bucket. When the backup
+          bucket is the same as the source bucket, this prefix is required and must differ from `bucket_list_prefix`
+          (enforced by the aws-s3 input at startup).
+      - name: non_aws_backup_to_bucket_name
+        type: text
+        title: "[S3] Non-AWS Backup Bucket Name"
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Name of the non-AWS S3-compatible bucket where fully processed objects are copied. Use with
+          `non_aws_bucket_name` as the source. Mutually exclusive with `backup_to_bucket_arn` (the aws-s3 input rejects
+          policies that set both). Requires the same `endpoint`/`region` used for the source bucket.
+      - name: delete_after_backup
+        type: bool
+        title: "[S3] Delete After Backup"
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Permanently delete each source S3 object after it has been fully processed and copied to the backup bucket.
+          Requires `backup_to_bucket_arn` or `non_aws_backup_to_bucket_name`; it has no valid effect on its own. The
+          credentials used by the integration must also grant delete permission on the source bucket. This deletion is
+          irreversible.
       - name: queue_url
         type: text
         title: "[SQS] Queue URL"
         multi: false
         required: false
         show_user: true
-        description: Mandatory if the "Collect logs via S3 Bucket" switch is off. URL of the AWS SQS queue that messages will be received from.
+        description: >-
+          URL of the AWS SQS queue that messages will be received from. Do not set together with S3 polling sources
+          (`bucket_arn`, `access_point_arn`, or `non_aws_bucket_name`). Preferred over bucket polling when possible.
       - name: endpoint
         type: text
         title: Endpoint
