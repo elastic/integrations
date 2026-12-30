@@ -87,12 +87,16 @@ An example event for `event` looks as following:
             }
         ],
         "from": {
-            "address": "invoice@billing.example.net"
+            "address": [
+                "invoice@billing.example.net"
+            ]
         },
         "message_id": "a1@billing.example.net",
         "origination_timestamp": "2026-12-01T09:58:00.000Z",
         "reply_to": {
-            "address": "pay@example.org"
+            "address": [
+                "pay@example.org"
+            ]
         },
         "subject": "Action required: update your payment information"
     },

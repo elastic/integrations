@@ -71,7 +71,7 @@ processors:
 - date:
     field: mailrisk.event.created_at
     target_field: '@timestamp'
-    formats: &id001
+    formats:
     - ISO8601
     - yyyy-MM-dd HH:mm:ss
     if: ctx.mailrisk?.event?.created_at != null
@@ -175,46 +175,18 @@ processors:
         field: error.message
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
         tag: append_error_convert_email_message_id_12e33135_ab7f51bd
-- set:
+- append:
     field: email.from.address
-    copy_from: mailrisk.event.email.from_email
-    ignore_empty_value: true
-    if: ctx.mailrisk?.event?.email?.from_email != null
-    tag: set_email_from_address_2344f867
-- convert:
-    field: email.from.address
-    type: string
-    ignore_missing: true
-    tag: convert_email_from_address_36730ada
-    on_failure:
-    - remove:
-        field: email.from.address
-        ignore_missing: true
-        tag: remove_bad_email_from_address_4baa55c7
-    - append:
-        field: error.message
-        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-        tag: append_error_convert_email_from_address_36730ada_4f56b46c
-- set:
+    value: '{{{mailrisk.event.email.from_email}}}'
+    allow_duplicates: false
+    if: ctx.mailrisk?.event?.email?.from_email != null && ctx.mailrisk.event.email.from_email != ''
+    tag: append_email_from_address
+- append:
     field: email.reply_to.address
-    copy_from: mailrisk.event.email.reply_to
-    ignore_empty_value: true
-    if: ctx.mailrisk?.event?.email?.reply_to != null
-    tag: set_email_reply_to_address_58be805e
-- convert:
-    field: email.reply_to.address
-    type: string
-    ignore_missing: true
-    tag: convert_email_reply_to_address_71c5b236
-    on_failure:
-    - remove:
-        field: email.reply_to.address
-        ignore_missing: true
-        tag: remove_bad_email_reply_to_address_3817f8ad
-    - append:
-        field: error.message
-        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
-        tag: append_error_convert_email_reply_to_address_71c5b236_12822a29
+    value: '{{{mailrisk.event.email.reply_to}}}'
+    allow_duplicates: false
+    if: ctx.mailrisk?.event?.email?.reply_to != null && ctx.mailrisk.event.email.reply_to != ''
+    tag: append_email_reply_to_address
 - set:
     field: source.ip
     copy_from: mailrisk.event.email.originating_ip
@@ -238,7 +210,9 @@ processors:
 - date:
     field: mailrisk.event.email.sent_at
     target_field: email.origination_timestamp
-    formats: *id001
+    formats:
+    - ISO8601
+    - yyyy-MM-dd HH:mm:ss
     if: ctx.mailrisk?.event?.email?.sent_at != null && ctx.mailrisk.event.email.sent_at != ''
     on_failure:
     - remove:
@@ -253,7 +227,9 @@ processors:
 - date:
     field: mailrisk.event.email.sent_at
     target_field: mailrisk.event.email.sent_at
-    formats: *id001
+    formats:
+    - ISO8601
+    - yyyy-MM-dd HH:mm:ss
     if: ctx.mailrisk?.event?.email?.sent_at != null && ctx.mailrisk.event.email.sent_at != ''
     on_failure:
     - remove:
@@ -268,7 +244,9 @@ processors:
 - date:
     field: mailrisk.event.email.reported_at
     target_field: mailrisk.event.email.reported_at
-    formats: *id001
+    formats:
+    - ISO8601
+    - yyyy-MM-dd HH:mm:ss
     if: ctx.mailrisk?.event?.email?.reported_at != null && ctx.mailrisk.event.email.reported_at != ''
     on_failure:
     - remove:
@@ -283,7 +261,9 @@ processors:
 - date:
     field: mailrisk.event.email.assessed_at
     target_field: mailrisk.event.email.assessed_at
-    formats: *id001
+    formats:
+    - ISO8601
+    - yyyy-MM-dd HH:mm:ss
     if: ctx.mailrisk?.event?.email?.assessed_at != null && ctx.mailrisk.event.email.assessed_at != ''
     on_failure:
     - remove:
@@ -298,7 +278,9 @@ processors:
 - date:
     field: mailrisk.event.email.checked_at
     target_field: mailrisk.event.email.checked_at
-    formats: *id001
+    formats:
+    - ISO8601
+    - yyyy-MM-dd HH:mm:ss
     if: ctx.mailrisk?.event?.email?.checked_at != null && ctx.mailrisk.event.email.checked_at != ''
     on_failure:
     - remove:
@@ -356,9 +338,9 @@ processors:
     tag: fingerprint_event_id_e6a0717e
 - append:
     field: related.user
-    value: '{{{email.from.address}}}'
+    value: '{{{mailrisk.event.email.from_email}}}'
     allow_duplicates: false
-    if: ctx.email?.from?.address != null
+    if: ctx.mailrisk?.event?.email?.from_email != null && ctx.mailrisk.event.email.from_email != ''
     tag: append_related_user_342a6b2c
 - append:
     field: related.ip
