@@ -113,6 +113,7 @@ Pick the option that matches how you want to authenticate; only the fields that 
 | Temporary Access Keys | `access_key_id`, `secret_access_key`, `session_token` | [Use temporary security credentials](#use-temporary-security-credentials) |
 | Shared Credentials | `shared_credential_file`, `credential_profile_name` | [Use a shared credentials file](#use-a-shared-credentials-file) |
 | Assume Role | `role_arn` | [Use an IAM role Amazon Resource Name (ARN)](#use-an-iam-role-amazon-resource-name-arn) |
+| Assume Role with External ID | `role_arn`, `external_id` | [Use an IAM role Amazon Resource Name (ARN)](#use-an-iam-role-amazon-resource-name-arn) |
 | Instance or Pod IAM Role | none | [Use an EC2 instance's or pod's IAM Role](#use-an-ec2-instances-or-pods-iam-role) |
 | Identity Federation | Federated identity (agentless only) | Cloud Connectors; shown only for Elastic-managed (agentless) deployments |
 
@@ -184,6 +185,18 @@ The credentials used to call `AssumeRole` come from the AWS SDK default credenti
 
 Note: **Assume Role** always calls `AssumeRole` on the given `role_arn`. If you only want to use the role that is
 already attached to the EC2 instance or pod, use the **Instance or Pod IAM Role** method instead and leave `role_arn` unset.
+
+If the role's trust policy requires an external ID (an `sts:ExternalId` condition), select the **Assume Role with External ID**
+method instead and provide both `role_arn` and `external_id`.
+For more details, refer to [Access to AWS accounts owned by third parties](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html).
+
+#### Use a different role for an input
+
+Each input also has optional **Role ARN** and **External ID** settings under **Advanced options**.
+When set, they override the **Setup Access** values for that input only, so different inputs in the same integration policy
+can assume different roles, for example to read CloudTrail logs from a log archive account while collecting metrics from
+the workload account. The other credentials from **Setup Access** are still used to call `AssumeRole`.
+An input's **External ID** is ignored when **Setup Access** is set to **Identity Federation**.
 
 #### Use an EC2 instance's or pod's IAM Role
 

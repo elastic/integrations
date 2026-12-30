@@ -1,0 +1,38 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws
+      name: test-cloudwatch-assume-role-external-id-aws
+      streams:
+        - api_sleep: 200ms
+          data_stream:
+            dataset: aws.vpcflow
+          external_id: ${SECRET_0}
+          log_group_arn: arn:aws:logs:us-east-1:123456789012:log-group:vpc-flow-logs:*
+          publisher_pipeline.disable_host: true
+          role_arn: arn:aws:iam::123456789012:role/ElasticCloudWatchReader
+          scan_frequency: 1m
+          start_position: beginning
+          tags:
+            - forwarded
+            - aws-vpcflow
+      type: aws-cloudwatch
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-aws.vpcflow-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
