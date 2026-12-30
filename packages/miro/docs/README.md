@@ -1,0 +1,182 @@
+# Miro Integration
+
+The Miro integration collects the **audit logs** of a Miro organization: sign-ins, boards, sharing, members, applications and settings, from the [Audit Logs API](https://developers.miro.com/reference/enterprise-get-audit-logs).
+
+## What you can do with it
+
+- Detect many failed sign-ins for one person.
+- Find who opened a board to people outside the company.
+- Audit new members, applications and changes to the settings.
+
+## Data streams
+
+- **`audit`**: Audit log events of the Miro organization.
+
+## Requirements
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+
+## Setup
+
+The audit logs need the Miro **Enterprise** plan.
+
+1. As a company administrator, create an application in your Miro developer team with the scope `auditlogs:read`.
+2. Install the application in the organization and copy the access token. Do not turn on the option that makes the token expire.
+3. Fill in the token. Miro keeps the audit logs of this API for 90 days, so the initial interval cannot be longer.
+
+### Enable the integration in Elastic
+
+1. In Kibana go to **Management > Integrations**.
+2. Search for **Miro** and select it.
+3. Click **Add Miro**.
+4. Fill in the settings described above.
+5. Click **Save and continue**.
+
+### Proxy
+
+If the Elastic Agent reaches the internet through a proxy, set **Proxy URL** under the advanced settings (for example `http://user:password@proxy.example.com:3128`). Every API request of the integration, including token requests, goes through it.
+
+## Troubleshooting
+
+- An HTTP 401 or 403 error means that the token is wrong, or that it cannot read the audit events.
+- If documents have `event.kind: pipeline_error`, the `error.message` field describes the parsing problem.
+
+## Reference
+
+### Audit events
+
+Audit log events of the Miro organization.
+
+An example event for `audit` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T10:01:00.840Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.4.0"
+    },
+    "data_stream": {
+        "dataset": "miro.audit",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.4.0"
+    },
+    "event": {
+        "action": "sign_in_succeeded",
+        "category": [
+            "configuration",
+            "authentication"
+        ],
+        "dataset": "miro.audit",
+        "id": "2026-12-01T10:01:00.840687Z#3458764513820034181-DDB",
+        "kind": "event",
+        "module": "miro",
+        "outcome": "success",
+        "type": [
+            "start"
+        ]
+    },
+    "input": {
+        "type": "cel"
+    },
+    "miro": {
+        "audit": {
+            "category": "authentication",
+            "context": {
+                "team": {
+                    "id": "3074457345618265000",
+                    "name": "Design"
+                }
+            },
+            "created_at": "2026-12-01T10:01:00.840Z",
+            "created_by": {
+                "type": "user"
+            },
+            "details": {
+                "auth_type": "SSO",
+                "mfa_factor_type": "NONE"
+            },
+            "object": {
+                "id": "3074457345618261000",
+                "name": "Jane Doe"
+            }
+        }
+    },
+    "organization": {
+        "id": "3074457345618264000",
+        "name": "Example"
+    },
+    "related": {
+        "ip": [
+            "203.0.113.10"
+        ],
+        "user": [
+            "3074457345618261000",
+            "Jane Doe",
+            "jane@example.com"
+        ]
+    },
+    "source": {
+        "as": {
+            "number": 64502,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
+            "location": {
+                "lat": 40.41639,
+                "lon": -3.7025
+            },
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
+        },
+        "ip": "203.0.113.10"
+    },
+    "tags": [
+        "forwarded",
+        "miro-audit"
+    ],
+    "user": {
+        "email": "jane@example.com",
+        "id": "3074457345618261000",
+        "name": "Jane Doe"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| miro.audit.category | Category of the event, such as authentication or user_management. | keyword |
+| miro.audit.context.team.id | Id as reported by Miro. | keyword |
+| miro.audit.context.team.name | Team in which the event happened. | keyword |
+| miro.audit.created_at | Created at as reported by Miro. | date |
+| miro.audit.created_by.type | Type of actor: user, application, scim_provisioner or miro_automation. | keyword |
+| miro.audit.details | Details of the event. They depend on its type. | flattened |
+| miro.audit.object.id | Id as reported by Miro. | keyword |
+| miro.audit.object.name | Name of the object concerned, such as a board or a person. | keyword |
+
