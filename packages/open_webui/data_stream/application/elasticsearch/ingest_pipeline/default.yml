@@ -596,7 +596,7 @@ processors:
       tag: set_event_category_authentication
       description: Sign-in and sign-out requests. A sign-in that fails (status 400 or higher) is an authentication failure.
       value: [authentication]
-      if: ctx.http?.request?.method == 'POST' && (ctx.url?.path == '/api/v1/auths/signin' || ctx.url?.path == '/api/v1/auths/ldap' || ctx.url?.path == '/api/v1/auths/signout')
+      if: ((ctx.http?.request?.method == 'POST' && (ctx.url?.path == '/api/v1/auths/signin' || ctx.url?.path == '/api/v1/auths/ldap')) || ((ctx.http?.request?.method == 'POST' || ctx.http?.request?.method == 'GET') && ctx.url?.path == '/api/v1/auths/signout'))
   - set:
       field: event.type
       tag: set_event_type_start
@@ -611,12 +611,12 @@ processors:
       field: event.type
       tag: set_event_type_end
       value: [end]
-      if: ctx.http?.request?.method == 'POST' && ctx.url?.path == '/api/v1/auths/signout'
+      if: (ctx.http?.request?.method == 'POST' || ctx.http?.request?.method == 'GET') && ctx.url?.path == '/api/v1/auths/signout'
   - set:
       field: event.action
       tag: set_event_action_signout
       value: signout
-      if: ctx.http?.request?.method == 'POST' && ctx.url?.path == '/api/v1/auths/signout'
+      if: (ctx.http?.request?.method == 'POST' || ctx.http?.request?.method == 'GET') && ctx.url?.path == '/api/v1/auths/signout'
 
   # Cleanup
   - remove:

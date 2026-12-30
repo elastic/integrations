@@ -144,6 +144,7 @@ dashboards:
                   - FROM logs-open_webui.user-*
                   - WHERE open_webui.user.created_at IS NOT NULL
                   - STATS created = MAX(open_webui.user.created_at) BY user.id
+                  - WHERE created >= ?_tstart AND created <= ?_tend
                   - STATS Users = COUNT(*) BY Created = BUCKET(created, 50, ?_tstart, ?_tend)
                   - SORT Created ASC
                 dimension: {field: Created, data_type: date}
