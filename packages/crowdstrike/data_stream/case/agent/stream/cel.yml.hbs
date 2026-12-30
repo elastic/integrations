@@ -199,7 +199,7 @@ program: |-
                               ((size(bounded) > 0) ? bounded.max() : timestamp(start_time)).as(bound_max,
                                 bound_max.format(time_layout.RFC3339Nano).as(bound_text,
                                   (size(bounded) > 0 && bound_max > timestamp(start_time)).as(advance,
-                                    (tie_ids + resources.filter(e, timestamp(e.updated_timestamp) == timestamp(start_time)).map(e, string(e.id))).as(page_ties,
+                                    (tie_ids + resources.filter(e, timestamp(e.updated_timestamp) <= timestamp(start_time)).map(e, string(e.id))).as(page_ties,
                                       // A moved case leaves its place in the listing. Keep this
                                       // request at offset 0 and exclude the ids already read here.
                                       ((advance || size(bounded) > 0 && !listed.more) ? [] : ((size(bounded) == 0) ? tie_ids : page_ties)).as(kept_ties,
