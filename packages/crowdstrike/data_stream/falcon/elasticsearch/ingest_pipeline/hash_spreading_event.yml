@@ -27,16 +27,6 @@ processors:
       copy_from: crowdstrike.event.SHA256String
       tag: set_file_hash_sha256_from_event_SHA256String_0f768b09
       ignore_empty_value: true
-  - set:
-      field: threat.indicator.type
-      value: file
-      tag: set_threat_indicator_type_to_file_63a8576f
-      if: ctx.crowdstrike?.event?.SHA256String != null
-  - set:
-      field: threat.indicator.file.hash.sha256
-      copy_from: crowdstrike.event.SHA256String
-      tag: set_threat_indicator_file_hash_sha256_from_event_SHA256String_5361e828
-      ignore_empty_value: true
   # AlertTime may arrive in seconds (UNIX) or milliseconds (UNIX_MS). The two
   # date processors below pick the format from the digit count of the value:
   # 12 or more digits is treated as milliseconds, fewer than 12 as seconds.
@@ -55,6 +45,10 @@ processors:
             tag: append_error_message_c9bf6312
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        - remove:
+            tag: remove_unparsed_AlertTime_ms_2b7c1d94
+            field: crowdstrike.event.AlertTime
+            ignore_missing: true
   - date:
       field: crowdstrike.event.AlertTime
       target_field: crowdstrike.event.AlertTime
@@ -67,6 +61,10 @@ processors:
             tag: append_error_message_e04a592b
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        - remove:
+            tag: remove_unparsed_AlertTime_8f3e2a61
+            field: crowdstrike.event.AlertTime
+            ignore_missing: true
   - foreach:
       field: crowdstrike.event.Sensors
       tag: foreach_crowdstrike_event_Sensors_6e6c5f07
