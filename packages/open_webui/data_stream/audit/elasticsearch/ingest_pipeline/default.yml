@@ -22,6 +22,36 @@ processors:
       ignore_missing: true
       description: The `message` field is no longer required if the document has an `event.original` field.
       if: ctx.event?.original != null
+  - gsub:
+      field: event.original
+      tag: gsub_redact_webhook_url_escaped
+      description: >-
+        The URL path of an Open WebUI event webhook is the only credential of the event data stream.
+        Audit records of the webhook configuration routes (/api/events/webhooks) and of a user's notification
+        webhook_url carry the URL in the request and response bodies, which are JSON strings inside the record.
+        Keep the scheme and host and replace the rest of the value, including any credentials in the authority,
+        with a marker. This runs on the raw record before it is parsed, so request_object, response_object and
+        the preserved event.original are all redacted, including bodies truncated inside the URL.
+      pattern: '(\\"(?:webhook_url|url)\\"\s*:\s*\\"(?:[A-Za-z][A-Za-z0-9+.\-]*://)?)(?:[^/"\\@]*@)?([^/"\\?#]+)(?:[^"\\]|\\[^"])*'
+      replacement: '$1$2/<redacted>'
+      if: ctx.event?.original instanceof String && (ctx.event.original.contains('/events/webhooks') || ctx.event.original.contains('webhook_url'))
+  - gsub:
+      field: event.original
+      tag: gsub_redact_webhook_url_plain
+      description: Same redaction for a record whose bodies are not escaped, such as a line that is not valid JSON.
+      pattern: '("(?:webhook_url|url)"\s*:\s*"(?:[A-Za-z][A-Za-z0-9+.\-]*://)?)(?:[^/"\\@]*@)?([^/"\\?#]+)(?:[^"\\]|\\.)*'
+      replacement: '$1$2/<redacted>'
+      if: ctx.event?.original instanceof String && (ctx.event.original.contains('/events/webhooks') || ctx.event.original.contains('webhook_url'))
+  - gsub:
+      field: event.original
+      tag: gsub_redact_webhook_token_path
+      description: >-
+        The token in the path of a channel webhook (/channels/webhooks/{id}/{token}) or an automation webhook
+        (/automations/hooks/{id}/{token}) is the credential of that public endpoint. Replace it before the
+        record is parsed.
+      pattern: '(/(?:channels/webhooks|automations/hooks)/(?!profile/)[^/\s"\\?#]+/)[^/\s"\\?#]+'
+      replacement: '$1redacted'
+      if: ctx.event?.original instanceof String && (ctx.event.original.contains('/webhooks/') || ctx.event.original.contains('/hooks/'))
   - json:
       field: event.original
       target_field: json

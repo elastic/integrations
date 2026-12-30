@@ -98,6 +98,8 @@ Audit logging is disabled by default. Set these environment variables on the Ope
 
 Request and response bodies can contain prompts, model answers and other sensitive data. Open WebUI redacts values of keys named like `password`, `secret`, `token` or `key`, and never logs bodies of the `/api/v1/auths` and `/oauth` endpoints. Choose the audit level that matches your data-handling policy.
 
+The URL path of an event webhook is the credential of the `event` data stream, so the integration redacts it. In the audit records of the webhook configuration routes (`/api/events/webhooks`) and of a user's notification `webhook_url`, the URL keeps its scheme and host and the rest is replaced with `<redacted>` in `open_webui.audit.request_object`, `open_webui.audit.response_object` and `event.original`, including bodies that Open WebUI truncated. The token in the path of a channel webhook (`/channels/webhooks/{id}/{token}`) or an automation webhook (`/automations/hooks/{id}/{token}`) is replaced with `redacted` in the `audit` and `application` data streams. The audit log file and the application log file themselves still contain the original values, so restrict read access to them.
+
 When Open WebUI runs in Docker, mount its data directory (for example the `open-webui` volume at `/app/backend/data`) into the Elastic Agent container, or run Elastic Agent on the Docker host and point it at the volume path.
 
 #### Capture the application log

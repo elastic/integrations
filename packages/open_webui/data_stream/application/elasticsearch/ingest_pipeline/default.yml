@@ -23,6 +23,16 @@ processors:
       ignore_missing: true
       description: The `message` field is no longer required if the document has an `event.original` field.
       if: ctx.event?.original != null
+  - gsub:
+      field: event.original
+      tag: gsub_redact_webhook_token_path
+      description: >-
+        The token in the path of a channel webhook (/channels/webhooks/{id}/{token}) or an automation webhook
+        (/automations/hooks/{id}/{token}) is the credential of that public endpoint. Replace it before the
+        record is parsed.
+      pattern: '(/(?:channels/webhooks|automations/hooks)/(?!profile/)[^/\s"\\?#]+/)[^/\s"\\?#]+'
+      replacement: '$1redacted'
+      if: ctx.event?.original instanceof String && (ctx.event.original.contains('/webhooks/') || ctx.event.original.contains('/hooks/'))
   - rename:
       field: stream
       tag: rename_stream
