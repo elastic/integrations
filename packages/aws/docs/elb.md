@@ -107,6 +107,7 @@ Refer to the following [document](https://www.elastic.co/guide/en/ecs/current/ec
 | aws.elb.chosen_cert.serial | The serial number of the chosen certificate presented to the client in TLS/SSL connections. | keyword |
 | aws.elb.classification | The classification for desync mitigation. | keyword |
 | aws.elb.classification_reason | The classification reason code. | keyword |
+| aws.elb.conn_trace_id | The connection traceability ID of an Application Load Balancer. It identifies a client connection and appears in both the access log entries and the connection log entry of that connection, so it links the two. | keyword |
 | aws.elb.connection_time.ms | The total time of the connection in milliseconds, since it is opened till it is closed. | long |
 | aws.elb.error.reason | The error reason if the executed action failed. | keyword |
 | aws.elb.incoming_tls_alert | The integer value of TLS alerts received by the load balancer from the client, if present. | keyword |

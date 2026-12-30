@@ -39,15 +39,15 @@ processors:
         - >-
           %{ELBV2TYPE}
           %{ELBHTTPLOG}
-          %{NOTSPACE:aws.elb.target_group.arn}
-          \"%{DATA:aws.elb.trace_id}\"
+          (?:-|%{NOTSPACE:aws.elb.target_group.arn})
+          \"(?:-|%{DATA:aws.elb.trace_id})\"
           \"(?:-|%{DATA:destination.domain})\"
           \"(?:-|%{DATA:aws.elb.chosen_cert.arn})\"
-          (?:-1|%{NUMBER:aws.elb.matched_rule_priority})
+          (?:-1|-|%{NUMBER:aws.elb.matched_rule_priority})
           %{TIMESTAMP_ISO8601:event.start}
           \"(?:-|%{DATA:_tmp.actions_executed})\"
           \"(?:-|%{DATA:aws.elb.redirect_url})\"
-          \"(?:-|%{DATA:aws.elb.error.reason})\"( \"(?:-|%{DATA:_tmp.target_port})\")?( \"(?:-|%{DATA:_tmp.target_status_code})\")?( \"(?:-|%{DATA:aws.elb.classification})\")?( \"(?:-|%{DATA:aws.elb.classification_reason})\")?
+          \"(?:-|%{DATA:aws.elb.error.reason})\"( \"(?:-|%{DATA:_tmp.target_port})\")?( \"(?:-|%{DATA:_tmp.target_status_code})\")?( \"(?:-|%{DATA:aws.elb.classification})\")?( \"(?:-|%{DATA:aws.elb.classification_reason})\")?( (?:-|%{NOTSPACE:aws.elb.conn_trace_id}))?
         # TCP from Network Load Balancers (v2 Load Balancers)
         - >-
           %{ELBV2TYPE}
@@ -83,7 +83,7 @@ processors:
           "%{DATA:aws.elb.leaf_client_cert_subject}"
           (?:-|NotBefore=%{TIMESTAMP_ISO8601:aws.elb.leaf_client_cert_not_before_str};NotAfter=%{TIMESTAMP_ISO8601:aws.elb.leaf_client_cert_not_after_str})
           (?:-|%{NOTSPACE:aws.elb.leaf_client_cert_serial_number})
-          (%{WORD:aws.elb.tls_verify_status})?(?::%{NOTSPACE:aws.elb.tls_error_code})?
+          (?:-|%{WORD:aws.elb.tls_verify_status}(?::%{NOTSPACE:aws.elb.tls_error_code})?)?( (?:-|%{NOTSPACE:aws.elb.conn_trace_id}))?
       pattern_definitions:
         ELBTIMESTAMP: '%{TIMESTAMP_ISO8601:_tmp.timestamp}'
         ELBNAME: '%{NOTSPACE:aws.elb.name}'
