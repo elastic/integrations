@@ -1,0 +1,28 @@
+rules:
+- path: /v2
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - test-api-token
+  request_body: /.*"page":2.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"audit_logs\": {\n      \"logs\": [\n        {\n          \"timestamp\": \"2026-12-01T10:00:00Z\",\n          \"event\": \"login\",\n          \"ip_address\": \"203.0.113.10\",\n          \"user_agent\": \"Mozilla/5.0\",\n          \"user\": {\n            \"id\": \"1234567890\",\n            \"name\": \"Jane Doe\",\n            \"email\": \"jane@example.com\"\n          },\n          \"activity_metadata\": {}\n        }\n      ],\n      \"pagination\": {\n        \"has_more_pages\": false,\n        \"next_page_number\": null\n      }\n    }\n  }\n}"
+- path: /v2
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - test-api-token
+  request_body: /.*"page":1.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"audit_logs\": {\n      \"logs\": [\n        {\n          \"timestamp\": \"2026-12-01T10:07:00Z\",\n          \"event\": \"delete-board\",\n          \"ip_address\": \"203.0.113.10\",\n          \"user_agent\": \"Mozilla/5.0\",\n          \"user\": {\n            \"id\": \"1234567890\",\n            \"name\": \"Jane Doe\",\n            \"email\": \"jane@example.com\"\n          },\n          \"activity_metadata\": {\n            \"board_name\": \"Old\"\n          }\n        },\n        {\n          \"timestamp\": \"2026-12-01T10:05:00Z\",\n          \"event\": \"download-attachment\",\n          \"ip_address\": \"203.0.113.10\",\n          \"user_agent\": \"Mozilla/5.0\",\n          \"user\": {\n            \"id\": \"1234567890\",\n            \"name\": \"Jane Doe\",\n            \"email\": \"jane@example.com\"\n          },\n          \"activity_metadata\": {\n            \"file_name\": \"plan.pdf\"\n          }\n        }\n      ],\n      \"pagination\"\
+      : {\n        \"has_more_pages\": true,\n        \"next_page_number\": 2\n      }\n    }\n  }\n}"
