@@ -46,9 +46,11 @@ Changing the setting only affects events ingested after the change. Before turni
 
 ## Types Of Authentication
 ### API Key
-In this type of authentication, we only require an API Key for authenticating the client and polling for Okta System Logs.
+Select "API Key" under "Authentication Method". In this type of authentication, we only require an API Key for authenticating the client and polling for Okta System Logs.
 
 ### Oauth2
+Select "OAuth 2.0" under "Authentication Method".
+
 **In this type of authentication, we require the following information:**
 1. Your Okta domain URL. [ Example: https://dev-123456.okta.com ]
 2. Your Okta service app Client ID.
@@ -73,11 +75,11 @@ In this type of authentication, we only require an API Key for authenticating th
 2. Click on the Elastic app card and then click `Add Integration`, and then `Install & Authorize`.
 3. Copy the Client Secret.
 4. Navigate to the Fleet integration configuration page for the integration.
-5. Set the "Okta System Log API URL" field from the value of the Okta app with the URL path "/api/v1/logs" added as shown in the UI documentation
-6. Set the "Okta Domain URL" field from the value of the Okta app
-7. Set the "Client ID" field with the Client ID provided by the Okta app
-8. Set the "API Key" field to the Client Secret provided by the Okta app
-9. Set the "Use OIN Authentication" toggle to true
+5. Under "Authentication Method", select "OIN App (OAuth 2.0)"
+6. Set the "Okta System Log API URL" field from the value of the Okta app with the URL path "/api/v1/logs" added as shown in the UI documentation
+7. Set the "Okta Domain URL" field from the value of the Okta app
+8. Set the "Client ID" field with the Client ID provided by the Okta app
+9. Set the "API Key" field to the Client Secret provided by the Okta app
 
 > **_NOTE:_**
  Tokens with `okta.*` Scopes are generally minted from the Okta Org Auth server and not the default/custom authorization server.

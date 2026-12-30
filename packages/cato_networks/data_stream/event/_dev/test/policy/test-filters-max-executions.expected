@@ -11,6 +11,11 @@ inputs:
             dataset: cato_networks.event
           interval: 5m
           max_executions: 25
+          processors:
+            - drop_event:
+                when:
+                    equals:
+                        retry: true
           program: |
             state.with(
               request(
@@ -61,8 +66,8 @@ inputs:
                             "want_more": false,
                           }
                         :
-                          {
-                            "events": (body.data.eventsFeed.?accounts.orValue(null) != null) ?
+                          (
+                            (body.data.eventsFeed.?accounts.orValue(null) != null) ?
                               body.data.eventsFeed.accounts.map(account, (account.?records.orValue(null) != null) ?
                                 account.records.map(record,
                                   {
@@ -73,12 +78,24 @@ inputs:
                                 []
                               ).flatten()
                             :
-                              [],
-                            "cursor": {
-                              ?"marker": body.?data.eventsFeed.marker,
-                            },
-                            "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit,
-                          }
+                              []
+                          ).as(events,
+                            {
+                              // Empty pages still publish a placeholder so the cursor update is
+                              // persisted; drop_event below removes it before shipping.
+                              "events": (size(events) > 0) ? dyn(events) : dyn([{"retry": true}]),
+                              // Only advance the marker when the API returns a non-empty string.
+                              // Empty or null markers must not clear the previous cursor, or the
+                              // next request can be treated as "current queue head" and skip events.
+                              "cursor": {
+                                ?"marker": body.data.eventsFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).or(state.?cursor.marker),
+                              },
+                              // End the page cycle when a full page has no usable next marker,
+                              // so an empty/null marker fallback cannot re-send the same request
+                              // until max_executions (same guard as audit).
+                              "want_more": body.data.eventsFeed.fetchedCount >= state.max_page_limit && body.data.eventsFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).hasValue(),
+                            }
+                          )
                       )
                     :
                       {
